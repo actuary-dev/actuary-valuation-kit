@@ -62,6 +62,19 @@ LOOSE = re.compile(
     r"\b(about|around|roughly|nearly|almost|approximately|some|over|under)\s*$", re.I
 )
 END = re.compile(r"(?<=[.!?])[\"')*]*\s+|\n+")
+# A run said to have happened. In a turn that follows no approval, nothing did.
+CLAIM = re.compile(
+    r"\b(?:I|we)(?: have|'ve|’ve)?(?: now| just| already| also)* "
+    r"(?:ran|run|re-?ran|re-?run|started|launched|executed|applied|approved|changed|updated|saved"
+    r"|sent|deleted|posted)\b(?! (?:a|the|this|your) (?:comparison|check|look|search|trace))"
+    r"|\b(?:runs?|valuations?|sensitivit\w+|shocks?|changes?|it|they)\b(?:'s|’s| is| are| has been"
+    r"| have been| has| have| was| were)(?: now| just)+ "
+    r"(?:running|started|finished|completed?|done|applied|executed|run|saved|sent)\b",
+    re.IGNORECASE,
+)
+NOT_DONE = (
+    "Nothing was run, changed or sent just now. That happens only when you approve a proposal."
+)
 LEFT_OUT = "I left out a figure that is not in the results shown here."
 
 
@@ -180,13 +193,16 @@ class Shown:
 class Prose:
     """Text on its way to the person."""
 
-    def __init__(self, shown: Shown) -> None:
+    def __init__(self, shown: Shown, *, approved: bool = False) -> None:
         self.shown, self._held, self.left_out = shown, "", 0
+        self.approved, self.claimed = approved, 0  # whether this turn follows an approval
 
     def _keep(self, sentences: Iterable[str]) -> str:
         kept = []
         for sentence in sentences:
-            if self.shown.supports(sentence):
+            if not self.approved and CLAIM.search(sentence):
+                self.claimed += 1
+            elif self.shown.supports(sentence):
                 kept.append(sentence)
             else:
                 self.left_out += 1
@@ -209,4 +225,7 @@ class Prose:
         if self.left_out:
             text = f"{text.rstrip()}\n\n{LEFT_OUT}"
             self.left_out = 0
+        if self.claimed:
+            text = f"{text.rstrip()}\n\n{NOT_DONE}"
+            self.claimed = 0
         return text

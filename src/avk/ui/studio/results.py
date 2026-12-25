@@ -1,6 +1,7 @@
 """Read a run's output folder for the studio: file list, pages of tables and headline
 figures. Reading never changes the outputs."""
 
+import io
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
@@ -9,7 +10,7 @@ from typing import Any
 
 import polars as pl
 
-from avk.api import with_column_names
+from avk.api import column_label, product_label, run_type_label, with_column_names
 
 RECORDS = ("run_record.json", "run_status.json", "main.log", "error.log")
 
@@ -95,15 +96,18 @@ _TEXT_KEYS = {
 }
 
 # Order also controls the overview. Fractions, rates and grouping keys are never summed.
+_STEPS = (
+    "OPENING",
+    "NEW_BUSINESS",
+    "INTEREST",
+    "EXPERIENCE",
+    "ASSUMPTIONS",
+    "RELEASE",
+    "CLOSING",
+)
+_BALANCES = ("CSM", "LOSS_COMPONENT", "RI_CSM", "LOSS_RECOVERY_COMPONENT")
 _ROLLFORWARD = (
-    "CSM_OPENING",
-    "CSM_NEW_BUSINESS",
-    "CSM_INTEREST",
-    "CSM_EXPERIENCE",
-    "CSM_ASSUMPTIONS",
-    "CSM_RELEASE",
-    "CSM_CLOSING",
-    "LOSS_COMPONENT_CLOSING",
+    *(f"{balance}_{step}" for balance in _BALANCES for step in _STEPS),
     "BEL_CURRENT",
     "RA_CURRENT",
 )
@@ -120,7 +124,7 @@ _MEASUREMENT = (
 )
 
 
-def _scan(path: Path) -> pl.LazyFrame:
+def scan(path: Path) -> pl.LazyFrame:
     if path.suffix == ".parquet":
         return with_column_names(pl.scan_parquet(path, glob=False))
     header = pl.scan_csv(path, infer_schema=False, glob=False).collect_schema().names()
@@ -278,7 +282,7 @@ def read_output(path: Path, **options: Any) -> dict[str, Any]:
     elif path.stem.endswith("_IFRS17_group_output"):
         additive = _MEASUREMENT
     return page(
-        _scan(path),
+        scan(path),
         additive=additive,
         projection=path.stem.endswith("_aggregate_output"),
         **options,
@@ -289,11 +293,13 @@ def column_values(
     path: Path, columns: Sequence[str], *, scenario: str | None = None
 ) -> dict[str, Any]:
     """Chart columns, optionally restricted to a single path before materialisation."""
-    lazy = _scan(path)
+    lazy = scan(path)
     names = lazy.collect_schema().names()
     if scenario is not None:
         if "Scenario" not in names:
-            raise ValueError("This output has no scenario column.")
+            raise ValueError(
+                "This table has no economic paths to choose from. Show it without a path."
+            )
         lazy = lazy.filter(pl.col("Scenario").cast(pl.String) == scenario)
     wanted = [name for name in columns if name in names]
     frame = lazy.select(wanted).collect()
@@ -383,11 +389,15 @@ def headline(
         path = folder / item["path"]
         paths = sets.get(item["product"]) if isinstance(sets, dict) else None
         try:
-            lazy = _scan(path)
+            lazy = scan(path)
             names = lazy.collect_schema().names()
             step = info.get("headline_step", 1)
             metrics = [m for m in info.get("headline_metrics", ()) if m in names]
-            metrics = metrics or [m for m in CAPITAL_METRICS if m in names]
+            if not metrics:
+                # The capital of each stress comes with the total it is combined into.
+                risks = [m for m in names if m.startswith("CAPITAL_")]
+                metrics = [m for m in CAPITAL_METRICS if m in names]
+                metrics += risks if metrics else []
             if not metrics or "Projection_Step" not in names:
                 continue
             keys = [name for name in ("Scenario",) if name in names]
@@ -414,3 +424,102 @@ def headline(
             }
         )
     return result
+
+
+# A sheet Excel opens without a long wait; a larger table stays a CSV file.
+MOST_CELLS = 1_000_000
+MOST_ROWS = 1_048_576 - 2
+SHEETS = {
+    "impact": "cases",
+    "aggregate": "by month",
+    "seriatim": "by policy",
+    "policy_month": "policy months",
+}
+
+
+def workbook(
+    folder: Path,
+    run: Mapping[str, Any],
+    files: Sequence[Mapping[str, Any]],
+    figures: Sequence[Mapping[str, Any]],
+) -> bytes:
+    """The headline figures of a run and its tables, one sheet each, as an .xlsx file."""
+    import xlsxwriter
+
+    out = io.BytesIO()
+    options = {
+        "strings_to_formulas": False,
+        "strings_to_urls": False,
+        "strings_to_numbers": False,
+        "default_date_format": "yyyy-mm-dd",
+    }
+    with xlsxwriter.Workbook(out, options) as book:
+        bold = book.add_format({"bold": True})
+        faint = book.add_format({"font_color": "#666666"})
+        amount = book.add_format({"num_format": "#,##0.00"})
+        summary = book.add_worksheet("Results")
+        summary.set_column(0, 0, 22)
+        summary.set_column(1, 1, 22)
+        summary.set_column(2, 2, 52)
+        summary.set_column(3, 3, 20, amount)
+        facts = [
+            ("Run", run["label"]),
+            ("Run type", run_type_label(run["run_type"])),
+            ("Valuation date", run["valuation_date"]),
+            ("Currency", run.get("currency") or "Not recorded"),
+            ("Made", run["created"]),
+        ]
+        for row, (name, value) in enumerate(facts):
+            summary.write_string(row, 0, name, bold)
+            summary.write_string(row, 1, str(value))
+        row = len(facts) + 1
+        summary.write_row(row, 0, ["Product", "Case", "Figure", "Amount"], bold)
+        for item in figures:
+            for name, value in item["values"].items():
+                row += 1
+                cells = [product_label(item["product"]), item["case"], column_label(name)]
+                summary.write_row(row, 0, [*cells, "Not available" if value is None else value])
+        row += 2
+        summary.write_row(row, 0, ["Sheet", "File", "What it holds"], bold)
+        taken = {"results"}
+        for item in files:
+            if item["kind"] == "record" or Path(item["path"]).suffix not in (".csv", ".parquet"):
+                continue
+            row += 1
+            lazy = scan(folder / item["path"])
+            names = lazy.collect_schema().names()
+            height = lazy.select(pl.len()).collect().item()
+            if height > MOST_ROWS or height * len(names) > MOST_CELLS:
+                why = f"{height:,} rows are too many for a sheet. Download the file under Tables."
+                summary.write_row(row, 0, ["Not in this workbook", item["path"], why])
+                continue
+            code, case = item.get("product"), item.get("case")
+            what = " ".join(part for part in (code and product_label(code), case) if part)
+            if item["kind"] in SHEETS:
+                ending = SHEETS[item["kind"]]
+                if case and len(what) + len(ending) > 30:
+                    what = case  # the product is in the name of the file beside it
+                sheet_name = _sheet_name(what, taken, ending)
+            else:
+                sheet_name = _sheet_name(Path(item["path"]).stem, taken)
+            summary.write_row(row, 0, [sheet_name, item["path"], f"{height:,} rows"])
+            sheet = book.add_worksheet(sheet_name)
+            sheet.write_row(0, 0, [column_label(name) for name in names], bold)
+            sheet.write_row(1, 0, names, faint)
+            sheet.freeze_panes(2, 1)
+            sheet.set_column(0, len(names) - 1, 18)
+            for at, values in enumerate(lazy.collect().iter_rows(), 2):
+                sheet.write_row(at, 0, [_clean(value) for value in values])
+    return out.getvalue()
+
+
+def _sheet_name(name: str, taken: set[str], ending: str = "") -> str:
+    """A name Excel accepts: at most 31 characters, none of []:*?/\\, and not used yet.
+    A long name is cut before its ending, which says what the sheet holds."""
+    plain = "".join("-" if letter in "[]:*?/\\" else letter for letter in name).strip("' ")
+    chosen, count = f"{plain[: 30 - len(ending)].strip()} {ending}".strip(), 1
+    while chosen.casefold() in taken or not chosen:
+        count += 1
+        chosen = f"{plain[: 27 - len(ending)].strip()} {count} {ending}".strip()
+    taken.add(chosen.casefold())
+    return chosen

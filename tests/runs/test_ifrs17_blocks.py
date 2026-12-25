@@ -82,7 +82,7 @@ def test_no_window_or_thread_count_changes_a_byte(book, monkeypatch, product, ki
     expected = None
     trials = ((1, 1), (2, 4), (3, 4)) if product == "TERM" else ((1, 1), (3, 4))
     for blocks, count in trials:
-        monkeypatch.setattr(ifrs17, "_blocks_per_call", lambda *_, blocks=blocks: blocks)
+        monkeypatch.setattr(ifrs17, "_blocks_per_call", lambda *_, blocks=blocks, **__: blocks)
         set_num_threads(min(count, get_num_threads()))
         _, files = outputs(
             folder, config, f"{kind}-{blocks}-{count}", diagnostics=kind in ("policy", "detail")
@@ -99,7 +99,7 @@ def test_a_window_projects_its_blocks_in_one_call(book, monkeypatch):
     config = settings(folder, "ratio")
     counts = {}
     for blocks in (1, 2, 3):
-        monkeypatch.setattr(ifrs17, "_blocks_per_call", lambda *_, blocks=blocks: blocks)
+        monkeypatch.setattr(ifrs17, "_blocks_per_call", lambda *_, blocks=blocks, **__: blocks)
         result, _ = outputs(folder, config, f"calls-{blocks}")
         counts[blocks] = result.timings["count_projections"]
         assert result.timings["count_projected_policies"] >= POLICIES
@@ -109,10 +109,20 @@ def test_a_window_projects_its_blocks_in_one_call(book, monkeypatch):
 
 def test_the_window_shrinks_to_one_block_when_the_grids_are_large(monkeypatch):
     names = {f"grid {k}": f"column {k}" for k in range(20)}
-    default = ifrs17._window_blocks(names, 0, 372, None)
+    default = ifrs17._window_blocks(names, 372, None)
     assert default == min(get_num_threads(), stress_capital.CHUNK_BYTES // (20 * BLOCK * 372 * 8))
     monkeypatch.setattr(stress_capital, "CHUNK_BYTES", 1)
-    assert ifrs17._window_blocks(names, 0, 372, None) == 1
+    assert ifrs17._window_blocks(names, 372, None) == 1
+
+
+def test_output_totals_leave_the_window_its_blocks(book, monkeypatch):
+    asked = []
+    real = ifrs17._window_blocks
+    monkeypatch.setattr(ifrs17, "_window_blocks", lambda n, *a: asked.append(len(n)) or real(n, *a))
+    folder = book("TERM")
+    outputs(folder, settings(folder, "ratio"), "totals")
+    # A run projects about fifteen grids for each policy; its 85 output totals hold none.
+    assert asked and max(asked) < 20
 
 
 def test_scope_pin_keeps_the_checked_correlation(tmp_path):

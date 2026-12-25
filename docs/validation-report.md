@@ -16,8 +16,9 @@ AVK with your own model before you rely on the figure.
 | Saved table | Approved results of the invented demo book, which must not move unnoticed. A saved table shows that a figure has not changed, not that it is right. |
 
 The identities, limit cases and order checks of the valuation run on small random books of all 11
-products. They were run on six different random books. To try others, set `AVK_BOOK_SEEDS=7,8,9` and
-run `pytest tests/validation/test_properties.py`.
+products. They held on six different random books of each product (25 December 2026). To repeat that, set
+`AVK_BOOK_SEEDS=11,12,13,14,15,16` and run `pytest tests/validation/test_properties.py`. A rule that
+does not apply to a product is skipped.
 
 ## Published examples
 
@@ -32,7 +33,8 @@ through a complete Term run.
 ## Faults found
 
 These faults are open. Each has a test in `tests/validation/test_known_faults.py` that states the
-right behaviour. The effects are measured on the invented demo book of 10,000 policies.
+right behaviour. The effects were measured once, on the invented demo book of 10,000 policies, and no
+test repeats them.
 
 | Fault | Smallest case | Effect on the demo book |
 | --- | --- | --- |

@@ -51,5 +51,6 @@ def test_every_named_test_belongs_to_a_criterion_with_its_files() -> None:
     assert keys == {"derived_curve", "cancellation_timeout", "trace_redaction"}
     for criterion in module.CRITERIA:
         for test in criterion.tests:
-            assert (root / test.split("::")[0]).is_file()
+            file, _, name = test.partition("::")
+            assert f"def {name.partition('[')[0]}(" in (root / file).read_text("utf-8") or not name
         assert all((root / path).exists() for path in criterion.files)

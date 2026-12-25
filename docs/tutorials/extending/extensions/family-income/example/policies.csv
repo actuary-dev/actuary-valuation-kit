@@ -1,0 +1,6 @@
+Policy Number,Policy Start Date,Policy Term (Years),Premium Payment Term,Age at Policy Start,Sum Assured,Premium Amount,Premium Frequency,Distribution Channel,Gender,Smoking Status,Policy Status,IFRS_Profitability,Currency
+HAND,2023-07-01,5,5,40,1000000.0,2400.0,1,0,M,NS,1,other,INR
+MONTHLY,2024-09-01,10,10,30,500000.0,1500.0,12,1,F,NS,1,other,INR
+LIMITED,2023-03-01,15,5,50,800000.0,9000.0,1,1,M,S,1,onerous,INR
+LATER,2026-09-01,8,8,35,600000.0,1200.0,2,0,F,S,1,other,INR
+LARGE,2022-02-01,12,12,45,20000000.0,60000.0,4,0,M,NS,1,other,INR

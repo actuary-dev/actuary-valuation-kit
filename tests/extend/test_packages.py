@@ -3,11 +3,12 @@
 import json
 import sys
 
+import polars as pl
 import pytest
 
 from avk.cli import main
 from avk.extend.checks import last_report
-from avk.extend.create import BASES, new_package
+from avk.extend.create import BASES, for_product, new_package
 from avk.extend.packages import disable, enable, find_packages, on_trial, read_package
 from avk.products.registry import ProductRegistry
 from avk.runtime.errors import ConfigError
@@ -86,7 +87,8 @@ def test_every_offered_base_gives_a_package_that_reads_only_its_own_tables(base,
     settings = json.loads((folder / "example" / "run.json").read_text())
     tables = {item.logical_name for item in factory.assumption_spec().tables.values()}
     named = set(settings["Inputs"]["Replace"])
-    assert named <= tables | {factory.policy_table, "product_parameters"}
+    own = {factory.policy_table, *factory.companion_tables, "product_parameters"}
+    assert named <= tables | own
     assert settings["Products_to_run"] == ["VARIANT"]
     assert str(tmp_path) not in (folder / "example" / "run.json").read_text()
 
@@ -142,3 +144,20 @@ def test_a_trial_leaves_nothing_behind(package):
         assert "avk_ext_plain_term.factory" in sys.modules
     assert "PLAIN_TERM" not in ProductRegistry.default().codes()
     assert not [name for name in sys.modules if name.startswith("avk_ext_plain_term")]
+
+
+def test_the_starting_product_runs_on_the_same_policies_under_its_own_name(tmp_path):
+    folder = new_package(tmp_path, "variant", "UNIT_LINKED", policies=2)
+    example = folder / "example"
+    settings = json.loads((example / "run.json").read_text())
+    usual = for_product(settings, example, "UNIT_LINKED", example)
+    assert usual["Products_to_run"] == ["UNIT_LINKED"]
+    replaced = usual["Inputs"]["Replace"]
+    changed = {name for name in replaced if replaced[name] != settings["Inputs"]["Replace"][name]}
+    assert "policies_ul" in changed and "mortality" not in changed
+    for name in changed:
+        mine = pl.read_csv(example / settings["Inputs"]["Replace"][name]["Path"])
+        theirs = pl.read_csv(example / replaced[name]["Path"])
+        assert set(mine["Product Code"]) == {"VARIANT"}
+        assert set(theirs["Product Code"]) == {"UNIT_LINKED"}
+        assert mine.drop("Product Code").equals(theirs.drop("Product Code"))

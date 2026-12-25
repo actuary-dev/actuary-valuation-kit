@@ -370,7 +370,8 @@ def project(
     buffer = np.zeros(S * blocks * nout * M)
     carry: Array | None = None  # the partial of a block a batch boundary splits
     sel_out = np.full((S, nsel, P), np.nan)
-    size = request.batch_size or max(P, 1)
+    # Batches bound the grids handed over; without a grid the threads share the whole book.
+    size = (request.batch_size if ngrid else None) or max(P, 1)
     whole = None if on_batch is not None or not ngrid else np.empty((S, ngrid, P, M))
     for lo in range(0, P, size):
         hi = min(P, lo + size)

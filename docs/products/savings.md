@@ -23,10 +23,10 @@ every policy and for the book.
 
 Run the invented demo:
 
-```powershell
-uv run avk demo generate "$HOME\avk-work\demo-savings" --product NONPAR_SAVINGS --count 10000 --seed 209
-uv run avk check "$HOME\avk-work\demo-savings\valuation.json"
-uv run avk run "$HOME\avk-work\demo-savings\valuation.json"
+```sh
+uv run avk demo generate "$HOME/avk-work/demo-savings" --product NONPAR_SAVINGS --count 10000 --seed 209
+uv run avk check "$HOME/avk-work/demo-savings/valuation.json"
+uv run avk run "$HOME/avk-work/demo-savings/valuation.json"
 ```
 
 The demo folder also holds `cases.json`: a Valuation with a mortality case and a surrender
@@ -231,10 +231,10 @@ after the annuitant's death.
 
 Run the invented demo:
 
-```powershell
-uv run avk demo generate "$HOME\avk-work\demo-deferred" --product DEFERRED_ANNUITY --count 10000 --seed 209
-uv run avk check "$HOME\avk-work\demo-deferred\valuation.json"
-uv run avk run "$HOME\avk-work\demo-deferred\valuation.json"
+```sh
+uv run avk demo generate "$HOME/avk-work/demo-deferred" --product DEFERRED_ANNUITY --count 10000 --seed 209
+uv run avk check "$HOME/avk-work/demo-deferred/valuation.json"
+uv run avk run "$HOME/avk-work/demo-deferred/valuation.json"
 ```
 
 The demo folder also holds `cases.json`, with a mortality decrease (× 0.85) and a surrender

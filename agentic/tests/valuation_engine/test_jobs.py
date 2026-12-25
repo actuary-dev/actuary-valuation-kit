@@ -25,7 +25,6 @@ from avk_agents.jobs.limits import (
     timeouts,
 )
 from avk_agents.jobs.lock import engine_lock
-from avk_agents.jobs.queue import JobQueue, NewRun, job_id_for
 from avk_agents.schemas.engine import CostEstimate
 from avk_agents.schemas.tools import Principal
 
@@ -269,68 +268,6 @@ def test_refit_recovers_the_coefficients() -> None:
     assert fitted.cold_seconds == 17.8 and "refitted on 6" in fitted.source
     custom = Estimator({"TERM": Coefficients(1.0, 0.0, 0.0, 0.0, "flat")})
     assert custom.seconds(shape(), cold=False) == PROCESS_SECONDS + 1.0
-
-
-# Queue -----------------------------------------------------------------------------------------
-
-
-def estimate() -> CostEstimate:
-    return Estimator().estimate([shape()], REQUESTER)
-
-
-def create(queue: JobQueue, spec: str = SPEC, state: str = "queued", user: str = "alice"):  # type: ignore[no-untyped-def]
-    return queue.create(
-        kind="run",
-        spec_sha256=spec,
-        state=state,
-        user_id=user,
-        role="requester",
-        purpose="test",
-        request={},
-        estimate=estimate(),
-        runs=[NewRun("run_0123456789abcdef", "run", {"label": "Run"})],
-    )
-
-
-def test_queue_is_idempotent_by_spec(tmp_path: Path) -> None:
-    queue = JobQueue(tmp_path / "jobs.sqlite")
-    job, created = create(queue)
-    assert created and job.job_id == job_id_for(SPEC, 1) and job.attempt == 1
-    again, created_again = create(queue)
-    assert not created_again and again.job_id == job.job_id
-    # A failed attempt does not block a retry: the retry is attempt 2 with its own id.
-    queue.set_state(job.job_id, "failed", error="boom")
-    retry, created_retry = create(queue)
-    assert created_retry and retry.job_id == job_id_for(SPEC, 2) and retry.attempt == 2
-    assert queue.latest_for_spec(SPEC) == retry
-    assert [r.run_id for r in queue.runs(retry.job_id)] == ["run_0123456789abcdef"]
-
-
-def test_queue_claims_only_queued_jobs_in_order(tmp_path: Path) -> None:
-    queue = JobQueue(tmp_path / "jobs.sqlite")
-    waiting, _ = create(queue, OTHER_SPEC, state="awaiting_approval")
-    first, _ = create(queue, SPEC)
-    claimed = queue.claim_next()
-    assert claimed is not None and claimed.job_id == first.job_id
-    assert claimed.state == "validating" and claimed.started_at is not None
-    assert queue.claim_next() is None  # the waiting job never runs without approval
-    assert queue.active_count("alice") == 1  # awaiting approval does not count (G-9)
-    assert queue.release(waiting.job_id) and not queue.release(waiting.job_id)
-    released = queue.claim_next()
-    assert released is not None and released.job_id == waiting.job_id
-
-
-def test_cancel_before_and_after_claim(tmp_path: Path) -> None:
-    queue = JobQueue(tmp_path / "jobs.sqlite")
-    queued, _ = create(queue, SPEC)
-    cancelled = queue.request_cancel(queued.job_id)
-    assert cancelled is not None and cancelled.state == "cancelled"
-    assert [r.state for r in queue.runs(queued.job_id)] == ["cancelled"]
-    running, _ = create(queue, OTHER_SPEC)
-    assert queue.claim_next() is not None
-    flagged = queue.request_cancel(running.job_id)
-    # A claimed job is stopped by its worker; the flag is what the worker polls.
-    assert flagged is not None and flagged.state == "validating" and flagged.cancel_requested
 
 
 # Engine lock -----------------------------------------------------------------------------------

@@ -1,7 +1,8 @@
 # Invented demo basis and books
 
-These examples are invented teaching inputs, without experience calibration or
-currency-specific meaning. The generator uses the formulas below and reads the
+These examples are invented teaching inputs, without experience calibration.
+Their amounts are all labelled INR, so that runs can be compared and added; the label
+says nothing about the level of a figure. The generator uses the formulas below and reads the
 packaged stress presets. The same seed and product give identical books.
 
 Run from the project folder:
@@ -9,8 +10,8 @@ uv run python -m avk.demo.generate /tmp/demo-term --product TERM --count 10000 -
 
 PowerShell, after the environment setup in the [README](../../../README.md):
 
-```powershell
-uv run python -m avk.demo.generate "$HOME\avk-work\demo-term" --product TERM --count 10000 --seed 209
+```sh
+uv run python -m avk.demo.generate "$HOME/avk-work/demo-term" --product TERM --count 10000 --seed 209
 ```
 
 Counts 10000, 100000 and 1000000 are supported for each of the five protection product codes.

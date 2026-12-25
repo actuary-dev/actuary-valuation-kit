@@ -383,14 +383,7 @@ def release(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[str, A
     )
 
 
-def route_release(state: AnalysisState) -> str:
-    if state.get("status") == "insufficient_evidence":
-        return "finalise"
-    if state.get("pending") is not None:
-        return "release"
-    if state.get("plan") is None:
-        return "planner"
-    return "renderer"
+route_release = route_audit
 
 
 def tool_versions(items: Mapping[str, EvidenceItem]) -> dict[str, str]:

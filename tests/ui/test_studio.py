@@ -1,8 +1,12 @@
 """Valuation Studio: the product catalogue, run composition and the server's run and audit
 flows on an invented demonstration book."""
 
+import io
 import json
+import math
+import re
 import time
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -163,7 +167,7 @@ def test_unchanged_run_matches_the_engine(client: TestClient, book: Path, tmp_pa
     assert job["status"] == "completed", job.get("result")
     detail = client.get(f"/api/runs/{run_id}").json()
     assert detail["run"]["status"] == "completed"
-    assert detail["run"]["label"] == "Valuation Term"
+    assert detail["run"]["label"] == "Valuation Term, 31 Dec 2025"
     assert detail["changes"] == []
     assert detail["headline"] and detail["headline"][0]["product"] == "TERM"
     direct = tmp_path / "direct"
@@ -171,6 +175,23 @@ def test_unchanged_run_matches_the_engine(client: TestClient, book: Path, tmp_pa
     studio_output = Path(detail["run_file"]["Output_path"])
     for name in ("TERM_Base_aggregate_output.csv", "TERM_Base_seriatim_output.csv"):
         assert (studio_output / name).read_bytes() == (direct / name).read_bytes(), name
+    # The same figures as one Excel workbook, with a sheet for each table.
+    export = client.get(f"/api/runs/{run_id}/workbook")
+    assert export.status_code == 200, export.text
+    with zipfile.ZipFile(io.BytesIO(export.content)) as parts:
+        contents = parts.read("xl/workbook.xml").decode()
+        summary = parts.read("xl/worksheets/sheet1.xml").decode()
+        assert len(re.findall("<row ", parts.read("xl/worksheets/sheet3.xml").decode())) == (
+            BOOK_SIZE + 2
+        )
+    assert re.findall('<sheet name="([^"]+)"', contents) == [
+        "Results",
+        "Term Base by month",
+        "Term Base by policy",
+    ]
+    written = {float(value) for value in re.findall("<c[^>]*><v>([^<]+)</v>", summary)}
+    for value in detail["headline"][0]["values"].values():
+        assert any(math.isclose(value, cell, rel_tol=1e-14) for cell in written)
 
 
 def test_edited_run_and_audit_workbook(client: TestClient) -> None:

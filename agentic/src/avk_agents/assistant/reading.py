@@ -5,9 +5,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
+import anyio
 from avk import api
 
-from . import cards, changes
+from . import cards, changes, meaning
 from .cards import Json, Measure, NotFound
 from .specs import (
     Context,
@@ -15,6 +16,7 @@ from .specs import (
     ListRuns,
     NoArgs,
     OneRun,
+    ParameterArgs,
     ProductArgs,
     Result,
     RunArgs,
@@ -30,6 +32,33 @@ MODELS = {"GMM": "general measurement model", "VFA": "variable fee approach"}
 def listed(items: list[str]) -> str:
     """ "a, b and c"."""
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _plain(words: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", words.lower()).strip()
+
+
+def _shown(parameter: str) -> str:
+    """`prudent_margin_lapse` as "Prudent margin lapse"; a name in words stays as it is."""
+    if " " in parameter:
+        return parameter
+    return parameter[:1].upper() + parameter[1:].replace("_", " ")
+
+
+def _some(names: list[str], most: int = 4) -> str:
+    more = len(names) - most
+    return "; ".join(names[:most]) + (f"; and {more} more" if more > 0 else "")
+
+
+OWN = "Import my own policies"  # a button, and a request like any other
+
+
+class NoBook(NotFound):
+    """Nothing here can be valued yet, for this product or at all."""
+
+    def __init__(self, message: str, product: str | None) -> None:
+        super().__init__(message)
+        self.product = product
 
 
 class Reader:
@@ -51,13 +80,36 @@ class Reader:
         names = ", ".join(info["label"] for info in known.values())
         raise NotFound(f"Which product? The Studio has: {names}.")
 
+    async def _open_product(self, words: str | None, context: Context) -> Json:
+        """The product named, else the one on the page, in the open run or in every book."""
+        if words is None:
+            words = context.product
+        if words is None and context.run_id:
+            words = (await self.studio.run(context.run_id))["run"]["products"][0]
+        if words is None:
+            books = [context.workspace_id] if context.workspace_id else []
+            books = books or [book["id"] for book in await self.studio.books()]
+            files = [file for book in books for file in await self.studio.run_files(book)]
+            held = {code for file in files for code in file.get("products") or ()}
+            words = held.pop() if len(held) == 1 else None
+        return await self._product(words)
+
+    def steps_ends(self, run_id: str | None) -> Json | None:
+        """Set for a run that only splits the change between two others: it is never what
+        `latest` or `previous` means."""
+        return None
+
     async def _run_id(self, words: str | None, context: Context, fallback: str | None) -> str:
         runs = await self.studio.runs()
-        done = [run for run in runs if run["status"] == "completed"]
+        done = [r for r in runs if r["status"] == "completed" and not self.steps_ends(r["id"])]
         if not done:
             raise NotFound("There are no finished runs yet. Ask me to run a book first.")
         words = (words or fallback or "").strip()
         lowered = words.lower()
+        if re.fullmatch(r"(?:it|this|that|current|open)(?: (?:run|one))?", lowered):
+            lowered = words = context.run_id or ""
+        if re.fullmatch(r"(?:the )?(?:previous|one before|run before)(?: (?:run|one))?", lowered):
+            lowered = "previous"
         if lowered in ("", "latest", "last", "newest"):
             return str(done[0]["id"])
         if lowered == "previous":
@@ -78,7 +130,7 @@ class Reader:
         """The book, run file and product a run is about."""
         books = await self.studio.books()
         if not books:
-            raise NotFound("There is no book of policies yet. Ask me to make a demo book.")
+            raise NoBook("You have no policies here yet.", args.product)
         wanted = args.product
         if wanted:
             wanted = (await self._product(wanted))["code"]
@@ -113,8 +165,10 @@ class Reader:
                 held = item["products"]
                 code = wanted or (context.product if context.product in held else held[0])
                 return book, item["file"], (await self.studio.products())[str(code)]
-        name = (await self._product(wanted))["label"] if wanted else "that"
-        raise NotFound(f"No book has a valuation of {name}. Ask me to make a demo book of it.")
+        name = (await self._product(wanted))["label"] if wanted else "these policies"
+        if named or args.run_file:
+            raise NotFound(f"I found no valuation of {name} there. Ask me to list your books.")
+        raise NoBook(f"None of your books has a valuation of {name}.", wanted)
 
     async def _name(self, run_id: str) -> str:
         return next((r["label"] for r in await self.studio.runs() if r["id"] == run_id), run_id)
@@ -193,19 +247,26 @@ class Reader:
                 cards.source(run_id, line["file"], None, line["step"], line["case"] or "")
             ]
             shown_cards.append(held)
-        say = (
-            f"{meta['label']} is a {api.run_type_label(meta['run_type']).lower()} run "
-            f"at {meta['valuation_date']}. "
-            + (
-                "It changed nothing in the book."
-                if not detail["changes"]
-                else "It changed the book's inputs."
-            )
-        )
+        say = f"{meta['label']}: {self._main(detail)}"
         return Result(say, shown_cards[:4])
 
+    @staticmethod
+    def _main(detail: Json) -> str:
+        """The leading result of a run in a sentence."""
+        meta, lines = detail["run"], detail["headline"]
+        if not lines:
+            return f"valued at {meta['valuation_date']}, with no summary figures."
+        line = lines[0]
+        known = cards.measures(line["product"], meta["run_type"])
+        lead = cards.pick(None, list(line["values"]), known)
+        whose = f" of {api.product_label(line['product'])}" if len(meta["products"]) > 1 else ""
+        case = f' in the case "{line["case"]}"' if line["case"] not in (None, "Base") else ""
+        value = cards.money(line["values"][lead.name], lead.unit(meta["currency"]))
+        changed = " This run used changed inputs." if detail["changes"] else ""
+        return f"{lead.label}{whose}{case} is {value} at {meta['valuation_date']}.{changed}"
+
     async def describe_product(self, args: ProductArgs, context: Context) -> Result:
-        info = await self._product(args.product)
+        info = await self._open_product(args.product, context)
         known = cards.measures(info["code"])
         rows = [
             {"name": item["name"], "about": item["category"]}
@@ -214,14 +275,44 @@ class Reader:
         names = [
             known[n].label if n in known else api.column_label(n) for n in info["headline_metrics"]
         ]
+        changed = listed([changes.FAMILIES[n][0].lower() for n in info["supported_shocks"]])
         say = (
-            f"{info['label']} is a {info['family']} product. IFRS 17 measures it with the "
+            f"IFRS 17 measures {info['label']} with the "
             f"{MODELS.get(info['measurement_model'], info['measurement_model'])}. "
-            f"You can change {listed(info['supported_shocks'])}. "
-            f"Its main results are: {'; '.join(names)}."
+            f"A run projects each policy month by month, with the rates in the input tables "
+            f"shown here and {len(info['parameters'])} parameters, and adds the policies up. "
+            f"You can change {changed}. "
+            f"Its main results are: {'; '.join(names)}.\n\n{meaning.links(info['code'])}"
         )
         columns = (("name", "Input table", "text"), ("about", "Holds", "text"))
         return Result(say, [cards.table(f"{info['label']}: input tables", columns, rows)])
+
+    async def explain_parameters(self, args: ParameterArgs, context: Context) -> Result:
+        info = await self._open_product(args.product, context)
+        used = await anyio.to_thread.run_sync(meaning.goes_into, info)
+        if args.parameter:
+            words = _plain(args.parameter)
+            used = {name: into for name, into in used.items() if words in _plain(name)}
+            if not used:
+                raise NotFound(
+                    f'{info["label"]} has no parameter like "{args.parameter}". '
+                    "Ask what each parameter does to see them all."
+                )
+        rows = [
+            {
+                "name": _shown(name),
+                "into": _some(into) if into else "Not read by the formulas of a valuation",
+            }
+            for name, into in used.items()
+        ]
+        without = " The others are read by another run type, or before the run starts."
+        say = (
+            f"These are the parameters of {info['label']} and the results each goes into first, "
+            f"read from the formulas.{'' if all(used.values()) else without} "
+            f"Change their values on the Product page.\n\n{meaning.links(info['code'])}"
+        )
+        columns = (("name", "Parameter", "text"), ("into", "Goes into", "text"))
+        return Result(say, [cards.table(f"{info['label']}: parameters", columns, rows)])
 
     async def show_table(self, args: TableArgs, context: Context) -> Result:
         book, run_file, info = await self._book(
@@ -367,4 +458,10 @@ class Reader:
                 if other is None:
                     target["run_id"] = await self._run_id("previous", context, None)
                 target["other_run_id"] = await self._run_id(other, context, None)
+        if args.export and args.screen == "results":
+            return Result(
+                "Opening the results. Press Excel at the top of that page: the file holds the "
+                "figures and tables of this run.",
+                open=target,
+            )
         return Result("Opening it now.", open=target)

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { Part } from "@/lib/questions";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { Setup, TableEdit } from "@/api/types";
 
@@ -56,6 +57,9 @@ interface StudioState {
   auditRun: string | null;
   /** The table of the open run to show first, as when a figure is followed to its source. */
   openTable: string | null;
+  /** The part of a run to show once, when a question asked for just that. */
+  part: Part | null;
+  auditPolicy: string | null;
   setWorkspace: (workspace: string | null, runFile?: string | null) => void;
   setRunFile: (runFile: string | null) => void;
   setTheme: (theme: Theme) => void;
@@ -66,6 +70,8 @@ interface StudioState {
   setCompare: (pair: [string | null, string | null]) => void;
   setAuditRun: (id: string | null) => void;
   setOpenTable: (table: string | null) => void;
+  setPart: (part: Part | null) => void;
+  setAuditPolicy: (policy: string | null) => void;
   mark: (key: string, saved: Saved, draft?: Draft) => void;
   /** Forget every draft and what was being worked on, as when the session ends. */
   forget: () => void;
@@ -103,6 +109,8 @@ export const useStudio = create<StudioState>()(
       compare: [null, null],
       auditRun: null,
       openTable: null,
+      part: null,
+      auditPolicy: null,
       setWorkspace: (workspace, runFile = null) => set({ workspace, runFile }),
       setRunFile: (runFile) => set({ runFile }),
       setTheme: (theme) => {
@@ -135,6 +143,8 @@ export const useStudio = create<StudioState>()(
       setCompare: (compare) => set({ compare }),
       setAuditRun: (auditRun) => set({ auditRun }),
       setOpenTable: (openTable) => set({ openTable }),
+      setPart: (part) => set({ part }),
+      setAuditPolicy: (auditPolicy) => set({ auditPolicy }),
     }),
     {
       // What is open survives a reload of this tab. It holds names of books and runs, so it

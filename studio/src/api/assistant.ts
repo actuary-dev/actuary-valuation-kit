@@ -61,6 +61,7 @@ export type AnswerCard =
   | CardBase<"comparison", { rows: { label: string; a: number | null; b: number | null; change: number | null; change_pct: number | null }[]; a_label: string; b_label: string }>
   | CardBase<"waterfall" | "sensitivity", { start?: Bar | number | null; end?: Bar | number | null; bars: Bar[] }>
   | CardBase<"table", { columns: { key: string; label: string; format?: string | null }[]; rows: (Record<string, unknown> | unknown[])[] }>
+  | CardBase<"report", { url: string; download_url: string; file_name?: string; summary?: string; policies_named?: number; pack_id?: string | null; worded_by_model?: boolean }>
   | CardBase<"series", { x: (number | string)[]; lines: { label: string; values: (number | null)[] }[] }>;
 
 export type AssistantEvent =
@@ -109,7 +110,7 @@ export async function stream(path: string, init: RequestInit, on: (event: Assist
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     connection.silent();
-    throw new ApiError("The studio is not answering.", OFFLINE);
+    throw new ApiError("The studio is not answering. Check that it is still running, then try again.", OFFLINE);
   }
   if (response.status === 401) connection.locked();
   else connection.answered();

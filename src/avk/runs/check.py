@@ -155,7 +155,7 @@ def output_factory(code: str, run_type: str) -> ProductFactory:
             IfrsCriticalIllnessFactory,
             IfrsDisabilityFactory,
         )
-        from avk.products.term.factory import IfrsTermFactory
+        from avk.products.term.factory import IfrsTermFactory, TermFactory, measured
         from avk.products.unit_linked.factory import IfrsUnitLinkedFactory
 
         factories: dict[str, type[ProductFactory]] = {
@@ -168,6 +168,9 @@ def output_factory(code: str, run_type: str) -> ProductFactory:
         }
         if code in factories:
             return factories[code]()
+        factory = ProductRegistry.default().for_code(code)
+        # A product made from term is measured on its own formulas, as term is on its own.
+        return measured(factory) if isinstance(factory, TermFactory) else factory
     return ProductRegistry.default().for_code(code)
 
 
@@ -342,7 +345,8 @@ def _check_runoff(factory: ProductFactory, report: CheckReport) -> None:
             points,
             steps,
             months,
-            required=factory.code in horizon.REQUIRED,
+            made_from=factory.made_from,
+            required=factory.made_from in horizon.REQUIRED,
             valuation_date=valuation,
         )
     if _COMPLETE_RUNOFF.get():

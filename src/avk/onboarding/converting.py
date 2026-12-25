@@ -357,7 +357,11 @@ def convert(
                 )
             reject("code has no mapping", name, cells.is_not_null() & value.is_null())
             if f.kind == "code":
-                reject("negative or zero value", name, _domain(contract.product, f, value))
+                reject(
+                    "negative or zero value",
+                    name,
+                    _domain(contract.made_from or contract.product, f, value),
+                )
         else:
             original = _number_values(raw[name], m, source.numeric_mask(m.source))
             value = original
@@ -401,7 +405,11 @@ def convert(
                     "kept age nearest birthday for review",
                     review=True,
                 )
-            reject("negative or zero value", name, _domain(contract.product, f, value))
+            reject(
+                "negative or zero value",
+                name,
+                _domain(contract.made_from or contract.product, f, value),
+            )
             if f.whole:
                 whole = value == value.floor()
                 reject("not a whole number", name, ~whole)
@@ -414,7 +422,7 @@ def convert(
     terms = (
         "Premium Payment Term",
         "Deferral Period (Years)"
-        if contract.product == "DEFERRED_ANNUITY"
+        if (contract.made_from or contract.product) == "DEFERRED_ANNUITY"
         else "Policy Term (Years)",
     )
     if all(name in values for name in terms):

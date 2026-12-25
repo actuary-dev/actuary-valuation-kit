@@ -18,7 +18,7 @@ TEXT = {".css", ".html", ".js", ".json", ".map", ".svg", ".txt"}
 
 
 def _content(name: str, data: bytes) -> bytes:
-    return data.replace(b"\r\n", b"\n") if Path(name).suffix in TEXT else data
+    return data.replace(b"\r", b"") if Path(name).suffix in TEXT else data
 
 
 def differences(shipped: Mapping[str, bytes], built: Mapping[str, bytes]) -> list[str]:

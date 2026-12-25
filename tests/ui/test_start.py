@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import signal
 import socket
 import sys
 import urllib.error
@@ -49,6 +50,45 @@ def test_a_busy_port_is_named_and_the_usual_one_falls_back(monkeypatch: pytest.M
         assert start.free_port(None) not in (0, busy)
 
 
+def test_the_port_of_a_studio_that_just_stopped_is_free_again() -> None:
+    with socket.create_server((start.HOST, 0)) as server:
+        port = server.getsockname()[1]
+        with socket.create_connection((start.HOST, port)) as visitor:
+            server.accept()[0].close()  # the side that closes first keeps the port for a while
+            assert visitor.recv(1) == b""
+    assert start.free_port(port) == port
+
+
+def test_a_closed_terminal_or_a_kill_ends_as_ctrl_c_does() -> None:
+    before = signal.getsignal(signal.SIGTERM)
+    for name in ("SIGTERM", "SIGHUP"):  # Windows has no SIGHUP
+        if number := getattr(signal, name, None):
+            with pytest.raises(KeyboardInterrupt), start._ends_as_on_ctrl_c():
+                signal.raise_signal(number)
+    assert signal.getsignal(signal.SIGTERM) == before
+
+
+def test_a_signal_that_nohup_ignores_stays_ignored() -> None:
+    before = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    try:
+        with start._ends_as_on_ctrl_c():
+            signal.raise_signal(signal.SIGTERM)
+            assert signal.getsignal(signal.SIGTERM) == signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGTERM, before)
+
+
+def test_a_terminal_without_a_screen_gets_the_address_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    opened: list[str] = []
+    monkeypatch.setattr(start.webbrowser, "open", lambda url: opened.append(url) is None)
+    monkeypatch.setattr(start.sys, "platform", "linux")
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", "BROWSER"):
+        monkeypatch.delenv(name, raising=False)
+    assert not start._open("http://a") and not opened
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    assert start._open("http://b") and opened == ["http://b"]
+
+
 def test_a_record_of_a_stopped_studio_is_ignored(tmp_path: Path) -> None:
     assert start.running(tmp_path) is None
     record = {"port": start.free_port(None), "pid": 1}
@@ -78,6 +118,7 @@ def test_a_server_that_is_no_studio_is_replaced(
         yield "The third", ["-c", SERVER, str(port), str(home)]
 
     monkeypatch.setattr(start, "servers", servers)
+    monkeypatch.setattr(start, "PORT", 0)  # any free one: a Studio of the developer may use 8765
     said: list[str] = []
     port = start.free_port(None)
     with start.studio(tmp_path, port, assistant=True, say=said.append) as (process, client):
@@ -170,7 +211,7 @@ def test_the_studio_starts_and_the_address_opens_it(
         return int(wait(process, timeout))
 
     wait = start.subprocess.Popen.wait
-    monkeypatch.setattr(start.webbrowser, "open", browser)
+    monkeypatch.setattr(start, "_open", browser)
     monkeypatch.setattr(start.subprocess.Popen, "wait", interrupted)
     options = ("--home", str(tmp_path), "--no-demo", "--no-assistant")
     assert start.start_command(arguments(*options)) == 0
@@ -178,6 +219,8 @@ def test_the_studio_starts_and_the_address_opens_it(
     assert len(opened) == 1 and opened[0] in text
     assert "Ctrl+C stops the Studio" in text and "Your work is saved" in text
     assert sys.executable not in text
+    log = (tmp_path / "logs" / "start.log").read_text(encoding="utf-8")
+    assert "Valuation Studio" in log and opened[0].split("key=")[1] not in log
 
 
 def test_connect_without_the_agent_layer_says_how_to_install_it(

@@ -12,9 +12,9 @@ class DecreasingTermFactory(TermFactory):
     code = "DECREASING_TERM"
     definition_class = DecreasingTerm
     capabilities = Capabilities(
-        {"Valuation": ("reserving", "be"), "Cases": ("reserving", "be")},
+        {"Valuation": ("reserving", "be"), "Cases": ("reserving", "be"), "IFRS17": ("be",)},
         bases=("reserving", "be"),
-        note="a product package supports valuations and cases",
+        note="a product package supports valuations, cases and IFRS 17",
     )
 
     def output_schema(self, run_type: str) -> OutputSchema:

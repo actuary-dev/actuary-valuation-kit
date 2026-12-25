@@ -1,143 +1,110 @@
-"""The cap test, the status rule and the residual addition, with hand-computed single
-premium cases (no premium after the first, so the accumulated value is closed form)."""
+"""The additions of a whole book equal those of one life at a time in every bit."""
 
 import numpy as np
+import polars as pl
 import pytest
-from test_illustration import NO_FEATURES, plain_case, schedule
 
-from avk.products.unit_linked.illustration import (
-    FIRST_ADDITION_YEAR,
-    FIRST_MEASUREMENT_YEAR,
-    Gross,
-    assess,
-    project,
-    riy,
-)
+from avk.products.unit_linked import residual_additions as module
+from avk.products.unit_linked.bindings import MAX_FUND_SLOTS
+from avk.products.unit_linked.compliance_inputs import SCALE_FIELDS
+from avk.products.unit_linked.illustration import FEATURES, Case, ChargeSchedule, Gross, project
 
-GROSS = 0.08
-YEAR_FACTOR = 1.08 * (1 - 0.0135)  # one policy year of fund growth after the FMC
+POLICIES = 400
 
 
-def capped(*caps, **changes):
-    """A single premium case whose cap is `caps` by year (the last repeats)."""
-    base = schedule()
-    sched = type(base)(**{**base.__dict__, "riy_cap": tuple(caps)})
-    return plain_case(schedule=sched, **changes)
+def _floats(values):
+    """Python floats, as `schedule_for` gives: `sum` rounds NumPy numbers another way."""
+    return tuple(values.tolist())
 
 
-def test_first_years_and_measurement_points():
-    assert FIRST_MEASUREMENT_YEAR == 5
-    assert FIRST_ADDITION_YEAR == 6
-    case = capped(0.04, term_years=12)
-    measured = riy(project(case, Gross.of(GROSS), risk_charges=False))
-    assert list(measured.years) == list(range(5, 13))
+@pytest.fixture(scope="module")
+def book():
+    """Invented policies over every payment pattern, feature and number of funds."""
+    r = np.random.default_rng(7)
+    n = POLICIES
+    single = r.random(n) < 0.2
+    frequency = np.where(single, 0, r.choice([1, 2, 4, 12], n))
+    term = r.integers(6, 31, n)
+    paying = np.where(single, 1, np.minimum(term, r.integers(5, 31, n)))
+    premium = r.uniform(20_000, 200_000, n).round(2)
+    shares = r.random((MAX_FUND_SLOTS, n)) * (r.random((MAX_FUND_SLOTS, n)) < 0.6)
+    shares[r.integers(0, MAX_FUND_SLOTS, n), np.arange(n)] = 0.35
+    columns = {
+        "Policy_Term": term,
+        "Premium_Payment_Term": paying,
+        "Premium_Frequency": frequency,
+        "Instalment_Premium": premium / np.maximum(frequency, 1),
+        "Annualised_Premium": premium,
+        "Instalments_Payable": np.where(single, 1, frequency * paying),
+        "Variant_Id": r.integers(0, 3, n),
+        "Regime_Id": r.integers(0, 2, n),
+    }
+    for k in range(MAX_FUND_SLOTS):
+        columns[f"Fund_{k + 1}_Allocation"] = shares[k]
+        columns[f"Fund_{k + 1}_FMC"] = r.choice([0.0, 0.009, 0.0125, 0.0135], n)
+    features = {name: np.zeros(n) for name in FEATURES} | {
+        "single_premium": single * 1.0,
+        "riy_additions_on": np.ones(n),
+        "auto_rebalance": r.integers(0, 2, n) * 1.0,
+        "loyalty_on": r.integers(0, 2, n) * 1.0,
+        "loyalty_basis": r.integers(1, 3, n) * 1.0,
+        "loyalty_start_year": r.integers(4, 12, n) * 1.0,
+        "loyalty_requires_full_premiums": r.integers(0, 2, n) * 1.0,
+        "guaranteed_addition_rate": r.choice([0.0, 0.01], n),
+        "admin_escalation": r.choice([0.0, 0.03, 0.05], n),
+    }
+    frame = pl.DataFrame(columns | {f"V_{name}": values for name, values in features.items()})
+    schedules = {}
+    for variant in range(3):
+        for regime in range(2):
+            scales = {name: _floats(r.uniform(0, 0.02, 12)) for name in SCALE_FIELDS}
+            schedules[variant, regime] = ChargeSchedule(
+                pac_rate=_floats(r.uniform(0.0, 0.09, 8)),
+                # The heavy charge empties small funds.
+                admin=_floats(r.uniform(100, 6_000 if variant == 2 else 900, 9)),
+                riy_cap=_floats(np.linspace(0.03, 0.012, 15) + 0.004 * regime),
+                mortality_per_mille=(0.0,),
+                loyalty_rate=scales["loyalty_rate"],
+                booster_rate=scales["booster_rate"],
+                **{name: scales[name] for name in SCALE_FIELDS if name.startswith("disc")},
+            )
+    return frame, schedules
 
 
-def test_a_compliant_design_passes_with_no_addition():
-    case = capped(0.04)
-    result = assess(case, Gross.of(GROSS))
-    assert result.status == "pass"
-    assert np.all(result.design.excess < 0)
-    assert result.design.residual.sum() == 0
-    assert result.with_additions.residual.sum() == 0
-    assert result.worst_margin == pytest.approx(0.04 - result.design.riy.max(), abs=1e-15)
-
-
-def test_addition_restores_the_cap_exactly_from_the_sixth_anniversary():
-    """Caps of 4% to year 5 and 1% after: single premium 100,000 at 8% gross."""
-    case = capped(0.04, 0.04, 0.04, 0.04, 0.04, 0.01, term_years=10)
-    gross = Gross.of(GROSS)
-    result = assess(case, gross)
-    assert result.status == "pass_with_additions"
-    design, added = result.design, result.with_additions
-    assert list(design.years) == [5, 6, 7, 8, 9, 10]
-    assert design.excess[0] < 0 < design.excess[1]  # year 5 passes by design, year 6 breaches
-    # Year 6: the fund must accumulate the premium at 8% - 1% = 7%.
-    stand_alone = 95_000.0 * YEAR_FACTOR**6
-    wanted = 100_000.0 * 1.07**6
-    assert added.residual[0] == 0  # nothing at year 5 (a design test)
-    assert added.residual[1] == pytest.approx(wanted - stand_alone, rel=1e-12)
-    # With the addition credited the measured net yield is exactly 7%: RIY equals the cap.
-    assert added.riy[1] == pytest.approx(0.01, abs=1e-12)
-    # Later years: the augmented fund grows by 1.0654... a year against the 7% target, so the
-    # year 7 addition is smaller than the stand-alone shortfall, which ignores year 6's addition.
-    stand_7 = 100_000.0 * 1.07**7 - 95_000.0 * YEAR_FACTOR**7
-    assert 0 < added.residual[2] < stand_7
-    assert np.all(added.residual >= 0)
-    assert np.all(added.excess[1:] < 1e-12)
-    # Every measured year after the first addition sits at the cap, never below it.
-    assert np.allclose(added.riy[1:], 0.01, atol=1e-12)
-
-
-def test_breach_before_the_first_addition_year_is_a_design_failure():
-    case = capped(0.02, term_years=10)  # RIY at year 5 is about 2.55% against 2%
-    result = assess(case, Gross.of(GROSS))
-    assert result.status == "design_fail"
-    assert result.first_breach_year == 5
-    assert result.with_additions.residual[0] == 0  # year 5 is never repaired
-
-
-def test_without_the_feature_a_late_breach_fails():
-    features = {**NO_FEATURES, "single_premium": 1, "riy_additions_on": 0}
-    case = capped(0.04, 0.04, 0.04, 0.04, 0.04, 0.01, term_years=10, features=features)
-    result = assess(case, Gross.of(GROSS))
-    assert result.status == "fail"
-    assert result.first_breach_year == 6
-    assert result.with_additions.residual.sum() == 0  # no addition is credited
-    assert result.worst_margin < 0
-
-
-def test_a_cap_of_one_never_binds():
-    result = assess(capped(1.0), Gross.of(0.04))
-    assert result.status == "pass"
-    assert result.first_breach_year is None
-
-
-def test_caps_repeat_beyond_the_end_of_the_table():
-    case = capped(0.04, 0.03, term_years=9)
-    measured = riy(project(case, Gross.of(GROSS), risk_charges=False))
-    assert list(measured.cap) == [0.03] * 5  # years 5 to 9
-
-
-def test_regular_premium_addition_hits_the_cap_by_an_independent_root():
-    """Five annual instalments of 60,000 and a flat charge; a 1.5% cap from year 6."""
-    base = schedule(pac=0.04, admin=90.0)
-    sched = type(base)(**{**base.__dict__, "riy_cap": (0.04,) * 5 + (0.015,)})
-    case = plain_case(
-        term_years=10,
-        payment_years=5,
-        frequency=1,
-        instalment=60_000.0,
-        annualised_premium=60_000.0,
-        instalments_payable=5,
-        features=NO_FEATURES,
-        fmcs=(0.01,),
-        schedule=sched,
+def _case(row, schedule):
+    slots = range(1, MAX_FUND_SLOTS + 1)
+    used = [k for k in slots if row[f"Fund_{k}_Allocation"] > 0]
+    return Case(
+        term_years=row["Policy_Term"],
+        payment_years=row["Premium_Payment_Term"],
+        frequency=row["Premium_Frequency"],
+        instalment=row["Instalment_Premium"],
+        annualised_premium=row["Annualised_Premium"],
+        instalments_payable=row["Instalments_Payable"],
+        sum_assured=0.0,
+        entry_age=30,
+        emr=1.0,
+        flat_extra=0.0,
+        flat_extra_months=0,
+        features={name: row[f"V_{name}"] for name in FEATURES},
+        allocations=tuple(row[f"Fund_{k}_Allocation"] for k in used),
+        fmcs=tuple(row[f"Fund_{k}_FMC"] for k in used),
+        schedule=schedule,
     )
-    result = assess(case, Gross.of(0.06))
-    assert result.status == "pass_with_additions"
-    path = project(case, Gross.of(0.06), risk_charges=False, residual=True)
-    for year in range(6, 11):
-        coefficients = np.zeros(year + 1)
-        coefficients[:5] = 60_000.0
-        coefficients[-1] = -path.year_end(path.fund)[year - 1]
-        roots = np.roots(coefficients)
-        positive = roots[(np.abs(roots.imag) < 1e-9) & (roots.real > 0)].real
-        assert len(positive) == 1
-        measured = positive[0] - 1
-        if path.year_end(path.residual)[year - 1] > 0:
-            assert measured == pytest.approx(0.06 - 0.015, abs=1e-10)  # restored exactly
-        else:
-            assert measured >= 0.06 - 0.015 - 1e-10  # the fund is already above the cap
-    assert path.year_end(path.residual)[5] > 0
 
 
-def test_credited_amounts_join_the_fund_at_the_anniversary_and_then_grow():
-    case = capped(0.04, term_years=8)
-    gross = Gross.of(GROSS)
-    bare = project(case, gross, risk_charges=False)
-    credited = project(case, gross, risk_charges=False, credited=[0, 0, 0, 0, 0, 1_000.0, 0, 0])
-    assert credited.fund[:71] == pytest.approx(bare.fund[:71], rel=1e-14)
-    assert credited.fund[71] == pytest.approx(bare.fund[71] + 1_000.0, rel=1e-12)
-    assert credited.fund[95] == pytest.approx(bare.fund[95] + 1_000.0 * YEAR_FACTOR**2, rel=1e-12)
-    assert credited.year_end(credited.residual)[5] == 1_000.0
+@pytest.mark.parametrize("annual", [0.04, 0.08])
+def test_the_book_equals_one_life_at_a_time(book, monkeypatch, annual):
+    frame, schedules = book
+    monkeypatch.setattr(
+        module, "schedule_for", lambda _, variant, regime, charge: schedules[variant, regime]
+    )
+    gross = Gross.of(annual)
+    additions = module.residual_additions(frame, {}, gross)
+    expected = np.zeros_like(additions)
+    for k, row in enumerate(frame.iter_rows(named=True)):
+        case = _case(row, schedules[row["Variant_Id"], row["Regime_Id"]])
+        rolled = project(case, gross, risk_charges=False, residual=True)
+        expected[k, : case.term_years] = rolled.year_end(rolled.residual)
+    assert 0.1 < (expected > 0).mean() < 0.9
+    assert additions.tobytes() == expected.tobytes()

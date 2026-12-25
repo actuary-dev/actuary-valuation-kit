@@ -27,6 +27,7 @@ their references), so the rows of one projection column share one compiled formu
 """
 
 import math
+import operator
 import posixpath
 import re
 import zipfile
@@ -270,30 +271,22 @@ def _compare(a: _Any, b: _Any) -> int | ExcelError:
     return 0 if a == b else (-1 if a < b else 1)  # type: ignore[operator]
 
 
-_COMPARE_TESTS: Final[dict[str, Callable[[int], bool]]] = {
-    "=": lambda c: c == 0,
-    "<>": lambda c: c != 0,
-    "<": lambda c: c < 0,
-    "<=": lambda c: c <= 0,
-    ">": lambda c: c > 0,
-    ">=": lambda c: c >= 0,
-}
-_FLOAT_TESTS: Final[dict[str, Callable[[float, float], bool]]] = {
-    "=": lambda x, y: x == y,
-    "<>": lambda x, y: x != y,
-    "<": lambda x, y: x < y,
-    "<=": lambda x, y: x <= y,
-    ">": lambda x, y: x > y,
-    ">=": lambda x, y: x >= y,
+_TESTS: Final[dict[str, Callable[[float, float], bool]]] = {
+    "=": operator.eq,
+    "<>": operator.ne,
+    "<": operator.lt,
+    "<=": operator.le,
+    ">": operator.gt,
+    ">=": operator.ge,
 }
 
 
 def _comparison(op: str) -> Callable[[_Any, _Any], Value]:
-    test = _COMPARE_TESTS[op]
+    test = _TESTS[op]
 
     def scalar(a: _Any, b: _Any) -> Value:
         c = _compare(a, b)
-        return c if type(c) is ExcelError else test(c)  # type: ignore[arg-type]
+        return c if type(c) is ExcelError else test(c, 0)  # type: ignore[arg-type]
 
     return scalar
 
@@ -308,14 +301,8 @@ def _concat(a: _Any, b: _Any) -> Value:
     return x + y  # type: ignore[operator]
 
 
-def _negate(a: _Any) -> Value:
-    x = a if type(a) is float else _num(a)
-    return x if type(x) is ExcelError else -x  # type: ignore[operator]
-
-
-def _percent(a: _Any) -> Value:
-    x = a if type(a) is float else _num(a)
-    return x if type(x) is ExcelError else x / 100  # type: ignore[operator]
+_negate = _numeric1(operator.neg)
+_percent = _numeric1(lambda x: x / 100)
 
 
 def _not(a: _Any) -> Value:
@@ -327,12 +314,8 @@ def _isnumber(a: _Any) -> Value:
     return type(a) is float
 
 
-def _int(x: float) -> Value:
-    return float(math.floor(x))
-
-
 SCALAR1: Final[dict[str, Callable[[_Any], Value]]] = {
-    "INT": _numeric1(_int),
+    "INT": _numeric1(lambda x: float(math.floor(x))),
     "ABS": _numeric1(abs),
     "EXP": _numeric1(_k_exp),
     "LN": _numeric1(_k_ln),
@@ -381,7 +364,8 @@ def _lift(fn: Callable[..., Value], *args: _Any) -> Arr:
     w = max(s[1] for s in shapes)
     if len(args) == 1 and type(args[0]) is Arr:
         return Arr([[fn(x) for x in row] for row in args[0].rows])
-    if len(args) == 2 and shapes[0] == shapes[1] == (h, w):
+    # A one-cell area has the shape of a scalar, so the shape alone does not make both arrays.
+    if len(args) == 2 and shapes[0] == shapes[1] and all(type(a) is Arr for a in args):
         a, b = args
         return Arr(
             [
@@ -700,8 +684,8 @@ class Workbook:
         inputs = self._inputs[si]
         formulas = self._formulas[si]
         covered: set[int] = set()
-        shared: dict[str, tuple[str, int, int]] = {}
-        pending_shared: list[tuple[int, int, str]] = []
+        shared: dict[str, _Shape] = {}  # a group's master formula
+        children: list[tuple[int, int, str]] = []
         row = 0
         col = 0
         c_tag, row_tag, f_tag, v_tag, is_tag = (
@@ -744,14 +728,8 @@ class Workbook:
                 elif kind == "shared":
                     group = f.get("si", "")
                     if text:
-                        shared[group] = (text, row, col)
-                    if group in shared:
-                        master, mr, mc = shared[group]
-                        # The child's formula is the master's shape at the child's cell.
-                        encoded = _encode(master, mr, mc)
-                        formulas[key] = (self._shape_encoded(si, encoded), row, col, False, 0, 0)
-                    else:
-                        pending_shared.append((row, col, group))
+                        shared[group] = self._shape(si, text, row, col)
+                    children.append((row, col, group))
                 elif text:
                     formulas[key] = (self._shape(si, text, row, col), row, col, False, 0, 0)
             elif key not in covered:
@@ -759,12 +737,10 @@ class Workbook:
                 if value is not None:
                     inputs[key] = value
             elem.clear()
-        for r, c, group in pending_shared:
+        for r, c, group in children:
             if group not in shared:
                 raise FormulaError(f"{self._sheets[si]}: shared formula {group} has no master")
-            master, mr, mc = shared[group]
-            shape = self._shape_encoded(si, _encode(master, mr, mc))
-            formulas[r << SHIFT | c] = (shape, r, c, False, 0, 0)
+            formulas[r << SHIFT | c] = (shared[group], r, c, False, 0, 0)
 
     @staticmethod
     def _cell_value(elem: ET.Element, v_tag: str, is_tag: str, strings: Sequence[str]) -> Value:
@@ -840,11 +816,6 @@ class Workbook:
             [self._get(si, r << SHIFT | c) for c in range(left, right + 1)]
             for r in range(top, bottom + 1)
         ]
-
-    def formula_cells(self, sheet: str) -> list[str]:
-        """A1 references of the sheet's formula cells, in row order."""
-        si = self._sheet(sheet)
-        return [f"{_column_letters(k & MASK)}{k >> SHIFT}" for k in sorted(self._formulas[si])]
 
     def calculate(self) -> int:
         """Evaluate every formula of the workbook; returns how many were evaluated."""
@@ -997,9 +968,7 @@ class Workbook:
     # -- compiling --------------------------------------------------------------------
 
     def _shape(self, si: int, text: str, row: int, col: int) -> _Shape:
-        return self._shape_encoded(si, _encode(text, row, col))
-
-    def _shape_encoded(self, si: int, encoded: str) -> _Shape:
+        encoded = _encode(text, row, col)
         cache_key = (si, encoded)
         shape = self._shapes.get(cache_key)
         if shape is None:
@@ -1072,7 +1041,8 @@ class Workbook:
                 return lambda r, c: NAME
             return self._compile(target_node, si, hints, as_ref=as_ref, names=(*names, folded))
         if kind == "neg":
-            return self._unary_fn(self._compile(node[1], si, hints, as_ref=False, names=names))
+            operand = self._compile(node[1], si, hints, as_ref=False, names=names)
+            return self._lifted(_negate, [operand])
         if kind == "pct":
             operand = self._compile(node[1], si, hints, as_ref=False, names=names)
             return self._lifted(_percent, [operand])
@@ -1164,19 +1134,6 @@ class Workbook:
 
         return many
 
-    def _unary_fn(self, operand: _Fn) -> _Fn:
-        array = self._array
-
-        def negate(r: int, c: int) -> _Any:
-            v = operand(r, c)
-            if type(v) is float:
-                return -v
-            if type(v) is Area or type(v) is Arr:
-                return _lift(_negate, array(v))
-            return _negate(v)
-
-        return negate
-
     def _binary_fn(self, op: str, left: _Fn, right: _Fn) -> _Fn:
         array = self._array
         scalar: Callable[[_Any, _Any], Value]
@@ -1225,28 +1182,17 @@ class Workbook:
                 return general(a, b)
 
             return mul
-        if op in _ARITHMETIC:
-            kernel = _ARITHMETIC[op]
+        fast = _ARITHMETIC.get(op) or _TESTS.get(op)
+        if fast is not None:
 
-            def arithmetic(r: int, c: int) -> _Any:
+            def numbers(r: int, c: int) -> _Any:
                 a = left(r, c)
                 b = right(r, c)
                 if type(a) is float and type(b) is float:
-                    return kernel(a, b)
+                    return fast(a, b)
                 return general(a, b)
 
-            return arithmetic
-        if op in _FLOAT_TESTS:
-            test = _FLOAT_TESTS[op]
-
-            def compare(r: int, c: int) -> _Any:
-                a = left(r, c)
-                b = right(r, c)
-                if type(a) is float and type(b) is float:
-                    return test(a, b)
-                return general(a, b)
-
-            return compare
+            return numbers
 
         def binary(r: int, c: int) -> _Any:
             return general(left(r, c), right(r, c))
@@ -1620,7 +1566,7 @@ def _criterion(criteria: _Any) -> Callable[[Value], bool]:
             return lambda x: x is None or x == ""
         if op == "<>":
             return lambda x: not (x is None or x == "")
-    test = _COMPARE_TESTS[op]
+    test = _TESTS[op]
     if type(operand) is str and op in ("=", "<>"):
         equal = _wildcard(operand)
         if op == "=":
@@ -1633,6 +1579,6 @@ def _criterion(criteria: _Any) -> Callable[[Value], bool]:
         if type(x) is not type(operand):
             return False
         c = _compare(x, operand)
-        return type(c) is int and test(c)
+        return type(c) is int and test(c, 0)
 
     return matches

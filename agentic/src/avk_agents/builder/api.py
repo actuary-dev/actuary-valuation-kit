@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException
@@ -25,7 +25,8 @@ class Text(BaseModel):
     text: str = ""
 
 
-def router(builds: Builds) -> APIRouter:
+def router(builds: Builds, enabled: Callable[[str], Awaitable[Any]] | None = None) -> APIRouter:
+    """The builder's paths. `enabled` is called with a build once the person uses its product."""
     routes = APIRouter(prefix="/api/assistant/builds")
 
     async def do[T](call: Callable[..., T], *given: Any) -> T:
@@ -60,8 +61,8 @@ def router(builds: Builds) -> APIRouter:
         async def stream(seen: int) -> AsyncIterator[str]:
             quiet = 0.0
             while True:
-                # Read the status first: an event told before the end is then never missed.
-                ended = builds.state(build_id).status != "running"
+                # Ask this first: an event told before the end is then never missed.
+                ended = builds.ended(build_id)
                 for event in builds.events(build_id, seen):
                     seen, quiet = event["id"], 0.0
                     data = json.dumps(event["data"])
@@ -79,6 +80,8 @@ def router(builds: Builds) -> APIRouter:
     @routes.post("/{build_id}/enable")
     async def enable(build_id: str) -> dict[str, Any]:
         await do(builds.enable, build_id)
+        if enabled is not None:
+            await enabled(build_id)
         return await do(builds.shown, build_id)
 
     @routes.post("/{build_id}/discard")

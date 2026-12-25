@@ -16,18 +16,22 @@ The figures are invented. Nothing here reads a real book, a run store or the eng
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
+from ast import literal_eval
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from functools import partial
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
 
 from avk_agents.analytics import ANALYTICS
-from avk_agents.analytics.evidence import derive
+from avk_agents.analytics.evidence import derive, describe_argument
 from avk_agents.analytics.sensitivity import EFFECTIVE_DURATION_UNIT
 from avk_agents.analytics.tolerance import scale_of, within
 from avk_agents.schemas.data import Waterfall
@@ -90,88 +94,47 @@ BUILD = digest("demo world engine build")
 COMMIT = digest("demo world engine commit", 40)
 KERNELS = {PRODUCT: digest("demo world kernel UNIT_LINKED")}
 
+
 # Invented valuation pairs for read-only questions (plan sections 9 and 14).
-OTHER_VALUATIONS: dict[str, dict[str, tuple[float, float]]] = {
-    "TERM": {
-        "protection.net_reserve_pp": (320, 362),
-        "protection.gross_reserve_pp": (350, 398),
-        "protection.be_reserve": (3_200_000, 3_572_000),
-    },
-    "CREDIT_LIFE": {"protection.be_reserve": (18_000_000, 20_100_000)},
-    "CRITICAL_ILLNESS_RIDER": {"protection.be_reserve": (10_800_000, 10_000_000)},
-    "PARTICIPATING": {
-        "participating.reserve": (25_000_000, 25_500_000),
-        "participating.unfloored_reserve": (24_800_000, 25_150_000),
-        "participating.reserve_floor_adjustment": (200_000, 350_000),
-    },
-    "IMMEDIATE_ANNUITY": {"immediate_annuity.reserve": (11_000_000, 11_200_000)},
+def _rows(name: str) -> list[dict[str, str]]:
+    text = files("avk_agents.agents.fixtures").joinpath(name).read_text(encoding="utf-8")
+    return list(csv.DictReader(text.splitlines()))
+
+
+def _sides(table: str) -> dict[str, dict[str, float]]:
+    """The opening and closing values of one table of `world_values.csv`, by measure."""
+    rows = [row for row in _rows("world_values.csv") if row["table"] == table]
+    return {
+        side: {row["measure"]: literal_eval(row[side]) for row in rows}
+        for side in ("opening", "closing")
+    }
+
+
+def _pairs(product: str) -> dict[str, tuple[float, float]]:
+    values = _sides(product)
+    return {key: (value, values["closing"][key]) for key, value in values["opening"].items()}
+
+
+OTHER_VALUATIONS = {
+    product: _pairs(product)
+    for product in (
+        "TERM",
+        "CREDIT_LIFE",
+        "CRITICAL_ILLNESS_RIDER",
+        "PARTICIPATING",
+        "IMMEDIATE_ANNUITY",
+    )
 }
 
 # Invented aggregate values. The identities of the semantic layer hold exactly: the total
 # reserve is the unit plus the non-unit reserve, and the non-unit reserve is the general-fund
 # reserve held plus the revival provision (the world sums them below, as the engine does).
-VALUATION_LEAVES: dict[str, dict[str, float]] = {
-    "opening": {
-        "ul.unit_reserve": 841_235_000.0,
-        "ul.gf_reserve_dcf": 12_480_000.0,
-        "ul.gf_reserve_floor": 9_150_000.0,
-        "ul.gf_reserve_held": 14_960_000.0,
-        "ul.revival_provision": 1_240_000.0,
-        "ul.be_reserve": 838_400_000.0,
-        "ul.mc_bel": 829_750_000.0,
-        "ul.mc_gf_bel": -11_485_000.0,
-        "ul.vif": 61_300_000.0,
-        "ul.pvfp": 68_900_000.0,
-        "ul.sum_at_risk": 2_315_000_000.0,
-        "ul.total_reserve_pp": 85_743.5,
-    },
-    "closing": {
-        "ul.unit_reserve": 905_118_000.0,
-        "ul.gf_reserve_dcf": 11_020_000.0,
-        "ul.gf_reserve_floor": 9_870_000.0,
-        "ul.gf_reserve_held": 15_430_000.0,
-        "ul.revival_provision": 1_310_000.0,
-        "ul.be_reserve": 901_200_000.0,
-        "ul.mc_bel": 893_640_000.0,
-        "ul.mc_gf_bel": -11_478_000.0,
-        "ul.vif": 66_150_000.0,
-        "ul.pvfp": 73_400_000.0,
-        "ul.sum_at_risk": 2_402_000_000.0,
-        "ul.total_reserve_pp": 92_185.8,
-    },
-}
+VALUATION_LEAVES = _sides("valuation")
 # Capital by module (WP17). Total = combined + operational risk, as the engine writes it; the
 # combined capital equals the diversified capital (no diversification floor). Diversification
 # is combined less the six modules: 24,850,000 - 37,100,000 = -12,250,000 at the opening and
 # 27,700,000 - 40,200,000 = -12,500,000 at the closing.
-CAPITAL_VALUES: dict[str, dict[str, float]] = {
-    "opening": {
-        "capital.mortality": 1_200_000.0,
-        "capital.lapse": 6_000_000.0,
-        "capital.expense": 1_500_000.0,
-        "capital.life_catastrophe": 800_000.0,
-        "capital.interest": 6_200_000.0,
-        "capital.equity": 21_400_000.0,
-        "capital.operational_risk": 3_100_000.0,
-        "capital.diversified": 24_850_000.0,
-        "capital.combined": 24_850_000.0,
-        "capital.total": 27_950_000.0,
-        "capital.risk_margin_proxy": 9_600_000.0,
-    },
-    "closing": {
-        "capital.mortality": 1_250_000.0,
-        "capital.lapse": 5_600_000.0,
-        "capital.expense": 1_550_000.0,
-        "capital.life_catastrophe": 800_000.0,
-        "capital.interest": 6_900_000.0,
-        "capital.equity": 24_100_000.0,
-        "capital.operational_risk": 3_300_000.0,
-        "capital.diversified": 27_700_000.0,
-        "capital.combined": 27_700_000.0,
-        "capital.total": 31_000_000.0,
-        "capital.risk_margin_proxy": 10_400_000.0,
-    },
-}
+CAPITAL_VALUES = _sides("capital")
 IFRS_STEPS: tuple[tuple[str, float], ...] = (
     ("opening", 118_000_000.0),
     ("new_business", 7_800_000.0),
@@ -211,6 +174,10 @@ ATTRIBUTION: dict[str, tuple[tuple[str, str, int, float], ...]] = {
 }
 TOP_UP = 0.02  # top-up and maturity outgo per unit of the unit reserve, invented
 FLOOR_SWITCH_OFF = "gf_reserve_floor_days"
+
+
+def _missing(message: str, tool: str | None = None) -> ToolError:
+    return ToolError(code="not_found", message=message, tool=tool)
 
 
 def run_id(name: str) -> str:
@@ -302,64 +269,10 @@ def passage_id(doc_id: str, anchor: str, commit: str | None, text: str) -> str:
     return "ps_" + sha256_hex(canonical_json([doc_id, anchor, commit, text]))[:12]
 
 
-TOPIC_DOCS: tuple[tuple[tuple[str, ...], str, str, str], ...] = (
-    # (query words, document, heading, text). Invented summaries of the methodology.
-    (
-        ("floor", "general-fund", "days"),
-        "docs/products/unit-linked/reserves.md",
-        "General-fund reserve floors",
-        "The general-fund reserve held is the larger of the discounted non-unit reserve, zero "
-        "and the days-based floor, applied policy by policy before aggregation.",
-    ),
-    (
-        ("unit reserve", "unit", "fund"),
-        "docs/products/unit-linked/reserves.md",
-        "Unit reserve",
-        "The unit reserve is the value of units allocated to the policy at the valuation date, "
-        "so it follows fund values and unit prices.",
-    ),
-    (
-        ("total reserve", "reserve", "identity"),
-        "docs/products/unit-linked/reserves.md",
-        "Total reserve",
-        "The total reserve is the unit reserve plus the non-unit reserve, and the non-unit "
-        "reserve is the general-fund reserve held plus the revival provision.",
-    ),
-    (
-        ("chain", "analysis of change", "aoc", "step"),
-        "docs/engine/analysis-of-change.md",
-        "Chained analysis of change",
-        "Each step switches one input group from the opening to the closing basis and "
-        "revalues; the step movement is the change in the measure at that step.",
-    ),
-    (
-        ("capital", "aggregation", "diversif"),
-        "docs/engine/capital.md",
-        "Capital aggregation",
-        "Module capital is aggregated with the correlation matrix and operational risk is "
-        "added after diversification.",
-    ),
-    (
-        ("csm", "roll-forward", "ifrs", "release"),
-        "docs/engine/ifrs17.md",
-        "CSM roll-forward",
-        "The contractual service margin is rolled forward for new business, interest "
-        "accretion, experience and assumption changes, then released by coverage units.",
-    ),
-    (
-        ("stress", "interest", "maximum", "per-policy", "shock", "asymmetr", "convex"),
-        "docs/engine/stress-capital.md",
-        "Interest-rate stress",
-        "Interest-rate capital is the per-policy maximum of the up and down stress losses, "
-        "floored at zero, so the official figure is one-sided.",
-    ),
-    (
-        ("curve", "discount", "risk adjustment", "basis"),
-        "docs/engine/bases.md",
-        "Discount curves by basis",
-        "IFRS 17 measurement uses the current curve while Solvency II uses the regulatory "
-        "discount curve, so the two bases discount the same cash flows differently.",
-    ),
+# (query words, document, heading, text). Invented summaries of the methodology.
+TOPIC_DOCS = tuple(
+    (tuple(row["words"].split("|")), row["document"], row["heading"], row["text"])
+    for row in _rows("topics.csv")
 )
 
 
@@ -401,7 +314,8 @@ class DemoWorld:
     variants: Mapping[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        for side, when in (("opening", OPENING_DATE), ("closing", CLOSING_DATE)):
+        sides = (("opening", OPENING_DATE), ("closing", CLOSING_DATE))
+        for side, when in sides:
             self._add(
                 f"valuation-{side}",
                 _ref(f"valuation-{side}", "Valuation", when),
@@ -421,9 +335,7 @@ class DemoWorld:
             {**IFRS_VALUES, **{f"ifrs.step.{name}": value for name, value in IFRS_STEPS}},
         )
         for product, measures in OTHER_VALUATIONS.items():
-            for index, (side, when) in enumerate(
-                (("opening", OPENING_DATE), ("closing", CLOSING_DATE))
-            ):
+            for index, (side, when) in enumerate(sides):
                 name = f"{product.lower()}-valuation-{side}"
                 self._add(
                     name,
@@ -507,27 +419,22 @@ class DemoWorld:
         *,
         label: str,
         unit: str,
-        sign: str,
+        sign: str = "signed_movement",
         select: str | Callable[[Any], float | None] | None = None,
         filters: Mapping[str, str] | None = None,
         measure: str | None = None,
         step: int | None = None,
-    ) -> tuple[EvidenceItem, Any]:
+    ) -> EvidenceItem:
         """A registered analytic with its parents and exact arguments recorded (interfaces 4.1).
 
         An item derived from inputs of one measure keeps that measure, so a later task finds
         the asymmetry ratio or the delta of the measure it asked about.
         """
-        inputs = [
-            value
-            for argument in arguments.values()
-            for value in _flatten(argument)
-            if isinstance(value, EvidenceItem)
-        ]
-        shared = {item.measure for item in inputs}
+        inputs = [value for value in _flatten(arguments) if isinstance(value, EvidenceItem)]
+        shared = {value.measure for value in inputs}
         if measure is None and len(shared) == 1:
             measure = shared.pop()
-        item, raw = derive(
+        item, _ = derive(
             name,
             arguments,
             label=label,
@@ -539,15 +446,8 @@ class DemoWorld:
             step=step,
             computed_at=AT,
         )
-        parents = tuple(
-            dict.fromkeys(
-                value.evidence_id
-                for argument in arguments.values()
-                for value in _flatten(argument)
-                if isinstance(value, EvidenceItem)
-            )
-        )
-        described = {key: _describe(arguments[key]) for key in sorted(arguments)}
+        parents = tuple(dict.fromkeys(value.evidence_id for value in inputs))
+        described = {key: describe_argument(arguments[key]) for key in sorted(arguments)}
         sealed = seal(
             item.model_copy(
                 update={
@@ -561,7 +461,7 @@ class DemoWorld:
                 }
             )
         )
-        return self._keep(sealed), raw
+        return self._keep(sealed)
 
     # actuarial-data ---------------------------------------------------------------------
 
@@ -593,7 +493,7 @@ class DemoWorld:
     def get_run(self, run_id: str) -> RunRef | ToolError:
         found = self.runs.get(run_id)
         if found is None:
-            return ToolError(code="not_found", message="unknown run", tool=f"{ENGINE}/get_run")
+            return _missing("unknown run", tool=f"{ENGINE}/get_run")
         return found.ref
 
     def get_run_standing(self, run_ids: list[str]) -> dict[str, RunStanding]:
@@ -631,7 +531,7 @@ class DemoWorld:
         del group_by, scenario
         world_run = self.runs.get(run_id)
         if world_run is None:
-            return ToolError(code="not_found", message="unknown run", tool=f"{DATA}/get_measure")
+            return _missing("unknown run", tool=f"{DATA}/get_measure")
         value = self._value(world_run, measure)
         if value is None or case != "Base" or filters:
             return []
@@ -643,7 +543,7 @@ class DemoWorld:
         del group_by
         a_run, b_run = self.runs.get(run_a), self.runs.get(run_b)
         if a_run is None or b_run is None:
-            return ToolError(code="not_found", message="unknown run", tool=f"{DATA}/compare_runs")
+            return _missing("unknown run", tool=f"{DATA}/compare_runs")
         rows: list[ComparisonRow] = []
         for measure in measures:
             va, vb = self._value(a_run, measure), self._value(b_run, measure)
@@ -652,12 +552,11 @@ class DemoWorld:
             a = self.source_item(a_run, measure, va)
             b = self.source_item(b_run, measure, vb)
             label = a.label[:1].upper() + a.label[1:]
-            delta, _ = self.derived(
+            delta = self.derived(
                 "attribution.delta",
                 {"a": a, "b": b},
                 label=f"{label}, change",
                 unit=a.unit,
-                sign="signed_movement",
                 measure=measure,
                 step=a.step,
             )
@@ -706,10 +605,10 @@ class DemoWorld:
         if a_run is None or b_run is None or cells is None:
             return ToolError(code="invalid_argument", message="unknown run or dimension")
         if a_run.ref.products != (PRODUCT,) or b_run.ref.products != (PRODUCT,):
-            return ToolError(code="not_found", message="no seriatim attribution for this demo pair")
+            return _missing("no seriatim attribution for this demo pair")
         va, vb = self._value(a_run, measure), self._value(b_run, measure)
         if va is None or vb is None:
-            return ToolError(code="not_found", message="measure not on both runs")
+            return _missing("measure not on both runs")
         movement = vb - va
         total = self.source_item(
             b_run,
@@ -823,7 +722,7 @@ class DemoWorld:
     ) -> Waterfall | ToolError:
         world_run = self.runs.get(run_id)
         if world_run is None or world_run.kind != "ifrs" or balance != "csm":
-            return ToolError(code="not_found", message="no roll-forward for this run and balance")
+            return _missing("no roll-forward for this run and balance")
         steps: list[EvidenceItem] = []
         balance_value = 0.0
         for name, value in IFRS_STEPS:
@@ -877,7 +776,7 @@ class DemoWorld:
     def get_evidence(self, evidence_id: str) -> EvidenceItem | ToolError:
         item = self.cache.get(evidence_id)
         if item is None:
-            return ToolError(code="not_found", message="evidence not in the cache")
+            return _missing("evidence not in the cache")
         return item
 
     def run_analytic(
@@ -888,7 +787,7 @@ class DemoWorld:
             return ToolError(code="invalid_argument", message=f"unknown analytic {function}")
         missing = [key for key in evidence_ids if key not in self.cache]
         if missing:
-            return ToolError(code="not_found", message="evidence not in the cache")
+            return _missing("evidence not in the cache")
         items = [self.cache[key] for key in evidence_ids]
         try:
             out = ANALYTIC_ADAPTERS[function](self, items, params)
@@ -1030,7 +929,7 @@ class DemoWorld:
         reproduction from `compare_runs`, so the world reports only the steps."""
         job = self.jobs.get(job_id)
         if job is None or not job.step_names:
-            return ToolError(code="not_found", message="no completed AoC job with this id")
+            return _missing("no completed AoC job with this id")
         return AocResult(
             job_id=job_id,
             product=PRODUCT,
@@ -1074,10 +973,8 @@ class DemoWorld:
                 parents=(refs[0].run_id,) if refs else (),
                 purpose=f"Shock ladder point {shock:+.4f}",
             )
-            if curvature is None:
-                values = ladder_values(base, shock, floor=floor)
-            else:
-                values = ladder_values(base, shock, floor=floor, curvature=curvature)
+            changed = {} if curvature is None else {"curvature": curvature}
+            values = ladder_values(base, shock, floor=floor, **changed)
             self.pending[ref.run_id] = WorldRun(label, ref, "ladder", values)
             refs.append(ref)
         compute = "standard" if floor else "heavy"
@@ -1135,7 +1032,7 @@ class DemoWorld:
         del timeout_s
         job = self.jobs.get(job_id)
         if job is None:
-            return ToolError(code="not_found", message="unknown job")
+            return _missing("unknown job")
         job.polls += 1
         if job.polls < self.polls_to_complete:
             return JobStatus(
@@ -1161,7 +1058,7 @@ class DemoWorld:
         doc, anchor, heading, text = _match_topic(query)
         regulation = "regulation" in scope and not ({"engine", "product"} & set(scope))
         if regulation:
-            doc, anchor = "regulation:demo-summary", anchor
+            doc = "regulation:demo-summary"
             commit = None
         else:
             commit = COMMIT
@@ -1197,7 +1094,7 @@ class DemoWorld:
     def get_passage(self, passage_id: str) -> Passage | ToolError:
         found = self.passages.get(passage_id)
         if found is None:
-            return ToolError(code="not_found", message="unknown passage")
+            return _missing("unknown passage")
         return found
 
     def explain_formula(
@@ -1205,7 +1102,7 @@ class DemoWorld:
     ) -> FormulaLineage | ToolError:
         del depth
         if product != PRODUCT:
-            return ToolError(code="not_found", message="no lineage for this product")
+            return _missing("no lineage for this product")
         names = {
             "gf_reserve_dcf": "General fund reserve before floors",
             "gf_reserve_floor": "General fund reserve floor",
@@ -1233,7 +1130,7 @@ class DemoWorld:
     def get_run_settings_explained(self, run_id: str) -> list[SettingExplanation] | ToolError:
         world_run = self.runs.get(run_id)
         if world_run is None:
-            return ToolError(code="not_found", message="unknown run")
+            return _missing("unknown run")
         curves = self.search_methodology("discount curve by basis", ["engine"], PRODUCT)[0]
         if world_run.kind == "ifrs":
             risk = self.search_methodology("risk adjustment basis", ["engine"], PRODUCT)[0]
@@ -1262,7 +1159,7 @@ class DemoWorld:
 
     def get_regulatory_reference(self, regime: str, citation: str) -> ToolError:
         del regime, citation
-        return ToolError(code="not_found", message="the licensed corpus is not configured")
+        return _missing("the licensed corpus is not configured")
 
     def get_governance_record(self, subject: str, as_of: str | None = None) -> list[Any]:
         del subject, as_of
@@ -1280,26 +1177,17 @@ def _flatten(argument: Any) -> list[Any]:
     return [argument]
 
 
-def _describe(argument: Any) -> Any:
-    if isinstance(argument, EvidenceItem):
-        return {"evidence_id": argument.evidence_id}
-    if isinstance(argument, (list, tuple)):
-        return [_describe(a) for a in argument]
-    if isinstance(argument, Mapping):
-        return {str(key): _describe(value) for key, value in argument.items()}
-    return argument
-
-
 # run_analytic adapters: evidence in, evidence out (the convention of interfaces.md 5.1) ------
 
 Adapter = Callable[[DemoWorld, list[EvidenceItem], dict[str, Any]], list[EvidenceItem]]
 
 
-def _field(collection: str, index: int, name: str) -> Callable[[Any], float | None]:
-    """Select `result.<collection>[index].<name>` from an analytic's result."""
+def _field(index: int, name: str, collection: str | None = None) -> Callable[[Any], float | None]:
+    """Select `result[index].<name>`, or the same of one of the result's collections."""
 
     def pick(result: Any) -> float | None:
-        value = getattr(getattr(result, collection)[index], name)
+        rows = getattr(result, collection) if collection else result
+        value = getattr(rows[index], name)
         return None if value is None else float(value)
 
     return pick
@@ -1324,24 +1212,22 @@ def _delta(
     world: DemoWorld, items: list[EvidenceItem], params: dict[str, Any]
 ) -> list[EvidenceItem]:
     a, b = items
-    item, _ = world.derived(
+    item = world.derived(
         "attribution.delta",
         {"a": a, "b": b},
         label=f"Change from {_phrase(a.label)} to {_phrase(b.label)}",
         unit=a.unit,
-        sign="signed_movement",
     )
     return [item]
 
 
 def _pct(world: DemoWorld, items: list[EvidenceItem], params: dict[str, Any]) -> list[EvidenceItem]:
     a, b = items
-    item, _ = world.derived(
+    item = world.derived(
         "attribution.pct_change",
         {"a": a, "b": b},
         label=f"Relative change in {_phrase(b.label)}",
         unit="percent_points",
-        sign="signed_movement",
     )
     return [item]
 
@@ -1351,12 +1237,11 @@ def _check_sum(
 ) -> list[EvidenceItem]:
     total, *components = items
     raw = raw_result("identities.check_sum", {"total": total, "components": components})
-    item, _ = world.derived(
+    item = world.derived(
         "identities.check_sum",
         {"total": total, "components": components},
         label=f"Residual of the identity for {_phrase(total.label)}",
         unit=total.unit,
-        sign="signed_movement",
         select="residual",
         filters={"component": "residual", "holds": "true" if raw.holds else "false"},
     )
@@ -1372,6 +1257,11 @@ def _rank(
     ranking = raw_result(
         "attribution.rank_drivers", {"movements": movements, "materiality": materiality}
     )
+    derived = partial(
+        world.derived,
+        "attribution.rank_drivers",
+        {"movements": movements, "materiality": materiality},
+    )
     out: list[EvidenceItem] = []
     for index, driver in enumerate(ranking.drivers):
         flags = {
@@ -1381,26 +1271,20 @@ def _rank(
             "tied": "true" if driver.name in ranking.tied else "false",
             "primary": "true" if ranking.primary == driver.name else "false",
         }
-        item, _ = world.derived(
-            "attribution.rank_drivers",
-            {"movements": movements, "materiality": materiality},
+        movement = derived(
             label=f"{driver.name} movement in the ranking",
             unit=items[0].unit,
-            sign="signed_movement",
-            select=_field("drivers", index, "value"),
+            select=_field(index, "value", "drivers"),
             filters=flags,
         )
-        out.append(item)
-        share, _ = world.derived(
-            "attribution.rank_drivers",
-            {"movements": movements, "materiality": materiality},
+        share = derived(
             label=f"Share of the gross movement in {driver.name}",
             unit="fraction",
             sign="book_ratio",
-            select=_field("drivers", index, "share"),
+            select=_field(index, "share", "drivers"),
             filters={"driver": driver.name, "component": "share"},
         )
-        out.append(share)
+        out += [movement, share]
     return out
 
 
@@ -1411,37 +1295,29 @@ def _sequential(
     names = list(labels[1:] if labels else params.get("names") or [])
     values = [("Opening", items[0]), *zip(names, items[1:], strict=True)]
     raw = raw_result("attribution.sequential", {"values_by_step": values})
-    out: list[EvidenceItem] = []
-    for index, movement in enumerate(raw.movements):
-        item, _ = world.derived(
-            "attribution.sequential",
-            {"values_by_step": values},
+    derived = partial(
+        world.derived,
+        "attribution.sequential",
+        {"values_by_step": values},
+        unit=items[0].unit,
+    )
+    steps = [
+        derived(
             label=f"{movement.name} step movement",
-            unit=items[0].unit,
-            sign="signed_movement",
-            select=_field("movements", index, "value"),
+            select=_field(index, "value", "movements"),
             filters={"step": movement.name},
         )
-        out.append(item)
-    total, _ = world.derived(
-        "attribution.sequential",
-        {"values_by_step": values},
-        label="Total movement across the chain",
-        unit=items[0].unit,
-        sign="signed_movement",
-        select="total",
-        filters={"step": "Total"},
+        for index, movement in enumerate(raw.movements)
+    ]
+    total = derived(
+        label="Total movement across the chain", select="total", filters={"step": "Total"}
     )
-    residual, _ = world.derived(
-        "attribution.sequential",
-        {"values_by_step": values},
+    residual = derived(
         label="Unexplained residual of the chain",
-        unit=items[0].unit,
-        sign="signed_movement",
         select="residual",
         filters={"step": "Unexplained", "telescopes": "true" if raw.telescopes else "false"},
     )
-    return [*out, total, residual]
+    return [*steps, total, residual]
 
 
 def _book_ratio(
@@ -1449,7 +1325,7 @@ def _book_ratio(
 ) -> list[EvidenceItem]:
     count = int(params.get("numerators", 1))
     numerators, denominators = items[:count], items[count:]
-    item, _ = world.derived(
+    item = world.derived(
         "ratios.book_ratio",
         {"numerators": numerators, "denominators": denominators},
         label=f"Share of {_phrase(denominators[0].label)} in {_phrase(numerators[0].label)}",
@@ -1463,7 +1339,7 @@ def _bite(
     world: DemoWorld, items: list[EvidenceItem], params: dict[str, Any]
 ) -> list[EvidenceItem]:
     held, unfloored = items
-    item, _ = world.derived(
+    item = world.derived(
         "floors.bite",
         {"held": [held], "unfloored": [unfloored]},
         label=f"Reserve held back by the floors ({_phrase(held.label)})",
@@ -1482,12 +1358,11 @@ def _directional(
     v_minus, v0, v_plus = items
     out = []
     for name in ("down", "up"):
-        item, _ = world.derived(
+        item = world.derived(
             "sensitivity.directional",
             {"v_minus": v_minus, "v0": v0, "v_plus": v_plus},
             label=f"Change in {_phrase(v0.label)} under the {name} shock",
             unit=v0.unit,
-            sign="signed_movement",
             select=name,
             filters={"stress": name},
         )
@@ -1503,7 +1378,7 @@ def _scalar_analytic(name: str, label: str, unit: str, sign: str) -> Adapter:
         arguments: dict[str, Any] = {"v_minus": v_minus, "v0": v0, "v_plus": v_plus}
         if "h" in params:
             arguments["h"] = float(params["h"])
-        item, _ = world.derived(
+        item = world.derived(
             name, arguments, label=f"{label} of {_phrase(v0.label)}", unit=unit, sign=sign
         )
         return [item]
@@ -1516,12 +1391,11 @@ def _kink(
 ) -> list[EvidenceItem]:
     shocks = [float(s) for s in params["shocks"]]
     ladder = [[shock, item] for shock, item in zip(shocks, items, strict=True)]
-    item, _ = world.derived(
+    item = world.derived(
         "sensitivity.kink_locator",
         {"ladder": ladder},
         label=f"Shock where the slope of {_phrase(items[0].label)} changes most",
         unit="fraction",
-        sign="signed_movement",
         select="shock",
     )
     return [item]
@@ -1543,13 +1417,12 @@ def _bridge(
         for basis, regime in (("ifrs", "IFRS 17"), ("sii", "Solvency II")):
             if getattr(line, basis) is None:
                 continue
-            item, _ = world.derived(
+            item = world.derived(
                 "crossbasis.bridge",
                 arguments,
                 label=f"{line.line}, {regime} side of the cross-basis bridge",
                 unit=items[0].unit,
-                sign="signed_movement",
-                select=_field_of_row(index, basis),
+                select=_field(index, basis),
                 filters={"step": line.line, "basis": basis},
                 measure="crossbasis.bridge",
             )
@@ -1572,7 +1445,7 @@ def _diversification(
         ),
         None,
     )
-    item, _ = world.derived(
+    item = world.derived(
         "crossbasis.diversification",
         {"combined": combined, "modules": modules},
         label=known.label if known else "Diversification",
@@ -1581,14 +1454,6 @@ def _diversification(
         measure=known.key if known else "crossbasis.diversification",
     )
     return [item]
-
-
-def _field_of_row(index: int, name: str) -> Callable[[Any], float | None]:
-    def pick(result: Any) -> float | None:
-        value = getattr(result[index], name)
-        return None if value is None else float(value)
-
-    return pick
 
 
 ANALYTIC_ADAPTERS: dict[str, Adapter] = {
@@ -1692,7 +1557,7 @@ class WorldGateway:
 
         arguments = json.loads(json.dumps(arguments))
         if tool not in SERVER_TOOLS.get(server, ()):
-            result: Any = ToolError(code="not_found", message=f"no tool {server}/{tool}")
+            result: Any = _missing(f"no tool {server}/{tool}")
         else:
             result = getattr(self.world, tool)(**arguments)
         if isinstance(result, ToolError):

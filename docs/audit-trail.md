@@ -1,6 +1,7 @@
 # Run audit trail
 
 Every run with a resolvable, writable output folder leaves four files:
+
 - run_record.json: settings, installed engine version, SHA-256 fingerprints of file inputs,
   kernel identities, named cases and stresses, warnings, completion state and timings.
 - main.log: start, finish and emitted engine messages.

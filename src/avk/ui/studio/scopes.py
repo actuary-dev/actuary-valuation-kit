@@ -33,7 +33,7 @@ from avk import api
 from avk.ui import logic
 from avk.ui.studio.compose import ComposeError, Setup, base_path, compose, named_files
 from avk.ui.studio.drafts import DraftStore, session_token
-from avk.ui.studio.jobs import Job, JobManager
+from avk.ui.studio.jobs import Job, JobManager, reason
 from avk.ui.studio.store import RunMeta, Store, new_id, now, read_json, stamps, write_json
 
 AGAIN = "Check and approve it again."
@@ -272,7 +272,7 @@ class ScopeStore:
             "error": "",
         }
         if job is None and result is not None and not result.get("ok"):
-            seen["error"] = f"{result.get('error', '')}: {result.get('message', '')}"
+            seen["error"] = reason(result)
         if job is None and result is not None and result.get("ok"):
             scope = result["scope"]
             work = workload(scope)

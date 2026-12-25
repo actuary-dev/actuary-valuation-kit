@@ -35,11 +35,11 @@ function ProductBody() {
   const [tab, setTab] = useState<"parameters" | "features" | "outputs">("parameters");
   if (!s.catalog) return <Spinner label="Loading the products" />;
   const products = s.productInfo;
-  if (!products.length) return <Notice tone="warn">This run file names no product that this version of AVK knows.</Notice>;
+  if (!products.length) return <Notice tone="warn">This run file names no product that this version of AVK knows. Choose another run file at the top.</Notice>;
   const product = products.find((p) => p.code === code) ?? products[0];
   const features = product.tables.filter((t) => t.fields.length);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Product"
         subtitle="The parameters and features the formulas read. A change applies to the next run and is recorded with it; nothing has to be rebuilt."

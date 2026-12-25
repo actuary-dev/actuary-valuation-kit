@@ -52,21 +52,23 @@ def _local(path: Path) -> bool:
 
 def _file(path: Path) -> Path:
     if not _local(path) or not path.is_file():
-        raise HTTPException(404, "Review pack file not found.")
+        raise HTTPException(404, "A file of this review pack is missing. Make the pack again.")
     return path
 
 
 def _array(folder: Path, filename: str) -> list[dict[str, Any]]:
     rows = read_json(_file(folder / filename))
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
-        raise api.InputError(f"{filename} cannot be read. Check the files of this review pack.")
+        raise api.InputError(f"{filename} of this review pack cannot be read. Make the pack again.")
     return rows
 
 
 def _object(path: Path) -> dict[str, Any]:
     data = read_json(_file(path))
     if not isinstance(data, dict):
-        raise api.InputError(f"{path.name} cannot be read. Check the files of this review pack.")
+        raise api.InputError(
+            f"{path.name} of this review pack cannot be read. Make the pack again."
+        )
     return data
 
 
@@ -165,7 +167,9 @@ def router(store: Store) -> APIRouter:
     def pack_folder(pack_id: str) -> Path:
         folder = root / pack_id
         if not PACK_ID.fullmatch(pack_id) or not _local(folder) or not folder.is_dir():
-            raise HTTPException(404, "Review pack not found.")
+            raise HTTPException(
+                404, "This review pack is no longer here. Choose another, or make it again."
+            )
         return folder
 
     def completed(run_id: str) -> tuple[Path, str, dict[str, Any]]:
@@ -173,13 +177,17 @@ def router(store: Store) -> APIRouter:
         output = folder / "output"
         record_path = output / "run_record.json"
         if not all(_local(path) for path in (folder, output, record_path, folder / "meta.json")):
-            raise HTTPException(404, "Run not found.")
+            raise HTTPException(404, "This run is no longer here. Choose another.")
         meta = store.meta(run_id)
         record = read_json(record_path)
         if meta.status != "completed" or not isinstance(record, dict):
-            raise api.InputError("Choose a completed run to create a review pack.")
+            raise api.InputError(
+                "This run is not completed. Choose a completed run to make a review pack."
+            )
         if record.get("status") != "completed":
-            raise api.InputError("Choose a completed run to create a review pack.")
+            raise api.InputError(
+                "This run is not completed. Choose a completed run to make a review pack."
+            )
         return output, meta.label, record
 
     @routes.post("/", status_code=201)
@@ -220,7 +228,9 @@ def router(store: Store) -> APIRouter:
     def list_packs() -> dict[str, Any]:
         with store.lock:
             if not _local(root):
-                raise HTTPException(404, "Review pack folder not found.")
+                raise HTTPException(
+                    404, "The folder of this review pack is no longer here. Make the pack again."
+                )
             packs: list[dict[str, Any]] = []
             damaged: list[str] = []
             for folder in sorted(root.glob("*"), reverse=True):

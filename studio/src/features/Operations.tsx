@@ -5,7 +5,7 @@ import { post, qs, refused, request, useWorkspaces } from "@/api/client";
 import { submitScope, usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Empty, Field, Input, Notice, Num, NumberInput, PageHeader, radioKeys, Segmented, Select, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
-import { cn, columnFormat, download, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
+import { cn, columnFormat, download, fmtAfter, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
 import { BASIS_OPTIONS, caseLabel, columnLabel, inCurrency, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
 import { active, statusOf, TONE_CLASS } from "@/lib/status";
 import { useConnection } from "@/store/connection";
@@ -244,7 +244,7 @@ function LaunchFile({ places, onLaunched }: { places: Places; onLaunched: (id: s
     <Card title="Another run file" subtitle="The file as it is on disk, without changes made in the studio. Validate checks its settings, inputs and tables, as avk check does. A governed job also needs an approved assumption set for its basis.">
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="Run file">
-          <Input value={file} onChange={change(setFile)} placeholder="C:/books/term/run.json" />
+          <Input value={file} onChange={change(setFile)} placeholder="The full path of the file" />
         </Field>
         <Field label="Root folder" hint="Optional: where relative paths start">
           <Input value={root} onChange={change(setRoot)} />
@@ -455,7 +455,7 @@ function CompareTab({ places, jobId, jobs }: { places: Places; jobId: string | n
           <Field label="Shock scenario">
             <Select value={shockCase} onChange={setShock} options={shocks.length ? shocks : [["", "No other scenario"]]} />
           </Field>
-          <Field label="Projection step" hint="1 is the valuation-date row">
+          <Field label="Projection step" hint="1 is the valuation date, 2 a month later">
             <NumberInput value={step} min={0} step={1} onChange={(v) => setStep(Math.max(0, Math.round(v ?? 0)))} />
           </Field>
         </div>
@@ -576,7 +576,7 @@ function TracedAmount({ trace }: { trace: Trace["trace"] }) {
   const missing = trace.policies_missing ?? 0;
   const left = trace.reproduced === null || trace.value === null ? null : residual(trace.value - trace.reproduced, trace.value);
   return (
-    <Card title={<span title={variableHint(trace.measure)}>{columnLabel(trace.measure)}</span>} subtitle={`${productLabel(trace.product)}, ${caseLabel(trace.side.scenario)}, step ${trace.step}`} icon={<Sigma size={16} />}>
+    <Card title={<span title={variableHint(trace.measure)}>{columnLabel(trace.measure)}</span>} subtitle={`${productLabel(trace.product)}, ${caseLabel(trace.side.scenario)}, ${fmtAfter(trace.step)}`} icon={<Sigma size={16} />}>
       <div className="flex flex-col gap-4">
         <div>
           <div className="type-figure text-[26px] leading-8">{trace.value === null ? "Blank" : fmtNumber(trace.value)}</div>

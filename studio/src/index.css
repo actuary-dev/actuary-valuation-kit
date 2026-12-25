@@ -229,6 +229,17 @@
 }
 
 @layer base {
+  /* A finger needs more room than the words of a small link or chip take. */
+  @media (pointer: coarse) {
+    :where(main, [role="dialog"]) :where(button, a, summary) {
+      position: relative;
+    }
+    :where(main, [role="dialog"]) :where(button, a, summary)::after {
+      content: "";
+      position: absolute;
+      inset: -4px -2px;
+    }
+  }
   html,
   body,
   #root {
@@ -335,6 +346,12 @@
   padding: 6px 10px;
   border-bottom: 1px solid var(--grid);
   white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .grid-table :is(th, td):first-child:not(:has(input)) {
+    white-space: normal;
+    min-width: 8rem;
+  }
 }
 .grid-table :is(th, td).whitespace-normal {
   white-space: normal;

@@ -8,16 +8,20 @@ from __future__ import annotations
 
 import asyncio
 import re
+import tempfile
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 import httpx
+import polars as pl
+from avk.ui.studio import results
+
+from .cards import Json
 
 POLL_SECONDS = 0.4
 FINISHED = ("completed", "failed", "stopped", "interrupted")
-Json = dict[str, Any]
 
 
 class StudioError(Exception):
@@ -72,6 +76,13 @@ class Session:
         target.write_bytes(response.content)
         return target
 
+    async def rows(self, run_id: str, path: str, *only: pl.Expr) -> pl.DataFrame:
+        """The rows of a result file, or those that `only` keeps."""
+        with tempfile.TemporaryDirectory(prefix="avk-result-") as folder:
+            target = Path(folder) / f"result{Path(path).suffix}"
+            await self.download(run_id, path, target)
+            return results.scan(target).filter(*only).collect()
+
     async def check(self, setup: Json) -> Json:
         """Freeze a setup and wait until the engine has checked it."""
         seen: Json = await self.post("/api/scopes", {"setup": setup})
@@ -100,6 +111,7 @@ class Studio(Session):
         super().__init__(app, access_key)
         self.app, self.home, self.access_key = app, home, access_key
         self._products: dict[str, Json] = {}
+        self._listing = asyncio.Lock()
 
     def session(self) -> Session:
         return Session(self.app, self.access_key)
@@ -108,9 +120,10 @@ class Studio(Session):
         return self.home / "runs" / run_id
 
     async def products(self) -> dict[str, Json]:
-        if not self._products:
-            listed = await self.get("/api/catalog")
-            self._products = {item["code"]: item for item in listed["products"]}
+        async with self._listing:  # the first list takes seconds, so it is asked for once
+            if not self._products:
+                listed = await self.get("/api/catalog")
+                self._products = {item["code"]: item for item in listed["products"]}
         return self._products
 
     async def books(self) -> list[Json]:

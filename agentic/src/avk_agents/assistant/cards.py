@@ -18,14 +18,20 @@ WORDS = (
     (r"(future profit|pvfp|profit|embedded value|value of new|vif)", ("PVFP", "VIF")),
     (r"(solvency|capital)", ("SOLVENCY_CAPITAL",)),
     (r"(frictional|fcc)", ("FCC",)),
+    (r"net (?:premium )?reserve", ("NET_RESERVE",)),
+    (r"gross premium reserve", ("GROSS_RESERVE", "RESERVE_PP")),
     (r"premium", ("PREMIUM",)),
-    (r"net reserve", ("NET_RESERVE",)),
     (r"(gross reserve|statutory|reserves? per)", ("GROSS_RESERVE", "RESERVE_PP")),
     (r"(best estimate reserve)", ("BE_RESERVES", "LIABILITY_PP")),
     (r"(\bbel\b|liabilit|best estimate)", ("MCEV_BEL", "BEL_BE", "LIABILITY")),
     (r"reserve", ("GROSS_RESERVE", "RESERVE_PP", "RESERVE")),
 )
-LEAD = ("PVFP", "VIF", "BEL_BE", "LIABILITY")
+# What a run is read for first, in the order of the Studio's results page: its capital, else its
+# best estimate liability.
+LEAD = (
+    r"^TOTAL_CAPITAL$", r"^MCEV_BEL_BE$", r"^CASHFLOWS_RESERVE_BE$", r"LIABILITY.*_BE$",
+    r"BE_RESERVES", r"RESERVE",
+)  # fmt: skip
 
 
 class NotFound(Exception):
@@ -79,7 +85,7 @@ def pick(words: str | None, headline: Sequence[str], known: dict[str, Measure]) 
     if not words:
         for part in LEAD:
             for name in headline:
-                if part in name:
+                if re.search(part, name):
                     return held(name)
         return held(headline[0])
     text = words.strip()

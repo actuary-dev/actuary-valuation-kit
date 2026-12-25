@@ -1,0 +1,18 @@
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "avk-ext-critical-illness-term"
+version = "0.1.0"
+description = "Term with critical illness cover"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.entry-points."avk.products"]
+critical_illness_term = "avk_ext_critical_illness_term.factory:CriticalIllnessTermFactory"
+
+[tool.avk]
+name = "Term with critical illness cover"
+code = "CRITICAL_ILLNESS_TERM"
+base = "TERM"

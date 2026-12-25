@@ -1,0 +1,30 @@
+# The documentation as a site. Build it and look at it on this computer:
+#   uvx mkdocs@1.6.1 build --strict      (into dist/site; a broken link fails the build)
+#   uvx mkdocs@1.6.1 serve
+# The menu comes from docs/index.md: scripts/docs_site.py.
+site_name: Actuary Valuation Kit
+site_description: Value life insurance books on your own computer
+site_dir: dist/site
+repo_url: https://github.com/actuary-dev/actuary-valuation-kit
+edit_uri: ""
+theme:
+  name: readthedocs
+  highlightjs: false
+extra_css:
+  - site.css
+hooks:
+  - scripts/docs_site.py
+plugins:
+  - search
+exclude_docs: |
+  superpowers/
+not_in_nav: |
+  tutorials/extending/
+use_directory_urls: false
+validation:
+  nav:
+    omitted_files: warn
+  links:
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn

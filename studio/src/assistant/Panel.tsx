@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, ArrowUpRight, Check, ChevronDown, History, Loader2, Maximize2, MessageSquareText, Minimize2, Plus, Square, TriangleAlert, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useAssistantStatus, useThreads, type AssistantStatus, type RunProgress, type ToolStep } from "@/api/assistant";
@@ -28,7 +27,6 @@ export function AssistantPanel({ docked }: { docked: boolean }) {
   const status = useAssistantStatus();
   const [earlier, setEarlier] = useState(false);
   const panel = useRef<HTMLElement>(null);
-  const client = useQueryClient();
 
   // Closing it returns to where the person was working.
   const opener = useRef(document.activeElement as HTMLElement | null);
@@ -38,14 +36,6 @@ export function AssistantPanel({ docked }: { docked: boolean }) {
       if (document.activeElement === document.body) from?.focus?.();
     };
   }, []);
-
-  // A run started from here is on every screen at once.
-  const news = items.map((i) => (i.is === "run" ? `${i.run.run_id}${i.run.status}` : "")).join();
-  useEffect(() => {
-    if (!news) return;
-    void client.invalidateQueries({ queryKey: ["runs"] });
-    void client.invalidateQueries({ queryKey: ["run"] });
-  }, [news, client]);
 
   return (
     <section

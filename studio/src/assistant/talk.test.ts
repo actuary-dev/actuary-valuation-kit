@@ -1,11 +1,14 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { progressOf } from "@/api/builds";
 import { takeEvents, type AssistantEvent, type Proposal, type Provider } from "@/api/assistant";
 import type { RunScope } from "@/api/scopes";
 import type { RunFileInfo, RunMeta } from "@/api/types";
 import { reasons, runBefore } from "@/features/Answer";
+import { Prose } from "@/components/Prose";
 import { groups } from "@/features/AiSettings";
-import { matching, questionsFor } from "@/lib/questions";
+import { matching, questionsFor, whatIf } from "@/lib/questions";
 import { heard, replay, type Talk } from "@/store/assistant";
 import { clean } from "@/store/quickRun";
 import { typed } from "./ProposalCard";
@@ -81,22 +84,95 @@ const file = (name: string, run_type: string, more = {}) => ({ file: name, run_t
 const run = (id: string, created: string, more = {}) => ({ id, label: id, workspace: "w", run_file: "a.json", run_type: "Valuation", status: "completed", products: ["TERM"], created, ...more }) as unknown as RunMeta;
 
 describe("the questions on the home page", () => {
-  const files = [file("v.json", "Valuation"), file("c.json", "Valuation", { cases: 4 }), file("s.json", "StressCapital"), file("bad.json", "IFRS17", { problem: "No basis" })];
+  const files = [file("v.json", "Valuation"), file("c.json", "Valuation", { cases: 4 }), file("s.json", "StressCapital"), file("r.json", "IFRS17", { roll_forward: true }), file("bad.json", "IFRS17", { problem: "No basis" })];
+  const shocks = ["mortality", "lapse", "interest"];
+  const newest = run("b", "2026-01-02", { valuation_date: "2025-12-31" });
+  const before = run("a", "2026-01-01", { valuation_date: "2025-12-31" });
+  const answer = (typed: string, runs = [newest, before]) => matching(typed, questionsFor(files, runs, "w", shocks, typed))[0];
+
   it("come from what the book can run", () => {
-    const found = questionsFor(files, [], false);
-    expect(found.map((q) => q.id)).toEqual(["run-v.json", "run-c.json", "run-s.json"]);
+    const found = matching("", questionsFor(files, [], "w", shocks));
+    expect(found.map((q) => q.id)).toEqual(["run-v.json", "what-if", "sensitivities", "run-s.json", "run-r.json"]);
     expect(found[0].text).toBe("What are the liabilities of this book on 31 December 2025?");
+    expect(matching("", questionsFor([], [], "w", []))).toEqual([]);
   });
-  it("offer to compare only two finished runs of one kind", () => {
-    const newest = run("b", "2026-01-02");
-    expect(questionsFor(files, [newest, run("a", "2026-01-01")], false)[0].deed).toEqual({ is: "compare", a: "a", b: "b" });
-    expect(questionsFor(files, [newest, run("a", "2026-01-01", { run_type: "IFRS17" })], false).some((q) => q.id === "compare")).toBe(false);
+  it("offer to compare only two finished runs of one kind in this book", () => {
+    const offered = (runs: RunMeta[]) => questionsFor(files, runs, "w", shocks).find((q) => q.id === "compare");
+    expect(offered([newest, before])?.deed).toEqual({ is: "compare", a: "a", b: "b" });
+    for (const other of [{ run_type: "IFRS17" }, { workspace: "x" }, { status: "failed" }])
+      expect(offered([newest, run("a", "2026-01-01", { valuation_date: "2025-12-31", ...other })])).toBeUndefined();
   });
-  it("answer to other words for the same thing", () => {
-    const found = questionsFor(files, [], false);
-    expect(matching("what is my solvency margin", found)[0].id).toBe("run-s.json");
-    expect(matching("football", found)).toEqual([]);
-    expect(matching("", found)).toEqual(found);
+  it.each([
+    ["value my own policy file", "import"],
+    ["what if deaths go up by 10%", "what-if"],
+    ["what if interest falls by 1%", "what-if"],
+    ["which policies drive the change", "policies"],
+    ["compare this month with last month", "months"],
+    ["what changed since last quarter", "months"],
+    ["do the same as last month", "again"],
+    ["run it again like last month", "again"],
+    ["show me the reserve of one policy and why", "policy"],
+    ["IFRS 17 opening to closing", "run-r.json"],
+    ["capital under stress", "run-s.json"],
+    ["give me an Excel I can check by hand", "workbook"],
+    ["export the results to Excel", "excel"],
+    ["import this month's policies", "import"],
+    ["how do I upload my file", "import"],
+    ["send my colleague something they can open", "pack"],
+    ["what is my solvency margin", "run-s.json"],
+  ])("understand “%s”", (typed, id) => expect(answer(typed).id).toBe(id));
+  it("open the policy that is named", () => {
+    expect(answer("show the reserve of policy KL-100007 and why")).toMatchObject({ id: "policy", deed: { policy: "KL-100007" } });
+    expect(answer("policy number 12")).toMatchObject({ deed: { policy: "12" } });
+  });
+  it("follow the run that is open", () => {
+    const pack = (open: string | null) => matching("send it", questionsFor(files, [newest, before], "w", shocks, "send it", open))[0].deed;
+    expect([pack("a"), pack(null), pack("gone")]).toMatchObject([{ run: "a" }, { run: "b" }, { run: "b" }]);
+  });
+  it("say so when nothing fits", () => expect(answer("football")).toBeUndefined());
+  it.each(["explain my data", "which of my policies lapse first?", "what happens if I import a file with errors?", "is the interest rate in my file right?"])(
+    "leave “%s” to the assistant", (typed) => expect(answer(typed)?.asked?.test(typed) && answer(typed).id).not.toBe("import"));
+  it("compare with an earlier month wherever it was valued", () => {
+    const november = run("n", "2026-01-03", { workspace: "other", valuation_date: "2025-11-30" });
+    expect(answer("compare this month with last month", [november, newest, before]).deed).toEqual({ is: "compare", a: "n", b: "b" });
+    // The later date is this month, also when last month was valued after it.
+    const rerun = run("n", "2026-01-03", { valuation_date: "2025-11-30" });
+    expect(answer("compare this month with last month", [rerun, newest, before]).deed).toEqual({ is: "compare", a: "n", b: "b" });
+    expect(answer("compare this month with last month").deed).toEqual({ is: "page", screen: "import" });
+  });
+  it("offer to set up what the book has no run file for", () => {
+    const found = questionsFor([file("v.json", "Valuation")], [], "w", shocks, "capital under stress");
+    expect(matching("capital under stress", found)[0].deed).toEqual({ is: "page", screen: "setup" });
+  });
+});
+
+describe("a what-if in words", () => {
+  it.each([
+    ["what if deaths go up by 10%", "Deaths 10% higher", { mortality: { Multiplicative: 1.1 } }],
+    ["what if interest falls by 1%", "Interest 1 percentage point lower", { interest: { Additive: -0.01 } }],
+    ["interest up 50bp", "Interest 0.5 percentage points higher", { interest: { Additive: 0.005 } }],
+    ["what if 25 percent fewer people surrender?", "Lapses 25% lower", { lapse: { Multiplicative: 0.75 } }],
+    ["what if expenses rise", "Expenses 10% higher", { expense: { Multiplicative: 1.1 } }],
+  ])("%s", (typed, label, shocks) => {
+    const found = whatIf(typed)!;
+    expect(found.label).toBe(label);
+    expect(found.case.Shocks).toEqual(shocks);
+    expect(found.case.Name).toMatch(/^[A-Za-z0-9][A-Za-z0-9 _.-]*$/);
+  });
+  it.each(["what moved", "what if deaths and lapses both rise by 10%", "what if deaths fall by 120%", "the lapse table"])("leaves “%s” alone", (typed) => expect(whatIf(typed)).toBeNull());
+});
+
+describe("a link in an answer", () => {
+  const html = (text: string) => renderToStaticMarkup(createElement(Prose, { text }));
+  it("leads to the site it names", () => {
+    expect(html("See [the prices](https://example.com/a?b=1).")).toContain('href="https://example.com/a?b=1"');
+    expect(html("See [the prices](https://example.com/a?b=1).")).toContain("the prices</a> (example.com).");
+  });
+  it("stays text when the address is not a secure site", () => {
+    for (const address of ["javascript:alert(1)", "http://example.com", "data:text/html,x"]) {
+      expect(html(`[label](${address})`)).not.toContain("<a");
+      expect(html(`[label](${address})`)).toContain("label");
+    }
   });
 });
 
@@ -106,6 +182,10 @@ describe("what a result is read against", () => {
     const runs = [now, run("later", "2026-01-06"), run("failed", "2026-01-04", { status: "failed" }), run("other", "2026-01-03", { run_file: "b.json" }), run("same", "2026-01-02"), run("ifrs", "2026-01-04", { run_type: "IFRS17" })];
     expect(runBefore(now, runs)?.id).toBe("same");
     expect(runBefore(runs[4], runs)).toBeUndefined();
+    const book = (id: string, follows = "") => ({ id, name: id, folder: "", created: "", origin: "import", note: "", follows });
+    const jan = run("jan", "2026-02-01", { workspace: "jan", valuation_date: "2026-01-31" }), dec = run("dec", "2026-01-01", { workspace: "dec", valuation_date: "2025-12-31" });
+    expect(runBefore(jan, [jan, dec, now], [book("dec"), book("jan", "dec")])?.id).toBe("dec");
+    expect(runBefore(jan, [jan, dec, now], [book("dec"), book("jan")])).toBeUndefined();
   });
   it("says nothing when the edits are the same", () => {
     expect(reasons([], [])).toEqual([]);

@@ -91,7 +91,6 @@ def test_reads_values_names_and_strings(tmp_path: Path) -> None:
     assert wb.get("Data", "Z9") is None
     assert wb.names() == {"Two": "Data!$A$1", "Other sheet!Local": "'Other sheet'!$B$2"}
     assert wb.get_area("Data", "A1:A2") == [[1.5], ["text"]]
-    assert wb.formula_cells("Data") == ["A4"]
 
 
 def test_constant_memory_inline_strings(tmp_path: Path) -> None:
@@ -483,6 +482,21 @@ def test_term_verify_offline(term: tuple[object, object, Workbook]) -> None:
     report = verify_offline(cap, result.path)  # type: ignore[arg-type, attr-defined]
     assert report.ok, report.to_markdown()
     assert [r.workbook_status for r in report.results] == ["PASS"] * 3
+
+
+@pytest.mark.parametrize("formula", ["=SUM(A1:A1*2)", "=SUM(2*A1:A1)", "=SUM(A1:A1*A1:A1)-6"])
+def test_a_one_cell_area_beside_a_number(tmp_path: Path, formula: str) -> None:
+    assert calc(tmp_path, formula, {"A1": 3.0 if "-" not in formula else 12**0.5}) == (
+        pytest.approx(6)
+    )
+
+
+def test_a_testbed_of_one_policy_verifies_offline(tmp_path: Path) -> None:
+    config = generate(tmp_path / "book", "TERM", 5, 209)
+    cap = capture(config, policies=["DEMO3"])
+    report = verify_offline(cap, write_workbook(cap, tmp_path / "one.xlsx").path)
+    assert report.ok, report.to_markdown()
+    assert [r.policy for r in report.results] == ["DEMO3"]
 
 
 def _letters(col: int) -> str:

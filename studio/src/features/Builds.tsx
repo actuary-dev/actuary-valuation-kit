@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Ban, Blocks, Check, CheckCircle2, CircleDashed, FileCode2, Loader2, PackageCheck, Trash2, XCircle } from "lucide-react";
+import { ArrowLeft, Ban, Blocks, Check, CheckCircle2, CircleDashed, FileCode2, Loader2, MessageCircleQuestion, PackageCheck, Trash2, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { act, eventsOf, progressOf, STAGES, startBuild, useBuild, useBuildDiff, useBuilds, type Build, type BuildSummary, type Progress } from "@/api/builds";
 import { useAssistantStatus } from "@/api/assistant";
@@ -15,6 +15,7 @@ const EXAMPLES = [
   "Term cover that pays back every premium at the end",
   "Whole life cover with premiums for 20 years",
 ];
+const put = (id: string) => `builds/${id}/discarded`;
 const name = (b: BuildSummary) => b.title || b.brief || "New product";
 
 export function BuildsScreen() {
@@ -61,6 +62,7 @@ export function BuildsScreen() {
 
 const LOOK = {
   working: { icon: Loader2, tone: "live" },
+  waiting: { icon: MessageCircleQuestion, tone: "warn" },
   ready: { icon: CheckCircle2, tone: "info" },
   "in use": { icon: PackageCheck, tone: "ok" },
   failed: { icon: XCircle, tone: "bad" },
@@ -124,7 +126,7 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
     mutationFn: ({ what, text }: { what: "enable" | "discard" | "revise"; text?: string }) => act(id, what, text),
     onSuccess: (_, { what }) => {
       if (what === "discard") back();
-      if (what === "enable") void client.invalidateQueries({ queryKey: ["catalog"] });
+      if (what === "enable") for (const key of ["catalog", "workspaces"]) void client.invalidateQueries({ queryKey: [key] });
       setChanging(false);
       setWords("");
     },
@@ -135,7 +137,7 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
   const b = { ...known, ...build.data };
   const failed = b.checks.filter((c) => statusOf(c.status).tone === "bad");
   const askDiscard = async () => {
-    if (await confirmed({ title: `Discard ${b.title ? `“${b.title}”` : "this product"}?`, body: "Its files are deleted. Runs made with it stay, but cannot be repeated. This cannot be undone.", action: "Discard", danger: true })) does.mutate({ what: "discard" });
+    if (await confirmed({ title: `Discard ${b.title ? `“${b.title}”` : "this product"}?`, body: `You can no longer run it. ${b.files.length ? `Its files are not deleted: they move to the folder ${put(id)}, beside your books and runs.` : "Nothing was written for it yet."} Runs made with it stay, but cannot be repeated.`, action: "Discard", danger: true })) does.mutate({ what: "discard" });
   };
   return (
     <div className="flex flex-col gap-4">
@@ -146,13 +148,15 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
         actions={
           <>
             {progress.is !== "discarded" && <Button variant="ghost" icon={<Trash2 size={14} />} disabled={does.isPending} onClick={() => void askDiscard()}>Discard</Button>}
-            {!working && progress.is !== "discarded" && <Button disabled={does.isPending} onClick={() => setChanging(!changing)} aria-expanded={changing}>Ask for a change</Button>}
+            {!working && progress.is !== "waiting" && progress.is !== "discarded" && <Button disabled={does.isPending} onClick={() => setChanging(!changing)} aria-expanded={changing}>Ask for a change</Button>}
             {progress.is === "ready" && <Button variant="primary" icon={<PackageCheck size={15} />} disabled={failed.length > 0} title={failed.length ? "A check does not pass" : "Adds it to the products you can run"} busy={does.isPending && does.variables.what === "enable"} onClick={() => does.mutate({ what: "enable" })}>Use this product</Button>}
           </>
         }
       />
       {does.error && <Notice tone="error"><div role="alert">{does.error.message}</div></Notice>}
-      {progress.is === "in use" && <Notice tone="ok">You can choose this product in Run setup and in a new demo book, like any other.</Notice>}
+      {progress.is === "discarded" && <Notice>This product was discarded. {b.files.length ? <>Its files are in the folder <span className="identifier">{put(id)}</span>, beside your books and runs.</> : "Nothing was written for it."}</Notice>}
+      {progress.is === "stopped" && b.detail && <Notice>{b.detail}</Notice>}
+      {progress.is === "in use" && <Notice tone="ok">You can run this product. Its example book is on the Books page, with invented policies and assumptions. <button className="underline" onClick={() => navigate("workspace")}>Open Books</button></Notice>}
       {progress.is === "failed" && !changing && <Notice tone="error">The build stopped because it could not make {failed.length ? `“${failed[0].name}” pass` : "it work"}. Nothing was added to your products. Press Ask for a change to say what to do differently.{b.detail ? ` ${b.detail}` : ""}</Notice>}
       {changing && (
         <Card title="What should be different?">
@@ -162,8 +166,9 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
           </form>
         </Card>
       )}
+      {progress.is === "waiting" && <Questions asked={b.questions ?? []} busy={does.isPending} answer={(text) => does.mutate({ what: "revise", text })} />}
       {working && <Steps progress={progress} />}
-      <div className="grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+      {progress.is !== "waiting" && <div className="grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Card title="What it is">
           {b.report_md ? <Prose text={b.report_md.replace(/^#\s.*\n/, "")} className="max-w-[70ch]" /> : <p className="text-text-2">{working ? "The report is written once the checks are done." : "This build left no report."}</p>}
         </Card>
@@ -171,8 +176,27 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
           <Checks build={b} working={working} />
           <Files id={id} files={b.files} />
         </div>
-      </div>
+      </div>}
     </div>
+  );
+}
+
+/** What the builder must know before it writes anything. */
+function Questions({ asked, busy, answer }: { asked: NonNullable<Build["questions"]>; busy: boolean; answer: (text: string) => void }) {
+  const [said, setSaid] = useState<Record<number, string>>({});
+  const own = asked.some((_, i) => said[i]?.trim());
+  const text = asked.map((q, i) => `${i + 1}. ${said[i]?.trim() || `The usual answer: ${q.usual}`}`).join("\n");
+  return (
+    <Card title={asked.length === 1 ? "One question before it is written" : `${asked.length} questions before it is written`} subtitle="Leave one empty to take the usual answer">
+      <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); answer(text); }}>
+        {asked.map((q, i) => (
+          <Field key={q.question} label={<span className="font-medium text-text">{q.question}</span>} hint={q.why}>
+            <textarea rows={2} autoFocus={i === 0} value={said[i] ?? ""} onChange={(e) => setSaid({ ...said, [i]: e.target.value })} className={cn(inputClass, "mt-1 h-auto resize-y py-2 leading-6")} placeholder={`Usual: ${q.usual}`} />
+          </Field>
+        ))}
+        <div><Button type="submit" variant="primary" busy={busy}>{own ? "Build it" : "Build it with the usual answers"}</Button></div>
+      </form>
+    </Card>
   );
 }
 

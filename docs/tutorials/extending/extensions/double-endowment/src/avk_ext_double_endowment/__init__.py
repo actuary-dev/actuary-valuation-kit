@@ -1,0 +1,1 @@
+"""With-profits double endowment."""

@@ -9,10 +9,12 @@ never returned, logged or written with the settings.
 from __future__ import annotations
 
 import asyncio
+import functools
 import ipaddress
 import json
 import os
 import re
+import ssl
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, replace
@@ -25,6 +27,7 @@ import httpx
 Kind = Literal["anthropic", "openai_compatible", "local"]
 KEY_SERVICE = "AVK assistant"
 FOUND_FOR = 15.0  # seconds a look at the local ports or a model list stays valid
+LOOK_FOR = 1.0  # seconds the list waits for a program that is there but slow to answer
 
 
 class ProviderError(ValueError):
@@ -52,6 +55,12 @@ class Provider:
     @property
     def needs_key(self) -> bool:
         return self.kind != "local" and self.id != "custom"
+
+
+# Anthropic serves these models only where it may keep what is sent and answered for 30 days, so the
+# name says so wherever a person picks one, and the first model of the list is one without that.
+KEPT = "Anthropic keeps your requests for 30 days"
+KEEPS = re.compile(r"claude-(opus-5-6|fable|mythos)")
 
 
 def _models(*items: tuple[str, str], free: bool = False) -> tuple[ModelInfo, ...]:
@@ -109,7 +118,8 @@ PROVIDERS: tuple[Provider, ...] = (
         "https://api.anthropic.com/v1",
         "https://platform.claude.com/settings/keys",
         _models(
-            ("claude-opus-5-6", "Claude Opus 5.6"),
+            ("claude-opus-5-5", "Claude Opus 5.5"),
+            ("claude-opus-5-6", f"Claude Opus 5.6 ({KEPT})"),
             ("claude-sonnet-5-6", "Claude Sonnet 5.6"),
             ("claude-haiku-5-5", "Claude Haiku 5.5"),
         ),
@@ -311,6 +321,7 @@ class Providers:
         self.environment = os.environ if environment is None else environment
         self.transport = transport
         self._listed: dict[str, tuple[float, tuple[ModelInfo, ...]]] = {}
+        self._looking: dict[str, asyncio.Task[tuple[ModelInfo, ...]]] = {}
 
     # What is saved
 
@@ -339,7 +350,8 @@ class Providers:
         own = not url or not provider.base_url
         own = own or urlsplit(url).netloc == urlsplit(provider.base_url).netloc
         given = self.environment.get(provider.key_variable) if own else None
-        return self.keys.get(provider.id) or given or None
+        held = self.keys.get(provider.id) if provider.id in self._read()[1] else None
+        return held or given or None
 
     def provider(self, provider_id: str) -> Provider:
         if provider_id not in BY_ID:
@@ -387,7 +399,7 @@ class Providers:
         if provider.needs_key and not given and not self._key(provider, new):
             raise ProviderError(f"Paste a key for {provider.label}.")
         choices[provider_id] = replace(before, model=model.strip(), base_url=url)
-        self._listed.pop(provider_id, None)
+        self._again(provider_id)
         self._write(provider_id, choices)
 
     def forget(self, provider_id: str) -> None:
@@ -395,8 +407,14 @@ class Providers:
         self.keys.delete(provider.id)
         chosen, choices = self._read()
         choices.pop(provider_id, None)
-        self._listed.pop(provider_id, None)
+        self._again(provider_id)
         self._write(None if chosen == provider_id else chosen, choices)
+
+    def _again(self, provider_id: str) -> None:
+        """Forget what a provider listed, and what it is about to answer."""
+        self._listed.pop(provider_id, None)
+        if provider_id in self._looking:
+            self._looking.pop(provider_id).cancel()
 
     def without_tools(self, connection: Connection) -> None:
         """Remember that a model has no tool calls."""
@@ -413,7 +431,7 @@ class Providers:
     async def listing(self) -> list[dict[str, Any]]:
         """Every provider for the settings screen, with the models it says it has."""
         _, choices = self._read()
-        found = await asyncio.gather(*(self._found(p, choices.get(p.id)) for p in PROVIDERS))
+        found = await self._look(choices)
         rows = []
         for provider, models in zip(PROVIDERS, found, strict=True):
             choice = choices.get(provider.id, Choice())
@@ -440,25 +458,57 @@ class Providers:
             )
         return rows
 
+    async def _look(self, choices: Mapping[str, Choice]) -> list[tuple[ModelInfo, ...]]:
+        """Ask every provider at once. A slow one is shown as it was last time, and what it
+        answers later is there for the next look."""
+        for provider in PROVIDERS:
+            if provider.id not in self._looking or self._looking[provider.id].done():
+                self._looking[provider.id] = asyncio.create_task(
+                    self._found(provider, choices.get(provider.id))
+                )
+        asked = [self._looking[provider.id] for provider in PROVIDERS]
+        await asyncio.wait(asked, timeout=LOOK_FOR)
+        return [
+            task.result() if task.done() else self._listed.get(provider.id, (0.0, ()))[1]
+            for provider, task in zip(PROVIDERS, asked, strict=True)
+        ]
+
     async def _found(self, provider: Provider, choice: Choice | None) -> tuple[ModelInfo, ...]:
         url = (choice.base_url if choice else "") or provider.base_url
-        key = None if provider.kind == "local" else self._key(provider, url)
         # A service on the internet is asked only once the person has chosen it.
         if not url or (provider.kind != "local" and choice is None):
             return ()
+        key = None
+        if provider.kind != "local":
+            key = await asyncio.to_thread(self._key, provider, url)
         if provider.needs_key and not key:
             return ()
         when, held = self._listed.get(provider.id, (0.0, ()))
         if time.monotonic() - when < (FOUND_FOR if provider.kind == "local" else 600):
             return held
         try:
-            timeout = httpx.Timeout(6.0, connect=0.5 if provider.kind == "local" else 4.0)
-            async with httpx.AsyncClient(transport=self.transport, timeout=timeout) as client:
+            timeout = httpx.Timeout(6.0, connect=0.15 if provider.kind == "local" else 4.0)
+            async with httpx.AsyncClient(
+                transport=self.transport, timeout=timeout, verify=await trust(url)
+            ) as client:
                 models = await _list_models(client, provider, url, key)
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
             models = ()
         self._listed[provider.id] = (time.monotonic(), models)
         return models
+
+
+@functools.cache
+def _authorities() -> ssl.SSLContext:
+    return httpx.create_ssl_context()
+
+
+async def trust(url: str) -> ssl.SSLContext:
+    """What a connection to `url` trusts. Reading the list of authorities is slow, so it is read
+    once, off the event loop, and never for a plain address on this computer."""
+    if url.startswith("http://"):
+        return ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # trusts nobody, should it be redirected
+    return await asyncio.to_thread(_authorities)
 
 
 def headers(provider: Provider, key: str | None) -> dict[str, str]:
@@ -529,4 +579,8 @@ async def _list_models(
         if not re.search(r"embed|whisper|tts|image|audio|moderation|realtime|guard|rerank", name)
     ]
     first = [known[name] for name in known if name in chat]
-    return tuple(first + [ModelInfo(name, name) for name in sorted(chat) if name not in known])
+    others = [name for name in sorted(chat) if name not in known]
+    kept = provider.kind == "anthropic"
+    return tuple(
+        first + [ModelInfo(n, f"{n} ({KEPT})" if kept and KEEPS.match(n) else n) for n in others]
+    )

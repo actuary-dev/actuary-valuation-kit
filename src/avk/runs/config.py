@@ -9,6 +9,7 @@ from pydantic import Field, PrivateAttr, ValidationError, field_validator, model
 
 from avk.assumptions.models import ProductParameters
 from avk.inputs.registry import FrozenSpec, InputSpec
+from avk.products.registry import made_from
 from avk.runs.run_file import describe_errors, normalize, read_run_file
 from avk.runs.scenario_statistics import Tail
 from avk.runtime.errors import ConfigError
@@ -145,7 +146,8 @@ class RunConfig(FrozenSpec):
                     "set Output_seriatim_cf_flag to 0"
                 )
         if self.dynamic_lapse is not None and (
-            self.run_type != "Valuation" or "UNIT_LINKED" not in self.products_to_run
+            self.run_type != "Valuation"
+            or not any(made_from(code) == "UNIT_LINKED" for code in self.products_to_run)
         ):
             raise ValueError("Dynamic_Lapse requires UNIT_LINKED in a Valuation run")
         return self

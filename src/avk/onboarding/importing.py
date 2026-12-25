@@ -662,8 +662,11 @@ def use_import(
     run_file: str | Path,
     out: str | Path,
     allow_demo_basis: bool = False,
+    allow_other_date: bool = False,
 ) -> Path:
-    """Attach a verified import to a new run file with its own output location."""
+    """Attach a verified import to a new run file with its own output location.
+
+    `allow_other_date` values the import at its own date with assumptions made for another."""
     from avk.onboarding.basis import basis_checklist, channel_problem
 
     directory, source, target = Path(folder), Path(run_file).resolve(), Path(out).resolve()
@@ -677,7 +680,7 @@ def use_import(
         product = manifest["product"]
         if product not in cfg.products_to_run:
             raise InputError(f"The run file must include import product {product}.")
-        if cfg.valuation_date.isoformat() != manifest["valuation_date"]:
+        if not allow_other_date and cfg.valuation_date.isoformat() != manifest["valuation_date"]:
             raise InputError("The run file valuation date differs from the import valuation date.")
         if not allow_demo_basis and any(
             item.origin == "demonstration" for item in basis_checklist(source, product)
@@ -701,6 +704,7 @@ def use_import(
                 f"{target} or its output folder already exists. Choose a new run file."
             )
         data = cfg.model_dump(mode="json", by_alias=True, exclude_none=True)
+        data["Valuation_Date"] = manifest["valuation_date"]
         inputs = data.setdefault("Inputs", {})
         for name, file in files.items():
             inputs.setdefault("Replace", {})[name] = {

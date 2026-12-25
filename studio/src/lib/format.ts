@@ -57,6 +57,7 @@ export const shown = (value: unknown) => (typeof value === "number" && Number.is
 
 export function fmtCompact(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return NONE;
+  if (value === 0) return "0"; // a large figure of "–" would read as a missing one
   if (value < 0) return `(${fmtCompact(-value)})`;
   const size = value;
   if (size >= 1e9) return `${(value / 1e9).toFixed(2)}bn`;
@@ -83,6 +84,26 @@ export function fmtTime(stamp: string): string {
   return Number.isNaN(date.getTime()) ? stamp : date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 }
 
+/** A day written as 31 Dec 2025, from its ISO form. */
+export function fmtDate(day: string, month: "short" | "long" = "short"): string {
+  const date = new Date(day + "T00:00:00");
+  return Number.isNaN(date.getTime()) ? day : date.toLocaleDateString("en-GB", { day: "numeric", month, year: "numeric" });
+}
+
+/** Months since year 0 at projection step 0. Step 1 is the first month after the valuation date. */
+export const monthZero = (valuation: string) => Number(valuation.slice(0, 4)) * 12 + Number(valuation.slice(5, 7)) - 1;
+
+export function fmtMonth(valuation: string, step: number): string {
+  const at = monthZero(valuation) + step;
+  return at > 12 * 100 && Number.isFinite(at) ? new Date(Math.floor(at / 12), at % 12, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : `month ${step}`;
+}
+
+/** When a figure stands: steps 0 and 1 both report the valuation date. */
+export const fmtStep = (valuation: string, step: number, month?: "long") => (step <= 1 ? fmtDate(valuation, month) : fmtMonth(valuation, step));
+
+/** The same without a valuation date at hand. */
+export const fmtAfter = (step: number) => (step <= 1 ? "at the valuation date" : `${step - 1} ${step === 2 ? "month" : "months"} after the valuation date`);
+
 export function fmtSeconds(seconds: number): string {
   if (!seconds) return "";
   if (seconds < 1) return "under 1 s";
@@ -93,7 +114,7 @@ export function fmtSeconds(seconds: number): string {
 const RUN_TYPE_LABELS: Record<string, string> = book.run_types;
 export const runTypeLabel = (runType: string) => RUN_TYPE_LABELS[runType] ?? runType;
 
-export function download(name: string, text: string, type = "text/csv") {
+export function download(name: string, text: BlobPart, type = "text/csv") {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement("a");
   link.href = url;
@@ -144,3 +165,6 @@ export function parseCsv(text: string): { columns: string[]; rows: string[][] } 
   const [columns = [], ...data] = rows;
   return { columns: columns.map((c) => c.trim()), rows: data };
 }
+
+/** A shortcut as this computer's keyboard names it: Command on a Mac, Ctrl elsewhere. */
+export const keys = (letter: string) => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? `⌘${letter}` : `Ctrl ${letter}`);

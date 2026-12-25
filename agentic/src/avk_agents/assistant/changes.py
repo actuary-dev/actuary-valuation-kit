@@ -10,14 +10,12 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .cards import NotFound
-from .studio import Studio
+from .cards import Json, NotFound
+from .studio import Studio, StudioError
 
-Json = dict[str, Any]
 MAX_ROWS = 20_000
 
 # assumption -> (what people call it, start of its table's name)
@@ -31,14 +29,20 @@ FAMILIES = {
     "equity": ("Equity values", ""),
 }
 RATES = ("mortality", "morbidity", "lapse")  # a shock to these can cover part of the term
+CUSTOMERS = r"(?:customers?|people|clients?|policyholders?|members?)"
 ALIASES = {
-    "mortality": r"mortalit|death|\bdying\b",
-    "morbidity": r"morbidit|illness|sickness|disabilit",
-    "lapse": r"\blaps|surrender",
+    "mortality": r"mortalit|(?<!accidental )\bdeaths?\b(?! benefit)|\bdying\b|\bdies?\b|\bqx\b"
+    r"|pandemic|epidemic",
+    "morbidity": r"morbidit|illness|sickness|disabilit|\bill\b",
+    "lapse": rf"\blaps|surrender|cancel|persisten|discontinu|\bchurn|attrition|walk away"
+    rf"|{CUSTOMERS} (?:\w+ )?(?:leav|left\b|quit|drop out)|\bpaid-?up\b",
+    "expense": r"expense|\bcosts?\b(?! (?:of (?:capital|guarantees?)|us|me|the company)\b)"
+    r"|overhead|\bdearer\b",
     "inflation": r"inflation",
-    "expense": r"expense|\bcosts?\b",
-    "interest": r"interest|discount|yield|\brates? curve",
-    "equity": r"equit|stock market|share price",
+    "interest": (
+        r"interest|discount|yield|\brates? curve|investment returns?|earned rate|risk-?free"
+    ),
+    "equity": r"equit|stock market|share price|\bstocks\b",
 }
 
 
@@ -115,6 +119,88 @@ def describe(change: Change) -> str:
     amount = (change.add or 0) * 100
     points = "point" if math.isclose(abs(amount), 1) else "points"
     return f"{subject(change)} {'up' if amount > 0 else 'down'} {number(abs(amount))} {points}"
+
+
+def _covers(change: Change, row: Json) -> bool:
+    """Whether a row of a table is in the ages and policy years of a change."""
+    age, year = float(row.get("age", 0)), float(row.get("year", 0))
+    return (change.from_age or 0) <= age <= (change.to_age or math.inf) and (
+        change.from_year or 0
+    ) <= year <= (change.to_year or math.inf)
+
+
+def _cell(rows: list[Json], change: Change) -> tuple[Json, str] | None:
+    """One rate that a change covers and where it stands: a middle age, or the first year."""
+    held = []
+    for row in rows:
+        value = row["value"]
+        if not isinstance(value, float) or value == 0 or not _covers(change, row):
+            continue
+        if change.column and change.column.lower() not in (str(v).lower() for v in row.values()):
+            continue
+        held.append(row)
+    if not held:
+        return None
+    row = min(
+        held,
+        key=lambda row: (
+            abs(row.get("age", 45) - 45),
+            row.get("year", 0),
+            "fixed" not in str(row.get("field", "fixed")),  # an amount, before a share
+        ),
+    )
+    spots = [
+        str(value) if isinstance(value, str) else f"{name} {value}"
+        for name, value in row.items()
+        if name not in ("value", "index")
+    ]
+    return row, ", ".join(spot.replace("_", " ") for spot in spots)
+
+
+async def in_rates(studio: Studio, book: str, run_file: str, info: Json, change: Change) -> str:
+    """The change as a factor or an amount, and what it does to one of the book's own rates."""
+    factor, add = change.multiply_by, change.add or 0
+    if factor is not None:
+        text = f"{subject(change)} × {number(factor)}"
+    else:
+        points = "point" if math.isclose(abs(add), 0.01) else "points"
+        size = f"{'+' if add > 0 else '−'} {number(abs(add) * 100)} percentage {points}"
+        text = f"{subject(change)} {size}"
+    table = table_for(change.assumption, info)
+    name = table or ("product_parameters" if change.assumption == "inflation" else None)
+    about: Json = next((item for item in info["tables"] if item["name"] == table), {})
+    found = None
+    if name:
+        try:
+            held = await studio.get(
+                f"/api/workspaces/{book}/table", file=run_file, name=name, limit=MAX_ROWS
+            )
+        except StudioError:
+            held = {"columns": [], "rows": []}
+        rows = [dict(zip(held["columns"], line, strict=True)) for line in held["rows"]]
+        if table is None:
+            rows = [
+                {"value": row.get("value")}
+                for row in rows
+                if (row.get("product"), row.get("parameter")) == (info["code"], "Inflation")
+            ]
+        if "value" in held["columns"]:
+            found = _cell(rows, change)
+    if found is None:  # no rate to show, so the change is shown on 100
+        return (
+            f"{text}, so every 100 becomes {number(100 * factor)}" if factor is not None else text
+        )
+    row, place = found
+    for column in about.get("columns", ()):  # "ROI", as the Assumptions page writes it
+        column = column if column.isupper() else column.lower()
+        plain = re.sub(r"[^a-z]+", " ", column.lower()).strip()
+        place = re.sub(rf"\b{re.escape(plain)}$", lambda _: column, place)  # noqa: B023
+    old, new = row["value"], row["value"] * (1 if factor is None else factor) + add
+    if about.get("units") == ["probability"]:
+        new = min(max(new, 0.0), 1.0)
+    share = about.get("units") != ["mixed"]
+    before, after = (f"{v * 100:.4g}%" if share else f"{v:.6g}" for v in (old, new))
+    return f"{text}, so {before} becomes {after}" + (f" ({place})" if place else "")
 
 
 def case_name(change: Change, first: bool) -> str:
@@ -246,12 +332,8 @@ async def _edited(
             )
     touched = 0
     for line in rows:
-        spot = dict(zip(columns, line, strict=True))
-        if not (
-            (change.from_age or 0) <= spot.get("age", 0) <= (change.to_age or math.inf)
-            and (change.from_year or 0) <= spot.get("year", 0) <= (change.to_year or math.inf)
-            and (not wanted or any(str(item).lower() == wanted for item in line))
-        ):
+        inside = _covers(change, dict(zip(columns, line, strict=True)))
+        if not inside or (wanted and wanted not in (str(item).lower() for item in line)):
             continue
         for n in values:
             if line[n] is None:

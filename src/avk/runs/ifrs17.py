@@ -18,12 +18,14 @@ from avk.model.executor import Batch, OutputRequest, project
 from avk.model.kernel import Kernel
 from avk.model.measures.ifrs17 import measurement, recognition
 from avk.model.measures.ifrs17_rollforward import period_service
+from avk.model.measures.reductions import add_policies, nansum
 from avk.model.measures.stress import Array, combine, cost_and_pv, operational
 from avk.outputs.names import file_name, output_name, with_column_names
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.outputs.sinks import CsvSink
 from avk.outputs.writers import write_aggregate, write_per_policy_month, write_seriatim
 from avk.products.registry import ProductFactory
+from avk.runs.blocks import PART, parts, side_by_side
 from avk.runs.capital_settings import CapitalSettings, capital_settings, discount_curve
 from avk.runs.cases import Case, case_parameters, case_report, currency_note, load_cases
 from avk.runs.check import CheckReport, _check_single, check, check_decrements, run_factory
@@ -245,13 +247,11 @@ def _ranges(first: int, stop: int, blocks: int = 1) -> list[tuple[int, int]]:
     return [(lo, min(lo + size, stop)) for lo in range(first, stop, size)]
 
 
-def _window_blocks(
-    names: Mapping[str, str], extra: int, months: int, capital: CheckReport | None
-) -> int:
+def _window_blocks(names: Mapping[str, str], months: int, capital: CheckReport | None) -> int:
     """Logical blocks projected together: one per thread, within the byte budget of a
     capital run for every grid held at once (the base projection, one stressed projection
-    and each stress's liability). The measurement still takes one block at a time."""
-    held = len(set(names.values())) + extra
+    and each stress's liability). Aggregate output columns hold no grid, only a block's sums."""
+    held = len(set(names.values()))
     if capital is not None:
         held += len(set(names.values())) + len(capital.stresses)
     return _blocks_per_call(held, months)
@@ -317,7 +317,8 @@ def _risk_grids(
 ) -> dict[str, Array]:
     """One logical block's capital by risk, from its base grids and stressed liabilities."""
     covered = grid["inforce"] + grid.get("claim_stock", 0.0)
-    if report.config.products_to_run[0].endswith("_RIDER"):
+    assert report.measurement is not None
+    if report.measurement.rider:
         covered = covered + grid["maturities"]
     if "bel_pp" in grid:
         pp = grid["bel_pp"]
@@ -340,11 +341,11 @@ def _project_window(
     """Project policies `[lo, hi)` together: their grids by name, each logical block's
     aggregates `(entries, months)` in ascending order, and the slices `(entries, policies)`."""
     labels = tuple(dict.fromkeys(names.values()))
-    grids = {label: np.empty((hi - lo, report.config.projection_term * 12)) for label in labels}
+    grids: dict[str, Array] = {}
 
     def receive(batch: Batch) -> None:
-        for label in labels:
-            grids[label][batch.start : batch.stop] = batch.grids[0, batch.columns.index(label)]
+        # One batch for the window: its grids are all held here anyway.
+        grids.update({label: batch.grids[0, batch.columns.index(label)] for label in labels})
 
     aggregate = tuple(_label(kernel, c, b) for _, c, b in schema.entries) if schema else ()
     sliced = tuple((_label(kernel, c, b), t) for _, c, b, t in schema.seriatim) if schema else ()
@@ -359,7 +360,6 @@ def _project_window(
                 aggregate=aggregate,
                 slices=sliced,
                 grids=labels,
-                batch_size=report.config.batch_size,
             ),
             on_batch=receive,
             on_block=lambda _, partial: partials.append(partial[0].copy()),
@@ -451,7 +451,7 @@ def _portfolio_ra(
         settings, points = report.measurement, report.points
         assert settings is not None and points is not None
         names = _measurement_names(kernel, run_factory(report.config))
-        blocks = _window_blocks(names, 0, months, capital)
+        blocks = _window_blocks(names, months, capital)
         for first, last in _ranges(0, points.frame.height, blocks):
             wide, _, _ = _project_window(report, kernel, names, first, last, parameters)
             stressed = _stressed_liabilities(
@@ -563,110 +563,140 @@ def _assess(
             diagnostic_stream = stack.enter_context(CsvSink(diagnostics).open_stream("ifrs17"))
 
         def measure(
+            lo: int, hi: int, grid: dict[str, Array], stressed: dict[str, Array]
+        ) -> tuple[pl.DataFrame, dict[str, Array], dict[str, Array], dict[str, Array]]:
+            """The policy table, measures, capital and rates of policies `[lo, hi)`."""
+            current, locked = curves(report, settings, grid, lo, hi)
+            measured = measurement(grid, current, locked, settings.ra_ratio, settings.ri_ratio)
+            risks = {}
+            if combined_settings is not None:
+                assert capital is not None
+                risks = _risk_grids(report, capital, grid, measured["bel_current"], stressed)
+                risk_stack = np.stack([risks[r] for r in combined_settings.labels], axis=-1)
+                measured["undiversified_capital"] = nansum(risk_stack, axis=-1)
+                if combined_settings.aggregation == "policy":
+                    total = combine(
+                        risk_stack, combined_settings.correlation, combined_settings.floor
+                    )["combined"]
+                    total = total + operational(
+                        grid["premiums"],
+                        grid["bel"] if "bel" in grid else -measured["bel_current"],
+                        combined_settings.premium_charge,
+                        combined_settings.bel_charge,
+                    )
+                    for basis, rates in (("current", current), ("locked", locked)):
+                        measured[f"ra_{basis}"] = cost_and_pv(
+                            total, rates, combined_settings.rate, combined_settings.loading
+                        )["pv_cost_of_capital"]
+                else:
+                    assert portfolio is not None
+                    weights = np.divide(
+                        measured["undiversified_capital"],
+                        portfolio.undiversified,
+                        out=np.zeros_like(measured["undiversified_capital"]),
+                        where=portfolio.undiversified > 0,
+                    )
+                    weights = weights * settings.groups["recognised"][lo:hi].to_numpy()[:, None]
+                    measured["ra_current"] = weights * portfolio.current_pv
+                    locked_total = cost_and_pv(
+                        np.broadcast_to(portfolio.capital, locked.shape),
+                        locked,
+                        combined_settings.rate,
+                        combined_settings.loading,
+                    )["pv_cost_of_capital"]
+                    measured["ra_locked"] = weights * locked_total
+                if "variable_fee" in measured:
+                    measured["variable_fee"] = (
+                        measured["underlying_items"]
+                        - measured["bel_current"]
+                        - measured["ra_current"]
+                    )
+            # Policy diagnostics retain every month; policy output keeps the time-0 slice.
+            ids = points.frame["Policy_Number"][lo:hi].cast(pl.String)
+            policy = {name: value[:, 0] for name, value in measured.items()}
+            policy["coverage_units_total"] = nansum(measured["coverage_units"], axis=1)
+            if period_months is not None:
+                if "csm_accretion_rate" in measured:
+                    policy["csm_accretion_growth"] = (
+                        np.prod(
+                            1 + measured["csm_accretion_rate"][:, 1 : period_months + 1], axis=1
+                        )
+                        - 1
+                    )
+                for name in ("bel_locked", "ra_locked", "ri_bel_locked", "ri_ra_locked"):
+                    policy[f"expected_{name}"] = measured[name][:, period_months]
+                if "underlying_items" in measured:
+                    policy["expected_underlying_items"] = measured["underlying_items"][
+                        :, period_months
+                    ]
+                released_start = measured["maintenance"]
+                if "claims_start" in measured:
+                    released_start = released_start + measured["claims_start"]
+                policy.update(
+                    period_service(
+                        measured["coverage_units"],
+                        grid["inforce"],
+                        measured["claims"] + measured["claim_expense"],
+                        released_start,
+                        measured["ra_locked"],
+                        locked,
+                        period_months,
+                    )
+                )
+            frame = pl.DataFrame({"Policy_Number": ids, **policy})
+            return frame, measured, risks, {"current": current, "locked": locked}
+
+        whole = stream is not None or diagnostic_stream is not None
+
+        def evaluate(
+            block: tuple[int, int, dict[str, Array], dict[str, Array]],
+        ) -> tuple[pl.DataFrame, dict[str, Array], tuple[dict[str, Array], ...]]:
+            """One logical block: its policy table, each measure's sum over policies, and,
+            only where they are written out, its measures, capital and rates."""
+            lo, hi, grid, stressed = block
+            frames: list[pl.DataFrame] = []
+            sums: dict[str, Array] = {}
+            kept: tuple[dict[str, Array], ...] = ()
+            for start, stop in parts(lo, hi, BLOCK if whole else PART):
+                frame, measured, *rest = measure(
+                    start, stop, _rows(grid, lo, start, stop), _rows(stressed, lo, start, stop)
+                )
+                frames.append(frame)
+                if schema:
+                    for name, value in measured.items():
+                        sums[name] = add_policies(value, sums.get(name))
+                if whole:
+                    kept = (measured, *rest)
+            return pl.concat(frames, rechunk=True), sums, kept
+
+        def record(
             lo: int,
             hi: int,
             grid: dict[str, Array],
             partial: Array,
             slices: Array,
-            stressed: dict[str, Array],
+            evaluated: tuple[pl.DataFrame, dict[str, Array], tuple[dict[str, Array], ...]],
         ) -> None:
-            """Measure, write and add up one logical block."""
+            """Write and add up one logical block."""
             nonlocal extra_names
-            with stage("measurement"):
-                current, locked = curves(report, settings, grid, lo, hi)
-                measured = measurement(grid, current, locked, settings.ra_ratio, settings.ri_ratio)
-                risks = {}
-                if combined_settings is not None:
-                    assert capital is not None
-                    risks = _risk_grids(report, capital, grid, measured["bel_current"], stressed)
-                    risk_stack = np.stack([risks[r] for r in combined_settings.labels], axis=-1)
-                    measured["undiversified_capital"] = np.nansum(risk_stack, axis=-1)
-                    if combined_settings.aggregation == "policy":
-                        total = combine(
-                            risk_stack, combined_settings.correlation, combined_settings.floor
-                        )["combined"]
-                        total = total + operational(
-                            grid["premiums"],
-                            grid["bel"] if "bel" in grid else -measured["bel_current"],
-                            combined_settings.premium_charge,
-                            combined_settings.bel_charge,
-                        )
-                        for basis, rates in (("current", current), ("locked", locked)):
-                            measured[f"ra_{basis}"] = cost_and_pv(
-                                total, rates, combined_settings.rate, combined_settings.loading
-                            )["pv_cost_of_capital"]
-                    else:
-                        assert portfolio is not None
-                        weights = np.divide(
-                            measured["undiversified_capital"],
-                            portfolio.undiversified,
-                            out=np.zeros_like(measured["undiversified_capital"]),
-                            where=portfolio.undiversified > 0,
-                        )
-                        weights = weights * settings.groups["recognised"][lo:hi].to_numpy()[:, None]
-                        measured["ra_current"] = weights * portfolio.current_pv
-                        locked_total = cost_and_pv(
-                            np.broadcast_to(portfolio.capital, locked.shape),
-                            locked,
-                            combined_settings.rate,
-                            combined_settings.loading,
-                        )["pv_cost_of_capital"]
-                        measured["ra_locked"] = weights * locked_total
-                    if "variable_fee" in measured:
-                        measured["variable_fee"] = (
-                            measured["underlying_items"]
-                            - measured["bel_current"]
-                            - measured["ra_current"]
-                        )
-                # Policy diagnostics retain every month; policy output keeps the time-0 slice.
-                ids = points.frame["Policy_Number"][lo:hi].cast(pl.String)
-                policy = {name: value[:, 0] for name, value in measured.items()}
-                policy["coverage_units_total"] = np.nansum(measured["coverage_units"], axis=1)
-                if period_months is not None:
-                    if "csm_accretion_rate" in measured:
-                        policy["csm_accretion_growth"] = (
-                            np.prod(
-                                1 + measured["csm_accretion_rate"][:, 1 : period_months + 1], axis=1
-                            )
-                            - 1
-                        )
-                    for name in ("bel_locked", "ra_locked", "ri_bel_locked", "ri_ra_locked"):
-                        policy[f"expected_{name}"] = measured[name][:, period_months]
-                    if "underlying_items" in measured:
-                        policy["expected_underlying_items"] = measured["underlying_items"][
-                            :, period_months
-                        ]
-                    released_start = measured["maintenance"]
-                    if "claims_start" in measured:
-                        released_start = released_start + measured["claims_start"]
-                    policy.update(
-                        period_service(
-                            measured["coverage_units"],
-                            grid["inforce"],
-                            measured["claims"] + measured["claim_expense"],
-                            released_start,
-                            measured["ra_locked"],
-                            locked,
-                            period_months,
-                        )
-                    )
-                policies.append(pl.DataFrame({"Policy_Number": ids, **policy}))
+            frame, sums, kept = evaluated
+            measured, risks, rates = kept or ({}, {}, {})
+            ids = frame["Policy_Number"]
+            policies.append(frame)
             with stage("writing"):
                 if schema and totals:
                     for i, (out, _, _) in enumerate(totals.entries):
                         aggregate[out] = aggregate.get(out, np.zeros(months)) + partial[i]
                     for i, (out, _, _, _) in enumerate(schema.seriatim):
                         ordinary_slices.setdefault(out, []).append(slices[i])
-                    extra_names = [output_name("IFRS17", name) for name in measured]
+                    extra_names = [output_name("IFRS17", name) for name in sums]
                     extended = replace(
                         schema,
                         entries=(*schema.entries, *((name, name, None) for name in extra_names)),
                     )
-                    for name, value in measured.items():
+                    for name, value in sums.items():
                         key = output_name("IFRS17", name)
-                        aggregate[key] = aggregate.get(key, np.zeros(months)) + np.nansum(
-                            value, axis=0
-                        )
+                        aggregate[key] = aggregate.get(key, np.zeros(months)) + value
                     if stream is not None:
                         columns = {
                             out: grid[f"output:{out}"]
@@ -691,10 +721,10 @@ def _assess(
                                 "Projection_Step": np.tile(np.arange(months), hi - lo),
                                 **{n: v.reshape(-1) for n, v in measured.items()},
                                 **{f"capital_{n}": v.reshape(-1) for n, v in risks.items()},
-                                "current_rate": np.broadcast_to(current, (hi - lo, months)).reshape(
-                                    -1
-                                ),
-                                "locked_rate": locked.reshape(-1),
+                                "current_rate": np.broadcast_to(
+                                    rates["current"], (hi - lo, months)
+                                ).reshape(-1),
+                                "locked_rate": rates["locked"].reshape(-1),
                                 "commissions": grid["commissions"].reshape(-1),
                                 "inforce": grid["inforce"].reshape(-1),
                             }
@@ -713,18 +743,23 @@ def _assess(
                 if capital is not None
                 else {}
             )
-            for (lo, hi), partial in zip(_ranges(first, last), partials, strict=True):
-                measure(
-                    lo,
-                    hi,
-                    _rows(grids, first, lo, hi),
-                    partial,
-                    slices[:, lo - first : hi - first],
-                    _rows(stressed, first, lo, hi),
-                )
+            work = [
+                (lo, hi, _rows(grids, first, lo, hi), _rows(stressed, first, lo, hi))
+                for lo, hi in _ranges(first, last)
+            ]
+            with stage("measurement"):
+                for (lo, hi, grid, _), partial, evaluated in zip(
+                    work, partials, side_by_side(evaluate, work, workers), strict=True
+                ):
+                    record(lo, hi, grid, partial, slices[:, lo - first : hi - first], evaluated)
 
-        extra = len(totals.entries) if totals else 0
-        blocks = _window_blocks(names, extra, months, capital)
+        blocks = _window_blocks(names, months, capital)
+        # A block in work holds the measures of the policies measured together: about two grids
+        # for each projected source, and three for each stress.
+        stresses = len(capital.stresses) if capital is not None else 0
+        workers = _blocks_per_call(
+            2 * len(risk_names) + 3 * stresses, months, policies=BLOCK if whole else PART
+        )
         for first, last in _ranges(0, count, blocks):
             project_and_measure(first, last)
     with stage("writing"):

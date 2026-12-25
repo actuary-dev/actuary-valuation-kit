@@ -1,11 +1,27 @@
 import { Fragment, type ReactNode } from "react";
 
-/** Bold, code and plain text of one line. Links stay text: an answer must not lead elsewhere. */
+const LINK = /\[([^\]]+)\]\((https:\/\/[^\s()<>"]+)\)/;
+
+/** A link of an answer. It names the site it leads to, so a label cannot hide the address. */
+function Link({ label, href }: { label: string; href: string }) {
+  let site: string;
+  try {
+    site = new URL(href).hostname;
+  } catch {
+    return <>{label}</>;
+  }
+  return <><a href={href} title={href} target="_blank" rel="noopener noreferrer" className="text-accent-text underline underline-offset-2">{label}</a>{label.includes(site) ? "" : ` (${site})`}</>;
+}
+
+/** Bold, code, links to a site and plain text of one line. */
 function inline(text: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part, i) =>
     part.startsWith("**") && part.length > 4 ? <strong key={i} className="font-semibold">{part.slice(2, -2)}</strong>
     : part.startsWith("`") && part.length > 2 ? <code key={i} className="rounded bg-surface-2 px-1 font-mono text-[0.9em]">{part.slice(1, -1)}</code>
-    : <Fragment key={i}>{part.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")}</Fragment>);
+    : <Fragment key={i}>{part.split(/(\[[^\]]+\]\([^)]*\))/).map((piece, j) => {
+        const link = LINK.exec(piece);
+        return link ? <Link key={j} label={link[1]} href={link[2]} /> : piece.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+      })}</Fragment>);
 }
 
 const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/;

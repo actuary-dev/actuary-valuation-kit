@@ -9,11 +9,16 @@ import polars as pl
 
 from avk.assumptions.context import AssumptionContext
 from avk.inputs.policies import numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
+from avk.inputs.validation import Issue, MaturityRule, Stage
 from avk.model.data import Table
 from avk.model.lang import Binding, Product
-from avk.products.authoring import DUPLICATE_ID, ROW_COUNT, PolicyChecks, blank_text
 from avk.products.authoring import GROUPED as GROUPED
+from avk.products.authoring import (
+    ROW_COUNT,
+    PolicyChecks,
+    ProductPolicyValidator,
+    blank_text,
+)
 from avk.products.authoring import ambiguous as ambiguous
 from avk.products.horizon import horizon_findings, maturity
 from avk.products.term.bindings import SEX
@@ -55,7 +60,7 @@ TERMS = ("Policy Term (Years)", "Premium Payment Term")
 AGE = "Age at Policy Start"
 
 
-class TermPolicyValidator(PolicyValidator):
+class TermPolicyValidator(ProductPolicyValidator):
     def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
         # Rider duration already adjusts for the day. Claim stock and waiver end at term.
         return maturity(points)
@@ -63,11 +68,8 @@ class TermPolicyValidator(PolicyValidator):
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)")
 
     def __init__(self, code: str, *, premium_column: str = "Premium Amount") -> None:
-        self.prefix = f"[{code}] policy data"
+        super().__init__(code)
         self.premium_column = premium_column
-
-    def duplicate_template(self) -> str:
-        return f"{self.prefix}: {DUPLICATE_ID.format(column=self.identifier)}"
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)

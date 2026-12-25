@@ -15,11 +15,11 @@ Other run types are rejected before any input is read: see
 
 Run the invented demo:
 
-```powershell
-uv run avk demo generate "$HOME\avk-work\demo-annuity" --product IMMEDIATE_ANNUITY --count 10000 --seed 209
-uv run avk check "$HOME\avk-work\demo-annuity\valuation.json"
-uv run avk run "$HOME\avk-work\demo-annuity\valuation.json"
-uv run avk run "$HOME\avk-work\demo-annuity\cases.json"
+```sh
+uv run avk demo generate "$HOME/avk-work/demo-annuity" --product IMMEDIATE_ANNUITY --count 10000 --seed 209
+uv run avk check "$HOME/avk-work/demo-annuity/valuation.json"
+uv run avk run "$HOME/avk-work/demo-annuity/valuation.json"
+uv run avk run "$HOME/avk-work/demo-annuity/cases.json"
 ```
 
 The bases are `reserving` and `be` (best estimate). Output columns end in `_reserving`

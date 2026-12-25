@@ -81,13 +81,6 @@ def _premise(work: Work, basis: str, observed: EvidenceItem | None, what: str) -
         )
 
 
-async def _waterfall(work: Work, run_id: str, group_by: list[str]) -> Waterfall:
-    result: Waterfall = await work.data(
-        "get_rollforward", run_id=run_id, balance="csm", group_by=group_by
-    )
-    return result
-
-
 def csm_steps(items: list[EvidenceItem]) -> dict[str, EvidenceItem]:
     """Step name -> roll-forward item. A step is named by its `step` filter (interfaces.md
     5.4) or, as actuarial-data labels its book totals, by the `ifrs.csm_bridge.<step>` key."""
@@ -101,24 +94,36 @@ def csm_steps(items: list[EvidenceItem]) -> dict[str, EvidenceItem]:
     return steps
 
 
-async def crossbasis_ifrs(work: Work) -> None:
+async def _csm_change(
+    work: Work, group_by: list[str]
+) -> tuple[Waterfall, dict[str, EvidenceItem], EvidenceItem | None] | None:
+    """The roll-forward, its CSM steps and the change from opening to closing."""
     rollforward = work.role("rollforward")
     if rollforward is None:
         work.fail("no IFRS 17 roll-forward run in scope")
-        return
-    waterfall = await _waterfall(work, rollforward, ["Product", "portfolio"])
+        return None
+    waterfall: Waterfall = await work.data(
+        "get_rollforward", run_id=rollforward, balance="csm", group_by=group_by
+    )
     steps = csm_steps(list(waterfall.steps))
-    opening, closing = steps.get("opening"), steps.get("closing")
-    if opening is None or closing is None:
+    if "opening" not in steps or "closing" not in steps:
         work.fail("the roll-forward has no opening or closing step")
-        return
+        return None
     result: AnalyticResult = await work.data(
         "run_analytic",
         function="attribution.delta",
-        evidence_ids=[opening.evidence_id, closing.evidence_id],
+        evidence_ids=[steps["opening"].evidence_id, steps["closing"].evidence_id],
         params={},
     )
-    delta = scalar(analytic_one(result))
+    return waterfall, steps, scalar(analytic_one(result))
+
+
+async def crossbasis_ifrs(work: Work) -> None:
+    change = await _csm_change(work, ["Product", "portfolio"])
+    if change is None:
+        return
+    waterfall, steps, delta = change
+    opening, closing = steps["opening"], steps["closing"]
     if delta is not None:
         work.finding(
             f"Under IFRS 17 the CSM {movement_phrase(delta)} over the "
@@ -141,7 +146,7 @@ async def crossbasis_ifrs(work: Work) -> None:
     if not waterfall.release_sign_holds:
         work.caveat("Some roll-forward rows store the release with the opposite sign.")
     for measure in work.task.expected_evidence:
-        await work.data("get_measure", run_id=rollforward, measure=measure)
+        await work.data("get_measure", run_id=waterfall.run_id, measure=measure)
 
 
 async def crossbasis_sii(work: Work) -> None:
@@ -533,23 +538,11 @@ async def crossbasis_mechanisms(work: Work) -> None:
 
 
 async def ifrs_csm_movement(work: Work) -> None:
-    rollforward = work.role("rollforward")
-    if rollforward is None:
-        work.fail("no IFRS 17 roll-forward run in scope")
+    change = await _csm_change(work, ["Product"])
+    if change is None:
         return
-    waterfall = await _waterfall(work, rollforward, ["Product"])
-    steps = csm_steps(list(waterfall.steps))
-    opening, closing = steps.get("opening"), steps.get("closing")
-    if opening is None or closing is None:
-        work.fail("the roll-forward has no opening or closing step")
-        return
-    result: AnalyticResult = await work.data(
-        "run_analytic",
-        function="attribution.delta",
-        evidence_ids=[opening.evidence_id, closing.evidence_id],
-        params={},
-    )
-    delta = scalar(analytic_one(result))
+    waterfall, steps, delta = change
+    opening, closing = steps["opening"], steps["closing"]
     if delta is not None:
         work.finding(
             f"The CSM {movement_phrase(delta)} over the roll-forward.",

@@ -148,6 +148,8 @@ def test_import_and_reuse(tmp_path, monkeypatch):
     assert ok(http.get(url))["mapping"] == proposal["mapping"]  # one bad answer applies none
     proposal = ok(http.post(url + "/answers", json={"answers": answers}))
     assert proposal["questions"] == []
+    samples = proposal["source"]["samples"]
+    assert samples["POL_NO"] == ["PRI…", "PRI…"] and samples["SUM_INS"] == ["12.35"]
     confirmed = ok(http.post(url + "/confirm", json={"by": "Reviewer", "name": "Legacy term"}))
     assert confirmed["mapping"]["version"] == 1
     http = client(Store(store.home))
@@ -185,6 +187,9 @@ def test_import_and_reuse(tmp_path, monkeypatch):
 
         patch.setattr(Store, "add_workspace", full)
         assert http.post(url + "/use", json=use).status_code == 422
+    bases = ok(http.get(BASE + "/bases", params={"product": "TERM"}))["bases"]
+    assert use["run_file"] in {item["file"] for item in bases}
+    assert ok(http.get(BASE + "/bases", params={"product": "WHOLE_LIFE"}))["bases"] == []
     linked = ok(http.post(url + "/use", json=use))  # the failed attempt left nothing behind
     assert ok(http.post(url + "/use", json=use)) == linked
     write_json(demo.with_name("other.json"), data)
@@ -211,6 +216,27 @@ def test_import_and_reuse(tmp_path, monkeypatch):
     next_book = ok(
         http.post(url + "/write", json={**next_month, "accept_rejected": "Blank footer"})
     )
+    # The next list goes on from the book before it, and can take over its assumptions.
+    assert reused["follows"] == linked["workspace"]
+    use = {**linked, "allow_demo_basis": True}
+    late = http.post(url + "/use", json=use)
+    assert late.status_code == 422 and "valuation date" in late.text
+    following = ok(http.post(url + "/use", json={**use, "allow_other_date": True}))
+    after = store.workspace(following["workspace"])
+    assert after.follows == linked["workspace"]
+    values = json.loads((after.path() / following["run_file"]).read_text(encoding="utf-8"))
+    assert values["Valuation_Date"] == next_month["valuation_date"]
     assert http.delete(url).is_success
     assert original.read_text(encoding="utf-8") == EXTRACT
     assert Path(next_book["written"]["policy_file"]).is_file()
+
+    # An import that was given up saves its matching under the new name, but no book.
+    given_up = ok(http.post(BASE + "/sessions/from-path", json={"path": str(original)}))
+    url = BASE + "/sessions/" + given_up["id"]
+    ok(http.post(url + "/propose", json={"product": "TERM", "options": {}}))
+    ok(http.post(url + "/confirm", json={"by": "Next reviewer", "name": "March"}))
+    assert http.delete(url).is_success
+    again = ok(http.post(BASE + "/sessions/from-path", json={"path": str(original)}))
+    url = BASE + "/sessions/" + again["id"]
+    again = ok(http.post(url + "/propose", json={"product": "TERM", "options": {}}))
+    assert again["follows"] == following["workspace"]

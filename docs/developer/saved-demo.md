@@ -43,9 +43,9 @@ Cold compile <=30 seconds, warm fixed overhead <=1 second, warm 100k elapsed
 
 PowerShell equivalents (from the project root, after the README environment setup):
 
-```powershell
+```sh
 # Regeneration requires review; never replace references to hide a failure.
-uv run python -m avk.testing.demo tests/saved/demo "$HOME\avk-work\avk-demo-results"
+uv run python -m avk.testing.demo tests/saved/demo "$HOME/avk-work/avk-demo-results"
 uv run pytest tests/regression/test_demo_suite.py tests/regression/test_demo_guards.py
 uv run pytest -m slow tests/regression/test_demo_suite.py
 $env:NUMBA_DISABLE_JIT = '1'

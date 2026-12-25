@@ -1,0 +1,1 @@
+"""Endowment with guaranteed additions."""

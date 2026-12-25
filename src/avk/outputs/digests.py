@@ -2,6 +2,7 @@
 
 import hashlib
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -30,12 +31,20 @@ def output_digests(files: Iterable[Path], folder: Path) -> dict[str, dict[str, A
         known[path] = (table.csv_digest, table.csv_bytes) if table is not None else (None, None)
         if table is not None:
             known[table.parquet.resolve()] = (table.parquet_digest, table.parquet_bytes)
-    folder, found = folder.resolve(), {}
+    folder = folder.resolve()
+    found: dict[str, dict[str, Any]] = {}
+    again: list[Path] = []
     for path, (digest, written) in known.items():
         if not path.is_relative_to(folder) or not path.is_file():
             continue
         size = path.stat().st_size
         if digest is None or written != size:
-            digest = _read_again(path) if size <= READ_AGAIN else None
+            digest = None
+            if size <= READ_AGAIN:
+                again.append(path)
         found[path.relative_to(folder).as_posix()] = {"bytes": size, "sha256": digest}
+    # Most of the time goes to opening files that were just written, so open them together.
+    with ThreadPoolExecutor(8) as pool:
+        for path, digest in zip(again, pool.map(_read_again, again), strict=True):
+            found[path.relative_to(folder).as_posix()]["sha256"] = digest
     return dict(sorted(found.items()))

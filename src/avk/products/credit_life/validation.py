@@ -41,6 +41,9 @@ CODE = "CREDIT_LIFE"
 
 
 class CreditLifePolicyValidator(PolicyValidator):
+    def __init__(self, code: str = CODE) -> None:
+        self.code = code
+
     def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
         # term_months takes whole months of the loan term.
         return maturity(points)
@@ -157,7 +160,7 @@ class CreditLifePolicyValidator(PolicyValidator):
                 accepted=f"one of {list(labels)}",
                 action="Use one of the accepted labels exactly",
             )
-        product_labels(checks, frame, CODE, identifier=self.identifier)
+        product_labels(checks, frame, self.code, identifier=self.identifier)
         ignored_policy_status(checks, frame, identifier=self.identifier)
         return checks.issues
 

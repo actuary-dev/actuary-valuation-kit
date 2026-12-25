@@ -13,7 +13,12 @@ from numpy.typing import NDArray
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.model import arithmetic  # noqa: F401 - compile-time math.fma support
 from avk.model.data import ModelPoints, Table
-from avk.products.authoring import age_faults, key_faults
+from avk.products.authoring import (
+    age_faults,
+    initial_expense_rates,
+    key_faults,
+    months_in_force,
+)
 from avk.products.credit_life.validation import DEFAULTS, NUMERIC
 from avk.products.credit_life.validation import (
     CreditLifePolicyValidator as CreditLifePolicyValidator,
@@ -48,10 +53,10 @@ def _loan_ufunc() -> Callable[
 
 
 class CreditLifeModelPointAdapter(ModelPointAdapter):
-    code, table = "CREDIT_LIFE", "policies_credit_life"
+    table = "policies_credit_life"
 
-    def __init__(self, tables: Mapping[str, Table], fields: tuple[str, ...]) -> None:
-        self.tables, self.fields = tables, fields
+    def __init__(self, code: str, tables: Mapping[str, Table], fields: tuple[str, ...]) -> None:
+        self.code, self.tables, self.fields = code, tables, fields
 
     def product_codes(self, frame: pl.DataFrame) -> pl.Series:
         for name in ("Product Code", "Product_Code"):
@@ -61,12 +66,7 @@ class CreditLifeModelPointAdapter(ModelPointAdapter):
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
         start = dates("Policy start date", frame.schema["Policy start date"])
-        duration = (
-            (config.valuation_date.year - start.dt.year()) * 12
-            + config.valuation_date.month
-            - start.dt.month()
-            + 1
-        )
+        duration = months_in_force(start, config.valuation_date)
         prepared = frame.with_columns(
             *(
                 (
@@ -160,14 +160,7 @@ class CreditLifeModelPointAdapter(ModelPointAdapter):
             pl.Series("Loan_Schedule", schedule, dtype=pl.List(pl.Float64)),
             pl.Series("loan_os", outstanding),
         ]
-        values = self.tables["expenses_credit_life"].values
-        for index, name in ((1, "percent_prem"), (2, "fixed"), (3, "percent_sa")):
-            additions.append(
-                pl.Series(
-                    f"initial_{name}_expense_rate",
-                    np.interp(outstanding, values[:, 0], values[:, index]),
-                )
-            )
+        additions += initial_expense_rates(self.tables["expenses_credit_life"].values, outstanding)
         renewal = self.tables["expenses_credit_life/renewal"].values
         for name, field in (
             ("Fixed expenses", "renewal_fixed_expense"),

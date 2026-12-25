@@ -11,6 +11,8 @@ from avk.assumptions.models import (
 from avk.outputs.names import output_name
 from avk.outputs.schema import OutputSchema
 from avk.products.authoring import (
+    ACCOUNT_IMPACT_METRICS,
+    ACCOUNT_SCENARIOS,
     LAYERS,
     AssumptionTables,
     DefinedProductFactory,
@@ -61,14 +63,6 @@ from avk.products.savings.validation import (
 from avk.products.term.bindings import SEX
 from avk.products.term.factory import SCENARIOS
 
-# The endowment binds no IFRS 17 measurement variables: the expected and valuation rates, the
-# reference curve and the IFRS reference curve its frictional cost of capital reads.
-ENDOWMENT_SCENARIOS = tuple(
-    variable
-    for variable in SCENARIOS
-    if variable.name in ("roi", "vroi", "reference_forward", "ifrs_reference_forward")
-)
-
 
 class SurrenderValueAssumption(TabularAssumption):
     """Surrender value factors by policy year and premium payment term."""
@@ -88,16 +82,7 @@ class NonparSavingsFactory(DefinedProductFactory):
     parameter_column = ENDOWMENT
     capabilities = ENDOWMENT_CAPABILITIES
     supported_shocks = frozenset({"mortality", "lapse", "expense", "inflation", "interest"})
-    case_impact_metrics = (
-        "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
-        "CASHFLOWS_NET_RESERVE_PP_RESERVING",
-        "CASHFLOWS_BE_RESERVES_BE",
-        "MCEV_BEL_BE",
-        "MCEV_PVFP_BE",
-        "MCEV_PV_PREMIUM_BE",
-        "MCEV_FCC_BE",
-        "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE",
-    )
+    case_impact_metrics = ACCOUNT_IMPACT_METRICS
 
     def assumption_spec(self) -> AssumptionSpec:
         tables = AssumptionTables(self.definition_class)
@@ -117,7 +102,7 @@ class NonparSavingsFactory(DefinedProductFactory):
         tables.curve()
         tables.ifrs17_curve()
         return AssumptionSpec(
-            self.code, tables, ENDOWMENT_SCENARIOS, parameter_column=self.parameter_column
+            self.code, tables, ACCOUNT_SCENARIOS, parameter_column=self.parameter_column
         )
 
     def output_schema(self, run_type: str) -> OutputSchema:

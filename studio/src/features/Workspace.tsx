@@ -1,16 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Check, FileJson, FileSpreadsheet, FolderOpen, FolderPlus, Link2Off, Play, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Check, FileJson, FolderOpen, FolderPlus, Link2Off, Play, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { request, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import type { Workspace } from "@/api/types";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Empty, Notice, PageHeader, Spinner, StatusChip, Unread } from "@/components/ui";
 import { DemoDialog, LinkDialog } from "@/features/BookDialogs";
-import { cn, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
+import { cn, fmtDate, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { productLabel } from "@/lib/labels";
-import { active } from "@/lib/status";
 import { navigate } from "@/shell/router";
-import { draftChanges, useDraft, useStudio } from "@/store/studio";
+import { useStudio } from "@/store/studio";
 
 // Each run type keeps one colour wherever it appears (chart slots, never status colours).
 const RUN_TYPE_COLOUR: Record<string, string> = {
@@ -21,10 +20,10 @@ const RUN_TYPE_COLOUR: Record<string, string> = {
 };
 
 const RUN_TYPE_HELP: Record<string, string> = {
-  Valuation: "Reserves, best estimate liability, profits and capital by projection step; cases add sensitivities",
+  Valuation: "Reserves, best estimate liability, profits and capital",
   Sensitivities: "Named cases with shocks and input overrides around the base",
-  StressCapital: "Stress losses combined with correlations into capital and cost of capital",
-  IFRS17: "Measurement by group under the general model or the variable fee approach; optional roll-forward",
+  StressCapital: "The capital each stress asks for, and all of them together",
+  IFRS17: "Contractual service margin and liabilities of each contract group",
   TechnicalProvisions: "Best estimate and risk margin from the stress losses",
 };
 
@@ -50,7 +49,7 @@ export function WorkspaceScreen() {
   const recent = (runs.data?.runs ?? []).filter((r) => !workspace || r.workspace === workspace).slice(0, 12);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Books"
         subtitle="A book is a folder of policies, assumption tables and run files. The studio never changes it: every run works on its own copy."
@@ -65,7 +64,6 @@ export function WorkspaceScreen() {
           </>
         }
       />
-      <Journey runs={(runs.data?.runs ?? []).filter((r) => !workspace || r.workspace === workspace)} />
       {workspaces.isPending && <Spinner label="Loading your books" />}
       {workspaces.error && !workspaces.data && <Unread what="The list of books" error={workspaces.error} retry={workspaces.refetch} busy={workspaces.isFetching} />}
       {unlink.error && <Notice tone="error">{(unlink.error as Error).message}</Notice>}
@@ -76,13 +74,13 @@ export function WorkspaceScreen() {
           </Empty>
         </Card>
       )}
-      {(list.length > 0 || recent.length > 0) && <div className="grid grid-cols-1 gap-5 @5xl/main:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+      {(list.length > 0 || recent.length > 0) && <div className="grid grid-cols-1 gap-4 @5xl/main:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <div className="grid content-start gap-2 md:grid-cols-2 @5xl/main:grid-cols-1">
           {list.map((item) => (
-            <WorkspaceCard key={item.id} item={item} active={item.id === workspace} onSelect={() => item.id !== workspace && setWorkspace(item.id)} onUnlink={() => void askUnlink(item)} />
+            <WorkspaceCard key={item.id} item={item} active={item.id === workspace} onSelect={() => { if (item.id !== workspace) { setWorkspace(item.id); setOpenRun(null); } }} onUnlink={() => void askUnlink(item)} />
           ))}
         </div>
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-4">
           {workspace && (
             <Card title="Run files" subtitle="Choose the run to start from. Every setting, table and parameter can then be changed before running.">
               {files.isPending ? (
@@ -123,7 +121,7 @@ export function WorkspaceScreen() {
                         {f.version === 2 && <Chip>Format 2</Chip>}
                       </div>
                       <div className="type-caption font-normal text-text-2">
-                        {f.products.map(productLabel).join(", ")} · valued {f.valuation_date}
+                        {f.products.map(productLabel).join(", ")} {f.valuation_date && `· valued ${fmtDate(f.valuation_date)}`}
                       </div>
                       <div className="type-caption font-normal text-text-3">{RUN_TYPE_HELP[f.run_type ?? ""] ?? ""}</div>
                     </button>
@@ -165,7 +163,7 @@ export function WorkspaceScreen() {
                       </td>
                       <td>{runTypeLabel(r.run_type)}</td>
                       <td>{r.products.map(productLabel).join(", ")}</td>
-                      <td>{r.valuation_date}</td>
+                      <td>{fmtDate(r.valuation_date)}</td>
                       <td>
                         <StatusChip status={r.status} />
                       </td>
@@ -224,60 +222,5 @@ function WorkspaceCard({ item, active, onSelect, onUnlink }: { item: Workspace; 
         </Button>
       </div>
     </div>
-  );
-}
-
-type StepState = "done" | "now" | "next";
-
-/** The path through the studio and where you are on it: pick a book, shape the run, run and
- * read it, then prove it (audit workbooks) and govern it (operations). */
-function Journey({ runs }: { runs: { status: string }[] }) {
-  const { workspace, runFile } = useStudio();
-  const changes = draftChanges(useDraft());
-  const done = runs.filter((r) => r.status === "completed").length;
-  const live = runs.filter((r) => active(r.status)).length;
-  const picked = !!workspace && !!runFile;
-  // One step is "now": the first that is not done.
-  const finished = [picked, picked && (changes > 0 || done > 0), done > 0 && !live, false];
-  const now = finished.indexOf(false);
-  const state = (i: number): StepState => (finished[i] ? "done" : i === now ? "now" : "next");
-  const steps: { n: number; title: string; icon: typeof FolderOpen; screen: "workspace" | "setup" | "results" | "audit"; detail: string }[] = [
-    { n: 1, title: "Pick a book", icon: FolderOpen, screen: "workspace", detail: picked ? `${runFile}` : "Link a folder or generate a demo book" },
-    { n: 2, title: "Shape the run", icon: SlidersHorizontal, screen: "setup", detail: changes ? `${changes} change${changes === 1 ? "" : "s"} to ${runFile}` : "Dates, cases, tables, parameters" },
-    { n: 3, title: "Run and read", icon: BarChart3, screen: "results", detail: live ? `${live} under way` : done ? `${done} completed run${done === 1 ? "" : "s"}` : "Headlines, cases, IFRS 17, every table" },
-    { n: 4, title: "Prove and govern", icon: FileSpreadsheet, screen: "audit", detail: "Formula workbooks, governed jobs, approvals" },
-  ];
-  return (
-    <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 @5xl/main:grid-cols-4" aria-label="Where you are">
-      {steps.map((step) => (
-        <li key={step.n}>
-          <button
-            onClick={() => navigate(step.screen)}
-            className={cn(
-              "flex h-full w-full items-start gap-3 rounded-xl border bg-surface p-3.5 text-left shadow-[var(--shadow-1)] transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-2)]",
-              state(step.n - 1) === "now" ? "border-signal/60 ring-1 ring-signal/25" : "border-border",
-            )}
-          >
-            <span
-              className={cn(
-                "grid size-9 shrink-0 place-items-center rounded-full font-[family-name:var(--font-display)] text-[15px] font-semibold",
-                state(step.n - 1) === "done" && "bg-pos-soft text-pos",
-                state(step.n - 1) === "now" && "bg-signal text-[#0f1f1e]",
-                state(step.n - 1) === "next" && "bg-surface-2 text-text-3",
-              )}
-            >
-              {state(step.n - 1) === "done" ? <Check size={16} /> : step.n}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 font-semibold">
-                <step.icon size={14} className="text-accent" /> {step.title}
-              </span>
-              <span className="type-caption block font-normal text-text-2">{step.detail}</span>
-              <span className="sr-only">{{ done: "Done", now: "Next", next: "" }[state(step.n - 1)]}</span>
-            </span>
-          </button>
-        </li>
-      ))}
-    </ol>
   );
 }

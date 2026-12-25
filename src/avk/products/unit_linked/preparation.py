@@ -10,7 +10,7 @@ import polars as pl
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage
 from avk.model.data import ModelPoints, Table
-from avk.products.authoring import product_codes
+from avk.products.authoring import ProductModelPointAdapter
 from avk.products.unit_linked.bindings import (
     ASSET_CLASSES,
     CAPS_TABLE,
@@ -26,9 +26,9 @@ from avk.products.unit_linked.bindings import (
     TOPUP_UNITS,
     VARIANTS_TABLE,
 )
-from avk.products.unit_linked.compliance_inputs import case_from_row
 from avk.products.unit_linked.formulas import FIELDS, REGIME_FIELDS, SLOT_FIELDS, VARIANT_FEATURES
-from avk.products.unit_linked.illustration import FIRST_ADDITION_YEAR, Gross, project
+from avk.products.unit_linked.illustration import FIRST_ADDITION_YEAR, Gross
+from avk.products.unit_linked.residual_additions import residual_additions
 from avk.products.unit_linked.strategies import prepare_strategies, strategy_policy_findings
 from avk.products.unit_linked.validation import (
     ALLOCATION_TOLERANCE,
@@ -134,7 +134,7 @@ def require_run_type(run_type: str) -> None:
         raise ConfigError("UNIT_LINKED supports the Valuation run type only")
 
 
-class UnitLinkedModelPointAdapter(ModelPointAdapter):
+class UnitLinkedModelPointAdapter(ProductModelPointAdapter):
     """Built per run from the validated tables and the holdings companion table; without
     holdings it serves `product_codes` only."""
 
@@ -146,15 +146,9 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
         fields: tuple[str, ...],
         holdings: pl.DataFrame | None = None,
     ) -> None:
-        self.code = code
-        self.table = table
-        self.tables = tables
-        self.fields = fields
+        super().__init__(code, table, tables, fields)
         self.holdings = holdings
         self._tables_checked = False
-
-    def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        return product_codes(frame, self.code)
 
     def _check_tables(self) -> None:
         if not self._tables_checked:
@@ -222,13 +216,14 @@ class UnitLinkedModelPointAdapter(ModelPointAdapter):
             & (pl.col("Duration_in_Months") < pl.col("Policy_Term") * 12)
             & (pl.sum_horizontal(f"Fund_{k}_Allocation" for k in range(1, MAX_FUND_SLOTS + 1)) > 0)
         )
-        gross = Gross.of(0.04)
-        for row in candidates.iter_rows(named=True):
-            case = case_from_row(row, self.tables, risk_charges=False)
-            rolled = project(case, gross, risk_charges=False, residual=True)
-            first = row["Duration_in_Months"] // 12
-            future = rolled.year_end(rolled.residual)[first : first + years]
-            amounts[row["_residual_row"], : len(future)] = future
+        if candidates.height:
+            additions = residual_additions(candidates, self.tables, Gross.of(0.04))
+            # Column `n` of a policy's row holds the addition of its nth year from now.
+            ahead = (candidates["Duration_in_Months"].to_numpy() // 12)[:, None] + np.arange(years)
+            future = np.take_along_axis(additions, np.minimum(ahead, additions.shape[1] - 1), 1)
+            amounts[candidates["_residual_row"].to_numpy()] = np.where(
+                ahead < additions.shape[1], future, 0.0
+            )
         return prepared.with_columns(
             pl.Series("RIY_Residual_Schedule", amounts, dtype=pl.Array(pl.Float64, years))
         )

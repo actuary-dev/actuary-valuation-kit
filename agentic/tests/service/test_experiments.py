@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -37,11 +38,10 @@ def snapshot(root: Path) -> dict[str, str]:
         .decode()
         .split("\0")
     )
-    return {
-        name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-        for name in set(names)
-        if name and (root / name).is_file()
-    }
+    files = [name for name in set(names) if name and (root / name).is_file()]
+    with ThreadPoolExecutor(8) as pool:
+        held = pool.map(lambda name: hashlib.sha256((root / name).read_bytes()).hexdigest(), files)
+        return dict(zip(files, held, strict=True))
 
 
 @pytest.mark.integration

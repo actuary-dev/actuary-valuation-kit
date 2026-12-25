@@ -17,11 +17,11 @@ its standard error and the scenarios that drive it.
 
 Run the invented demo:
 
-```powershell
-uv run avk demo generate "$HOME\avk-work\demo-ul" --product UNIVERSAL_LIFE --count 10000 --seed 209
-uv run avk check "$HOME\avk-work\demo-ul\valuation.json"
-uv run avk run "$HOME\avk-work\demo-ul\valuation.json"
-uv run avk guarantee-cost "$HOME\avk-work\demo-ul\guarantee.json"
+```sh
+uv run avk demo generate "$HOME/avk-work/demo-ul" --product UNIVERSAL_LIFE --count 10000 --seed 209
+uv run avk check "$HOME/avk-work/demo-ul/valuation.json"
+uv run avk run "$HOME/avk-work/demo-ul/valuation.json"
+uv run avk guarantee-cost "$HOME/avk-work/demo-ul/guarantee.json"
 ```
 
 The demo folder also holds `cases.json` (a mortality case and a surrender case) and
@@ -46,46 +46,48 @@ state belong to the contract and are the same on both bases; decrements, expense
 discounting are on each basis. In one month, in this order:
 
 1. **Premium.** The premium paid is the planned instalment falling due times the premium
-   pattern's fraction for the policy year, and is deposited at the start of the month.
-   Commission, the initial expense (policy month 1 only) and renewal expenses are paid.
+    pattern's fraction for the policy year, and is deposited at the start of the month.
+    Commission, the initial expense (policy month 1 only) and renewal expenses are paid.
 2. **Charges**, deducted at the start of the month:
-   - the premium load, a share of the premium deposited;
-   - the monthly policy fee, from issue to maturity;
-   - the cost of insurance: `NAR * COI rate / 12`. The net amount at risk `NAR` is the
-     face amount for the increasing option, and for the level option the face amount less
-     the account after the premium load and the fee, never below zero. The annual COI rate
-     comes from `coi_rates_universal_life` by attained age and sex.
+    - the premium load, a share of the premium deposited;
+    - the monthly policy fee, from issue to maturity;
+    - the cost of insurance: `NAR * COI rate / 12`. The net amount at risk `NAR` is the
+      face amount for the increasing option, and for the level option the face amount less
+      the account after the premium load and the fee, never below zero. The annual COI rate
+      comes from `coi_rates_universal_life` by attained age and sex.
 
-   The account pays the charges due up to the account after the deposit, and never falls
-   below zero. A charge it cannot pay is a **shortfall**, never collected later.
+    The account pays the charges due up to the account after the deposit, and never falls
+    below zero. A charge it cannot pay is a **shortfall**, never collected later.
+
 3. **Crediting.** Interest is credited on the account after the deposit and charges:
 
-   ```text
-   declared rate (annual) = (1 + roi(t))^12 - 1 - crediting_spread
-   credited rate (annual) = max(declared, minimum credited rate)   floor on
+    ```text
+    declared rate (annual) = (1 + roi(t))^12 - 1 - crediting_spread
+    credited rate (annual) = max(declared, minimum credited rate)   floor on
                           = declared                               floor off
-   credited rate          = max(credited rate, -99%)
-   monthly crediting rate = (1 + credited rate)^(1/12) - 1
-   ```
+    credited rate          = max(credited rate, -99%)
+    monthly crediting rate = (1 + credited rate)^(1/12) - 1
+    ```
 
-   `roi(t)` is the scenario's monthly return on investments for the month (the demo curve,
-   or a generated path). The declared rate may be negative. The floor applies to the
-   credited rate. With the floor off the declared rate is credited as it is, negative
-   included, down to the technical bound of -99% a year (never reached on the demo bases).
-   `CONTRACT_FLOOR_CREDIT` is the interest the floor adds: the account before crediting
-   times the monthly rate in excess of the unfloored rate.
+    `roi(t)` is the scenario's monthly return on investments for the month (the demo curve,
+    or a generated path). The declared rate may be negative. The floor applies to the
+    credited rate. With the floor off the declared rate is credited as it is, negative
+    included, down to the technical bound of -99% a year (never reached on the demo bases).
+    `CONTRACT_FLOOR_CREDIT` is the interest the floor adds: the account before crediting
+    times the monthly rate in excess of the unfloored rate.
+
 4. **Deaths** come from the opening lives during the month and are paid the death benefit
-   at its end: the larger of the face amount and the closing account (level option), or the
-   face amount plus the closing account (increasing option).
+    at its end: the larger of the face amount and the closing account (level option), or the
+    face amount plus the closing account (increasing option).
 5. **Surrenders** come from the survivors of death at the end of the month and are paid the
-   closing account less the surrender charge for the policy year and channel.
+    closing account less the surrender charge for the policy year and channel.
 6. **Depletion lapse.** A month with a shortfall is a month in grace. When the consecutive
-   months in grace reach `grace_period_months`, every survivor of death lapses at the end
-   of that month, with the empty account and no benefit. A month without a shortfall ends
-   the grace. A no-lapse guarantee is not offered.
+    months in grace reach `grace_period_months`, every survivor of death lapses at the end
+    of that month, with the empty account and no benefit. A month without a shortfall ends
+    the grace. A no-lapse guarantee is not offered.
 7. **Maturity.** At the end of the maturity month every remaining life is paid the closing
-   account. Nobody surrenders or lapses in the maturity month; a death in it is paid the
-   death benefit. After maturity the account is neither charged nor credited.
+    account. Nobody surrenders or lapses in the maturity month; a death in it is paid the
+    death benefit. After maturity the account is neither charged nor credited.
 
 Partial withdrawals are not modelled. The product holds no reinsurance. The shared
 components project the net cashflow, the reserves, the best-estimate profit signature,
@@ -172,8 +174,8 @@ opening reserves and present values at step 0 and its annualised premium at step
 
 ## The cost of the floor
 
-```powershell
-uv run avk guarantee-cost "$HOME\avk-work\demo-ul\guarantee.json" --top 10
+```sh
+uv run avk guarantee-cost "$HOME/avk-work/demo-ul/guarantee.json" --top 10
 ```
 
 or `avk.api.guarantee_cost(run_file, output=..., top=10)`. The run file is a Valuation of

@@ -1,0 +1,60 @@
+# What a page says AVK does, and a file with the text in it that shows it (test_claims.py).
+README.md:
+  - says: 'down to the formula and the policy'
+    proof: tests/ui/test_studio_trace.py
+    shows: 'def test_the_policies_that_weigh_most'
+  - says: 'No AI model is involved. Waiting times are cut'
+    proof: scripts/record_demo.py
+    shows: 'No language model is used'
+  - says: 'an invented book of 1,000 term policies'
+    proof: src/avk/start.py
+    shows: 'default=1000'
+  - says: 'It runs on your computer only'
+    proof: src/avk/ui/studio/server.py
+    shows: 'host="127.0.0.1"'
+  - says: 'tested on Windows and Linux'
+    proof: .github/workflows/ci.yml
+    shows: '"ubuntu-latest", "windows-latest"'
+  - says: 'AVK holds the formulas back until a second calculation gives the same figures'
+    proof: tests/extend/test_packages.py
+    shows: 'def test_only_a_tested_package_can_be_enabled'
+  - says: 'An IFRS 17 run shows each step from the opening to the closing balance'
+    proof: tests/validation/test_general_measurement.py
+    shows: 'def test_roll_forward_with_new_business_leavers'
+  - says: 'The language model never works out a figure itself'
+    proof: agentic/tests/assistant/test_conversation.py
+    shows: 'def test_a_model_uses_tools_and_its_invented_figure_is_removed'
+  - says: 'shares no code with the projection'
+    proof: tests/validation/test_evidence.py
+    shows: 'def test_every_claim_names_a_real_test'
+  - says: 'an example of the IFRS 17 standard'
+    proof: tests/validation/test_published_examples.py
+    shows: 'def test_ifrs17_example_1_first_recognition'
+  - says: 'a Society of Actuaries life table'
+    proof: tests/validation/test_published_examples.py
+    shows: 'def test_standard_ultimate_life_table'
+  - says: 'Any policy becomes an Excel workbook of live formulas'
+    proof: tests/replication/test_replica_emit.py
+    shows: 'def test_every_product_column_translates_within_excels_limits'
+  - says: 'compared with AVK month by month'
+    proof: tests/replication/test_evaluate.py
+    shows: 'def test_term_checks_can_fail'
+  - says: 'Every run records a fingerprint of each input'
+    proof: tests/regression/test_demo_suite.py
+    shows: 'record["inputs"][str(path)]["sha256"]'
+  - says: 'each open fault'
+    proof: tests/validation/test_known_faults.py
+    shows: 'strict'
+docs/comparison.md:
+  - says: 'Apache 2.0'
+    proof: pyproject.toml
+    shows: 'license = "Apache-2.0"'
+  - says: 'Reads policy files, writes a workbook that recalculates'
+    proof: tests/onboarding/test_xlsx.py
+    shows: 'def test_excel_selects_worksheet'
+  - says: 'an approval step before each run'
+    proof: tests/ui/test_studio_scopes.py
+    shows: 'def test_the_approved_scope_is_what_runs'
+  - says: 'One computer'
+    proof: docs/job-queue.md
+    shows: 'does not coordinate workers on several computers'

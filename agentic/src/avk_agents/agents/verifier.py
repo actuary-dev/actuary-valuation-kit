@@ -56,27 +56,29 @@ class GatewayVerifier:
     ) -> None:
         self.gateway = gateway
         self.origins = dict(origins or {})
-        # Fresh results of the producing calls re-issued by this (bound) verifier, by call.
-        self._fresh: dict[bytes, Any] | None = {} if memo else None
+        # The fresh evidence of the calls re-issued by this (bound) verifier, by call.
+        self._fresh: dict[bytes, list[EvidenceItem] | ToolError] | None = {} if memo else None
 
     def bind(self, origins: Mapping[str, Mapping[str, Any]]) -> GatewayVerifier:
         """A verifier for one audit of one thread: each producing call is re-issued once."""
         return GatewayVerifier(self.gateway, origins, memo=True)
 
-    async def _producing(self, origin: Mapping[str, Any]) -> Any:
-        """The re-issued producing call's result, or its `ToolError` (once per call)."""
+    async def _producing(self, origin: Mapping[str, Any]) -> list[EvidenceItem] | ToolError:
+        """The re-issued producing call's evidence, or its `ToolError` (once per call)."""
         key = canonical_json(
             {"server": origin["server"], "tool": origin["tool"], "arguments": origin["arguments"]}
         )
         if self._fresh is not None and key in self._fresh:
             return self._fresh[key]
         try:
-            value: Any = await self._call(origin["server"], origin["tool"], origin["arguments"])
+            value = await self._call(origin["server"], origin["tool"], origin["arguments"])
+            fresh: list[EvidenceItem] | ToolError
+            fresh = value if isinstance(value, ToolError) else evidence_in(value)
         except ToolCallFailed as failed:
-            value = failed.error
+            fresh = failed.error
         if self._fresh is not None:
-            self._fresh[key] = value
-        return value
+            self._fresh[key] = fresh
+        return fresh
 
     async def _call(self, server: str, tool: str, arguments: Mapping[str, Any]) -> Any:
         return validate(server, tool, await self.gateway.call(server, tool, dict(arguments)))
@@ -85,10 +87,10 @@ class GatewayVerifier:
         origin = self.origins.get(item.evidence_id)
         if origin is None:
             return ToolError(code="not_found", message="the producing call is not recorded")
-        value = await self._producing(origin)
-        if isinstance(value, ToolError):
-            return value
-        for fresh in evidence_in(value):
+        found = await self._producing(origin)
+        if isinstance(found, ToolError):
+            return found
+        for fresh in found:
             if same_claim(item, fresh):
                 return fresh
         return ToolError(code="not_found", message="the re-issued call no longer has the item")

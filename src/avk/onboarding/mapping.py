@@ -19,7 +19,7 @@ from avk.onboarding.tables import contract_for
 from avk.products.term.validation import FREQUENCIES
 from avk.runtime.errors import ConfigError, InputError
 
-type Match = Literal["exact", "normalised", "alias", "values", "person"]
+type Match = Literal["exact", "normalised", "alias", "likely", "values", "person"]
 SCHEMA: Final = "avk.import-mapping/1"
 
 
@@ -158,6 +158,8 @@ def _validated(data: dict[str, Any], where: str) -> Mapping:
         raise InputError(f"{where} has an unsupported product. Check the mapping.") from None
     except ValidationError as exc:
         error = exc.errors(include_input=False)[0]
+        if error["type"] == "value_error":  # the rules of this module, written for a person
+            raise InputError(f"{where}: {error['msg'].removeprefix('Value error, ')}") from None
         location = ".".join(map(str, error["loc"][:3]))
         raise InputError(
             f"{where} {location} has {exc.error_count()} error(s). "

@@ -1,68 +1,133 @@
 # Good first issues
 
-Five small tasks that need no knowledge of the whole engine. Each names where to look and how
-you know it is done. Say in an [issue](https://github.com/actuary-dev/actuary-valuation-kit/issues)
-that you are taking one, then follow [CONTRIBUTING](../CONTRIBUTING.md).
+Ten small tasks. Six need no code, and none needs knowledge of the whole engine. Say in an
+[issue](https://github.com/actuary-dev/actuary-valuation-kit/issues) that you are taking one, then
+follow [CONTRIBUTING](../CONTRIBUTING.md). Use invented data only.
 
-## 1. Prove "another input table for one case" for the immediate annuity
+## Without code
 
-*For an actuary who reads a little Python.*
+### 1. Try the first five minutes on a Mac
 
-A case can replace an input table for that case alone (`overrides`). No independent calculation
-proves it yet: it is marked **open** for each product in [reference cases](reference-cases.md).
+*For anyone with a Mac that has an Apple chip (M1 or later).*
 
-- **Where:** `tests/immediate_annuity/`, the test file that holds the reference cases, and
-  `tests/reference_cases/coverage.json`.
-- **What:** value a few policies with one case that replaces the mortality table, and compare
-  with the plain-Python calculator reading the replacement table.
-- **Done when:** the comparison passes at the existing tolerances and the page, written by
-  `python tests/reference_cases/render.py`, no longer says open for this product.
+Nobody has tried AVK on macOS yet, and the checks do not run on it.
 
-## 2. Write the credit life product page
+- **Where:** [getting started](getting-started.md), in an empty folder.
+- **What:** note the times, the macOS version, the chip, and every step that is unclear or fails.
+- **Done when:** your notes are in an issue. A short `docs/MACOS.md` is a welcome second step.
 
-*For an actuary. No code.*
+### 2. Write the credit life page
+
+*For an actuary.*
 
 `CREDIT_LIFE` can be run, but has no page in `docs/products/`.
 
-- **Where:** `src/avk/products/credit_life/` for the formulas, and
-  [immediate annuity](products/immediate-annuity.md) as the pattern.
-- **What:** what the product pays, the timing of each cash flow, its parameters, and how to run
-  its invented demo.
-- **Done when:** `docs/products/credit-life.md` exists, its commands run as written, and
+- **Where:** a new `docs/products/credit-life.md`, with
+  [immediate annuity](products/immediate-annuity.md) as the pattern. The formulas are in
+  `src/avk/products/credit_life/`.
+- **What:** what the product pays, when each cash flow falls, its parameters, and how to run its
+  invented demo.
+- **Done when:** the page exists, its commands run as written, and
   [the documentation index](index.md) links to it.
 
-## 3. Check documentation links automatically
+### 3. Write the page for the three riders
+
+*For an actuary.*
+
+The accidental death, critical illness and disability riders can be run and have no page either.
+
+- **Where:** a new `docs/products/riders.md`. The formulas are in `src/avk/products/rider/`.
+- **What:** one page for all three: what each pays, what happens to the premium after a claim, and
+  what differs between them.
+- **Done when:** the page exists, its commands run as written, and the index links to it.
+
+### 4. Answer a question about leaving in the month of maturity
+
+*For an actuary who knows savings products.*
+
+In a mass lapse stress, should a policy that matures in the first month still be able to leave? AVK
+lets the share leave before the maturity benefit is paid. The product pages do not say so.
+
+- **Where:** "mass lapse in the month of maturity" in [reference cases](reference-cases.md), and the
+  pages for [savings](products/savings.md) and [universal life](products/universal-life.md).
+- **What:** what is usual, with a public source if there is one.
+- **Done when:** the answer is in an issue, and both pages have one sentence on what AVK does.
+
+### 5. Try the audit workbook outside Excel for Windows
+
+*For anyone with Excel for Mac, Excel on the web or LibreOffice.*
+
+The workbook has been recalculated in Excel for Windows only.
+
+- **Where:** **Audit workbook** in the Studio, and the page [Excel workbook](excel-replica.md).
+- **What:** open a workbook of five policies, choose another policy on **Control**, and read the
+  verdict on **Checks**.
+- **Done when:** an issue names the program, its version and the verdict, and the page says which
+  programs were tried.
+
+### 6. Write a glossary of the results
+
+*For an actuarial student.*
+
+The results use short names: BEL, CSM, RA, PVFP and others. No page explains them in plain words.
+
+- **Where:** a new `docs/glossary.md`. The names and descriptions are in the
+  [output dictionary](reference/output-dictionary.md).
+- **What:** the 20 names you met first, one sentence each, with the sign AVK gives them. The signs are
+  in [output conventions](output-conventions.md).
+- **Done when:** the page exists and the index links to it.
+
+## With a little Python
+
+### 7. Add a published example to the validation
+
+*For an actuarial student.*
+
+AVK is compared with two published sources so far: an example of the IFRS 17 standard and a life
+table of the Society of Actuaries.
+
+- **Where:** `tests/validation/test_published_examples.py`, and the table in the
+  [validation report](validation-report.md).
+- **What:** another value from a public source that a Term run can reproduce, such as the premium of
+  a term assurance from the same life table.
+- **Done when:** the test names the document and the page, passes, and has its row in the report.
+
+### 8. Prove "another input table for one case" for the immediate annuity
+
+*For an actuary who reads Python.*
+
+A case can replace an input table for that case alone (`overrides`). No independent calculation
+proves it yet: it is marked **open** in [reference cases](reference-cases.md).
+
+- **Where:** `tests/immediate_annuity/test_reference_cases.py` and
+  `tests/reference_cases/coverage.json`.
+- **What:** value a few policies with one case that replaces the mortality table, and compare with
+  the plain-Python calculator reading the replacement table.
+- **Done when:** the comparison passes at the existing tolerances, and the page, written by
+  `python tests/reference_cases/render.py`, no longer says open for this product.
+
+### 9. Prove an expense shock that lasts some months
+
+*For an actuary who reads Python.*
+
+The same file proves a mortality and an interest shock in months 13 to 24, but not an expense or
+inflation shock. The calculator gives one present value and would have to list each month's expense.
+
+- **Where:** `test_a_shock_limited_to_some_months` in
+  `tests/immediate_annuity/test_reference_cases.py`, the calculator beside it, and
+  `tests/reference_cases/coverage.json`.
+- **Done when:** the case passes at the existing tolerances and is no longer marked **open**.
+
+### 10. Say which Term settings change nothing
 
 *For a Python developer.*
 
-Nothing checks the links between pages. One is broken now: `agentic/docs/operations.md` points to
-`interfaces.md#tuning-experiments-wp15`, and that heading has another address.
+Term asks for `Setback in years` and `Use Male Mortality for Female` and does not use them. A user
+who changes one sees the same results and no message. This is one of the open faults in the
+[validation report](validation-report.md).
 
-- **Where:** a small script in `scripts/` that uses the standard library only, and a test.
-- **What:** for every Markdown file in the repository, check that each relative link names a file
-  that exists and, after a `#`, a heading in it.
-- **Done when:** the script reports the broken link above, you have repaired it, and the test
-  fails if a link breaks again.
-
-## 4. Import both packages on Python 3.13 in the checks
-
-*For someone who knows GitHub Actions.*
-
-The packages accept Python 3.13 and 3.14, but the checks run on 3.14 only. Code that 3.14 accepts
-can fail on 3.13 as soon as it is imported.
-
-- **Where:** `.github/workflows/ci.yml`.
-- **What:** one short Linux job that installs on Python 3.13, imports every module and runs
-  `avk --help`. It needs no compiled formulas.
-- **Done when:** the job takes a few minutes at most and fails if a module cannot be imported.
-
-## 5. Try the first five minutes on a Mac
-
-*For anyone with a Mac. No code needed to start.*
-
-There are guides for [Windows](WINDOWS.md) and [Linux](LINUX.md), none for macOS, and the checks
-do not run on it.
-
-- **What:** follow [getting started](getting-started.md) in an empty folder. Note the times, the
-  macOS version, the chip, and every step that is unclear or fails.
-- **Done when:** your notes are in an issue. A short `docs/MACOS.md` is a welcome second step.
+- **Where:** the input check of Term in `src/avk/products/term/`, and
+  `test_a_setting_moves_a_figure_or_is_reported` in `tests/validation/test_known_faults.py`.
+- **What:** when either setting is not zero, `avk check` says that Term does not use it.
+- **Done when:** the test passes for both settings without its "known fault" mark, and no saved
+  result changes.

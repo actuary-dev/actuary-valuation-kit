@@ -1,6 +1,8 @@
 """Term definition-layer factory: loading specification, preparation, validation."""
 
 from collections.abc import Mapping
+from copy import copy
+from typing import cast
 
 import numpy as np
 import numpy.typing as npt
@@ -14,6 +16,8 @@ from avk.assumptions.models import (
 from avk.inputs.validation import Issue
 from avk.outputs.schema import OutputSchema
 from avk.products.authoring import (
+    IFRS_REFERENCE_CURVE,
+    MARKET_SCENARIOS,
     MODAL_FACTOR,
     SERIATIM_PREMIUM,
     SERIATIM_RESERVES,
@@ -23,6 +27,7 @@ from avk.products.authoring import (
     layered,
     monthly_schema,
 )
+from avk.products.common.ifrs17 import IfrsMeasurement
 from avk.products.shock_scope import ShockChannel
 from avk.products.term.bindings import SEX
 from avk.products.term.formulas import IfrsTerm, Term
@@ -36,11 +41,7 @@ from avk.products.term.preparation import TermModelPointAdapter
 from avk.products.term.validation import TermPolicyValidator, decrement_domain, runoff
 
 SCENARIOS = (
-    ScenarioVariable("roi", "interest_rates", "ROI", "lag", months=1),
-    ScenarioVariable("vroi", "interest_rates", "VROI", "lag", months=1),
-    ScenarioVariable(
-        "reference_forward", "interest_rates", "Reference Forward Rates", "lag", months=1
-    ),
+    *MARKET_SCENARIOS,
     ScenarioVariable(
         "ifrs_current",
         "ifrs17_interest_rates",
@@ -56,10 +57,7 @@ SCENARIOS = (
         "fiscal_lead",
         fiscal_start_month="fiscal_start_month",
     ),
-    # Unshifted: policy start offsets are applied by the later kernel.
-    ScenarioVariable(
-        "ifrs_reference_forward", "ifrs17_interest_rates", "if17_Reference Forward Rates", "lag"
-    ),
+    IFRS_REFERENCE_CURVE,
 )
 
 
@@ -155,3 +153,13 @@ class TermFactory(DefinedProductFactory):
 
 class IfrsTermFactory(TermFactory):
     definition_class = IfrsTerm
+
+
+def measured(factory: TermFactory) -> TermFactory:
+    """A product made from term with the same IFRS17 measurement ports over its own formulas."""
+    own = factory.definition_class
+    made = copy(factory)
+    made.definition_class = cast(
+        type[Term], type(f"Ifrs{own.__name__}", (IfrsMeasurement, own), {"__doc__": own.__doc__})
+    )
+    return made

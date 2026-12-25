@@ -28,7 +28,7 @@ export function AiSettingsScreen() {
   const active = list.find((p) => p.id === status?.provider?.id);
   const open = list.find((p) => p.id === chosen) ?? active ?? null;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader title="AI settings" subtitle="The assistant answers with the model you choose here. The figures always come from your runs, never from the model." />
       {status === undefined ? <Spinner label="Asking whether the assistant is here" /> : status === null ? <HowToSwitchOn /> : (
         <>
@@ -73,7 +73,7 @@ export function AiSettingsScreen() {
                 ))}
               </div>
               <div id="connect" className="@3xl/main:sticky @3xl/main:top-0">
-                {open ? <Connect key={open.id} provider={open} current={open.id === active?.id ? status.provider?.model ?? "" : ""} /> : <Card title="Choose one on the left"><p className="text-text-2">If you are not sure, take a free one. You can change it at any time.</p></Card>}
+                {open ? <Connect key={open.id} provider={open} current={open.id === active?.id ? status.provider?.model ?? "" : ""} /> : <Card title="Which one to choose"><p className="text-text-2">If you are not sure, take a free one. You can change it at any time.</p></Card>}
               </div>
             </div>
           )}

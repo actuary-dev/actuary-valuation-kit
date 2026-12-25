@@ -4,11 +4,11 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import replace
-from importlib.metadata import entry_points
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from avk.assumptions.context import shared_tables
 from avk.outputs.digests import output_digests
 from avk.runs import build
 from avk.runs.config import RunConfig, load_run_config
@@ -16,6 +16,7 @@ from avk.runs.context import RunContext, RunResult
 from avk.runs.run_file import lenient_setting
 from avk.runs.scope import record_scope
 from avk.runtime.errors import ConfigError
+from avk.runtime.plugins import entry_points
 from avk.runtime.progress import ACTIVE, Audit, fingerprint
 
 
@@ -193,7 +194,8 @@ def run(
             raise ConfigError("expected_scope and Scope_Digest must agree")
         if cfg._path is not None:
             fingerprint(cfg._path)
-        result = RunTypeRegistry.default().for_name(cfg.run_type).execute(context)
+        with shared_tables():
+            result = RunTypeRegistry.default().for_name(cfg.run_type).execute(context)
         result = replace(
             result,
             notes=tuple(

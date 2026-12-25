@@ -23,6 +23,7 @@ from avk.demo import (
     universal_life,
 )
 from avk.demo.common import (
+    CURRENCY,
     MORTALITY_BY_SEX,
     Locations,
     Put,
@@ -353,7 +354,7 @@ def stress(folder: Path, product: str) -> dict[str, Any]:
 def _term_and_riders(
     folder: Path, count: int, seed: int, locations: Locations, horizon: int, *, product: str
 ) -> Path:
-    policies = book(product, count, seed)
+    policies = book(product, count, seed).with_columns(CURRENCY)
     policies.write_csv(folder / "policies.csv")
     start = "Policy start date" if product == "CREDIT_LIFE" else "Policy Start Date"
     policies.filter(pl.col(start) <= "2025-12-31").write_csv(folder / "opening_policies.csv")

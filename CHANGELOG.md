@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- Start: the browser opens at once, and less is downloaded and installed. The packages for the
+  notebooks and for measuring are no longer installed with AVK.
+- Start: on Linux and macOS a closed terminal or a `kill` also stops AVK, and the next start uses
+  the same address. The start log no longer holds the key to the Studio.
+- Home answers a sentence such as "what if deaths go up by 10%" with a run, without an AI model.
+- Results: press any figure for its formula in words, its inputs and its largest policies. Show one
+  answer full screen, copy it as a picture or a table, or save the results as an Excel workbook.
+- Compare names the policies behind a change, and its parts add up to the headline.
+- Import: next month's list keeps last month's choices and is compared with that book.
+- The Studio works on a phone and with the keyboard. It no longer goes blank when its server stops.
+- The assistant checks a run for anything odd, repeats it for a new month, writes a report and shows
+  what each change does alone and together. It takes several requests in one message and asks when
+  it did not use one of your words.
+- A reserving basis can be described in the chat. In a description file it can also be after
+  reinsurance and show the capital that it would require.
+- `avk extend`: eight finished example products. A product made from term also runs IFRS 17.
+- An illness shock works for every product that reads illness rates, not only for riders.
+- IFRS 17, stress capital and large valuations run faster: see [run times](docs/run-times.md).
+- A policy without a `Currency` stops the run, and the message names it. Every invented book is now
+  in INR.
+- `avk connect` finds the settings of each tool on Windows, macOS and Linux as its maker documents.
+  A script builds an extension file for Claude Desktop.
+
 - `avk start` goes from nothing to an open Studio with a demo in one command. `avk-mcp` offers the
   engine to other AI tools as one small server, and `avk connect` adds it to Claude, Cursor,
   VS Code, OpenCode and Gemini CLI, with a preview and an undo. See [connect](docs/connect.md).

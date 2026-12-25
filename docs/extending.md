@@ -8,6 +8,8 @@ Two ways lead to the same package and the same checks:
 - **By hand**, with `avk extend`. See the [worked examples](tutorials/extending.md).
 - **From a description**, with the [builder](#describe-it-and-let-a-model-build-it).
 
+Read [one worked example](describe-a-product.md) first, if you want to see what you get.
+
 ## By hand
 
 Run these from your workspace folder:
@@ -52,6 +54,8 @@ key = "npr"
 method = "net premium"      # or "gross premium"
 floor = "zero"              # or "surrender value", "none"
 held = false                # true: this basis is the reserve that is held
+reinsurance = false         # true: after reinsurance, for term assurance only
+capital = false             # true: also the capital this basis would require
 
 [interest]
 rate = 0.03                 # or curve = "vroi" with margin and minimum
@@ -68,12 +72,80 @@ uv run avk extend new my-term --from TERM --basis net-premium.toml
 ```
 
 `[lapse]`, `[expenses]` and `[benefits]` are optional. The product then has two more results per
-basis, the reserve per policy and in total, and for a net premium also the premium itself. Bases
-can be described for term assurance and for the non-participating savings endowment.
+basis, the reserve per policy and in total, and for a net premium also the premium itself.
+
+- **After reinsurance.** The cover above the product's retention and above this basis's own reserve
+  is ceded, at the reinsurer's own death rates. The reserve before reinsurance stays a result, `..._GROSS_RESERVE_...`.
+  The savings endowment has no reinsurance and refuses the setting.
+- **Capital.** `CASHFLOWS_REQUIRED_CAPITAL_<KEY>` is the product's own capital rule with this basis
+  in the place of the reserve held. It is a figure to compare: the capital in the other results
+  changes only when the basis is held.
+- **Held.** The basis replaces the reserve held. Profit, capital and, for term assurance, the cover
+  ceded and the best estimate liability move with it.
+
+### Which products can take a basis
+
+| Product | Today | Why |
+|---|---|---|
+| Term assurance | gross and net premium, reinsurance, capital, held | |
+| Non-participating savings endowment | gross and net premium, capital, held | it has no reinsurance |
+| Immediate annuity | gross premium only | the one premium is already paid, and no other result reads its reserve |
+| Deferred annuity | no | premiums build an account that becomes an income: a basis needs a rule for the account and for the change to income |
+| Universal life | no | benefits follow an account: a basis needs a rule for the rate credited to it |
+| Unit-linked | no | benefits follow unit funds: a basis needs a rule for fund growth and charges |
+| Participating endowment | no | benefits depend on bonuses not yet declared: a basis needs a rule for them |
+| Credit life | no | the cover follows the loan and the one premium is already paid: a basis needs its own formulas for both |
+| Accidental death rider | no | the claims follow accident rates: a basis needs a setting for them |
+| Critical illness rider | no | a basis needs a setting for illness rates, and a claimant needs a value of their own |
+| Disability rider | no | a basis needs a setting for disability rates, and a claimant needs a value of their own |
+
+`new` writes the formulas of the basis, a reserve worked out by hand and a second calculation, so you can
+run `avk extend test` at once. Two cases need your own figures in `checks/` first: a basis with its own
+`[benefits]`, and a product whose other formulas you change too.
+
+### Ask for a basis in the chat
+
+Say what you want, for example "Add a gross premium reserve to term assurance: the valuation
+curve less half a point, 20% more deaths, 20% fewer lapses and 10% more expenses".
+
+1. The proposal shows every setting, also the ones you did not mention. Change a number, or press
+   **Build it**.
+2. AVK writes the formulas, a second calculation and one reserve worked out by hand, all from
+   those settings. No model writes formulas. The basis is ready only when all of them agree.
+3. Read the report on the **New products** page. Press **Use this product** if it is the basis you
+   meant.
+4. Ask "Show the bases on my book". After you approve, your book is valued once, and you see the
+   new basis beside the reserve held and the best estimate, as a table and by month. Your files
+   stay as they are.
+
+The product you started from does not change. For term assurance, say "after reinsurance" if you
+want that. Say "show the capital too" to see the capital the basis would require.
+
+### Make it the reserve held
+
+Once the basis is in use, ask "Make it the reserve held".
+
+1. The chat lists every result that will move, before anything is built.
+2. After you approve, AVK builds one more product and compares it with the one you started from.
+   The build stops if a result moves that was not in the list.
+3. Read the report and press **Use this product**. Both earlier products stay as they are.
 
 ## Describe it and let a model build it
 
-The builder is part of the agent package. Write what you want in a text file and run:
+In the app, ask the assistant for the product you want, for example "Build a term product whose
+cover falls each year". The app uses the AI model you chose on the AI page.
+
+1. You see what will be sent. Change the wording, or press **Build it**.
+2. Answer its questions, if it has any, in the chat.
+3. Follow the build in the chat or on the **New products** page.
+4. Read the report there. Press **Use this product** if it is what you meant.
+5. The product comes with an invented book, "<name> example". Choose it on the home page and run
+   it, or ask the assistant to value the new product and compare it with the one it started from.
+   The book has a second run file for the starting product: run both, then compare.
+
+Without a model the page says so, and you can write the product yourself as described above.
+
+You can also build from the command line. Write what you want in a text file and run:
 
 ```sh
 uv run --project agentic python -m avk_agents.builder path/to/workspace path/to/description.txt
@@ -96,7 +168,7 @@ the product you meant.
 A build ends after 8 corrections, 45 minutes or an estimated 10 US dollars, whichever comes
 first. It then says what is still wrong, and nothing can be enabled.
 
-### Choose the model
+### Choose the model on the command line
 
 | You have | Do this |
 |---|---|
@@ -125,7 +197,16 @@ other people before you enable it.
 
 ## Limits
 
-- The builder starts from term assurance or the non-participating savings endowment. By hand
-  you can also start from the deferred annuity, the immediate annuity and universal life.
-- A new product runs in valuations and cases. IFRS 17 and other run types do not offer it yet.
+- The builder starts from term assurance, the non-participating savings endowment or the
+  participating endowment. By hand you can start from every built-in product.
+- A new product runs in valuations and cases. One made from term assurance, with or without an added
+  reserving basis, also runs stress capital, the IFRS 17 measurement and its roll-forward. Technical
+  provisions do not offer new products yet.
+- The IFRS 17 files show an added basis beside the reserve held. A stress capital run writes capital
+  only, so it shows no reserve on any basis.
+- A new product keeps the limits of the product it was made from: a run that the starting product
+  refuses is refused for the new one too. Its policies are imported with the same columns.
+- A product made from a rider keeps the `Rider Option` of that rider in its policy file.
+- A roll-forward needs opening balances. Give them the code of the new product, not the code of the
+  product it was made from.
 - A new kind of run cannot be added this way.

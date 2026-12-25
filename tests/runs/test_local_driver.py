@@ -200,6 +200,19 @@ def test_drivers_agree_across_batches_and_tiles(book, threads):
         set_num_threads(previous)
 
 
+def test_a_book_without_grids_is_projected_in_one_call(book):
+    kernel, calls = next(iter(book.kernels.values())), []
+
+    def spy(lo, hi, *arguments):
+        calls.append((lo, hi))
+        kernel.run_rows(lo, hi, *arguments)
+
+    request = replace(book.request, grids=(), diagnostics=False, batch_size=700)
+    watched = project(replace(kernel, run_rows=spy), book.inputs, request)
+    assert calls == [(0, POLICIES)]
+    _same(watched, project(kernel, book.inputs, replace(request, batch_size=None)))
+
+
 def test_drivers_agree_on_path_tiles(book):
     whole = _project(book, "reference")
     for tile in (PathTile(0, 0, 2), PathTile(1, 2, 3)):
@@ -252,16 +265,20 @@ def test_valuation_files_are_byte_identical(tmp_path, monkeypatch):
         "Path": str(scenarios),
         "Settings": {"Measure": "real_world"},
     }
+    used: list[dict[str, str]] = []
     settings["Scenario_Summary"] = {"Percentiles": [0.5], "CTE_Levels": [0.9], "Tail": "upper"}
     outputs = {}
     for driver in ("reference", "local"):
         monkeypatch.setattr(
             compile_module, "compile_product", partial(compile_product, driver=driver)
         )
+        monkeypatch.setattr(compile_module, "_KERNELS", {})  # a process keeps its kernels
         settings["Output_path"] = str(tmp_path / driver)
         file = tmp_path / f"{driver}.json"
         file.write_text(json.dumps(settings))
         result = run(file)
+        assert dict(result.kernels) not in used
+        used.append(dict(result.kernels))
         outputs[driver] = {path.name: path.read_bytes() for path in result.files}
     assert outputs["reference"] == outputs["local"]
     assert len(outputs["local"]) >= 3

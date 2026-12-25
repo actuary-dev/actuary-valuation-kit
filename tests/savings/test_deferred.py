@@ -11,12 +11,12 @@ import numpy as np
 import polars as pl
 import pytest
 
-from avk.api import ConfigError, InputError, check, preflight, run
-from avk.demo.generate import generate, stress
-from avk.testing.demo import column_class
-from avk.testing.parity import compare
+from avk.api import InputError, check, run
+from avk.demo.generate import generate
+from tests.helpers import write_pair
 
 from .deferred_oracle import load, project
+from .helpers import assert_run_type_is_refused, book_run, copy_run_folder
 
 CODE = "DEFERRED_ANNUITY"
 VALUATION = date(2025, 12, 31)
@@ -87,22 +87,10 @@ def policy_row(number: str, duration: int, **values: float | int | str) -> dict[
         "Payment Timing": "Arrears",
         "Policy Status": "Deferred",
         "Monthly Income": 0.0,
+        "Currency": "INR",
     }
     row.update(values)
     return row
-
-
-def book_run(
-    folder: Path, rows: list[dict[str, object]], *, detail: bool = True, **settings: object
-) -> Path:
-    """Write the rows as the book of a demo-basis run file; return the run file."""
-    cfg = json.loads((folder / "valuation.json").read_text())
-    pl.DataFrame(rows).write_csv(folder / "policies.csv")
-    cfg["Output_seriatim_cf_flag"] = 1 if detail else 0
-    cfg.update(settings)
-    path = folder / f"run-{len(list(folder.glob('run-*.json')))}.json"
-    path.write_text(json.dumps(cfg))
-    return path
 
 
 def output(path: Path, kind: str = "output") -> pl.DataFrame:
@@ -122,17 +110,7 @@ def basis_folder(tmp_path_factory):
 
 @pytest.fixture
 def folder(basis_folder, tmp_path):
-    """A fresh run folder sharing the demo basis (copied so a test may change it)."""
-    shutil.copytree(basis_folder / "basis", tmp_path / "basis")
-    cfg = json.loads((basis_folder / "valuation.json").read_text())
-    replace = cfg["Inputs"]["Replace"]
-    for location in replace.values():
-        if "Path" in location:
-            location["Path"] = str(tmp_path / "basis" / Path(location["Path"]).name)
-    replace["policies_deferred_annuity"] = {"Path": str(tmp_path / "policies.csv")}
-    cfg["Output_path"] = str(tmp_path / "output")
-    (tmp_path / "valuation.json").write_text(json.dumps(cfg))
-    return tmp_path
+    return copy_run_folder(basis_folder, tmp_path, "policies_deferred_annuity")
 
 
 def set_parameters(folder: Path, **values: float) -> None:
@@ -410,25 +388,9 @@ def test_invalid_states_are_rejected(folder, duration, values, message):
 @pytest.mark.parametrize("run_type", ["StressCapital", "IFRS17"])
 def test_unsupported_run_types_fail_preflight(folder, run_type):
     # Complete run files of each type, so the product's own rejection is what fails.
-    settings: dict[str, object] = {"Run_Type": run_type}
-    if run_type == "StressCapital":
-        settings["Stress_Set"] = stress(folder, "TERM")
-    else:
-        settings["IFRS17"] = {
-            "Reporting_Months": 6,
-            "Locked_In_Curves": "locked",
-            "Current_Curve": "ifrs_current",
-            "RA_Method": "ratio",
-            "RA_Ratio": 0.08,
-            "RI_RA_Ratio": -0.05,
-        }
-    path = book_run(
-        folder, [policy_row("ONE", 13, **{"Premiums Paid to Date": 2400.0})], **settings
+    assert_run_type_is_refused(
+        folder, run_type, policy_row("ONE", 13, **{"Premiums Paid to Date": 2400.0})
     )
-    with pytest.raises(ConfigError, match=f"does not support {run_type}"):
-        check(path)
-    checks = preflight(path)
-    assert not checks[0].ok and "does not support" in checks[0].message
 
 
 def oracle_frame(path: Path) -> pl.DataFrame:
@@ -454,13 +416,6 @@ def oracle_frame(path: Path) -> pl.DataFrame:
                 data[f"LEDGER_ACCOUNT_{label}_PP".upper()] = values[f"account_{label}"]
         frames.append(pl.DataFrame(data))
     return pl.concat(frames)
-
-
-def write_pair(tmp: Path, candidate: pl.DataFrame, golden: pl.DataFrame, stem: str):
-    candidate.write_csv(tmp / f"{stem}_engine.csv")
-    golden.write_csv(tmp / f"{stem}_oracle.csv")
-    classes = {name: column_class(name, dtype) for name, dtype in golden.schema.items()}
-    return compare(tmp / f"{stem}_engine.csv", tmp / f"{stem}_oracle.csv", classes=classes)
 
 
 EXTRA = [

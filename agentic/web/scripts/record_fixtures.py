@@ -25,11 +25,15 @@ These edits are made, and all are listed under `recorded` in `threads.json` and
 checks that the recordings are internally consistent (waterfalls telescope, comparison deltas
 are b - a, every cited evidence item is in its thread, and the statuses the frontend needs are
 present), and that no fixture records a local user path.
+
+The recordings are kept compressed in `src/mocks/recordings`. The frontend's scripts unpack them
+into `src/mocks/fixtures`, which git ignores (`scripts/unpack_recordings.mjs`).
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import re
 import sys
@@ -42,7 +46,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-ROOT = Path(__file__).resolve().parents[1] / "src/mocks/fixtures"
+ROOT = Path(__file__).resolve().parents[1] / "src/mocks/recordings"
 REQUESTER = {"X-AVK-User": "demo-analyst", "X-AVK-Role": "requester"}
 REVIEWER = {"X-AVK-User": "demo-reviewer", "X-AVK-Role": "reviewer"}
 RELEASE_NOTE = "release-review: read as its reviewer, who alone sees the draft before release"
@@ -429,15 +433,15 @@ def record(home: Path | None) -> None:
 def write(name: str, data: Any) -> None:
     text = json.dumps(TypeAdapter(Any).dump_python(data, mode="json"), indent=2,
                       ensure_ascii=False) + "\n"  # fmt: skip
-    (ROOT / f"{name}.json").write_text(text, encoding="utf-8", newline="\n")
-    print(f"wrote {name}.json ({len(text) // 1024} KiB)")
+    (ROOT / f"{name}.json.gz").write_bytes(gzip.compress(text.encode(), 9, mtime=0))
+    print(f"wrote {name}.json.gz ({len(text) // 1024} KiB)")
 
 
 # Checking ---------------------------------------------------------------------------------------
 
 
 def _load(name: str) -> Any:
-    return json.loads((ROOT / f"{name}.json").read_text(encoding="utf-8"))
+    return json.loads(gzip.decompress((ROOT / f"{name}.json.gz").read_bytes()))
 
 
 def _check_views(data: Any) -> None:
@@ -481,8 +485,8 @@ def check() -> None:
     from avk_agents.schemas.tuning import TuningView
 
     problems: list[str] = []
-    for path in sorted(ROOT.glob("*.json")):
-        if LOCAL_PATH.search(path.read_text(encoding="utf-8")):
+    for path in sorted(ROOT.glob("*.json.gz")):
+        if LOCAL_PATH.search(gzip.decompress(path.read_bytes()).decode()):
             problems.append(f"{path.name}: a local user path is recorded; scrub it")
     threads, catalogue, passages = _load("threads"), _load("catalogue"), _load("passages")
     views = [ThreadView.model_validate(view) for view in threads["threads"]]
@@ -534,7 +538,7 @@ def check() -> None:
         JobView.model_validate(job)
     for passage in passages:
         Passage.model_validate(passage)
-    if (ROOT / "views.json").is_file():
+    if (ROOT / "views.json.gz").is_file():
         _check_views(_load("views"))
     TuningView.model_validate(_load("tuning"))
     if problems:

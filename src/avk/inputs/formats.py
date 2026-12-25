@@ -4,7 +4,7 @@ import hashlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cache
-from importlib.metadata import EntryPoint, entry_points
+from importlib.metadata import EntryPoint
 from pathlib import Path
 from typing import Literal, cast
 
@@ -13,6 +13,7 @@ import polars as pl
 
 from avk.model.data import Axis, Table
 from avk.runtime.errors import InputError, reader_failure
+from avk.runtime.plugins import entry_points
 from avk.runtime.progress import fingerprint
 
 

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "avk-ext-limited-pay-term"
+version = "0.1.0"
+description = "Limited-pay term with surrender value"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.entry-points."avk.products"]
+limited_pay_term = "avk_ext_limited_pay_term.factory:LimitedPayTermFactory"
+
+[tool.avk]
+name = "Limited-pay term with surrender value"
+code = "LIMITED_PAY_TERM"
+base = "TERM"

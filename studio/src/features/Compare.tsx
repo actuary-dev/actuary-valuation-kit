@@ -1,11 +1,13 @@
 import { ArrowLeftRight, GitCompare } from "lucide-react";
 import { useState } from "react";
-import { useMovers, useOutput, usePair, useRun, useRuns, useSeries } from "@/api/client";
-import type { Headline, PairCheck, PolicyComparison, RunDetail, RunMeta } from "@/api/types";
+import { useMovers, useOutput, usePair, useRun, useRuns, useSeries, useWorkspaces } from "@/api/client";
+import type { Headline, PairCheck, PolicyComparison, RunDetail, RunMeta, Workspace } from "@/api/types";
 import { LineChart } from "@/components/LineChart";
-import { Button, Card, Chip, Empty, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
-import { reasons, runBefore } from "@/features/Answer";
-import { cn, columnFormat, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtTime, NONE, runTypeLabel } from "@/lib/format";
+import { Button, Card, Chip, Empty, InfoTip, NoRun, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
+import { Effects } from "@/components/Movement";
+import { caseChange, moved, reasons, runBefore, runChange } from "@/features/Answer";
+import { headlineFigure, opens, Reason } from "@/features/Trace";
+import { cn, columnFormat, fmtCell, fmtCompact, fmtDate, fmtNumber, fmtPct, fmtStep, fmtTime, NONE, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, readable, variableHint } from "@/lib/labels";
 import { commonPaths, leadMeasure, projection, statisticLabel } from "@/lib/reporting";
 import { useStudio } from "@/store/studio";
@@ -13,15 +15,16 @@ import { useStudio } from "@/store/studio";
 export function CompareScreen() {
   const { compare, setCompare, workspace } = useStudio();
   const runs = useRuns();
+  const books = useWorkspaces();
   const done = (runs.data?.runs ?? []).filter((r) => r.status === "completed");
   // Nothing chosen yet: the newest run of this book that has one of the same kind before it.
-  const [a, b] = compare[0] || compare[1] ? compare : latestPair(done.filter((r) => !workspace || r.workspace === workspace));
-  const options: [string, string][] = [["", runs.isSuccess && !done.length ? "No completed run yet" : "Choose a run"], ...done.map((r): [string, string] => [r.id, `${r.label} · ${runTypeLabel(r.run_type)} · ${fmtTime(r.created)}`])];
+  const [a, b] = compare[0] || compare[1] ? compare : latestPair(done.filter((r) => !workspace || r.workspace === workspace), done, books.data?.workspaces);
+  const options: [string, string][] = [["", runs.isSuccess && !done.length ? "No completed run yet" : "Choose a run"], ...done.map((r): [string, string] => [r.id, [r.label, !r.label.includes(fmtDate(r.valuation_date)) && `valued ${fmtDate(r.valuation_date)}`, runTypeLabel(r.run_type), fmtTime(r.created)].filter(Boolean).join(" · ")])];
   const left = useRun(a);
   const right = useRun(b);
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Compare" subtitle="Two completed runs: what differs in their setup, their headline figures, each output by projection step, and the policies that moved most." />
+      <PageHeader title="Compare" subtitle="Two completed runs: what differs in their setup, their headline figures, each output month by month, and the policies that moved most." />
       <div className="grid items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <div className="flex items-center gap-2">
           <Side name="A" />
@@ -35,7 +38,7 @@ export function CompareScreen() {
       </div>
       {runs.error && !runs.data && <Unread what="The list of runs" error={runs.error} retry={runs.refetch} busy={runs.isFetching} />}
       {!a || !b ? (
-        <Card>
+        runs.isSuccess && done.length < 2 ? <NoRun icon={<GitCompare size={30} />} title="Two finished runs are needed">Ask a what-if on Home: it gives you a second run to compare.</NoRun> : <Card>
           <Empty icon={<GitCompare size={30} />} title="Choose two runs">
             For example a base valuation, and the same run with another lapse table. B is read as the change from A.
           </Empty>
@@ -53,9 +56,9 @@ export function CompareScreen() {
   );
 }
 
-function latestPair(runs: RunMeta[]): [string | null, string | null] {
+function latestPair(runs: RunMeta[], all: RunMeta[], books?: Workspace[]): [string | null, string | null] {
   for (const run of [...runs].sort((x, y) => y.created.localeCompare(x.created))) {
-    const before = runBefore(run, runs);
+    const before = runBefore(run, all, books);
     if (before) return [before.id, run.id];
   }
   return [null, null];
@@ -97,19 +100,20 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
   const blocked = pair.data?.blocked ?? false;
   const settings = settingsDiff(a.run_file, b.run_file);
   const inputs = inputDiff(a.run_file, b.run_file);
+  const sameDay = a.run.valuation_date === b.run.valuation_date;
   const pairs = a.headline
     .map((h) => ({ a: h, b: b.headline.find((x) => x.product === h.product && x.case === h.case && x.file === h.file) }))
     .filter((p) => p.b);
   return (
     <div className="flex flex-col gap-4">
-      {pair.data && <Verdict a={a} b={b} pairs={pairs} blocked={blocked} />}
+      {pair.data && <Verdict a={a} b={b} pairs={pairs} blocked={blocked} pair={pair.data.digest} />}
       {(!pair.data || !!pair.data.review || blocked) && <Comparability a={a.run.id} b={b.run.id} />}
       {!pair.data && !pair.error && <Spinner label="Checking whether the runs can be compared" />}
       {(pair.data || pair.error) && pairs.map(({ a: ha, b: hb }) => (
-        <Card key={ha.file} title={`${productLabel(ha.product)} at projection step ${ha.step}`}
+        <Card key={ha.file} title={`${productLabel(ha.product)} ${sameDay ? `on ${fmtStep(a.run.valuation_date, ha.step)}` : "at the valuation date of each run"}`}
           subtitle={[caseLabel(ha.case), statisticLabel(ha) === statisticLabel(hb!) ? statisticLabel(ha) : `A ${statisticLabel(ha)}, B ${statisticLabel(hb!)}`].join(" · ")} padded={false}>
           {(ha.measure !== hb!.measure || ha.statistic !== hb!.statistic || ha.step !== hb!.step) && (
-            <Notice tone="warn" className="m-3">A and B show another statistic, measure or step here, so no differences are shown.</Notice>
+            <Notice tone="warn" className="m-3">A and B show another statistic, measure or month here, so no differences are shown. Choose two runs of the same kind above.</Notice>
           )}
           <table className="grid-table w-full">
             <thead>
@@ -132,9 +136,10 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
                 return (
                   <tr key={m}>
                     <td className="font-medium" title={variableHint(m)}>{columnLabel(m)}</td>
-                    <td className="num"><Num value={va} format={format} /></td>
-                    <td className="num"><Num value={vb} format={format} /></td>
-                    <td className="num"><Num value={diff} format={format} /></td>
+                    {([[a, ha, va, "A"], [b, hb!, vb, "B"]] as const).map(([run, h, value, side]) => (
+                      <td key={side} className="num"><Reason figure={typeof value === "number" ? headlineFigure(run.run.id, h, m) : null} label={`${columnLabel(m)} in ${side}`}><Num value={value} format={format} /></Reason></td>
+                    ))}
+                    <td className="num"><Reason figure={diff === null ? null : runChange(a.run, b.run, ha, hb!, m)} label={`change in ${columnLabel(m)}`}><Num value={diff} format={format} /></Reason></td>
                     <td className="num">{fmtPct(pct)}</td>
                   </tr>
                 );
@@ -143,9 +148,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
           </table>
         </Card>
       ))}
-      {pair.data && <Overlay a={a} b={b} blocked={blocked} />}
-      {pair.data && !blocked && <Movers a={a} b={b} pair={pair.data.digest} />}
-      <div className="grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-2">
+      {(pair.data || pair.error) && <div className="grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-2">
         <Card title="Setup differences" padded={false}>
           {settings.length + inputs.length === 0 ? (
             <div className="type-small p-4 text-text-2">The settings and the input files are the same. Edited tables can still differ: see the changes of each run.</div>
@@ -201,25 +204,37 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
             ))}
           </div>
         </Card>
-      </div>
+      </div>}
+      {pair.data && <Overlay a={a} b={b} blocked={blocked} />}
+      {pair.data && !blocked && <Movers a={a} b={b} pair={pair.data.digest} />}
       {pair.data && !pair.data.review && !blocked && <Comparability a={a.run.id} b={b.run.id} />}
     </div>
   );
 }
 
 /** The change of the figure the runs are read for, in one sentence, and what was changed. */
-function Verdict({ a, b, pairs, blocked }: { a: RunDetail; b: RunDetail; pairs: { a: Headline; b: Headline | undefined }[]; blocked: boolean }) {
+function Verdict({ a, b, pairs, blocked, pair }: { a: RunDetail; b: RunDetail; pairs: { a: Headline; b: Headline | undefined }[]; blocked: boolean; pair?: string | null }) {
   if (blocked) return null;
   const lines = pairs.flatMap(({ a: ha, b: hb }) => {
     const measure = leadMeasure(Object.keys(ha.values));
     const [va, vb] = [ha.values[measure], hb?.values[measure]];
     if (!measure || va === null || vb === null || vb === undefined || ha.measure !== hb!.measure || ha.statistic !== hb!.statistic || ha.step !== hb!.step) return [];
-    return [{ key: ha.file, measure, where: [pairs.length > 1 && productLabel(ha.product), pairs.length > 1 && ha.case !== "Base" && caseLabel(ha.case)].filter(Boolean).join(", "), va, vb, change: vb - va }];
+    return [{ key: ha.file, measure, where: [pairs.length > 1 && productLabel(ha.product), pairs.length > 1 && ha.case !== "Base" && caseLabel(ha.case)].filter(Boolean).join(", "), va, vb, change: vb - va, why: runChange(a.run, b.run, ha, hb!, measure) }];
   });
-  const why = reasons(b.changes, a.changes);
+  const why = [...moved(a.run, b.run), ...reasons(b.changes, a.changes)];
   // Cases are listed by name, so two lists can read the same and still hold other values.
   const alike = settingsDiff(a.run_file, b.run_file).filter((d) => b.changes.some((c) => c.name === d.key && a.changes.some((o) => o.name === c.name && o.detail === c.detail)));
   why.push(...alike.map((d) => `${readable(d.key)}: the same names with other values`));
+  // Two what-ifs share their base: then the effect of each run's own cases is what the reader came for.
+  const own = pairs.length ? [a, b].flatMap((run, at) => {
+    const base = at ? pairs[0].b! : pairs[0].a;
+    const measure = leadMeasure(Object.keys(base.values));
+    return run.headline.filter((h) => h.product === base.product && h !== base && !pairs.some((p) => p.a === h || p.b === h)).flatMap((h) => {
+      const [from, to] = [base.values[measure], h.values[measure]];
+      return typeof from === "number" && typeof to === "number" ? [{ label: `${caseLabel(h.case)} (${at ? "B" : "A"})`, value: to - from, why: opens(caseChange(run.run.id, base, h, measure)) }] : [];
+    });
+  }) : [];
+  const same = lines.length > 0 && lines.every((l) => l.change === 0);
   if (!lines.length) return null;
   return (
     <section className="rounded-2xl border border-border bg-surface p-5 shadow-[var(--shadow-1)] @3xl/main:p-6">
@@ -227,13 +242,18 @@ function Verdict({ a, b, pairs, blocked }: { a: RunDetail; b: RunDetail; pairs: 
         <div className="flex flex-col gap-4">
           {lines.slice(0, 3).map((l) => (
             <div key={l.key} title={variableHint(l.measure)}>
-              <h2 className="type-subhead text-text-2">{columnLabel(l.measure)}{l.where && ` · ${l.where}`}</h2>
-              <p className="type-figure text-[36px] leading-[1.15] @3xl/main:text-[44px]" title={String(l.change)}>{l.change === 0 ? "No change" : `${l.change > 0 ? "+" : ""}${fmtCompact(l.change)}`}</p>
+              <h2 className="type-subhead text-text-2">{columnLabel(l.measure)}{l.where && ` · ${l.where}`}{same && own.length > 0 && ", before any case"}</h2>
+              <p className="type-figure text-[36px] leading-[1.15] @3xl/main:text-[44px]" title={String(l.change)}><Reason figure={l.why} label={`change in ${columnLabel(l.measure)}`}>{l.change === 0 ? "No change" : `${l.change > 0 ? "+" : ""}${fmtCompact(l.change)}`}</Reason></p>
               <p className="type-small text-text-2">{l.change !== 0 && l.va !== 0 && `${fmtPct((l.change / Math.abs(l.va)) * 100, 1)}, `}from {fmtCompact(l.va)} in A to {fmtCompact(l.vb)} in B</p>
             </div>
           ))}
         </div>
         <div>
+          {own.length > 0 && <div className="mb-4">
+            <h2 className="type-subhead mb-2">What each case changes</h2>
+            <Effects bars={own.slice(0, 8)} />
+          </div>}
+          {lines.length === 1 && lines[0].change !== 0 && <Came a={a} b={b} measure={lines[0].measure} pair={pair} />}
           <h2 className="type-subhead">What is different in B</h2>
           {why.length ? <ul className="mt-1 list-disc space-y-1 pl-5 text-text-2">{why.slice(0, 6).map((line) => <li key={line} className="break-words">{line}</li>)}</ul>
             : <p className="mt-1 text-text-2">{a.run.run_file === b.run.run_file ? "No setting or table was edited in one run and not in the other." : `B starts from another run file, ${b.run.run_file}.`}</p>}
@@ -308,7 +328,7 @@ function useCommonOutput(a: RunDetail, b: RunDetail, kind: "aggregate" | "seriat
     (kind === "seriatim" || [first, second].every((page) => ["int", "float"].includes(page.dtypes[c])))
   ) : [];
   const [column, setColumn] = useState("");
-  const chosen = columns.includes(column) ? column : columns.find((c) => c.includes("BE_RESERVES")) ?? columns[0] ?? "";
+  const chosen = columns.includes(column) ? column : leadMeasure(columns) ?? "";
   const [selected, setSelected] = useState("");
   const problem = left.error?.message ?? right.error?.message ?? (first && second && !chosen ? "These outputs have no measure in common." : null);
   const controls = (
@@ -332,7 +352,7 @@ export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail;
   const data = sa.data && sb.data && projection(sa.data, [chosen], sb.data);
   return (
     <Card
-      title="Output by projection step"
+      title="Output month by month"
       subtitle={`${scenario ? `Path ${scenario} · ` : ""}A is solid and B is dashed. A gap is a missing value.`}
       actions={<div className="type-small flex flex-wrap items-center gap-2">
         {controls}
@@ -340,11 +360,12 @@ export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail;
       </div>}
     >
       {!!unmatched && <Notice tone="warn">{unmatched} {unmatched === 1 ? "path is" : "paths are"} in only one of the runs. Only paths in both can be shown.</Notice>}
-      {issue ? <Notice tone="warn">{issue}</Notice> : !sa.data || !sb.data ? <Spinner label="Loading the series" /> : !data ? (
-        <Notice tone="warn">Some projection steps are missing or appear twice, so the lines cannot be drawn.</Notice>
+      {issue ? <Notice tone="warn">{issue}</Notice> : !sa.data || !sb.data ? <div className="min-h-80"><Spinner label="Loading the series" /></div> : !data ? (
+        <Notice tone="warn">Some months are missing or appear twice, so the lines cannot be drawn. Open each run and look at its months under Tables.</Notice>
       ) : (
         <LineChart
           x={data.x}
+          from={a.run.valuation_date === b.run.valuation_date ? a.run.valuation_date : null}
           height={320}
           colors={["var(--chart-1)", "var(--chart-3)", "var(--chart-5)"]}
           series={[
@@ -358,14 +379,30 @@ export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail;
   );
 }
 
-function MovementSummary({ report: m }: { report: PolicyComparison }) {
+/** The change split into the policies that left, that came in and that are in both runs. */
+function Came({ a, b, measure, pair }: { a: RunDetail; b: RunDetail; measure: string; pair?: string | null }) {
+  const file = a.files.find((f) => f.kind === "seriatim" && b.files.some((g) => g.path === f.path));
+  const { data: m, isLoading } = useMovers(a.run.id, b.run.id, file?.path, measure, undefined, pair);
+  const parts = m?.bridge;
+  if (isLoading && a.run.valuation_date !== b.run.valuation_date) return <div className="mb-4"><Spinner label="Working out which policies changed it" /></div>;
+  if (!m || !parts || !m.additive || m.step !== m.headline_step || !(m.only_a || m.only_b)) return null;
+  const policies = (n: number) => `${fmtNumber(n)} ${n === 1 ? "policy" : "policies"}`;
+  return (
+    <div className="mb-4">
+      <h2 className="type-subhead mb-2">Which policies changed it</h2>
+      <Effects bars={[{ label: `${policies(m.only_a)} left`, value: parts.exited }, { label: `${policies(m.only_b)} came in`, value: parts.entered }, { label: `${policies(m.matched)} in both`, value: parts.matched }]} />
+    </div>
+  );
+}
+
+function MovementSummary({ report: m, sides }: { report: PolicyComparison; sides: [string, string] }) {
   const net = m.total_a === null || m.total_b === null ? null : m.total_b - m.total_a;
+  const total = (side: string) => (side.length === 1 ? `Total in ${side}` : `${side}, total`);
   const amounts: [string, number | null, boolean][] = [
-    ["Total A", m.total_a, false],
-    ["Continuing", m.bridge?.matched ?? null, true],
-    ["Entered", m.bridge?.entered ?? null, true],
-    ["Exited", m.bridge?.exited ?? null, true],
-    ["Total B", m.total_b, false],
+    [total(sides[0]), m.total_a, false],
+    // The same policies on both sides: the net change says it all.
+    ...(m.only_a || m.only_b ? [["Continuing", m.bridge?.matched ?? null, true], ["Entered", m.bridge?.entered ?? null, true], ["Exited", m.bridge?.exited ?? null, true]] as [string, number | null, boolean][] : []),
+    [total(sides[1]), m.total_b, false],
     ["Net change", net, true],
   ];
   return (
@@ -388,13 +425,12 @@ function MovementSummary({ report: m }: { report: PolicyComparison }) {
       )}
       {m.measure && (
         <p className="type-caption px-4 pt-2 text-text-2" title={m.measure.evidence}>
-          {m.measure.kind} · {m.measure.units} · {m.measure.aggregation}
+          {m.measure.kind.replace(/^./, (c) => c.toUpperCase())}, in {m.measure.units} <InfoTip>{m.measure.aggregation}</InfoTip>
         </p>
       )}
       <div className="type-small flex flex-wrap gap-4 px-4 py-2 text-text-2">
-        <span>{fmtNumber(m.matched)} in both</span>
-        <span>{fmtNumber(m.only_b)} entered</span>
-        <span>{fmtNumber(m.only_a)} exited</span>
+        <span>{fmtNumber(m.matched)} {m.matched === 1 ? "policy" : "policies"} in both</span>
+        {!!(m.only_a || m.only_b) && <><span>{fmtNumber(m.only_b)} entered</span><span>{fmtNumber(m.only_a)} exited</span></>}
       </div>
     </div>
   );
@@ -406,13 +442,12 @@ export function Movers({ a, b, pair }: { a: RunDetail; b: RunDetail; pair?: stri
   if (!file) return null;
   const issue = problem ?? report.error?.message;
   const m = report.data;
-  const format = columnFormat((m?.rows ?? []).flatMap((r) => [r.a, r.b, r.diff]));
   return (
     <Card
       title="Largest policy movements"
       subtitle={<>
         Full book{m?.scenario ? ` · Path ${m.scenario}` : ""}
-        {m && <div>{m.step == null ? "Policy step not recorded" : `Policy step ${m.step}`} · Headline step {m.headline_step}</div>}
+        {m && <div>{policyDate(m)}</div>}
       </>}
       actions={<div className="type-small flex flex-wrap items-center gap-2">
         {controls}
@@ -423,39 +458,54 @@ export function Movers({ a, b, pair }: { a: RunDetail; b: RunDetail; pair?: stri
       {issue ? <Notice className="m-3" tone="warn">{issue} {selected && <Button size="sm" onClick={() => setSelected("")}>First path</Button>}</Notice> : !m ? (
         <Spinner label="Comparing the policies" />
       ) : (
-        <>
-          <MovementSummary report={m} />
-          {!!(m.missing_a + m.missing_b) && <Notice className="m-3" tone="warn">Some amounts are missing: {m.missing_a} in A and {m.missing_b} in B. The totals and differences they affect are not shown.</Notice>}
-          {!!(m.paths_only_a + m.paths_only_b) && <Notice className="m-3" tone="warn">Some paths are outside the comparison: {m.paths_only_a} only in A and {m.paths_only_b} only in B.</Notice>}
-          {m.rows.length ? (
-            <div className="scroll-thin overflow-x-auto">
-              <table className="grid-table w-full">
-                <caption className="type-caption px-4 py-2 text-left text-text-2">The 25 policies that changed most, or fewer</caption>
-                <thead>
-                  <tr>
-                    <th>Policy</th>
-                    <th>Movement</th>
-                    <th className="num">A</th>
-                    <th className="num">B</th>
-                    <th className="num">B − A</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {m.rows.map((r) => (
-                    <tr key={r.id}>
-                      <td className="font-medium">{r.id}</td>
-                      <td>{{ matched: "Continuing", only_a: "Exited", only_b: "Entered" }[r.status]}</td>
-                      <td className="num"><Num value={r.a} format={format} /></td>
-                      <td className="num"><Num value={r.b} format={format} /></td>
-                      <td className="num font-medium"><Num value={r.diff} format={format} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <Notice className="m-3">There are no policies to compare.</Notice>}
-        </>
+        <MoverTable report={m} />
       )}
     </Card>
+  );
+}
+
+/** Whether the values by policy and the figures of the result are of one date. */
+export function policyDate(m: Pick<PolicyComparison, "step" | "headline_step" | "additive">): string {
+  if (m.step == null) return "The date of the values by policy is not recorded.";
+  if (m.step === m.headline_step) return `Same date as the result${m.additive ? ", and the policies add up to it" : ""}.`;
+  return `The values by policy are of ${m.step < m.headline_step ? "an earlier" : "a later"} moment than the result, so they do not add up to it.`;
+}
+
+/** The policies behind a change, largest first, with what the whole book adds up to. */
+export function MoverTable({ report: m, sides = ["A", "B"] }: { report: PolicyComparison; sides?: [string, string] }) {
+  const format = columnFormat(m.rows.flatMap((r) => [r.a, r.b, r.diff]));
+  return (
+    <>
+      <MovementSummary report={m} sides={sides} />
+      {!!(m.missing_a + m.missing_b) && <Notice className="m-3" tone="warn">Some amounts are missing: {m.missing_a} in A and {m.missing_b} in B. The totals and differences they affect are not shown.</Notice>}
+      {!!(m.paths_only_a + m.paths_only_b) && <Notice className="m-3" tone="warn">Some paths are outside the comparison: {m.paths_only_a} only in A and {m.paths_only_b} only in B.</Notice>}
+      {m.rows.length ? (
+        <div className="scroll-thin overflow-x-auto">
+          <table className="grid-table w-full">
+            <caption className="type-caption px-4 py-2 text-left text-text-2">The 25 policies that changed most, or fewer</caption>
+            <thead>
+              <tr>
+                <th>Policy</th>
+                <th>Movement</th>
+                <th className="num">{sides[0]}</th>
+                <th className="num">{sides[1]}</th>
+                <th className="num">Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {m.rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="font-medium">{r.id}</td>
+                  <td>{{ matched: "Continuing", only_a: "Exited", only_b: "Entered" }[r.status]}</td>
+                  <td className="num"><Num value={r.a} format={format} /></td>
+                  <td className="num"><Num value={r.b} format={format} /></td>
+                  <td className="num font-medium"><Num value={r.diff} format={format} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <Notice className="m-3">There are no policies to compare.</Notice>}
+    </>
   );
 }

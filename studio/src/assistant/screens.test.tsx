@@ -3,6 +3,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConfirmHost } from "@/components/confirm";
 import { AiSettingsScreen } from "@/features/AiSettings";
 import { BuildsScreen } from "@/features/Builds";
 import { useAssistant } from "@/store/assistant";
@@ -37,6 +38,7 @@ beforeEach(() => {
     if (method !== "GET") sent.push({ call: `${method} ${url}`, body: init?.body ? JSON.parse(String(init.body)) : null });
     const found = routes[`${method} ${url}`] ?? (method === "GET" ? routes[url] : {});
     if (found instanceof ReadableStream) return new Response(found, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    if (typeof found === "string") return new Response(found);
     return new Response(JSON.stringify(found ?? { detail: "Not Found" }), { status: found === undefined ? 404 : 200 });
   });
   useConnection.setState({ state: "online", verified: Date.now() });
@@ -100,6 +102,39 @@ describe("new products", () => {
     await press("Build it");
     expect(sent[0]).toEqual({ call: "POST /api/assistant/builds", body: { brief: "Cover for 20 years" } });
   });
+  it("says where the files of a discarded one go", async () => {
+    await show(<><button>Before</button><BuildsScreen /><ConfirmHost /></>);
+    await until(() => expect(button(/^Decreasing term/)).toBeDefined());
+    await press(/^Decreasing term/);
+    await until(() => expect(button("Discard")).toBeDefined());
+    button("Discard")!.focus();
+    await press("Discard");
+    await until(() => expect(page()).toContain("they move to the folder builds/b1/discarded"));
+    await press("Cancel");
+    // Closing the question returns to the button that asked it.
+    await until(() => expect(document.activeElement).toBe(button("Discard")));
+    expect(sent).toEqual([]);
+    routes["/api/assistant/builds/b1"] = { ...BUILD, stage: "discarded", status: "stopped", enabled: false };
+    await act(async () => client.invalidateQueries());
+    await until(() => expect(page()).toContain("Its files are in the folder builds/b1/discarded"));
+  });
+  it("asks its questions, and takes the usual answer for an empty one", async () => {
+    const waiting = { ...BUILD, title: "", stage: "stopped", status: "waiting", files: [], checks: [], questions: [
+      { question: "What is paid on surrender?", why: "It changes the cash flows.", usual: "Nothing" },
+      { question: "How often are premiums paid?", why: "It sets the timing.", usual: "Monthly" },
+    ] };
+    routes["/api/assistant/builds"] = [waiting];
+    routes["/api/assistant/builds/b1"] = waiting;
+    routes["POST /api/assistant/builds/b1/revise"] = waiting;
+    await show(<BuildsScreen />);
+    await until(() => expect(page()).toContain("Has questions"));
+    await press(/^Falls to zero/);
+    await until(() => expect(button("Build it with the usual answers")).toBeDefined());
+    expect(button("Ask for a change")).toBeUndefined();
+    await fill(document.querySelectorAll("textarea")[1], "Once a year");
+    await press("Build it");
+    expect(sent[0]).toEqual({ call: "POST /api/assistant/builds/b1/revise", body: { text: "1. The usual answer: Nothing\n2. Once a year" } });
+  });
 });
 
 it("a key is typed hidden, sent once and then forgotten by the page", async () => {
@@ -135,4 +170,21 @@ it("an answer arrives in pieces, with its proposal and the reply to it", async (
   await act(async () => useAssistant.getState().decide("p1", "decline"));
   await until(() => expect(page()).toContain("Left as it was."));
   expect(button("Run it")).toBeUndefined();
+});
+
+it("a written report shows its page, and opens, prints and downloads", async () => {
+  const url = "/api/assistant/reports/r1";
+  routes[url] = "<h1>What moved the liability</h1>";
+  const card = { kind: "report", title: "What moved the liability", data: { url, download_url: `${url}?download=1`, file_name: "What-moved.html", summary: "It fell by 214.3k.", policies_named: 0, pack_id: "p" }, sources: [] };
+  await show(<AssistantPanel docked />);
+  await until(() => expect(page()).toContain("small-model"));
+  act(() => useAssistant.setState({ items: [{ is: "card", card: card as never }] }));
+  await until(() => expect(document.querySelector("iframe")?.srcdoc).toContain("What moved the liability"));
+  expect(document.querySelector("iframe")!.getAttribute("sandbox")).not.toContain("allow-scripts");
+  const print = vi.fn();
+  Object.assign(document.querySelector("iframe")!.contentWindow!, { print });
+  await press("Print");
+  expect(print).toHaveBeenCalledOnce();
+  expect([...document.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(expect.arrayContaining([url, `${url}?download=1`]));
+  expect(page()).toContain("No policy numbers in it.");
 });

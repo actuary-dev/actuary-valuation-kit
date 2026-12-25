@@ -40,6 +40,7 @@ class MeasurementSettings:
     curves: dict[str, dict[int, float]]
     stress_set: dict[str, Any] | str | None
     measurement_model: str = "GMM"
+    rider: bool = False  # lives that end in the month are still at risk in it
 
     def locked_rates(self, cohorts: list[str], when: date, months: int) -> Array:
         start = serial(when)
@@ -60,7 +61,7 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
     cfg = report.config
     factory = run_factory(cfg)
     vfa = factory.measurement_model == "VFA"
-    unit_linked = factory.code == "UNIT_LINKED"
+    unit_linked = factory.made_from == "UNIT_LINKED"
     sources = factory.measurement_keys()
     projected = "fcf_rate" in sources and "risk_adjustment" in sources
     if report.scenarios is None or report.scenarios.measure != "deterministic":
@@ -151,9 +152,7 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
         raise ConfigError("IFRS17 group fields must name existing policy columns")
     profitability = raw["Profitability_Field"]
     opening = month_date(serial(cfg.valuation_date) - months, end=True)
-    start_field = (
-        "Policy_start_date" if cfg.products_to_run == ("CREDIT_LIFE",) else "Policy Start Date"
-    )
+    start_field = "Policy_start_date" if factory.made_from == "CREDIT_LIFE" else "Policy Start Date"
     groups = frame.select(
         "Policy_Number",
         dates(start_field, frame.schema[start_field]).alias("start"),
@@ -237,7 +236,15 @@ def measurement_settings(report: "CheckReport") -> MeasurementSettings:
     except (AvkError, pl.exceptions.PolarsError, ValueError) as exc:
         raise ConfigError(f"IFRS17 locked-in curves: {exc}") from exc
     result = MeasurementSettings(
-        months, name, method, ratio, ri_ratio, groups, curves, raw.get("Stress_Set")
+        months,
+        name,
+        method,
+        ratio,
+        ri_ratio,
+        groups,
+        curves,
+        raw.get("Stress_Set"),
+        rider=factory.made_from.endswith("_RIDER"),
     )
     cohorts = groups["cohort"].unique().to_list()
     result.locked_rates(cohorts, cfg.valuation_date, cfg.projection_term * 12)

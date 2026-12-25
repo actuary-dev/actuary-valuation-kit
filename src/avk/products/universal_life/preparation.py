@@ -7,23 +7,22 @@ beyond its grace period.
 """
 
 import math
-from collections.abc import Mapping
 
-import numpy as np
 import polars as pl
 
-from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
+from avk.inputs.policies import PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage, row_finding
-from avk.model.data import ModelPoints, Table
+from avk.model.data import ModelPoints
 from avk.products.authoring import (
+    ProductModelPointAdapter,
     age_faults,
+    initial_expense_rates,
     key_faults,
     months_in_force,
     parameter,
     parameter_fault,
-    product_codes,
+    renewal_expense_rates,
 )
-from avk.products.term.bindings import RENEWAL
 from avk.products.term.validation import GENDER_CODES
 from avk.products.universal_life.bindings import (
     COI_RATES,
@@ -61,18 +60,7 @@ INTEGER_FIELDS = frozenset(
 )
 
 
-class UniversalLifeModelPointAdapter(ModelPointAdapter):
-    def __init__(
-        self, code: str, table: str, tables: Mapping[str, Table], fields: tuple[str, ...]
-    ) -> None:
-        self.code = code
-        self.table = table
-        self.tables = tables
-        self.fields = fields
-
-    def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        return product_codes(frame, self.code)
-
+class UniversalLifeModelPointAdapter(ProductModelPointAdapter):
     def check_parameters(self) -> float:
         """The floor switch is 0 or 1 and the grace period a whole number of months from 1;
         return the grace period."""
@@ -170,24 +158,10 @@ class UniversalLifeModelPointAdapter(ModelPointAdapter):
             )
         faults.extend(self.age_faults(frame, prepared))
         self.refuse(faults)
-        additions: list[pl.Series | pl.Expr] = []
-        face = prepared["Face_Amount"].to_numpy()
-        knots = self.tables[EXPENSES].values
-        for index, field in ((1, "percent_prem"), (2, "fixed"), (3, "percent_sa")):
-            additions.append(
-                pl.Series(
-                    f"initial_{field}_expense_rate", np.interp(face, knots[:, 0], knots[:, index])
-                )
-            )
-        renewal = self.tables[f"{EXPENSES}/renewal"].values
-        for category, field in (
-            ("Fixed expenses", "renewal_fixed_expense"),
-            ("% of Prem", "renewal_percent_prem_expense_rate"),
-            ("Claim expenses", "claim_expense_rate"),
-        ):
-            value = float(renewal[RENEWAL.index(category)])
-            additions.append(pl.lit(value, dtype=pl.Float64).alias(field))
-        prepared = prepared.with_columns(additions)
+        prepared = prepared.with_columns(
+            initial_expense_rates(self.tables[EXPENSES].values, prepared["Face_Amount"].to_numpy())
+            + renewal_expense_rates(self.tables[f"{EXPENSES}/renewal"].values, "claim_expense_rate")
+        )
         prepared = prepared.with_columns(
             pl.col(name).cast(pl.Int64 if name in INTEGER_FIELDS else pl.Float64)
             for name in self.fields

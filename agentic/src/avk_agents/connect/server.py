@@ -20,7 +20,6 @@ import secrets
 import sys
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from importlib.metadata import distribution
 from pathlib import Path
 from typing import Any
 
@@ -33,11 +32,10 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import Tool, ToolResult
 from mcp.types import CallToolRequestParams, ListToolsRequest, TextContent, ToolAnnotations
 
-from avk_agents.catalog.engine_build import DISTRIBUTION, EngineBuild, EngineBuildError
+from avk_agents.catalog.engine_build import EngineBuildError
 from avk_agents.catalog.ingest import IngestError, ingest_run
 from avk_agents.catalog.templates import TemplateError
 from avk_agents.config import Settings
-from avk_agents.jobs.engine_identity import CACHE_FILE, installed_key
 from avk_agents.jobs.worker import EngineWorker
 from avk_agents.mcp_servers.actuarial_data.server import build_server as data_server
 from avk_agents.mcp_servers.methodology_docs.indexer import (
@@ -294,7 +292,7 @@ class Workbench:
 def _docs_commit(settings: Settings) -> str | None:
     """The commit whose documentation can be searched: only of an AVK checkout, never of some
     other repository the client happens to have started this server in."""
-    if not (settings.repo_root / "src" / "avk").is_dir():
+    if not settings.in_checkout:
         return None
     try:
         return resolve_commit(settings.repo_root)
@@ -395,27 +393,6 @@ def personal_settings(env: Mapping[str, str]) -> Settings:
     return dataclasses.replace(Settings.from_env(home), business_hours=(0, 0))
 
 
-def identify_installed_engine(settings: Settings) -> None:
-    """Name the engine of an installed AVK by the digest of its installed files.
-
-    In a checkout the engine is identified by the wheel built from it. An installed AVK has no
-    checkout to build from, so its identity is written where the engine jobs look it up. It
-    changes with any installed file, as the wheel's digest does."""
-    if (settings.repo_root / "src" / "avk").is_dir():
-        return
-    installed = distribution(DISTRIBUTION)
-    origin = json.loads(installed.read_text("direct_url.json") or "{}")
-    build = EngineBuild(
-        version=installed.version,
-        wheel=f"{DISTRIBUTION.replace('-', '_')}-{installed.version} (installed)",
-        wheel_sha256=installed_key(),
-        commit=origin.get("vcs_info", {}).get("commit_id"),
-    )
-    record = {"installed": installed_key(), "build": build.model_dump(mode="json")}
-    settings.home.mkdir(parents=True, exist_ok=True)
-    (settings.home / CACHE_FILE).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-
-
 def _index_in_background(settings: Settings) -> None:
     commit = _docs_commit(settings)
     if commit is None:
@@ -452,7 +429,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.result_limit < 1000:
         parser.error("--result-limit must be at least 1000")
     settings = personal_settings(os.environ)
-    identify_installed_engine(settings)
     service = ValuationEngineService(settings, settings.principal)
     try:
         service.engine  # noqa: B018  (read once, so that a mismatch is reported here)

@@ -1,4 +1,5 @@
 import { ApiError, qs } from "./client";
+import type { RunFileInfo } from "./types";
 
 const base = "/api/import";
 
@@ -9,7 +10,6 @@ export interface Question {
   field: string;
   kind: "column" | "unit" | "scale" | "modal_factors" | "number_format" | "date_format"
     | "codes" | "identifier" | "constant" | "status" | "currency" | "confirm";
-  prompt: string;
   options: Option[];
   suggested: Choice | null;
   reason: string;
@@ -18,6 +18,7 @@ export interface PolicyField {
   name: string;
   meaning: string;
   kind: string;
+  required?: boolean;
   note: string;
   values: Record<string, string>;
 }
@@ -30,6 +31,7 @@ export interface FieldMapping {
   source: string | null;
   constant: Value | null;
   absent: boolean;
+  match?: string;
   reason: string;
   unit: string | null;
   number_format?: string | null;
@@ -49,7 +51,7 @@ export interface Mapping {
   reader: SourceOptions;
 }
 export interface Finding { severity: string; message: string; remedy?: string }
-interface Source { rows: number; blank_rows: number; columns: string[]; findings: Finding[] }
+interface Source { rows: number; blank_rows: number; columns: string[]; findings: Finding[]; samples?: Record<string, string[]> }
 export interface Control { name: string; expected: number; tolerance?: number }
 export interface Check { valuation_date: string; controls: Control[] }
 export interface Rows { source: number; blank: number; excluded: number; rejected: number; written: number }
@@ -84,12 +86,16 @@ export interface BasisItem {
   present: boolean | null;
   origin: "demonstration" | "supplied" | null;
 }
+/** A run file whose assumptions can value the imported policies. */
+export interface Basis extends RunFileInfo { workspace: string; name: string }
 export interface Linked { workspace: string; run_file: string }
 export interface ImportSession {
   id: string;
   name: string;
   source?: Source;
   reused?: string | null;
+  /** The book of last month, when its columns are reused. */
+  follows?: string | null;
   mapping?: Mapping;
   questions?: Question[];
   confirmed?: boolean;
@@ -150,10 +156,11 @@ export const onboarding = {
   preview: (id: string, check: Check) => json<ImportSession>(session(id) + "/preview", check),
   write: (id: string, check: Check, accept_rejected: string) =>
     json<ImportSession>(session(id) + "/write", { ...check, accept_rejected }),
+  bases: (product: string) => call<{ bases: Basis[] }>("/bases" + qs({ product })),
   basis: (workspace: string, file: string, product: string) =>
     call<{ items: BasisItem[] }>("/basis" + qs({ workspace, file, product })),
-  use: (id: string, workspace: string, run_file: string, allow_demo_basis: boolean) =>
-    json<Linked>(session(id) + "/use", { workspace, run_file, allow_demo_basis }),
+  use: (id: string, workspace: string, run_file: string, allow_demo_basis: boolean, allow_other_date: boolean) =>
+    json<Linked>(session(id) + "/use", { workspace, run_file, allow_demo_basis, allow_other_date }),
   remove: (id: string) => call<void>(session(id), { method: "DELETE" }),
   rejected: (id: string) => base + session(id) + "/rejected",
 };

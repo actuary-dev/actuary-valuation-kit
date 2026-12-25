@@ -11,11 +11,18 @@ from urllib.parse import urlsplit
 from avk.ui.studio import drafts
 from avk.ui.studio.server import create_app as create_studio
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.types import Receive, Scope, Send
 
+from avk_agents.builder.api import router as builder_router
+from avk_agents.builder.builds import Builds
+from avk_agents.builder.chat import BuildingAssistant
+from avk_agents.builder.connect import builder_model
+from avk_agents.builder.models import Model
+
+from .cards import Json
 from .llm import ChatModel, HttpModel
-from .loop import Assistant
 from .providers import Connection, Providers
 from .routes import router
 from .studio import Studio
@@ -41,6 +48,14 @@ class _Behind:
         await app(scope, receive, send)
 
 
+class _Studio(Studio):
+    """The Studio as the assistant sees it, with the products that are enabled now."""
+
+    async def products(self) -> dict[str, Json]:
+        self._products = {}
+        return await super().products()
+
+
 def create_site(
     studio_home: Path,
     console: FastAPI,
@@ -48,20 +63,31 @@ def create_site(
     access_key: str | None = None,
     providers: Providers | None = None,
     model: Callable[[Connection], ChatModel] = HttpModel,
+    builder: Callable[[], Model] | None = None,
 ) -> FastAPI:
-    """The three parts as one app. With `access_key`, all of them ask for the Studio's cookie."""
+    """The three parts as one app. With `access_key`, all of them ask for the Studio's cookie.
+
+    `builder` replaces the model that builds products; else the chosen provider's is used."""
     studio = create_studio(studio_home, access_key=access_key)
     folder = studio_home / "assistant"
     folder.mkdir(parents=True, exist_ok=True)
     drafts.make_private(folder)
-    assistant = Assistant(
-        Studio(studio, studio_home, access_key), folder, providers=providers, model=model
-    )
+    held = providers or Providers(folder)
+    drafts.make_private(studio_home / "builds")
+    builds = Builds(studio_home, model=builder or (lambda: builder_model(held.connection(), model)))
+    shared = _Studio(studio, studio_home, access_key)
+    assistant = BuildingAssistant(shared, folder, builds, providers=held, model=model)
+
+    async def add_book(build_id: str) -> None:
+        """A product that is in use gets an invented book, ready to run."""
+        name, book = await run_in_threadpool(builds.book, build_id)
+        await shared.post("/api/workspaces", {"name": name, "folder": str(book)})
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         async with console.router.lifespan_context(console):
             yield
+            builds.stop()
 
     site = FastAPI(title="AVK", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     site.state.assistant = assistant
@@ -76,6 +102,7 @@ def create_site(
         return JSONResponse({"detail": LOCKED}, status_code=401)
 
     site.include_router(router(assistant))
+    site.include_router(builder_router(builds, add_book))
 
     @site.get(CONSOLE, include_in_schema=False)
     async def console_page() -> RedirectResponse:

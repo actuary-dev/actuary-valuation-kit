@@ -2,20 +2,22 @@
 
 import re
 import shutil
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
-from functools import cache
+from functools import lru_cache
 from ntpath import isreserved
 from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 from typing import Any
 
+import polars as pl
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 from starlette.concurrency import run_in_threadpool
 
 from avk import api
+from avk.extend.packages import enabled_packages, in_use
 from avk.runtime.progress import replace_file
 from avk.ui.studio.compose import Setup, base_path
 from avk.ui.studio.store import Store, new_id, read_json, write_json
@@ -86,6 +88,7 @@ class Use(Body):
     workspace: str
     run_file: str
     allow_demo_basis: bool = False
+    allow_other_date: bool = False
 
 
 def _inside(folder: Path, name: str) -> Path:
@@ -103,7 +106,11 @@ def _upload_name(name: str) -> str:
         suffix = Path(name).suffix[:12]
         name = name[: 180 - len(suffix)].rstrip(" .") + suffix
     if not name or isreserved(name):
-        raise api.InputError("Use a file name with letters or numbers and a file extension.")
+        raise api.InputError(
+            "The file name needs letters or numbers and an ending such as .csv or .xlsx. Rename "
+            "the "
+            "file, then choose it again."
+        )
     return name
 
 
@@ -194,6 +201,22 @@ def _fit(mapping: api.Mapping, source: api.SourceTable) -> bool:
     )
 
 
+def _samples(source: api.SourceTable, mapping: api.Mapping) -> dict[str, list[str]]:
+    """The first three different values of each column. Policy numbers stay masked, and so does
+    any unmatched column whose values are all different, since it can name a person."""
+    kinds = {f.name: f.kind for f in api.import_fields(mapping.product).fields}
+    shown = {f.source for name, f in mapping.fields.items() if kinds[name] != "identifier"}
+    used = {f.source for f in mapping.fields.values()}
+    found = {}
+    for column in source.columns:
+        values = source.frame[column].head(1000).cast(pl.String).str.strip_chars().drop_nulls()
+        values = values.filter(values != "")
+        masked = column not in shown and (column in used or values.n_unique() == len(values))
+        first = values.unique(maintain_order=True).head(3).to_list()
+        found[column] = [v[:3] + "…" if masked else v[:40] for v in first]
+    return found
+
+
 def _updated(
     folder: Path,
     state: dict[str, Any],
@@ -211,24 +234,35 @@ def _updated(
 
 def _book(store: Store, state: dict[str, Any]) -> Path:
     if not state.get("written"):
-        raise api.InputError("Write the policy book first.")
+        raise api.InputError(
+            "This import has no book yet. Press Check the policies, then value it."
+        )
     return _inside(_inside(store.home, "books"), state["book"])
 
 
 def _load_review(folder: Path, state: dict[str, Any]) -> tuple[api.Mapping, api.SourceTable]:
     if not state.get("mapping"):
-        raise api.InputError("Match the columns for this file first.")
+        raise api.InputError(
+            "The columns of this file are not matched yet. Press Read the file first."
+        )
     mapping = api.Mapping.model_validate(state["mapping"])
     source = _read(_source_path(folder, state), mapping.reader)
     if source.sha256 != state["source"]["fingerprint"]:
-        raise api.InputError("The extract changed. Review the columns again before continuing.")
+        raise api.InputError(
+            "The file changed after it was read. Press Start again and choose it again."
+        )
     return mapping, source
 
 
-@cache
+@lru_cache(maxsize=1)
+def _catalog(_: tuple[tuple[str, str], ...]) -> tuple[api.ProductInfo, ...]:
+    names = {found.code: found.name for _, found in enabled_packages() if found}
+    return tuple(replace(info, label=names.get(info.code, info.label)) for info in api.catalog())
+
+
 def catalog() -> tuple[api.ProductInfo, ...]:
-    """The products, described once: that takes a second or two."""
-    return tuple(api.catalog())
+    """The products, described once for each set of enabled packages: it takes a second or two."""
+    return _catalog(in_use())
 
 
 def router(store: Store) -> APIRouter:
@@ -241,11 +275,21 @@ def router(store: Store) -> APIRouter:
 
     def session(session_id: str) -> tuple[Path, dict[str, Any]]:
         if not IDENTIFIER.fullmatch(session_id):
-            raise KeyError("Import session not found. Start again to select a file.")
+            raise KeyError("This import is no longer here. Press Start again and choose the file.")
         folder = _inside(imports, session_id)
         state = read_json(_state_path(folder))
         if not state:
-            raise KeyError("Import session not found. Start again to select a file.")
+            raise KeyError("This import is no longer here. Press Start again and choose the file.")
+        return folder, state
+
+    def open_session(session_id: str) -> tuple[Path, dict[str, Any]]:
+        """A session whose columns can still change."""
+        folder, state = session(session_id)
+        if state.get("written"):
+            raise api.InputError(
+                "This book is already written, so its columns are fixed. Press Start again to "
+                "import the file with other columns."
+            )
         return folder, state
 
     def create(name: str) -> tuple[Path, dict[str, Any]]:
@@ -289,7 +333,12 @@ def router(store: Store) -> APIRouter:
                 async for chunk in request.stream():
                     size += len(chunk)
                     if size > MAX_UPLOAD:
-                        raise HTTPException(413, "Choose an extract no larger than 1 GB.")
+                        raise HTTPException(
+                            413,
+                            "This file is larger than 1 GB. Export fewer columns, or split it, "
+                            "then choose it "
+                            "again.",
+                        )
                     await run_in_threadpool(stream.write, chunk)
             finally:
                 await run_in_threadpool(stream.close)
@@ -297,7 +346,11 @@ def router(store: Store) -> APIRouter:
             complete = True
             return _public(state)
         except OSError:
-            raise api.InputError("Cannot save the extract. Check Studio folder access.") from None
+            raise api.InputError(
+                "The file could not be saved in the Studio's folder. Check that the disk is not "
+                "full "
+                "and that you may write there, then choose the file again."
+            ) from None
         finally:
             if not complete:
                 await run_in_threadpool(shutil.rmtree, folder, True)
@@ -306,7 +359,10 @@ def router(store: Store) -> APIRouter:
     def from_path(body: FromPath) -> dict[str, Any]:
         path = Path(body.path.strip()).expanduser()
         if not path.is_absolute() or not path.is_file():
-            raise api.InputError("Enter the full path to an existing file on this computer.")
+            raise api.InputError(
+                "There is no file at that place. Enter its full path, from the drive to the file "
+                "name."
+            )
         path = path.resolve()
         folder, state = create(path.name)
         state["original"] = str(path)
@@ -321,16 +377,18 @@ def router(store: Store) -> APIRouter:
     @routes.post("/sessions/{session_id}/propose")
     def propose(session_id: str, body: Proposal) -> dict[str, Any]:
         with store.lock:
-            folder, state = session(session_id)
-            if state.get("written"):
-                raise api.InputError("Start again to change the columns of a written book.")
+            folder, state = open_session(session_id)
             api.import_fields(body.product)
             entries = _versions(mappings, body.product)
             choice = None
             if body.mapping:
                 choice = next((entry for entry in entries if entry[0]["id"] == body.mapping), None)
                 if choice is None:
-                    raise api.InputError("That saved matching is unavailable. Choose another.")
+                    raise api.InputError(
+                        "This saved matching is no longer here. Choose another, or match the "
+                        "columns "
+                        "yourself."
+                    )
             options = asdict(choice[1].reader) if choice else {}
             options.update(body.options.model_dump(exclude_none=True))
             path = _source_path(folder, state)
@@ -338,6 +396,23 @@ def router(store: Store) -> APIRouter:
             if choice is None and body.mapping != "":
                 choice = next((entry for entry in entries if _fit(entry[1], source)), None)
             reused = choice[0]["id"] if choice else None
+            books = [w for w in store.workspaces() if w.origin == "import"]
+            # An import that was given up saved its matching but no book. Then the list goes on
+            # from the newest book with the same columns.
+            fitting = {entry[1].name for entry in entries if _fit(entry[1], source)}
+            follows = (
+                next(
+                    (
+                        w.id
+                        for names in ({choice[1].name}, fitting)
+                        for w in reversed(books)
+                        if w.name in names
+                    ),
+                    None,
+                )
+                if choice
+                else None
+            )
             if choice:
                 mapping = choice[1].model_copy(
                     update={
@@ -357,11 +432,13 @@ def router(store: Store) -> APIRouter:
                 state,
                 mapping,
                 reused=reused,
+                follows=follows,
                 questions=asdict_questions(questions),
                 source={
                     "rows": source.physical_rows,
                     "blank_rows": source.blank_rows,
                     "columns": source.columns,
+                    "samples": _samples(source, mapping),
                     "findings": [asdict(finding) for finding in source.findings],
                     "fingerprint": source.sha256,
                 },
@@ -371,16 +448,16 @@ def router(store: Store) -> APIRouter:
     def answer(session_id: str, body: Answers) -> dict[str, Any]:
         """Apply one or more answers together; an invalid one leaves all of them out."""
         with store.lock:
-            folder, state = session(session_id)
-            if state.get("written"):
-                raise api.InputError("Start again to change the columns of a written book.")
+            folder, state = open_session(session_id)
             mapping, source = _load_review(folder, state)
             for item in body.answers:
                 if item.field == "unused" and item.changes == {"confirmed": True}:
                     mapping = mapping.model_copy(update={"source_columns": source.columns})
                     continue
                 if item.changes.keys() - api.FieldMapping.model_fields.keys():
-                    raise api.InputError("Choose a valid column matching option and try again.")
+                    raise api.InputError(
+                        "One answer about the columns could not be read. Choose it again."
+                    )
                 mapping = api.answer_mapping(mapping, item.field, **item.changes)
             questions = asdict_questions(api.mapping_questions(source, mapping))
             return _updated(folder, state, mapping, questions=questions)
@@ -388,14 +465,15 @@ def router(store: Store) -> APIRouter:
     @routes.post("/sessions/{session_id}/confirm")
     def confirm(session_id: str, body: Confirmation) -> dict[str, Any]:
         with store.lock:
-            folder, state = session(session_id)
-            if state.get("written"):
-                raise api.InputError("Start again to change the columns of a written book.")
+            folder, state = open_session(session_id)
             mapping, source = _load_review(folder, state)
             name = body.name.strip()
             mapping_folder = re.sub(r"[\W_]+", "-", name.casefold()).strip("-")
             if not mapping_folder or len(mapping_folder) > 160:
-                raise api.InputError("Enter a shorter matching name with letters or numbers.")
+                raise api.InputError(
+                    "The name of this matching needs letters or numbers, and at most 160 of them. "
+                    "Change the name."
+                )
             directory = _inside(mappings, mapping_folder)
             for candidate in directory.glob("v*.json"):
                 _inside(directory, candidate.name)
@@ -419,7 +497,9 @@ def router(store: Store) -> APIRouter:
         with store.lock:
             folder, state = session(session_id)
             if not state.get("confirmed") or state.get("written"):
-                raise api.InputError("Confirm the columns of an unwritten book before checking it.")
+                raise api.InputError(
+                    "The columns are not confirmed yet. Press Use these columns first."
+                )
             mapping, source = _load_review(folder, state)
             result = api.preview_import(source, mapping, body.valuation_date, body.figures())
             if result.rows.rejected:
@@ -437,7 +517,10 @@ def router(store: Store) -> APIRouter:
                 return _public(state)
             checked = body.model_dump(mode="json", exclude={"accept_rejected"})
             if not state.get("confirmed") or checked != state.get("check"):
-                raise api.InputError("Check these figures before writing the book.")
+                raise api.InputError(
+                    "The date or the totals changed after the check. Press Check the policies "
+                    "again."
+                )
             mapping, source = _load_review(folder, state)
             books = _inside(store.home, "books")
             book = _inside(books, store.book_folder(mapping.name).name)
@@ -454,7 +537,9 @@ def router(store: Store) -> APIRouter:
                 manifest = read_json(_inside(result.folder, "import.json"))
                 if manifest["source"]["sha256"] != source.sha256:
                     raise api.InputError(
-                        "The extract changed. Review the columns and check it again."
+                        "The file changed while the book was written. Press Start again and "
+                        "choose it "
+                        "again."
                     )
                 book.mkdir()
                 replace_file(result.folder, destination)
@@ -468,6 +553,19 @@ def router(store: Store) -> APIRouter:
             )
             write_json(_state_path(folder), state)
             return _public(state)
+
+    @routes.get("/bases")
+    def bases(product: str) -> dict[str, Any]:
+        """The run files whose assumptions can value this product, with their valuation dates."""
+        found = []
+        for workspace in store.workspaces():
+            if workspace.path().is_dir():
+                found += [
+                    {"workspace": workspace.id, "name": workspace.name, **entry}
+                    for entry in store.run_files(workspace)
+                    if product in entry["products"] and not entry["problem"]
+                ]
+        return {"bases": found}
 
     @routes.get("/basis")
     def basis(workspace: str, file: str, product: str) -> dict[str, Any]:
@@ -490,9 +588,11 @@ def router(store: Store) -> APIRouter:
             basis_file = base_path(store, Setup(workspace=body.workspace, run_file=body.run_file))
             bundle = _inside(book, "import")
             target = _inside(book, "valuation.json")
-            api.use_import(bundle, basis_file, target, body.allow_demo_basis)
+            api.use_import(bundle, basis_file, target, body.allow_demo_basis, body.allow_other_date)
             try:
-                workspace = store.add_workspace(book.name, book, origin="import")
+                workspace = store.add_workspace(
+                    state["mapping"]["name"], book, "import", state.get("follows") or ""
+                )
                 result = {"workspace": workspace.id, "run_file": target.name}
                 state.update(linked=result, basis=basis)
                 write_json(_state_path(folder), state)
@@ -517,7 +617,10 @@ def router(store: Store) -> APIRouter:
                 not (state.get("preview") or {}).get("rows", {}).get("rejected")
                 or not report.is_file()
             ):
-                raise KeyError("No rejected rows to download. Check the book first.")
+                raise KeyError(
+                    "There are no rejected rows to download. Press Check the policies to look "
+                    "again."
+                )
             return FileResponse(report, filename="rejected.csv", media_type="text/csv")
 
     return routes

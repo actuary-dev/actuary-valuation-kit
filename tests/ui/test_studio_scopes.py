@@ -101,13 +101,13 @@ def save_draft(client: TestClient, workspace: str, draft: dict[str, Any], revisi
 
 def test_the_approved_scope_is_what_runs_and_reruns(client: TestClient, books: Path) -> None:
     edited = setup(
-        settings={"Currency": "GBP", "Projection_Term": 20}, policies=["DEMO1", "DEMO2", "DEMO3"]
+        settings={"Currency": "INR", "Projection_Term": 20}, policies=["DEMO1", "DEMO2", "DEMO3"]
     )
     scope = freeze(client, edited)
     assert scope["state"] == "ready", scope["error"]
     assert len(scope["digest"]) == 64
     assert scope["scope"]["policies"] == {"TERM": 3}
-    assert scope["scope"]["currency"] == "GBP"
+    assert scope["scope"]["currency"] == "INR"
     assert scope["work"]["policy_months"] == 3 * 20 * 12
     assert scope["timing"] is None  # nothing has been run to time it from
     assert {change["name"] for change in scope["changes"]} >= {"Currency", "Projection_Term"}
@@ -119,7 +119,7 @@ def test_the_approved_scope_is_what_runs_and_reruns(client: TestClient, books: P
     wrong = client.post(f"/api/scopes/{scope['id']}/approve", json={"digest": "0" * 64})
     assert wrong.status_code == 409
     approve(client, scope, setup=edited)
-    later = edited | {"settings": {"Currency": "GBP", "Projection_Term": 21}}
+    later = edited | {"settings": {"Currency": "INR", "Projection_Term": 21}}
     stale = client.post("/api/runs", json=start | {"setup": later})
     assert stale.status_code == 409 and "edited after this check" in stale.json()["detail"]
     assert client.get("/api/runs").json()["runs"] == []
@@ -131,7 +131,7 @@ def test_the_approved_scope_is_what_runs_and_reruns(client: TestClient, books: P
     assert first["run"]["label"] == "A"
     assert first["run"]["digest"] == first["record"]["scope_digest"] == scope["digest"]
     assert first["run"]["approved"]["by"] == "A. Reviewer"
-    assert first["run"]["currency"] == "GBP" and first["drift"] == []
+    assert first["run"]["currency"] == "INR" and first["drift"] == []
 
     again = finished(client, client.post(f"/api/runs/{first['run']['id']}/rerun"))
     assert again["run"]["status"] == "completed", again["run"]["error"]

@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+from avk.ui.studio import movers
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from avk_agents.assistant import cards
 from avk_agents.assistant.loop import Assistant
 from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.routes import router
@@ -24,6 +27,7 @@ PROFIT, RESERVE, BEL = (
     "MCEV_BEL_BE",
 )
 TERM: Json = {
+    "policy_table": "policies_term",
     "code": "TERM",
     "label": "Term",
     "family": "protection",
@@ -43,6 +47,8 @@ TERM: Json = {
             "units": ["probability"],
         },
     ],
+    "parameters": ["Inflation", "Reserving Method"],
+    "outputs": [{"source": "renewal_expenses"}],
     "headline_metrics": [RESERVE, BEL, PROFIT],
     "headline_step": 1,
     "seriatim": [PROFIT, BEL],
@@ -70,6 +76,10 @@ class FakeStudio(Studio):
         self.started: list[Json] = []
         self.checked: list[Json] = []
         self.digest = "d1"
+        self.takes_cases = True
+        self.policy_step = 1  # 0 when the engine cannot work policy values out at the headline
+        self.drifted = 1.0  # another number: result files that changed after the run
+        self.outcome = "completed"  # how a run ends
         self.workspaces = [{"id": "book", "name": "Demo Term", "created": "2026-01-01"}]
         self._add(BASE, "Base", [], scale=1.0)
         self._add(WORSE, "More deaths", [], scale=1.25, changes=1)
@@ -85,8 +95,8 @@ class FakeStudio(Studio):
             "run_type": "Sensitivities" if cases else "Valuation",
             "products": ["TERM"],
             "valuation_date": "2025-12-31",
-            "status": "completed",
-            "stage": "completed",
+            "status": self.outcome,
+            "stage": self.outcome,
             "changes": changes,
             "currency": "INR",
             "error": "",
@@ -108,6 +118,7 @@ class FakeStudio(Studio):
             "headline": lines,
             "files": files,
             "changes": ["x"] * changes,
+            "setup": {"workspace": "book", "run_file": "valuation.json"},
             "drift": [],
             "run_file": {"Cases": [{"Name": case} for case in cases]},
         }
@@ -119,7 +130,20 @@ class FakeStudio(Studio):
     async def products(self) -> dict[str, Json]:
         return {"TERM": TERM, "UNIT_LINKED": UNIT_LINKED}
 
+    async def movers(self, run: str, **given: Any) -> Json:
+        """Compared as the server does, from the files this double hands out."""
+        with tempfile.TemporaryDirectory() as folder:
+            sides = [
+                await self.download(run, given["path"], Path(folder) / "a.csv"),
+                await self.download(given["other"], given["other_path"], Path(folder) / "b.csv"),
+            ]
+            additive = cards.measures("TERM")[given["column"]].summable
+            seen = movers.compare(sides[0], sides[1], given["column"], None, additive=additive)
+        return seen | {"step": self.policy_step, "headline_step": 1}
+
     async def get(self, path: str, /, **params: Any) -> Any:
+        if path.endswith("/movers"):
+            return await self.movers(path.split("/")[-2], **params)
         if path == "/api/workspaces":
             return {"workspaces": self.workspaces}
         if path.endswith("/runfiles"):
@@ -167,6 +191,8 @@ class FakeStudio(Studio):
                 "tables": [{"name": "mortality"}],
             }
         if path.endswith("/series"):
+            if isinstance(params["columns"], list):  # cash flows, which this double does not hold
+                return {}
             return {params["columns"]: [float(1000 - n) for n in range(48)]}
         if path.startswith("/api/jobs/"):
             return {"status": "completed"}
@@ -178,10 +204,33 @@ class FakeStudio(Studio):
         self.started.append({"path": path, **body})
         if path == "/api/workspaces/demo":
             self.workspaces.append({"id": "new", "name": "Demo", "created": "2026-02-01"})
+        if path == "/api/packs/":
+            return self._pack(body)
         return {"id": "job", "job": {"id": "job"}}
+
+    def _pack(self, body: Json) -> Json:
+        """The files of a review pack that a report reads."""
+        folder = self.home / "packs" / "pack1"
+        folder.mkdir(parents=True, exist_ok=True)
+        pair = "reference" in body
+        rows = ["name,role" + (",against_a" if pair else "")]
+        for name, role, state in (
+            ("run file", "run file", "changed"),
+            ("policies_term", "policy data", "same"),
+            ("mortality", "assumption", "changed"),
+        ):
+            rows.append(f"{name},{role}" + (f",{state}" if pair else ""))
+        (folder / "inputs.csv").write_text("\n".join(rows), encoding="utf-8")
+        found = [{"severity": "review", "rule": "r", "message": "Look here.", "remedy": "Do it."}]
+        (folder / "findings.json").write_text(json.dumps(found), encoding="utf-8")
+        ties = [{"name": "policies read", "status": "ties"}]
+        return {"id": "pack1", "digest": "abc123", "controls": ties}
 
     async def check(self, setup: Json) -> Json:
         self.checked.append(setup)
+        settings = setup.get("settings") or {}
+        if settings.get("Run_Type") == "Sensitivities" and not self.takes_cases:
+            raise StudioError("TERM supports the Valuation run type only")
         return {
             "id": "scope",
             "digest": self.digest,
@@ -191,14 +240,24 @@ class FakeStudio(Studio):
 
     async def start(self, scope: str, digest: str, setup: Json) -> Json:
         self.started.append(setup)
-        cases = [case["Name"] for case in (setup.get("settings") or {}).get("Cases", ())]
+        cases = [case["Name"] for case in (setup.get("settings") or {}).get("Cases") or ()]
         run_id = f"2026020{len(self.started)}-100000-cccc"
-        return self._add(run_id, setup["label"], cases, scale=1.0, changes=len(cases))
+        scale = 1.0 if self.takes_cases else 1.0 + 0.05 * len(self.started)
+        return self._add(run_id, setup["label"], cases, scale=scale, changes=len(cases))
 
     async def download(self, run_id: str, path: str, target: Path) -> Path:
-        size = self.held[run_id]["headline"][0]["values"][PROFIT]
-        lines = [f"P{n},{size * n / 10}" for n in range(1, 5)]
-        target.write_text(f"Policy_Number,{PROFIT}\n" + "\n".join(lines), encoding="utf-8")
+        for line in self.held[run_id]["headline"]:
+            if line["file"] == path:
+                held = {name: value * self.drifted for name, value in line["values"].items()}
+                names, numbers = ",".join(held), ",".join(map(repr, held.values()))
+                target.write_text(
+                    f"Projection_Step,{names}\n0{',0' * len(held)}\n1,{numbers}\n", encoding="utf-8"
+                )
+                return target
+        held = self.held[run_id]["headline"][0]["values"]
+        lines = [f"P{n},{held[PROFIT] * n / 10},{held[BEL] * n / 10}" for n in range(1, 5)]
+        head = f"Policy_Number,{PROFIT},{BEL}\n"
+        target.write_text(head + "\n".join(lines), encoding="utf-8")
         return target
 
 
@@ -231,6 +290,8 @@ def read(text: str) -> Events:
     """A server-sent stream as its events."""
     found = []
     for part in text.strip().split("\n\n"):
+        if part.startswith(":"):  # sent now and then, so that the connection stays open
+            continue
         event, _, data = part.partition("\n")
         assert event.startswith("event: ") and data.startswith("data: ")
         found.append((event.removeprefix("event: "), json.loads(data.removeprefix("data: "))))

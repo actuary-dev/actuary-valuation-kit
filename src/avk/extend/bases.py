@@ -11,7 +11,7 @@ prescribed: shocks and stresses do not move it.
 import re
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from string import Template
 from typing import Any
@@ -24,7 +24,7 @@ METHODS = ("net premium", "gross premium")
 FLOORS = ("zero", "surrender value", "none")
 CURVES = ("vroi", "roi")
 SETTINGS: Mapping[str, tuple[str, ...]] = {
-    "": ("name", "key", "method", "floor", "held"),
+    "": ("name", "key", "method", "floor", "held", "reinsurance", "capital"),
     "interest": ("rate", "curve", "margin", "minimum"),
     "mortality": ("margin",),
     "lapse": ("include", "margin"),
@@ -56,6 +56,7 @@ class Product:
     claim: str  # expense for one unit of death benefit; "0.0" when none
     death_from_start: str | None = None  # where the projected column needs the policy's account
     claim_on_maturity: bool = False
+    reinsurer: str = ""  # the reinsurer's annual death rate; empty when nothing is ceded
     # name in the formulas -> table, indexing column and key
     start_tables: Mapping[str, tuple[str, str, str]] = field(
         default_factory=lambda: {"mortality": ("mortality", "age", "Gender_Code")}
@@ -83,6 +84,7 @@ _AFTER_TERM = (
     "if_(self.[lapses_after_payment_term], 1.0, "
     "self.policy_month(t) <= self.policy.Premium_Payment_Term * 12)"
 )
+ANNUITY = "IMMEDIATE_ANNUITY"  # its basis is written in `avk.extend.annuity_basis`
 PRODUCTS: Mapping[str, Product] = {
     "TERM": Product(
         mortality="self.[mortality][self.age(t), self.policy.Gender_Code] * self.policy.EMR",
@@ -101,6 +103,10 @@ PRODUCTS: Mapping[str, Product] = {
         initial=_INITIAL.replace("{amount}", "self.policy.Sum_Assured"),
         renewal=_RENEWAL,
         claim="self.policy.claim_expense_percent / 100",
+        reinsurer=(
+            "self.[reinsurance_mortality][self.age(t), self.policy.Gender_Code] * "
+            "self.policy.reins_EMR"
+        ),
     ),
     "NONPAR_SAVINGS": Product(
         mortality="self.[mortality][self.age(t), self.policy.Gender_Code]",
@@ -132,6 +138,8 @@ PRODUCTS: Mapping[str, Product] = {
     ),
 }
 
+DESCRIBED = (*PRODUCTS, ANNUITY)
+
 
 @dataclass(frozen=True)
 class Basis:
@@ -148,15 +156,19 @@ class Basis:
     commission: bool
     benefits: Mapping[str, str]
     parameters: Mapping[str, float] = field(default_factory=dict)
+    reinsurance: bool = False  # the reserve is after reinsurance; before it is a result too
+    capital: bool = False  # the required capital if this basis were the reserve held
 
     @property
     def net(self) -> bool:
         return self.method == METHODS[0]
 
 
-def read_basis(path: str | Path) -> Basis:
+def read_basis(path: str | Path, base: str = "") -> Basis:
+    """A description from its file, as the product `base` can carry it when that is given."""
     try:
-        return parse_basis(tomllib.loads(Path(path).read_text(encoding="utf-8")))
+        basis = parse_basis(tomllib.loads(Path(path).read_text(encoding="utf-8")))
+        return fitted(basis, base) if base else basis
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
         raise ConfigError(f"Cannot read the basis {path}: {error}") from error
 
@@ -258,6 +270,8 @@ def parse_basis(content: Mapping[str, Any]) -> Basis:
         commission=expenses and yes("expenses", "commission", True),
         benefits=benefits,
         parameters={f"{key}_{item}": value for item, value in parameters.items()},
+        reinsurance=yes("", "reinsurance", False),
+        capital=yes("", "capital", False),
     )
 
 
@@ -482,30 +496,156 @@ GROSS = '''
         ) / max(self.${k}_closing(t), 1e-300)
 '''
 
+CEDED = '''
+    def ${k}_ceded(self, t):
+        """The sum assured ceded in the month, by the product's own rule: what is above the
+        retention and the reserve of this basis before reinsurance at the end of last month."""
+        return max(
+            self.sum_assured(t)
+            - self.[Reinsurance Retention Limit abs]
+            - max(prev(self.${k}_$before, 0.0), 0.0),
+            0.0,
+        ) * (t > 0)
+'''
+
+REINSURED = '''
+    def ${k}_gross_reserve_pp(self, t):
+        """The reserve per policy before reinsurance$floor_told."""
+        return $floored
+
+    def ${k}_gross_reserve(self, t):
+        """The reserve before reinsurance of the policies in force on best estimate."""
+        return self.${k}_gross_reserve_pp(t) * at_basis("be", self.eligible_reserve_lives)(t)
+
+    def ${k}_reinsurer_q(self, t):
+        """The reinsurer's death rate for the month, which is the premium for a cover of 1."""
+        return (1 - (1 - min($reinsurer, 1.0)) ** (1 / 12)) * (t > 0) * (self.policy_month(t) > 0)
+
+    def ${k}_ceded_cost(self, t):
+        """Reinsurance premiums less recoveries, both at the end of the month as in the
+        product."""
+        return (
+            self.${k}_opening(t)
+            * self.${k}_ceded(t)
+            * (self.${k}_reinsurer_q(t) - self.${k}_q(t))
+        )
+
+    def ${k}_pv_ceded_cost(self, t):
+        """Value at the start of the month of this and all later reinsurance costs."""
+        return (nxt(self.${k}_pv_ceded_cost, 0.0) + self.${k}_ceded_cost(t)) / (
+            1 + self.${k}_interest(t)
+        )
+
+    def ${k}_after_reinsurance(self, t):
+        """The reserve before any floor and after reinsurance, per life insured at the month's
+        end."""
+        return self.${k}_unfloored(t) + nxt(self.${k}_pv_ceded_cost, 0.0) / max(
+            self.${k}_closing(t), 1e-300
+        )
+'''
+
 RESERVE = '''
     def ${k}_reserve_pp(self, t):
-        """The reserve per policy in force at the end of the month$floor_told."""
-        return $floored
+        """The reserve per policy in force at the end of the month$net_told."""
+        return $net_floored
 
     def ${k}_reserve(self, t):
         """The reserve of the policies in force on best estimate."""
         return self.${k}_reserve_pp(t) * at_basis("be", self.eligible_reserve_lives)(t)
 '''
 
+CAPITAL = '''
+    # The product's own required capital, with this basis in the place of the reserve held.
+
+    def ${k}_sum_at_risk(self, t):
+        """The benefit payable on the lives in force less this reserve, never negative."""
+        return max(
+            self.sum_assured(t) * at_basis("be", self.lives_end)(t)
+            - max(self.${k}_reserve(t), 0.0),
+            0.0,
+        )
+
+    def ${k}_retained_sum_at_risk(self, t):
+        """The sum at risk after reinsurance, never negative."""
+        return max(
+            (self.sum_assured(t) - $ceded) * at_basis("be", self.lives_end)(t)
+            - max(self.${k}_reserve(t), 0.0),
+            0.0,
+        )
+
+    def ${k}_reserve_credit(self, t):
+        """This reserve after reinsurance over the one before it, between the declared credit
+        floor and 1."""
+        return min(
+            max(
+                min(
+                    1.0,
+                    if_(
+                        self.${k}_$before(t) != 0,
+                        self.${k}_reserve_pp(t) / (self.${k}_$before(t) + 1e-6),
+                        1.0,
+                    ),
+                ),
+                self.[reserve_reinsurance_credit_floor],
+            ),
+            1.0,
+        )
+
+    def ${k}_risk_credit(self, t):
+        """The retained share of the sum at risk, between the declared credit floor and 1."""
+        return max(
+            min(
+                1.0,
+                if_(
+                    self.${k}_sum_at_risk(t) != 0,
+                    self.${k}_retained_sum_at_risk(t) / (self.${k}_sum_at_risk(t) + 1e-6),
+                    1,
+                ),
+            ),
+            self.[sum_at_risk_reinsurance_credit_floor],
+        )
+
+    def ${k}_required_capital(self, t):
+        """The capital required if this basis were the reserve held; none at the valuation
+        instant."""
+        return if_(
+            t > 0,
+            max(
+                (
+                    max(self.${k}_reserve(t), 0.0)
+                    * self.[reserve_capital_factor]
+                    * self.${k}_reserve_credit(t)
+                    + self.${k}_sum_at_risk(t)
+                    * self.[sum_at_risk_capital_factor]
+                    * self.${k}_risk_credit(t)
+                    * (self.policy_month(t) < self.term_months(t))
+                )
+                * self.[target_capital_ratio],
+                0.0,
+            ),
+            0.0,
+        )
+'''
+
 HELD = '''
-    # The added basis is the reserve held: profit, capital and the reserve results read it.
-    # It takes no credit for reinsurance.
+    # The added basis is the reserve held: profit, capital, the cession and the reserve results
+    # read it.{credit}
 
     @override
     def gross_reserve_pp(self, t):
-        """The added basis, shown as zero at the valuation instant like the reserve it
-        replaces."""
-        return self.{k}_reserve_pp(t) * (t > 0)
+        """The added basis before reinsurance, shown as zero at the valuation instant like the
+        reserve it replaces."""
+        return self.{k}_{before}(t) * (t > 0)
+
+    @override
+    def ceding_reserve_pp(self, t):
+        """The reserve that next month's cession nets off."""
+        return max(self.{k}_{before}(t), 0.0)
 
     @override
     def net_reserve_pp(self, t):
-        """The added basis."""
-        return self.{k}_reserve_pp(t)
+        """The added basis; a run that masks the valuation instant shows zero there."""
+        return self.{k}_reserve_pp(t) * (1 - self.mask_step0_reserve * (t == 0))
 
     @override
     def gross_reserve_amount(self, t):
@@ -517,6 +657,17 @@ HELD = '''
         """The reserve per policy times the lives it is held for."""
         return self.net_reserve_pp(t) * self.eligible_reserve_lives(t)
 '''
+
+
+def held_formulas(basis: Basis) -> str:
+    """The replacements that make the added basis the reserve held."""
+    credit = "" if basis.reinsurance else " It takes no credit for reinsurance."
+    return HELD.format(k=basis.key, before=_before(basis), credit=credit)
+
+
+def _before(basis: Basis) -> str:
+    """The column of the reserve per policy before reinsurance."""
+    return "gross_reserve_pp" if basis.reinsurance else "reserve_pp"
 
 
 def start_tables(basis: Basis, base: str) -> dict[str, str]:
@@ -545,24 +696,74 @@ def _bound_names(source: str, definition: type) -> str:
             raise ConfigError(f"{definition.__name__} reads no table or parameter {found[1]}")
         return f"self.{names[found[1]]}"
 
-    return re.sub(r"self\.\[(\w+)\]", name, source)
+    return re.sub(r"self\.\[([\w ]+)\]", name, source)
+
+
+def _floored(basis: Basis, product: Product, reserve: str) -> tuple[str, str]:
+    """A reserve with the floor of the basis, and how to tell it."""
+    return {
+        "zero": (f"max({reserve}, 0.0)", ", never negative"),
+        "surrender value": (
+            f"max({reserve}, {product.surrender} * (self.{basis.key}_closing(t) > 0))",
+            ", never below the surrender value",
+        ),
+        "none": (reserve, ""),
+    }[basis.floor]
+
+
+def interest_formula(basis: Basis) -> str:
+    """The month's interest rate."""
+    k = basis.key
+    if basis.curve is None:
+        return f"(1 + self.{k}_interest_rate) ** (1 / 12) - 1"
+    annual = (
+        f"max((1 + self.{k}_curve[t]) ** 12 - 1 + self.{k}_interest_margin, "
+        f"self.{k}_interest_minimum) + 1"
+    )
+    return f"({annual}) ** (1 / 12) - 1"
+
+
+def finished(source: str, k: str, definition: type) -> str:
+    """The template with the product's own names, and what it reads and imports."""
+    source = _bound_names(source, definition)
+    read = re.findall(r"(?:self\.)([a-z]\w*)(?=\(t\)|\)\(t\)|, 0\.0\)|, 1\.0\))", source)
+    ports = sorted({name for name in read if not name.startswith(f"{k}_")})
+    names = ("at_basis", "if_", "int_axis", "keymap", "nxt", "param", "prev", "scen", "table")
+    used = ["Component"] + [name for name in names if re.search(rf"\b{name}\(", source)]
+    return Template(source).substitute(
+        requires="".join(f'\n        "{name}",' for name in ports) + "\n    ",
+        imports=", ".join(used),
+    )
+
+
+def fitted(basis: Basis, base: str) -> Basis:
+    """The basis as `base` can carry it. An annuity has no lapses and no commission."""
+    if base not in DESCRIBED:
+        raise ConfigError(
+            f"A basis can be described for {', '.join(DESCRIBED)}, not for {base} yet"
+        )
+    if base != ANNUITY:
+        return basis
+    from avk.extend.annuity_basis import check_fits
+
+    check_fits(basis)
+    kept = {k: v for k, v in basis.parameters.items() if k != f"{basis.key}_lapse_margin"}
+    return replace(basis, lapses=False, commission=False, parameters=kept)
 
 
 def formulas(basis: Basis, base: str) -> str:
     """The source of the basis's formula file for a product built on `base`."""
-    if base not in PRODUCTS:
-        raise ConfigError(f"A basis can be described for {', '.join(PRODUCTS)}, not for {base} yet")
+    basis = fitted(basis, base)
+    definition = ProductRegistry.default(extensions=False).for_code(base).definition()
+    if base == ANNUITY:
+        from avk.extend.annuity_basis import annuity_formulas
+
+        return annuity_formulas(basis, definition)
     product, k = PRODUCTS[base], basis.key
     if basis.floor == "surrender value" and product.surrender == "0.0":
         raise ConfigError(f"Basis: {base} has no surrender value to use as a floor")
-    if basis.curve is None:
-        interest = f"(1 + self.{k}_interest_rate) ** (1 / 12) - 1"
-    else:
-        interest = (
-            f"max((1 + self.{k}_curve[t]) ** 12 - 1 + self.{k}_interest_margin, "
-            f"self.{k}_interest_minimum) + 1"
-        )
-        interest = f"({interest}) ** (1 / 12) - 1"
+    if basis.reinsurance and not product.reinsurer:
+        raise ConfigError(f"Basis: {base} has no reinsurance. Leave reinsurance out")
     bindings = [f'    {name} = param("{name}")' for name in basis.parameters]
     if basis.curve is not None:
         bindings.append(f'    {k}_curve = scen("{basis.curve}")')
@@ -593,16 +794,16 @@ def formulas(basis: Basis, base: str) -> str:
                 f"self.policy.Premium_Amount * self.{k}_instalment(t) * {product.commission}"
             )
     claim = f" * (1 + {product.claim})" if basis.expenses and product.claim != "0.0" else ""
-    unfloored = f"self.{k}_unfloored(t)"
-    floored, floor_told = {
-        "zero": (f"max({unfloored}, 0.0)", ", never negative"),
-        "surrender value": (
-            f"max({unfloored}, {product.surrender} * (self.{k}_closing(t) > 0))",
-            ", never below the surrender value",
-        ),
-        "none": (unfloored, ""),
-    }[basis.floor]
-    text = COMMON + (NET if basis.net else GROSS) + RESERVE
+    floored, floor_told = _floored(basis, product, f"self.{k}_unfloored(t)")
+    net_floored, net_told = floored, floor_told
+    text = COMMON + (NET if basis.net else GROSS)
+    if product.reinsurer and (basis.reinsurance or basis.capital):
+        text += CEDED
+    if basis.reinsurance:
+        text += REINSURED
+        net_floored, net_told = _floored(basis, product, f"self.{k}_after_reinsurance(t)")
+        net_told = f", after reinsurance{net_told}"
+    text += RESERVE + (CAPITAL if basis.capital else "")
     surrenders = ""
     if basis.lapses and product.surrender != "0.0":
         surrenders = (
@@ -615,7 +816,7 @@ def formulas(basis: Basis, base: str) -> str:
         cls=class_name(basis),
         k=k,
         bindings="\n".join(bindings),
-        interest=interest,
+        interest=interest_formula(basis),
         mortality=product.mortality,
         start_mortality=product.start_mortality.replace("{key}", k),
         lapse=f"({product.lapse.replace('{key}', k)}) * (t > 0) * ({now} > 0)"
@@ -636,14 +837,10 @@ def formulas(basis: Basis, base: str) -> str:
         expenses="\n                + ".join(costs) or "0.0",
         floored=floored,
         floor_told=floor_told,
+        net_floored=net_floored,
+        net_told=net_told,
+        before=_before(basis),
+        ceded=f"self.{k}_ceded(t)" if product.reinsurer else "0.0",
+        reinsurer=product.reinsurer,
     )
-    definition = ProductRegistry.default(extensions=False).for_code(base).definition()
-    source = _bound_names(source, definition)
-    read = re.findall(r"(?:self\.)([a-z]\w*)(?=\(t\)|\)\(t\)|, 0\.0\)|, 1\.0\))", source)
-    ports = sorted({name for name in read if not name.startswith(f"{k}_")})
-    names = ("at_basis", "if_", "int_axis", "keymap", "nxt", "param", "prev", "scen", "table")
-    used = ["Component"] + [name for name in names if re.search(rf"\b{name}\(", source)]
-    return Template(source).substitute(
-        requires="".join(f'\n        "{name}",' for name in ports) + "\n    ",
-        imports=", ".join(used),
-    )
+    return finished(source, k, definition)

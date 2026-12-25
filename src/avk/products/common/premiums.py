@@ -100,3 +100,33 @@ class AccountCashflows(PremiumCashflows):
         annual premium). A month with no instalment due shows 0.
         """
         return at_basis("be", self.premiums)(t) / self.modal_factor(t)
+
+
+class YearlyRenewalExpense(CaseShocks):
+    """The renewal expense of a policy with a premium payment term: a fixed amount and a share
+    of the annual premium."""
+
+    REQUIRES = ("inflation_factor", "mad_expense", "lives_begin", "policy_month", "policy_year")
+
+    def renewal_expenses(self, t):
+        """The annual renewal expense spread monthly from policy year 2, inflated from the
+        valuation date and loaded by the expense margin on the reserving basis."""
+        return (
+            (
+                (self.policy.renewal_fixed_expense + self.expense_add[t]) * self.expense_mult[t]
+                + self.policy.renewal_percent_prem_expense_rate
+                * self.expense_mult[t]
+                * self.policy.Premium_Amount
+                * if_(
+                    self.renewal_premium_expense_after_payment_term,
+                    1.0,
+                    self.policy_month(t) <= self.policy.Premium_Payment_Term * 12,
+                )
+            )
+            / 12
+            * self.inflation_factor(t)
+            * (1 + self.mad_expense)
+            * self.lives_begin(t)
+            * (self.policy_year(t) > 1)
+            * (t > 0)
+        )

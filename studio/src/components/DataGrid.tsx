@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Cell, TablePage } from "@/api/types";
+import type { TablePage } from "@/api/types";
 import { cn, columnFormat, fmtNumber, isCode } from "@/lib/format";
 import { columnLabel, variableHint } from "@/lib/labels";
 import { Input, Num, Spinner } from "./ui";
@@ -23,13 +23,13 @@ export function DataGrid({
   loading,
   selectable,
   selected,
-  onToggle,
+  onSelect,
   keyColumn,
   height = "60vh",
   toolbar,
   what = "rows",
   columnTitle,
-  rowClass,
+  onFigure,
 }: {
   page: TablePage | undefined;
   state: GridState;
@@ -37,14 +37,15 @@ export function DataGrid({
   loading?: boolean;
   selectable?: boolean;
   selected?: Set<string>;
-  onToggle?: (key: string, rows?: string[]) => void;
+  onSelect?: (keys: string[]) => void;
   keyColumn?: string;
   height?: string;
   toolbar?: ReactNode;
   /** What a row is, for the count and the empty state. */
   what?: string;
   columnTitle?: (column: string) => string | undefined;
-  rowClass?: (row: Cell[]) => string | undefined;
+  /** Makes every amount a button that opens where it comes from. */
+  onFigure?: (column: string, row: unknown[]) => void;
 }) {
   const columns = page?.columns ?? [];
   const keyIndex = keyColumn ? columns.indexOf(keyColumn) : -1;
@@ -58,6 +59,12 @@ export function DataGrid({
     if (page?.dtypes[column] === "int") return isCode(column) ? String : fmtNumber;
     return columnFormat((page?.rows ?? []).map((row) => row[i]));
   });
+
+  const pick = (keys: string[], on: boolean) => {
+    const next = new Set(selected);
+    for (const key of keys) if (on) next.add(key); else next.delete(key);
+    onSelect?.([...next]);
+  };
 
   return (
     <div className="flex min-h-0 flex-col">
@@ -88,7 +95,7 @@ export function DataGrid({
             <tr>
               {selectable && (
                 <th className="w-8">
-                  <input type="checkbox" checked={allOnPage} onChange={() => onToggle?.("", allOnPage ? pageKeys.map((k) => `-${k}`) : pageKeys)} aria-label="Select page" />
+                  <input type="checkbox" checked={allOnPage} onChange={() => pick(pageKeys, !allOnPage)} aria-label="Select page" />
                 </th>
               )}
               {columns.map((column) => {
@@ -111,17 +118,17 @@ export function DataGrid({
               const key = keyIndex >= 0 ? String(row[keyIndex]) : String(index);
               const on = selected?.has(key);
               return (
-                <tr key={`${key}-${index}`} className={cn(on && "bg-accent-soft", rowClass?.(row))}>
+                <tr key={`${key}-${index}`} className={on ? "bg-accent-soft" : undefined}>
                   {selectable && (
                     <td>
-                      <input type="checkbox" checked={!!on} onChange={() => onToggle?.(key)} aria-label={`Select ${key}`} />
+                      <input type="checkbox" checked={!!on} onChange={() => pick([key], !on)} aria-label={`Select ${key}`} />
                     </td>
                   )}
                   {row.map((value, i) => {
                     const numeric = typeof value === "number";
                     return (
                       <td key={columns[i]} className={cn(numeric && "num")} title={value === null ? "No value" : numeric ? undefined : String(value)}>
-                        {numeric && page?.dtypes[columns[i]] === "int" ? formats[i](value) : numeric ? <Num value={value} format={formats[i]} /> : value === null || value === "" ? <span className="text-text-3" aria-label="No value" /> : String(value)}
+                        {numeric && page?.dtypes[columns[i]] === "int" ? formats[i](value) : numeric && onFigure ? <button type="button" aria-haspopup="dialog" aria-label={`Why: ${columnLabel(columns[i])}`} tabIndex={-1} onClick={() => onFigure(columns[i], row)} className="cursor-pointer decoration-dotted underline-offset-4 hover:underline"><Num value={value} format={formats[i]} /></button> : numeric ? <Num value={value} format={formats[i]} /> : value === null || value === "" ? <span className="text-text-3" aria-label="No value" /> : String(value)}
                       </td>
                     );
                   })}

@@ -6,6 +6,7 @@ parameters, results and book ratios, and refuses a run whose projection is too s
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -25,11 +26,16 @@ class AddedBasis:
     parameters: Mapping[str, float]  # product parameters with the values of the description
     net_premium: bool  # valued from the start of the policy, so the whole term must fit
     tables: Mapping[str, str] = field(default_factory=dict)  # second binding -> table
+    reinsurance: bool = False  # the reserve before reinsurance is a result too
+    capital: bool = False  # the required capital on this basis is a result too
+    lives: str = "eligible_reserve_lives"  # what a book's reserve is divided by
 
     @property
     def results(self) -> tuple[tuple[str, str], ...]:
         """Result name and column."""
         names = ["reserve", "reserve_pp"] + (["net_premium_pp"] if self.net_premium else [])
+        names += ["gross_reserve", "gross_reserve_pp"] if self.reinsurance else []
+        names += ["required_capital"] if self.capital else []
         return tuple(
             (f"CASHFLOWS_{name}_{self.key}".upper(), f"{self.key}_{name}") for name in names
         )
@@ -39,6 +45,16 @@ class WithAddedBasis(ProductFactory):
     """Put before the product's own factory: `class F(WithAddedBasis, TermFactory)`."""
 
     added_basis: AddedBasis
+
+    def __init_subclass__(cls, **given: Any) -> None:
+        """The amounts of the basis are main results: the effect of a case and the movement
+        between two valuations show them beside the reserve held."""
+        super().__init_subclass__(**given)
+        if "added_basis" in vars(cls):
+            amounts = [
+                name for name, column in cls.added_basis.results if not column.endswith("_pp")
+            ]
+            cls.case_impact_metrics = (*cls.case_impact_metrics, *amounts)
 
     def assumption_spec(self) -> AssumptionSpec:
         spec = super().assumption_spec()  # type: ignore[safe-super]
@@ -56,7 +72,7 @@ class WithAddedBasis(ProductFactory):
         for name, column in self.added_basis.results:
             if column.endswith("_pp"):
                 numerator = column.removesuffix("_pp")
-                ratios[name] = (numerator, "eligible_reserve_lives", "be", 1.0)
+                ratios[name] = (numerator, self.added_basis.lives, "be", 1.0)
         return ratios
 
     def decrement_issues(
@@ -67,9 +83,10 @@ class WithAddedBasis(ProductFactory):
         months: int,
     ) -> list[Issue]:
         issues = super().decrement_issues(contexts, points, parameters, months)
-        longest = points["Policy_Term"] * 12
-        short = longest >= months
-        if self.added_basis.net_premium and short.any():
+        if not self.added_basis.net_premium:
+            return issues
+        short = points["Policy_Term"] * 12 >= months
+        if short.any():
             years = int(points["Policy_Term"].cast(pl.Float64).max()) + 1  # type: ignore[arg-type]
             issues.append(
                 row_finding(

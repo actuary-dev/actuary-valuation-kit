@@ -217,14 +217,22 @@ def _own_books(data: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+WORDS = {"Date": "a date such as 2026-12-31", "Boolean": "true or false"}
+
+
 def frame_from_edit(edit: TableEdit, like: pl.DataFrame | None, label: str) -> pl.DataFrame:
     """The edited rows as a frame with the original column types wherever they exist."""
     if len(set(edit.columns)) != len(edit.columns) or not edit.columns:
-        raise ComposeError(f"{label}: column names must be nonempty and unique")
+        raise ComposeError(
+            f"{label}: two columns have the same name, or one has none. Give each its own name."
+        )
     width = len(edit.columns)
     for number, row in enumerate(edit.rows, 1):
         if len(row) != width:
-            raise ComposeError(f"{label}: row {number} has {len(row)} values, not {width}")
+            raise ComposeError(
+                f"{label}: row {number} has {len(row)} values, but the table has {width} columns. "
+                "Paste the whole row again."
+            )
     columns: dict[str, pl.Series] = {}
     for index, name in enumerate(edit.columns):
         values = [None if row[index] == "" else row[index] for row in edit.rows]
@@ -239,10 +247,14 @@ def frame_from_edit(edit: TableEdit, like: pl.DataFrame | None, label: str) -> p
                     number_value = float(value)
                 except (TypeError, ValueError) as exc:
                     raise ComposeError(
-                        f"{label}: column {name!r} row {number}: {value!r} is not a number"
+                        f"{label}: column {name!r} row {number}: {value!r} is not a number. "
+                        "Correct that cell."
                     ) from exc
                 if not math.isfinite(number_value):
-                    raise ComposeError(f"{label}: column {name!r} row {number} is not finite")
+                    raise ComposeError(
+                        f"{label}: column {name!r} row {number} is not a finite number. "
+                        "Correct that cell."
+                    )
                 converted.append(number_value)
             series = pl.Series(name, converted, dtype=pl.Float64)
             if dtype.is_integer() and all(v is None or float(v).is_integer() for v in converted):
@@ -262,8 +274,8 @@ def frame_from_edit(edit: TableEdit, like: pl.DataFrame | None, label: str) -> p
             lost = (columns[name].is_null() & typed.is_not_null()).arg_max()
             if columns[name].null_count() > typed.null_count() and lost is not None:
                 raise ComposeError(
-                    f"{label}: column {name!r} row {lost + 1}: {typed[lost]!r} is not a "
-                    f"{str(dtype).lower()}"
+                    f"{label}: column {name!r} row {lost + 1}: {typed[lost]!r} is not "
+                    f"{WORDS.get(str(dtype), 'a value this column can hold')}. Correct that cell."
                 )
         else:
             columns[name] = pl.Series(name, values, strict=False)
@@ -374,7 +386,10 @@ def compose(
 
     def location_of(name: str) -> Any:
         if name not in locations:
-            raise ComposeError(f"{setup.run_file} has no input named {name}.")
+            raise ComposeError(
+                f"{setup.run_file} has no input named {name}. It may have been edited since. "
+                "Discard the change to that table, or open the run file again."
+            )
         return locations[name]
 
     def install(name: str, frame: pl.DataFrame) -> None:
@@ -408,7 +423,10 @@ def compose(
         for column, values in setup.parameters.items():
             for name, value in values.items():
                 if not math.isfinite(value):
-                    raise ComposeError(f"{column}.{name} must be finite")
+                    raise ComposeError(
+                        f"Parameter {name} of {column} is not a finite number. Correct it under "
+                        "Product."
+                    )
                 mask = (pl.col("product") == column) & (pl.col("parameter") == name)
                 existing = frame.filter(mask)
                 before = existing["value"][0] if existing.height else None
@@ -468,7 +486,10 @@ def compose(
                 }
             )
         if subset == 0:
-            raise ComposeError("None of the selected policies is in the policy data of the run.")
+            raise ComposeError(
+                "None of the selected policies is in the book. Select them again under Policies, "
+                "or value the whole book."
+            )
         if missing:
             absent = [policy for policy in dict.fromkeys(wanted) if policy in missing]
             named = ", ".join(absent[:NAMED])
@@ -488,7 +509,10 @@ def compose(
         if not _names(data, source):
             if _names(unedited, source):
                 continue  # the edited settings no longer use the file
-            raise ComposeError(f"{source} is not a file that {setup.run_file} names")
+            raise ComposeError(
+                f"{setup.run_file} no longer uses the edited file {Path(source).name}. "
+                "Discard that change."
+            )
         target = _free(folder / "files", Path(source).name)
         like: pl.DataFrame | None
         try:

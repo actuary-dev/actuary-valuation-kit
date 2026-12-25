@@ -1,0 +1,72 @@
+# Ten conversations, written after the code for follow-ups was finished and saved before the first
+# score, which was 23 of 38 turns right, 13 asked back and 2 wrong, one of them a proposal. Of 21
+# careless proposals of a model, 15 were held back. The causes are corrected since, so write new
+# ones before quoting a score again. Form as in conversations.yaml.
+
+- name: a manager preparing a board question
+  turns:
+    - {say: "what would 25% more lapses do to term", tool: propose_run, with: {product: TERM, changes: [{assumption: lapse, multiply_by: 1.25}]}}
+    - {say: "make that 15%, 25 is too harsh", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.15}]}, wrong: {changes: [{assumption: lapse, multiply_by: 1.25}]}}
+    - {say: "and costs up 5% on top", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.15}, {assumption: expense, multiply_by: 1.05}]}, wrong: {changes: [{assumption: expense, multiply_by: 1.05}]}}
+    - {say: "show it to me without the lapses", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 1.05}]}, wrong: {changes: [{assumption: lapse, multiply_by: 1.15}, {assumption: expense, multiply_by: 1.05}]}}
+
+- name: changing one's mind
+  turns:
+    - {say: "deaths 20% higher", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.2}]}}
+    - {say: "lower, not higher", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 0.8}]}, wrong: {changes: [{assumption: mortality, multiply_by: 1.2}]}}
+    - {say: "go back to what I had", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.2}]}, wrong: {}}
+    - {say: "half of that", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}, wrong: {changes: [{assumption: mortality, multiply_by: 0.5}]}}
+
+- name: one product after another
+  turns:
+    - {say: "deaths up 10% and lapses down 10% on credit life", tool: propose_run, with: {product: CREDIT_LIFE, changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 0.9}]}}
+    - {say: "same thing on term", tool: propose_run, with: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 0.9}]}, wrong: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: "now with deaths up 20%", tool: propose_run, with: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.2}, {assumption: lapse, multiply_by: 0.9}]}, wrong: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.2}]}}
+    - {say: "and nothing on lapses", tool: propose_run, with: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.2}]}, wrong: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.2}, {assumption: lapse, multiply_by: 0.9}]}}
+
+- name: looking into a result
+  turns:
+    - {say: "why did profit fall", tool: explain_movement, with: {measure: profit}}
+    - {say: "who is behind it", tool: largest_policies}
+    - {say: "show it over the years", tool: show_series}
+    - {say: "ok put that in a report for my boss", tool: propose_report}
+
+- name: narrowing step by step
+  turns:
+    - {say: "expenses up 10%", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 1.1}]}}
+    - {say: "deaths up 10% as well", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 1.1}, {assumption: mortality, multiply_by: 1.1}]}, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: "the deaths only for ages 40 to 60", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 1.1}, {assumption: mortality, multiply_by: 1.1, from_age: 40, to_age: 60}]}, wrong: {changes: [{assumption: mortality, multiply_by: 1.1, from_age: 40, to_age: 60}]}}
+    - {say: "make it 65", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 1.1}, {assumption: mortality, multiply_by: 1.1, from_age: 40, to_age: 65}]}, wrong: {changes: [{assumption: expense, multiply_by: 1.65}, {assumption: mortality, multiply_by: 1.65}]}}
+
+- name: a question in the middle
+  turns:
+    - {say: "interest rates down 1 point", tool: propose_run, with: {changes: [{assumption: interest, add: -0.01}]}}
+    - {say: "what is a discount rate anyway", tool: explain_term}
+    - {say: "fine, and 2 points", tool: propose_run, with: {changes: [{assumption: interest, add: -0.02}]}, wrong: {changes: [{assumption: interest, add: 0.02}]}}
+    - {say: "thanks, that is all", ask: true, wrong: {changes: [{assumption: interest, add: -0.02}]}}
+
+- name: words that sound like a command
+  turns:
+    - {say: "lapses up 30%", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.3}]}}
+    - {say: "hmm that seems a lot", ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.2}]}}
+    - {say: "20 then", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.2}]}, wrong: {changes: [{assumption: lapse, multiply_by: 1.3}]}}
+    - {say: "don't run it yet", ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.2}]}}
+
+- name: a list of tries
+  turns:
+    - {say: "try deaths up 10% and lapses up 10% separately", tool: propose_sensitivities, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 1.1}]}}
+    - {say: "add expenses to the list", tool: propose_sensitivities, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 1.1}, {assumption: expense, multiply_by: 1.1}]}}
+    - {say: "now all together", tool: propose_run, or: propose_impacts, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 1.1}, {assumption: expense, multiply_by: 1.1}]}, wrong: {changes: [{assumption: expense, multiply_by: 1.1}]}}
+
+- name: an answer to a question
+  turns:
+    - {say: "what if we get a pandemic", ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.5}]}}
+    - {say: "say 50% more deaths", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.5}]}}
+    - {say: "just in the first year", tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.5, from_year: 1, to_year: 1}]}, wrong: {changes: [{assumption: mortality, multiply_by: 1.5}]}}
+    - {say: "and what would that look like in the reserve", tool: propose_run, with: {measure: reserve, changes: [{assumption: mortality, multiply_by: 1.5, from_year: 1, to_year: 1}]}, wrong: {measure: reserve, changes: [{assumption: mortality, multiply_by: 1.5}]}}
+
+- name: month end
+  turns:
+    - {say: "run it like last month with C:/data/feb.csv at 28 February 2026", tool: propose_repeat, with: {date: "2026-02-28"}}
+    - {say: "sorry, 31 March 2026", tool: propose_repeat, with: {date: "2026-03-31"}}
+    - {say: "what is different from last time", tool: explain_movement, or: compare_runs}
