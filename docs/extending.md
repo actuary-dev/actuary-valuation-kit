@@ -204,6 +204,8 @@ other people before you enable it.
   provisions do not offer new products yet.
 - The IFRS 17 files show an added basis beside the reserve held. A stress capital run writes capital
   only, so it shows no reserve on any basis.
+- A new product keeps the limits of the product it was made from: a run that the starting product
+  refuses is refused for the new one too. Its policies are imported with the same columns.
 - A product made from a rider keeps the `Rider Option` of that rider in its policy file.
 - A roll-forward needs opening balances. Give them the code of the new product, not the code of the
   product it was made from.
