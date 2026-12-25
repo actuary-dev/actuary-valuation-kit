@@ -3,8 +3,9 @@ that says what to do next."""
 
 from __future__ import annotations
 
+import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
 
@@ -13,15 +14,16 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from avk_agents.assistant import llm
-from avk_agents.assistant.llm import HttpModel
+from avk_agents.assistant import llm, loop
+from avk_agents.assistant.llm import HttpModel, ModelError, Reply
 from avk_agents.assistant.loop import ROUNDS, Assistant
 from avk_agents.assistant.prose import LEFT_OUT, NOT_DONE
 from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.routes import router
+from avk_agents.assistant.specs import Context
 
-from .conftest import FakeStudio, Talk, of, said
-from .test_conversation import SECRET, live
+from .conftest import FakeStudio, Json, Talk, of, said
+from .test_conversation import SECRET, Scripted, live
 
 DEATHS = {"changes": [{"assumption": "mortality", "multiply_by": 1.15}]}
 
@@ -135,8 +137,12 @@ def test_an_answer_at_its_length_limit_says_so(studio: FakeStudio, tmp_path: Pat
 @pytest.mark.parametrize(
     ("status", "message", "action"),
     [
-        (429, "Groq has had too many requests.", "Wait a minute, or choose another model."),
-        (401, "Groq did not accept the key.", "settings"),
+        (
+            429,
+            "Groq is busy with requests. Ask again in a minute.",
+            "Or choose another in AI settings.",
+        ),
+        (401, "Groq did not accept the key.", "Check it in AI settings."),
     ],
 )
 def test_a_rate_limit_and_a_refused_key(
@@ -162,3 +168,87 @@ def test_a_rate_limit_and_a_refused_key(
     events = talk.say("Compare the last two runs")  # what needs no model is still answered
     assert of(events, "card") and f"{message} I worked this out without the model." in said(events)
     assert SECRET not in json.dumps(events)
+
+
+# What the person keeps, and what they can press, when the model fails.
+
+
+def pressed(events: list[tuple[str, Json]]) -> list[str]:
+    return [item for data in of(events, "suggestions") for item in data["items"]]
+
+
+def test_an_allowance_that_is_used_up_says_for_how_long(studio: FakeStudio, tmp_path: Path) -> None:
+    answer = httpx.Response(429, json={"error": "quota"}, headers={"retry-after": "10800"})
+    talk = over_http(studio, tmp_path, lambda _: answer)
+    events = talk.say("Sing to me")
+    (error,) = of(events, "error")
+    assert error["message"].endswith("no free requests left for now. Ask again in about 3 hours.")
+    assert "AI settings" in error["action"] and pressed(events)
+    (held,) = of(talk.say("Run it with 15% more deaths"), "proposal")  # prepared without it
+    events = talk.decide(held, "approve")
+    assert not of(events, "error") and of(events, "card") and len(studio.started) == 1
+    assert "What you approved is done" in said(events) and "fell by" in said(events)
+
+
+@pytest.mark.parametrize(
+    ("fault", "message", "action"),
+    [
+        (httpx.ConnectError("x"), "Groq is not answering.", "press Ask again"),
+        (httpx.ConnectTimeout("x"), "Groq is not answering.", "press Ask again"),
+        (httpx.ReadTimeout("x"), "Groq sent nothing for 2 minutes.", "faster model in AI settings"),
+    ],
+)
+def test_a_model_that_is_not_there(
+    fault: Exception, message: str, action: str, studio: FakeStudio, tmp_path: Path
+) -> None:
+    def answer(_: httpx.Request) -> httpx.Response:
+        raise fault
+
+    talk = over_http(studio, tmp_path, answer)
+    events = talk.say("Sing to me")
+    (error,) = of(events, "error")
+    assert error["message"] == message and action in error["action"] and pressed(events)
+    assert of(talk.say("Compare the last two runs"), "card")
+
+
+def test_what_was_done_before_the_cut_stays(studio: FakeStudio, tmp_path: Path) -> None:
+    gone = ModelError("The answer broke off.", "retry")
+    talk, _ = live(studio, tmp_path, [("", [("compare_runs", {})]), gone])
+    events = talk.say("Compare the last two runs, and run it with 15% more lapses")
+    assert len(of(events, "card")) == 1 and studio.started == []
+    (error,) = of(events, "error")
+    assert error["message"] == "The answer broke off. What is above is complete and stays."
+    assert pressed(events) == ["Lapses up 15%"]  # the part that is still open
+
+
+def test_a_silent_model_can_be_left(
+    studio: FakeStudio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The person is told that it is slow. What they ask next takes the place of that answer."""
+    monkeypatch.setattr(loop, "SLOW_SECONDS", 0.01)
+    waits = [True, False]
+
+    class Slow(Scripted):
+        async def stream(self, *given: Any) -> AsyncIterator[str | Reply]:
+            if waits.pop(0):
+                await asyncio.sleep(3600)
+            async for piece in super().stream(*given):
+                yield piece
+
+    providers = Providers(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
+    providers.save("groq", "m", None, SECRET)
+    model = Slow(["Deaths matter here."])
+    held = Assistant(studio, tmp_path, providers=providers, model=lambda _: model)
+
+    async def talk() -> list[Any]:
+        thread = held.threads.create()
+        first = held.send(thread, "Tell me something", Context())
+        seen = [await anext(first)]
+        assert seen[0] is not None and "Groq is slow. You can stop it" in seen[0][1]["label"]
+        after = [item async for item in held.send(thread, "And now?", Context())]
+        seen += [item async for item in first]
+        assert ("done", {}) in seen and any("stopped waiting" in str(item) for item in seen)
+        assert thread["thread_id"] not in held._running
+        return after
+
+    assert "Deaths matter here." in said([item for item in asyncio.run(talk()) if item])

@@ -284,7 +284,7 @@ def test_when_the_model_fails(studio: FakeStudio, tmp_path: Path) -> None:
     assert of(events, "card") and "without the model" in said(events)
     events = talk.say("Sing to me")
     assert of(events, "error") == [
-        {"message": "Groq did not accept the key.", "action": "settings"}
+        {"message": "Groq did not accept the key.", "action": "Check it in AI settings."}
     ]
     assert events[-1] == ("done", {})
 

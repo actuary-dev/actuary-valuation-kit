@@ -41,6 +41,8 @@ ASKED_THEM = "The person was asked about the words you did not use: {words}. Wai
 GO_ON = " They also asked for this, so do it now: {rest}"
 LATER = ("build", "basis")  # the person puts what these make into use before it can be valued
 KEEP_ALIVE_SECONDS = 15.0
+SLOW_SECONDS = 15.0  # after this silence of a model the person is told that they can stop it
+WORDING_SECONDS = 60.0  # a report does not wait longer for its words
 LONGEST_PAST = 30  # requests a conversation is read against
 Emit = Callable[[str, Json], Awaitable[None]]
 Event = tuple[str, Json]
@@ -141,6 +143,7 @@ class Assistant:
         self.tools = tools or Toolbox(studio, folder)
         self._model = model
         self._running: dict[str, asyncio.Task[None]] = {}
+        self._waiting: set[str] = set()  # threads in which only a model is being waited for
         self._warming: asyncio.Task[None] | None = None
 
     def warm(self) -> None:
@@ -174,8 +177,7 @@ class Assistant:
         self, thread: Json, work: Callable[[Emit], Coroutine[Any, Any, None]]
     ) -> AsyncIterator[Event | None]:
         thread_id = thread["thread_id"]
-        if thread_id in self._running:
-            raise Busy
+        before = self._free(thread)
         queue: asyncio.Queue[Event | None] = asyncio.Queue()
         events: list[Json] = []
         thread["messages"].append({"role": "assistant", "events": events})
@@ -188,12 +190,15 @@ class Assistant:
 
         async def turn() -> None:
             try:
+                if before is not None:
+                    await asyncio.wait({before})
                 await work(emit)
+            except asyncio.CancelledError:  # the person went on without this answer
+                await emit("text", {"delta": "I stopped waiting for this answer."})
             except (NotFound, StudioError) as error:
                 await emit("text", {"delta": str(error)})
             except ModelError as error:
-                action = "settings" if "AI settings" in error.action else error.action
-                await emit("error", {"message": error.message, "action": action})
+                await emit("error", {"message": error.message, "action": error.action})
             except Exception:
                 log.exception("The assistant could not finish a turn")
                 await emit(
@@ -204,13 +209,55 @@ class Assistant:
                     },
                 )
             finally:
-                self._running.pop(thread_id, None)
+                if self._running.get(thread_id) is asyncio.current_task():
+                    del self._running[thread_id]
                 record(events, "done", {})
                 self.threads.save(thread)
                 await queue.put(("done", {}))
 
         task = self._running[thread_id] = asyncio.create_task(turn())
         return self._events(queue, task)
+
+    def _free(self, thread: Json) -> asyncio.Task[None] | None:
+        """Makes room for a new turn. A turn that only waits for its model is given up for it,
+        because the person has gone on. One that reads or runs something is not."""
+        before = self._running.get(thread["thread_id"])
+        if before is not None and thread["thread_id"] not in self._waiting:
+            raise Busy
+        if before is not None:
+            before.cancel()
+        return before
+
+    async def _pieces(
+        self, thread: Json, pieces: AsyncIterator[str | Reply], label: str, emit: Emit
+    ) -> AsyncIterator[str | Reply]:
+        """What a model writes, and a line for the person when it is silent for long."""
+        slow: Json = {}
+        end = "failed"
+        try:
+            while True:
+                self._waiting.add(thread["thread_id"])
+                piece = asyncio.ensure_future(anext(pieces, None))
+                try:
+                    done, _ = await asyncio.wait({piece}, timeout=None if slow else SLOW_SECONDS)
+                    if not done:
+                        slow = {
+                            "id": f"slow-{len(thread['messages'])}-{len(thread['history'])}",
+                            "label": f"{label} is slow. You can stop it and ask something else",
+                        }
+                        await emit("tool", slow | {"status": "running", "summary": ""})
+                    found = await piece
+                finally:
+                    self._waiting.discard(thread["thread_id"])
+                    piece.cancel()
+                if found is None:
+                    end = "done"
+                    return
+                yield found
+        finally:
+            if slow:
+                about = {"label": f"{label} was slow", "status": end, "summary": ""}
+                await emit("tool", slow | about)
 
     @staticmethod
     async def _events(
@@ -229,7 +276,7 @@ class Assistant:
                 return
 
     def send(self, thread: Json, text: str, context: Context) -> AsyncIterator[Event | None]:
-        if thread["thread_id"] in self._running:
+        if thread["thread_id"] in self._running and thread["thread_id"] not in self._waiting:
             raise Busy
         if not thread["messages"]:
             thread["title"] = title_of(text)
@@ -274,8 +321,18 @@ class Assistant:
                 await emit("text", {"delta": f"{error.message}\n\n"})
                 await self._ask_held(thread, emit)
                 return
-            if error_after_output(thread) or not (heard.asks or heard.lost):
-                raise
+            if shown := error_after_output(thread):
+                stays = " What is above is complete and stays." if shown == "result" else ""
+                error = ModelError(f"{error.message}{stays}", error.action)
+            if shown or not (heard.asks or heard.lost):
+                await emit("error", {"message": error.message, "action": error.action})
+                open_ = missing(heard, thread["request"]["used"]) if shown else []
+                items = [words for ask in open_ if (words := in_words(ask, products))]
+                if items:
+                    await emit("suggestions", {"items": items[:3]})
+                else:  # each of these is answered without a model
+                    await self._suggest("", emit, most=3)
+                return
             await emit(
                 "text", {"delta": f"{error.message} I worked this out without the model.\n\n"}
             )
@@ -368,7 +425,8 @@ class Assistant:
         request = thread.setdefault("request", {})
         for _ in range(ROUNDS):
             reply = Reply()
-            async for piece in model.stream(system, thread["history"], tools):
+            written = model.stream(system, thread["history"], tools)
+            async for piece in self._pieces(thread, written, connection.provider.label, emit):
                 if isinstance(piece, Reply):
                     reply = piece
                 elif text := prose.feed(piece):
@@ -386,7 +444,8 @@ class Assistant:
                     await emit("text", {"delta": failed})
                 elif not (reply.text.strip() or last or reply.cut):
                     raise ModelError(
-                        "The model gave no answer.", "Word it differently, or choose another model."
+                        "The model gave no answer.",
+                        "Word it differently, or choose another in AI settings.",
                     )
                 break
             results, waiting = [], False
@@ -657,7 +716,7 @@ class Assistant:
     def decide(
         self, proposal: Json, thread: Json, decision: str, changes: list[Json] | None
     ) -> AsyncIterator[Event | None]:
-        if thread["thread_id"] in self._running:
+        if thread["thread_id"] in self._running and thread["thread_id"] not in self._waiting:
             raise Busy
         plan = proposal["plan"]
         arguments = self.tools.edited(proposal, changes or []) if decision == "edit" else {}
@@ -732,14 +791,15 @@ class Assistant:
             asked = {"reader": audience or "a colleague", "facts": facts}
             text = json.dumps(asked, ensure_ascii=False)
             try:
-                async for piece in self._model(connection).stream(
-                    REPORT, [{"role": "user", "text": text}], []
-                ):
-                    if isinstance(piece, str):
-                        told += prose.feed(piece)
-                    elif piece.cut:
-                        return None
-            except ModelError:  # the report is complete without it
+                async with asyncio.timeout(WORDING_SECONDS):
+                    async for piece in self._model(connection).stream(
+                        REPORT, [{"role": "user", "text": text}], []
+                    ):
+                        if isinstance(piece, str):
+                            told += prose.feed(piece)
+                        elif piece.cut:
+                            return None
+            except (ModelError, TimeoutError):  # the report is complete without it
                 return None
             told += prose.end()
             return re.sub(r"[*#`]+", "", told.replace(LEFT_OUT, "")).strip() or None
@@ -812,8 +872,9 @@ class Assistant:
         context = Context(run_id=(result.now or {}).get("run"), product=plan.get("product"))
         try:
             await self._live(thread, connection, context, emit, approved=True)
-        except ModelError:  # the results are already on screen; say them without the model
-            await emit("text", {"delta": result.say})
+        except ModelError as error:  # the results are on screen; say them without the model
+            why = f"{error.message} What you approved is done, and this is its result.\n\n"
+            await emit("text", {"delta": f"\n\n{why}{result.say}"})
             await self._suggest(plan["tool"], emit)
 
 
@@ -860,9 +921,10 @@ def _beside(result: Result) -> str:
     return result.say.replace(result.proposal["summary"], "").replace("  ", " ").strip()
 
 
-def error_after_output(thread: Json) -> bool:
-    """Whether the turn already showed something when the model failed."""
-    return bool(thread["messages"][-1]["events"])
+def error_after_output(thread: Json) -> str:
+    """What the turn had shown when the model failed: a "result", only "words", or nothing."""
+    kinds = {item["event"] for item in thread["messages"][-1]["events"]} - {"tool"}
+    return "result" if kinds - {"text"} else "words" if kinds else ""
 
 
 def encode(item: Event | None) -> str:

@@ -28,6 +28,7 @@ HEADER = re.compile(r"^  (\w+(?:@\w+)?)\s+(?:formula|state)\s+\S")
 AT = "__on__"
 STEP = "Projection_Step"
 LONG = 80  # a description is cut at its first pause beyond this
+WORTH = 0.1  # a cash flow is named when it moved the result a tenth of what the largest did
 NAMED = 2  # cash flows named that push the result the way it went
 
 
@@ -311,6 +312,8 @@ class Reasoner(Reporter):
     ) -> list[str]:
         """The cash flows that push the result the way it went, and the largest against it."""
         says: list[str] = []
+        least = max(abs(line.effect) for line in moved) * WORTH
+        moved = [line for line in moved if abs(line.effect) >= least]
         for line in [line for line in moved if line.effect * change > 0][:NAMED]:
             say = _went(f"{line.label} ({_told(line.column)})", line.before, line.after, unit)
             say += f", which {'raises' if change > 0 else 'lowers'} it{' too' if says else ''}"
