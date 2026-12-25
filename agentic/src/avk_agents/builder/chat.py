@@ -193,6 +193,8 @@ class BuildingToolbox(Toolbox):
         except engine.AvkError as error:
             raise NotFound(f"{error}.") from error
         moves = await asyncio.to_thread(engine.results_that_move, base)
+        elsewhere = engine.moves_in_other_runs(base)
+        others = " and ".join(f"{len(names)} in {run}" for run, names in elsewhere.items())
         title = f"Make the {basis.name} the reserve held"
         ceded = ""
         if base == "TERM" and not basis.reinsurance:
@@ -200,7 +202,8 @@ class BuildingToolbox(Toolbox):
         result = self._propose(
             "build",
             title,
-            f"{len(moves)} results of {CARRIERS[base].lower()} move. The table lists every one. "
+            f"{len(moves)} results of {CARRIERS[base].lower()} move"
+            f"{f' in a valuation, {others}' if others else ''}. The table lists every one. "
             f"{ceded}It becomes one more product: {info['label']} and {CARRIERS[base].lower()} "
             "stay as they are. The build stops if any other result moves.",
             {
@@ -216,8 +219,16 @@ class BuildingToolbox(Toolbox):
             },
             confirm="Build it",
         )
-        rows = [{"result": api.column_label(name), "name": name} for name in moves]
-        columns = (("result", "Result", "text"), ("name", "Name in the files", "text"))
+        rows = [
+            {"run": run, "result": api.column_label(name), "name": name}
+            for run, names in ({"Every run": moves} | elsewhere).items()
+            for name in names
+        ]
+        columns = (
+            ("run", "Run", "text"),
+            ("result", "Result", "text"),
+            ("name", "Name in the files", "text"),
+        )
         result.cards.append(cards.table("Results that will move", columns, rows))
         return result
 

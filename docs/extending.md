@@ -194,7 +194,11 @@ other people before you enable it.
 - The builder starts from term assurance, the non-participating savings endowment or the
   participating endowment. By hand you can also start from the deferred annuity, the immediate
   annuity, universal life and the unit-linked product.
-- A new product runs in valuations and cases. One made from term assurance, without an added
-  reserving basis, also runs the IFRS 17 measurement. The IFRS 17 roll-forward, stress capital and
-  technical provisions do not offer new products yet.
+- A new product runs in valuations and cases. One made from term assurance, with or without an added
+  reserving basis, also runs stress capital, the IFRS 17 measurement and its roll-forward. Technical
+  provisions do not offer new products yet.
+- The IFRS 17 files show an added basis beside the reserve held. A stress capital run writes capital
+  only, so it shows no reserve on any basis.
+- A roll-forward needs opening balances. Give them the code of the new product, not the code of the
+  product it was made from.
 - A new kind of run cannot be added this way.

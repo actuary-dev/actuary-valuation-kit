@@ -380,7 +380,7 @@ def report_text(state: State, spec: Spec, folder: Path, report: engine.Report) -
         "## Not covered",
         "",
         "- The example policies and rates are invented. Test your own data and basis before use.",
-        "- Only valuations and cases are offered: no IFRS 17 or other run types.",
+        f"- It runs in {engine.run_types(spec.base)}, and in no other kind of run.",
         "",
         (folder / "checks" / "hand.md").read_text(encoding="utf-8").replace("# ", "## ", 1),
     ]

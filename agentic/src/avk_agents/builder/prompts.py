@@ -25,6 +25,10 @@ by replacing or adding formulas in a starting product:
   policies, a surrender value of at least the guaranteed one or the asset share, a participating
   fund with a shareholder transfer, and a market-consistent basis beside the other two.
 If none can carry the product, say so in `cannot`. Never pretend.
+A reserve is held per policy in force, so nothing can be reserved for a policy after its death or
+lapse. Where payments go on after a death, count their whole value at the death, discounted to the
+end of that month at the interest of the basis, and give the payments themselves as a new result.
+That value then takes the place of the sum assured in reinsurance, sum at risk and coverage units.
 
 Rules:
 1. Ask a question only when the answer changes a formula and the usual practice is not clear.

@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from avk import api
 from fastapi.testclient import TestClient
 
 from avk_agents.builder import engine
@@ -25,6 +26,14 @@ GROSS: Json = {
     "mortality_margin": 20,
     "lapse_margin": -20,
     "expense_margin": 10,
+}
+ANNUITY: Json = {
+    "product": "IMMEDIATE_ANNUITY",
+    "name": "Annuity reserve",
+    "key": "stat",
+    "method": "gross premium",
+    "interest_rate": 3,
+    "mortality_margin": -20,
 }
 
 
@@ -87,16 +96,8 @@ def test_an_annuity_gets_a_basis_that_cannot_be_the_reserve_held(
 ) -> None:
     monkeypatch.setattr(engine, "check_package", Checks())
     monkeypatch.setattr(engine, "require_proof", lambda _: {"changed": []})
-    wanted = {
-        "product": "IMMEDIATE_ANNUITY",
-        "name": "Annuity reserve",
-        "key": "stat",
-        "method": "gross premium",
-        "interest_rate": 3,
-        "mortality_margin": -20,
-    }
     hold = ("propose_held_basis", {"product": "ANNUITY_STAT"})
-    with opened(tmp_path, Chat(("propose_basis", wanted), hold, "It cannot."), None) as client:
+    with opened(tmp_path, Chat(("propose_basis", ANNUITY), hold, "It cannot."), None) as client:
         app = App(client)
         [proposal] = of(app.say("Add a reserve to the annuity"), "proposal")
         assert "the guarantee lasts, with the expense" in proposal["summary"]
@@ -130,7 +131,10 @@ def test_the_reserve_held_changes_only_after_its_own_approval(
         [table], [proposal] = of(events, "card"), of(events, "proposal")
         names = [row["name"] for row in table["data"]["rows"]]
         assert "MCEV_BEL_BE" in names  # the cover ceded follows the reserve held
-        assert proposal["summary"].startswith(f"{len(names)} results")
+        runs = [row["run"] for row in table["data"]["rows"]]
+        told = f"{runs.count('Every run')} results of term assurance move in a valuation, "
+        told += f"{runs.count('IFRS 17')} in IFRS 17 and {runs.count('Stress capital')} in Stress"
+        assert proposal["summary"].startswith(told)
         assert len(client.get("/api/assistant/builds").json()["builds"]) == 1
         assert "press Use this product" in said(app.decide(proposal, "approve"))
         held, usual = client.get("/api/assistant/builds").json()["builds"]
@@ -169,12 +173,17 @@ def test_a_failed_check_leaves_nothing_to_enable(
 
 
 @pytest.mark.engine
-def test_the_basis_stands_beside_the_others_on_the_persons_own_book(tmp_path: Path) -> None:
-    ask = ("compare_bases", {"product": "TERM_GPR"})
+@pytest.mark.parametrize(("wanted", "code"), [(GROSS, "TERM_GPR"), (ANNUITY, "ANNUITY_STAT")])
+def test_the_basis_stands_beside_the_others_on_the_persons_own_book(
+    wanted: Json, code: str, tmp_path: Path
+) -> None:
+    ask = ("compare_bases", {"product": code})
+    base = wanted["product"]
+    demo: list[Any] = [("propose_demo", {"product": base, "policies": 40}), "Ready."]
+    offered = base in api.demo_products()  # the app makes no demo book of an annuity
     chat = Chat(
-        ("propose_demo", {"product": "TERM", "policies": 40}),
-        "Ready.",
-        ("propose_basis", GROSS),
+        *(demo if offered else []),
+        ("propose_basis", wanted),
         ask,
         "There they are.",
         ask,
@@ -182,7 +191,12 @@ def test_the_basis_stands_beside_the_others_on_the_persons_own_book(tmp_path: Pa
     )
     with opened(tmp_path, chat, None) as client:
         app = App(client)
-        app.decide(of(app.say("Make a demo book"), "proposal")[0], "approve")
+        if offered:
+            app.decide(of(app.say("Make a demo book"), "proposal")[0], "approve")
+        else:
+            api.generate_demo(tmp_path / "book", base, 40)
+            body = {"name": "My annuities", "folder": str(tmp_path / "book")}
+            client.post("/api/workspaces", json=body).raise_for_status()
         [own] = client.get("/api/workspaces").json()["workspaces"]
         app.decide(of(app.say("Add a gross premium reserve"), "proposal")[0], "approve")
         [build] = client.get("/api/assistant/builds").json()["builds"]
@@ -194,14 +208,14 @@ def test_the_basis_stands_beside_the_others_on_the_persons_own_book(tmp_path: Pa
         done = app.decide(proposal, "approve")
         [table, chart] = of(done, "card")
         rows = {row["basis"]: row for row in table["data"]["rows"]}
-        assert list(rows) == ["Gross premium reserve", "Reserve held", "Best estimate liability"]
+        assert list(rows) == [wanted["name"], "Reserve held", "Best estimate liability"]
         assert len({row["m12"] for row in rows.values()}) == 3
         assert all(line["values"] for line in chart["data"]["lines"])
         assert _files(client, own) == before
-        # The newest first: the book was valued once when it was made, and once on the bases.
-        [run, first] = client.get("/api/runs").json()["runs"]
-        assert first["products"] == ["TERM"]
-        assert (run["workspace"], run["products"]) == (own["id"], ["TERM_GPR"])
+        # The newest first: a demo book was valued once when it was made, then on the bases.
+        [run, *earlier] = client.get("/api/runs").json()["runs"]
+        assert [item["products"] for item in earlier] == [[base]] * offered
+        assert (run["workspace"], run["products"]) == (own["id"], [code])
         again = app.say("Show them again")  # the finished run is read, nothing new is proposed
         assert not of(again, "proposal") and of(again, "card")[0]["data"] == table["data"]
 

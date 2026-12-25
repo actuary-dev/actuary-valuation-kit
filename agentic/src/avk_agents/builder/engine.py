@@ -14,8 +14,8 @@ from avk.extend.bases import Basis, fitted, formulas, parse_basis, read_basis
 from avk.extend.basis_checks import write_basis_checks
 from avk.extend.checks import Report, check_package, last_report
 from avk.extend.commands import require_proof
-from avk.extend.create import base_factory, for_product, new_package
-from avk.extend.held import results_that_move
+from avk.extend.create import base_factory, for_product, new_package, run_types
+from avk.extend.held import moves_in_other_runs, results_that_move
 from avk.extend.packages import (
     disable,
     enable,
@@ -43,6 +43,7 @@ __all__ = [
     "formulas",
     "last_report",
     "module_name",
+    "moves_in_other_runs",
     "new_package",
     "package_folder",
     "parse_basis",
@@ -50,6 +51,7 @@ __all__ = [
     "read_package",
     "require_proof",
     "results_that_move",
+    "run_types",
     "write_basis_checks",
 ]
 

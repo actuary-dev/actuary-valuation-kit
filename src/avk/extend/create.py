@@ -54,9 +54,11 @@ class {class_name}Factory({factory_parts}):
 {added}{capabilities}'''
 
 CAPABILITIES = """    capabilities = Capabilities(
-        {{"Valuation": {bases}, "Cases": {bases}{more}}},
+        {{
+{modes}
+        }},
         bases={bases},
-        note="a product package supports {supported}",
+        note="a package runs {supported}",
     )
 """
 
@@ -152,9 +154,7 @@ def new_package(
         "factory_parts": ("WithAddedBasis, " if added is not None else "") + kind.__name__,
         "added": _added(added, base) if added is not None else "",
         "imports": "\n".join([*imports, own]),
-        "capabilities": _capabilities(layers, measured=base == "TERM" and added is None)
-        if declared
-        else "",
+        "capabilities": _capabilities(layers, base) if declared else "",
     }
     root = folder / "src" / module_name(slug)
     _write(root / "__init__.py", f'"""{name}."""\n')
@@ -245,12 +245,21 @@ def _added(basis: described.Basis, base: str) -> str:
     return ADDED.format(key=basis.key, parameters=rows, net=basis.net, more=more)
 
 
-def _capabilities(layers: tuple[str, ...], *, measured: bool) -> str:
-    """The runs a package supports. One made from term is measured under IFRS 17 as term is."""
+def run_types(base: str) -> str:
+    """The runs of a package made from `base`, in words: from term, every run that term has."""
+    if base == "TERM":
+        return "valuations, cases, stress capital, IFRS 17 and its roll-forward"
+    return "valuations and cases"
+
+
+def _capabilities(layers: tuple[str, ...], base: str) -> str:
+    modes = {"Valuation": layers, "Cases": layers}
+    if base == "TERM":
+        modes |= dict.fromkeys(("StressCapital", "IFRS17", "IFRS17 roll-forward"), ("be",))
     return CAPABILITIES.format(
+        modes="\n".join(f'            "{mode}": {_tuple(on)},' for mode, on in modes.items()),
         bases=_tuple(layers),
-        more=', "IFRS17": ("be",)' if measured else "",
-        supported="valuations, cases and IFRS 17" if measured else "valuations and cases",
+        supported=run_types(base),
     )
 
 

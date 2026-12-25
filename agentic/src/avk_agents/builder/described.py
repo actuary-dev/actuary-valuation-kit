@@ -273,7 +273,7 @@ def basis_report(folder: Path, held: dict[str, Any], report: engine.Report) -> s
             if held["base"] == "TERM" and not basis.reinsurance and not basis.held
             else []
         ),
-        "- Only valuations and cases are offered: no IFRS 17 or other run types.",
+        f"- It runs in {engine.run_types(held['base'])}, and in no other kind of run.",
         "",
         (folder / "checks" / "hand.md").read_text(encoding="utf-8").replace("# ", "## ", 1),
     ]
