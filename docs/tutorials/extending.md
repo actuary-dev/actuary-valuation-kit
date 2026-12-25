@@ -1,4 +1,4 @@
-# Eight products made as packages
+# Nine products made as packages
 
 Each example is a finished package in [extending/extensions](extending/extensions): the formulas,
 an invented book, a hand calculation and a second calculation in plain Python. Start in the
@@ -10,6 +10,7 @@ Find the description closest to yours. Its link opens the calculation by hand.
 |---|---|---|
 | Give the premiums back to whoever outlives the term | [Term with return of premium](extending/extensions/term-return-of-premium/checks/hand.md) | Term assurance |
 | Cover a loan: the sum assured falls every year | [Decreasing term](extending/extensions/decreasing-term/checks/hand.md) | Term assurance |
+| Pay the family an income after a death, in place of a lump sum | [Family income plan](extending/extensions/family-income/checks/hand.md) | Term assurance |
 | Pay the sum assured early when a critical illness is diagnosed | [Term with critical illness cover](extending/extensions/critical-illness-term/checks/hand.md) | Term assurance |
 | Stop the premiums early, and pay a value on surrender | [Limited-pay term](extending/extensions/limited-pay-term/checks/hand.md) | Term assurance |
 | Add a guaranteed amount for every year of premiums | [Endowment with guaranteed additions](extending/extensions/endowment-additions/checks/hand.md) | Savings endowment |
@@ -72,6 +73,9 @@ net premium and the reserve for one policy.
   death rates are not lowered for deaths after a diagnosis, so claims are on the high side.
   Reinsurance covers deaths only. A `morbidity` shock is refused unless the run also holds a rider;
   to test higher rates, change `morbidity.csv`.
+- **Family income plan**: a death counts the whole value of the income at once, because a reserve is
+  held for policies in force only. Families that already receive an income at the valuation date are
+  not in the policy file, so reserve for them separately.
 - **Limited-pay term**: the reserve is not raised to the surrender value.
 - **Unit-linked bonus**: the second calculation covers policies past their lock-in with every
   premium paid. Add a case of your own before you use it for policies that still pay.
