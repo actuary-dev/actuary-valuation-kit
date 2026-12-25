@@ -391,7 +391,11 @@ class Toolbox(Reporter):
         ]
         if len(wanted) == 1:
             return await self.propose_run(
-                RunArgs(changes=wanted, product=(args.products or [None])[0], measure=args.measure),
+                RunArgs(
+                    changes=wanted,
+                    product=args.products[0] if args.products else None,
+                    measure=args.measure,
+                ),
                 context,
             )
         products: list[str | None] = list(args.products) or [None]
@@ -400,7 +404,7 @@ class Toolbox(Reporter):
                 f for b in await self.studio.books() for f in await self.studio.run_files(b["id"])
             ]
             held = {str(code) for file in files for code in file["products"]}
-            products = list(sorted(held)) if held else [None]
+            products = [*sorted(held)] if held else [None]
         setups, checks, codes, notes, used = [], [], [], [], []
         for product in products:
             try:

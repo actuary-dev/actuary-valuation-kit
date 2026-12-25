@@ -121,3 +121,12 @@
 - {say: "Import my own policies", tool: open_screen, with: {screen: import}}
 - {say: "How does term insurance work?", tool: describe_product, with: {product: TERM}}
 - {say: "I want to use my own data", tool: open_screen, with: {screen: import}}
+
+# For somebody who was not there, and what assumption changes do
+- {say: "Explain the change in reserves to my CFO", tool: propose_report, with: {about: change, audience: the CFO, measure: reserve}}
+- {say: "write this up", tool: propose_report}
+- {say: "What should I tell the auditor about this run?", tool: propose_report, with: {audience: the auditor}}
+- {say: "write it up for the board", tool: propose_report, with: {audience: the board, measure: profit}, after: ["what moved future profit?"]}
+- {say: "I need a one-pager on the last run with policy numbers", tool: propose_report, with: {policies: 10}}
+- {say: "Give me one table with 10% more deaths, 5% higher expenses and 10% more lapses, each alone and all together, for capital", tool: propose_impacts, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: expense, multiply_by: 1.05}, {assumption: lapse, multiply_by: 1.1}], measure: capital}}
+- {say: "Impact of the assumption changes on future profit for all products", tool: propose_impacts, with: {products: [all], measure: future profit}}

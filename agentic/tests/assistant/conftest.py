@@ -74,6 +74,7 @@ class FakeStudio(Studio):
         self.checked: list[Json] = []
         self.digest = "d1"
         self.takes_cases = True
+        self.drifted = 1.0  # another number: result files that changed after the run
         self.outcome = "completed"  # how a run ends
         self.workspaces = [{"id": "book", "name": "Demo Term", "created": "2026-01-01"}]
         self._add(BASE, "Base", [], scale=1.0)
@@ -184,7 +185,27 @@ class FakeStudio(Studio):
         self.started.append({"path": path, **body})
         if path == "/api/workspaces/demo":
             self.workspaces.append({"id": "new", "name": "Demo", "created": "2026-02-01"})
+        if path == "/api/packs/":
+            return self._pack(body)
         return {"id": "job", "job": {"id": "job"}}
+
+    def _pack(self, body: Json) -> Json:
+        """The files of a review pack that a report reads."""
+        folder = self.home / "packs" / "pack1"
+        folder.mkdir(parents=True, exist_ok=True)
+        pair = "reference" in body
+        rows = ["name,role" + (",against_a" if pair else "")]
+        for name, role, state in (
+            ("run file", "run file", "changed"),
+            ("policies_term", "policy data", "same"),
+            ("mortality", "assumption", "changed"),
+        ):
+            rows.append(f"{name},{role}" + (f",{state}" if pair else ""))
+        (folder / "inputs.csv").write_text("\n".join(rows), encoding="utf-8")
+        found = [{"severity": "review", "rule": "r", "message": "Look here.", "remedy": "Do it."}]
+        (folder / "findings.json").write_text(json.dumps(found), encoding="utf-8")
+        ties = [{"name": "policies read", "status": "ties"}]
+        return {"id": "pack1", "digest": "abc123", "controls": ties}
 
     async def check(self, setup: Json) -> Json:
         self.checked.append(setup)
@@ -206,6 +227,14 @@ class FakeStudio(Studio):
         return self._add(run_id, setup["label"], cases, scale=scale, changes=len(cases))
 
     async def download(self, run_id: str, path: str, target: Path) -> Path:
+        for line in self.held[run_id]["headline"]:
+            if line["file"] == path:
+                held = {name: value * self.drifted for name, value in line["values"].items()}
+                names, numbers = ",".join(held), ",".join(map(repr, held.values()))
+                target.write_text(
+                    f"Projection_Step,{names}\n0{',0' * len(held)}\n1,{numbers}\n", encoding="utf-8"
+                )
+                return target
         size = self.held[run_id]["headline"][0]["values"][PROFIT]
         lines = [f"P{n},{size * n / 10}" for n in range(1, 5)]
         target.write_text(f"Policy_Number,{PROFIT}\n" + "\n".join(lines), encoding="utf-8")

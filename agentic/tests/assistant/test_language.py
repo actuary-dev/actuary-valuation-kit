@@ -80,6 +80,37 @@ ASKED: list[tuple[str, str, dict[str, Any]]] = [
         "explain_movement",
         {"measure": "reserve", "run_a": "previous", "run_b": "latest"},
     ),
+    (
+        "Explain the change in reserves to my CFO",
+        "propose_report",
+        {"about": "change", "audience": "the CFO", "measure": "reserve"},
+    ),
+    ("Write this up", "propose_report", {}),
+    (
+        "What should I tell the auditor about this run?",
+        "propose_report",
+        {"audience": "the auditor"},
+    ),
+    ("Write this up with policy numbers", "propose_report", {"policies": 10}),
+    (
+        "Prepare a memo for management without policy numbers",
+        "propose_report",
+        {"audience": "management"},
+    ),
+    (
+        "Impact of 10% more deaths and 10% more lapses on profit for term and unit linked",
+        "propose_impacts",
+        {
+            "changes": [deaths(multiply_by=1.1), lapses(multiply_by=1.1)],
+            "products": ["TERM", "UNIT_LINKED"],
+            "measure": "profit",
+        },
+    ),
+    (
+        "Show the effect of the assumption changes for all products",
+        "propose_impacts",
+        {"products": ["all"]},
+    ),
     ("Which policies changed most?", "largest_policies", {}),
     (
         "show me the top 5 policies behind the change in profit",

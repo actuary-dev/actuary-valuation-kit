@@ -251,7 +251,7 @@ def _report(said: str, measure: str | None) -> Ask | None:
     return _with(
         "propose_report",
         about="change" if moved or runs else None,
-        audience=who,
+        audience=who or None,
         measure=measure,
         policies=(int(size[1]) if size else 10) if named else None,
         **runs,

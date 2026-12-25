@@ -393,7 +393,7 @@ class Reporter(Comparer):
             found.append(notes.replace("Nothing is left unexplained.", "").strip())
         if story.by_policy:
             found.append(
-                "The change is shown by policy, not by cause. To see the causes, ask the assistant "
+                "To see the causes, ask the assistant "
                 "what moved, approve the steps and write the report again."
             )
         rows = json.loads((pack / "findings.json").read_text(encoding="utf-8"))

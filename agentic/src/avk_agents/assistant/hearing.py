@@ -29,8 +29,8 @@ KNOWN = sorted(
         "lapses largest last latest less liability linked lives more mortality morbidity moved "
         "movement moves over page parameter parameters percent points policies policy premium "
         "previous product profit rates report reserve reserves result results runs sample "
-        "sensitivities sensitivity separately show standard table term than the these this through under unit "
-        "what which with workbook year years your".split()
+        "sensitivities sensitivity separately show standard table term than the these this "
+        "through under unit what which with workbook year years your".split()
     )
 )
 FIRST = r"(?:what|which|why|how|is|are|can|could|please|" + VERBS.replace(" ", "|") + r")\b"
