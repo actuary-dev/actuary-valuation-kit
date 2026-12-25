@@ -74,9 +74,15 @@ class Policy:
             self.scale = lookup(tables["surrender_values_nonpar_savings"], "year", "key")
         else:
             smoker = float(row["Smoking Status"] == "S")
-            self.loading = next(r["value"] for r in tables["mortality_loadings_term"]
-                                if r["smoker"] == smoker
-                                and r["lower"] <= self.amount <= r["upper"])  # fmt: skip
+            self.loading, self.reinsurer_loading = (
+                next(
+                    r["value"]
+                    for r in tables[name]
+                    if r["smoker"] == smoker and r["lower"] <= self.amount <= r["upper"]
+                )
+                for name in ("mortality_loadings_term", "reinsurance_mortality_loadings_term")
+            )
+            self.reinsurer = lookup(tables["reinsurance_mortality"], "age", "field")
 
     def year(self, month: int) -> int:
         return (month - 1) // 12 + 1
@@ -95,6 +101,13 @@ class Policy:
             return 0.0
         age = min(self.row["Age at Policy Start"] + self.year(month) - 1, self.oldest)
         return monthly(min(self.deaths[age, self.sex] * self.loading * (1 + margin), 1.0))
+
+    def reinsurance_rate(self, month: int) -> float:
+        """The reinsurer's premium for a month, for a cover of 1: its own death rate."""
+        if month < 1:
+            return 0.0
+        age = min(self.row["Age at Policy Start"] + self.year(month) - 1, self.oldest)
+        return monthly(min(self.reinsurer[age, self.sex] * self.reinsurer_loading, 1.0))
 
     def quits_in(self, month: int, margin: float) -> float:
         """The lapse rate of a month among those who did not die."""
@@ -174,21 +187,27 @@ def net_premium(policy: Policy) -> tuple[float, float]:
     return benefits / instalments, BASIS["zillmer_rate"] * policy.amount / instalments
 
 
-def reserves(policy: Policy, steps: int, level: float) -> list[float]:
-    """The reserve of a policy in force at the end of each step, for a yearly premium `level`."""
+def reserves(policy: Policy, steps: int, level: float) -> tuple[list[float], list[float]]:
+    """The reserve of a policy in force at the end of each step, for a yearly premium `level`:
+    before reinsurance, and after it. They are the same without reinsurance."""
     claim = 0.0
     if BASIS["expenses"]:
         claim = policy.renewal["claim_expenses"] / (1 if policy.savings else 100)
     lapse_margin, before = BASIS["lapse_margin"], policy.row.get("Premiums Paid to Date", 0.0)
-    found = [0.0] * steps
+
+    def floored(reserve: float, value: float) -> float:
+        return max(
+            reserve, {"zero": 0.0, "surrender value": value, "none": reserve}[BASIS["floor"]]
+        )
+
+    unfloored, values = [0.0] * steps, [0.0] * steps
     later = 0.0
     for step in range(steps - 1, -1, -1):
         month = policy.duration + step
         paid = policy.paid(month, policy.duration, before)
         value = policy.surrender_value(month, paid)
         if month < policy.term:
-            floor = {"zero": 0.0, "surrender value": value, "none": later}[BASIS["floor"]]
-            found[step] = max(later, floor)
+            unfloored[step], values[step] = later, value
         if step == 0 or month > policy.term:
             continue
         q = policy.dies(month, BASIS["mortality_margin"])
@@ -199,7 +218,54 @@ def reserves(policy: Policy, steps: int, level: float) -> list[float]:
         end += (1 - q) * (w * value + (1 - w) * later)
         later = policy.costs(month, step) - level * policy.modal * policy.due(month)
         later += end / policy.growth(step)
-    return found
+    gross = [floored(one, value) for one, value in zip(unfloored, values, strict=True)]
+    if not BASIS["reinsurance"]:
+        return gross, gross
+    # What the reinsurance still costs a policy in force: premiums less recoveries.
+    cost, net = 0.0, [0.0] * steps
+    for step in range(steps - 1, -1, -1):
+        month = policy.duration + step
+        if month < policy.term:
+            net[step] = floored(unfloored[step] + cost, values[step])
+        if step == 0 or month > policy.term:
+            continue
+        q = policy.dies(month, BASIS["mortality_margin"])
+        w = policy.quits_in(month, lapse_margin) if BASIS["lapses"] else 0.0
+        month_cost = ceded(policy, gross, step) * (policy.reinsurance_rate(month) - q)
+        cost = (month_cost + (1 - q) * (1 - w) * cost) / policy.growth(step)
+    return gross, net
+
+
+def ceded(policy: Policy, gross: list[float], step: int) -> float:
+    """The cover above the retention and last month's reserve."""
+    if policy.savings:
+        return 0.0
+    retention = float(policy.settings["Reinsurance Retention Limit abs"])
+    return max(float(policy.amount) - retention - max(gross[step - 1], 0.0), 0.0)
+
+
+def capital(
+    policy: Policy, gross: list[float], net: list[float], in_force: list[float], step: int
+) -> float:
+    """The capital required if this basis were the reserve held: a share of the reserve and a
+    share of the sum at risk, each reduced for reinsurance down to a floor."""
+    month = policy.duration + step
+    if step == 0:
+        return 0.0
+    rule = policy.settings
+    paid = policy.paid(month, policy.duration, policy.row.get("Premiums Paid to Date", 0.0))
+    cover = policy.on_death(month, paid) * in_force[step] * (month < policy.term)
+    kept = cover - ceded(policy, gross, step) * in_force[step] * (month < policy.term)
+    held = max(net[step] * in_force[step], 0.0)
+    risk, retained = max(cover - held, 0.0), max(kept - held, 0.0)
+    after = min(net[step] / (gross[step] + 1e-6), 1.0) if gross[step] else 1.0
+    left = min(retained / (risk + 1e-6), 1.0) if risk else 1.0
+    after = min(max(after, rule["reserve_reinsurance_credit_floor"]), 1.0)
+    left = max(left, rule["sum_at_risk_reinsurance_credit_floor"])
+    total = held * rule["reserve_capital_factor"] * after
+    if month < policy.term:
+        total += risk * rule["sum_at_risk_capital_factor"] * left
+    return float(max(total * rule["target_capital_ratio"], 0.0))
 
 
 def lives(policy: Policy, steps: int) -> list[float]:
@@ -225,13 +291,22 @@ def calculate(policies: Rows, tables: dict[str, Rows], run: dict[str, Any]) -> R
         else:
             level = policy.premium
         in_force = lives(policy, steps)
-        for step, value in enumerate(reserves(policy, steps, level + extra)):
-            figures = {"RESERVE_PP": value, "RESERVE": value * in_force[step]}
+        gross, net = reserves(policy, steps, level + extra)
+        for step in range(steps):
+            figures = {"RESERVE_PP": net[step], "RESERVE": net[step] * in_force[step]}
+            if BASIS["reinsurance"]:
+                figures["GROSS_RESERVE_PP"] = gross[step]
+                figures["GROSS_RESERVE"] = gross[step] * in_force[step]
             if BASIS["method"] == "net premium":
                 figures["NET_PREMIUM_PP"] = level
+            if BASIS["capital"]:
+                figures["REQUIRED_CAPITAL"] = capital(policy, gross, net, in_force, step)
             named = {f"CASHFLOWS_{name}_{key}": figure for name, figure in figures.items()}
             if BASIS["held"]:
-                named["CASHFLOWS_NET_RESERVE_PP_RESERVING"] = value
+                named["CASHFLOWS_NET_RESERVE_PP_RESERVING"] = net[step]
+                if BASIS["capital"]:
+                    required = figures["REQUIRED_CAPITAL"]
+                    named["CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE"] = required
             for column, figure in named.items():
                 line = {"Policy": row["Policy Number"], "Column": column}
                 found.append(line | {"Step": step, "Value": figure})

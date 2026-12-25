@@ -25,6 +25,15 @@ CASES = {
         "NONPAR_SAVINGS",
         GROSS + 'floor = "surrender value"\n[interest]\ncurve = "roi"\n' + MARGINS,
     ),
+    "term-gross-reinsured": (
+        "TERM",
+        GROSS + "reinsurance = true\ncapital = true\nheld = true\n" + LEVEL + "[lapse]\n",
+    ),
+    "term-net-reinsured": ("TERM", NET + "reinsurance = true\ncapital = true\n" + LEVEL),
+    "savings-capital": (
+        "NONPAR_SAVINGS",
+        GROSS + 'capital = true\nheld = true\nfloor = "surrender value"\n' + LEVEL,
+    ),
     "savings-net": ("NONPAR_SAVINGS", NET + 'floor = "surrender value"\nheld = true\n' + LEVEL),
 }
 
@@ -51,10 +60,14 @@ def test_the_second_calculation_gives_the_hand_figure(name: str, tmp_path: Path)
         for row in space["calculate"](policies, tables, run)  # type: ignore[operator]
     }
     with (folder / "checks" / "hand.csv").open(encoding="utf-8") as file:
-        [hand] = csv.DictReader(file)
-    second = found[HAND, hand["Column"], int(hand["Step"])]
-    assert second == pytest.approx(float(hand["Value"]), abs=1e-6) and second > 0
-    assert f"**{second:.4f}**" in (folder / "checks" / "hand.md").read_text(encoding="utf-8")
+        by_hand = list(csv.DictReader(file))
+    told = (folder / "checks" / "hand.md").read_text(encoding="utf-8")
+    text = CASES[name][1]
+    assert len(by_hand) == 1 + ("reinsurance" in text) + ("capital" in text)
+    for hand in by_hand:
+        second = found[HAND, hand["Column"], int(hand["Step"])]
+        assert second == pytest.approx(float(hand["Value"]), abs=1e-6) and second > 0
+        assert f"**{second:.4f}**" in told
 
 
 @pytest.mark.slow
@@ -64,6 +77,11 @@ def test_the_engine_agrees_with_both(name: str, tmp_path: Path) -> None:
     write_basis_checks(folder)
     report = check_package(folder, compare=True)
     assert report.proven, report.checks
+
+
+def test_a_product_without_reinsurance_refuses_it(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="has no reinsurance"):
+        described(tmp_path, "own", "NONPAR_SAVINGS", GROSS + "reinsurance = true\n" + LEVEL)
 
 
 def test_own_benefit_formulas_need_own_checks(tmp_path: Path) -> None:
