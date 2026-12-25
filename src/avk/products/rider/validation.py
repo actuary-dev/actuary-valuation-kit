@@ -33,9 +33,10 @@ OPTIONS = {1: "ACCIDENTAL_DEATH_RIDER", 2: "CRITICAL_ILLNESS_RIDER", 3: "DISABIL
 class RiderPolicyValidator(TermPolicyValidator):
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)", adjust_day=True)
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, rider: str | None = None) -> None:
+        """`rider` is the built-in rider that a product of another code is made from."""
         super().__init__(code, premium_column="Rider Premium")
-        self.code = code
+        self.code, self.rider = code, rider or code
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)
@@ -47,7 +48,7 @@ class RiderPolicyValidator(TermPolicyValidator):
         if any(issue.stage == Stage.STRUCTURE for issue in checks.issues):
             return checks.issues
         values = frame.select(numeric("Base Premium"), numeric("Rider Option"))
-        expected = next(option for option, code in OPTIONS.items() if code == self.code)
+        expected = next(option for option, code in OPTIONS.items() if code == self.rider)
         for column, message, rule, accepted, action, wrong in (
             (
                 "Base Premium",

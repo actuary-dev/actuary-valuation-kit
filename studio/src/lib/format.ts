@@ -100,6 +100,9 @@ export function fmtMonth(valuation: string, step: number): string {
 /** When a figure stands: steps 0 and 1 both report the valuation date. */
 export const fmtStep = (valuation: string, step: number, month?: "long") => (step <= 1 ? fmtDate(valuation, month) : fmtMonth(valuation, step));
 
+/** The same without a valuation date at hand. */
+export const fmtAfter = (step: number) => (step <= 1 ? "at the valuation date" : `${step - 1} ${step === 2 ? "month" : "months"} after the valuation date`);
+
 export function fmtSeconds(seconds: number): string {
   if (!seconds) return "";
   if (seconds < 1) return "under 1 s";

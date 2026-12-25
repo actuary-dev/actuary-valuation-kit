@@ -54,7 +54,8 @@ in quotes, or when you clearly speak of it, as in "write a report on Demo Term, 
 
 With no book yet, any request to run one offers an invented book first. One approval makes it and
 values it, and your request goes on from there. Its policies and rates are invented. To value your
-own list, choose Import policies.
+own list, choose Import policies. Not every product has an invented book. For the others the chat
+says so, and names those that have one.
 
 ## What it may do
 
@@ -209,9 +210,18 @@ that book. It works for one product at a time and up to 100,000 policies.
 ### A report for somebody else
 
 `Write this up`, `Explain the change in reserves to my CFO` and `What should I tell the auditor
-about this run?` propose a report. It is written after you approve it, in this order: the answer,
-the change in steps with a chart, the main results, the policies, the assumptions and their
-changes, what is still open, and how to check it.
+about this run?` propose a report. It is written after you approve it, in this order:
+
+1. The book, the date, the years ahead, and whether its figures are invented
+2. The answer, with the causes from the largest to the smallest
+3. The change in steps, or each change on its own, with a chart
+4. Why it changes, from the formulas of the product
+5. The other main results, with a note on those that count with the opposite sign
+6. The policies, and the changes on the rates of the book
+7. The limits, what is still open, and how to check it
+
+The steps keep the order in which they were made, because each builds on the one before. Changes
+tried one at a time are sorted by size.
 
 - The report is one HTML file for one or two printed pages. It opens in any browser without the
   Studio. To send it as a PDF, print it to one. There is no Word file.

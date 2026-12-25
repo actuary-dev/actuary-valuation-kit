@@ -5,7 +5,7 @@ import { useRun, useSeries } from "@/api/client";
 import type { Headline, RunDetail, RunMeta } from "@/api/types";
 import { axisLabels, ticks } from "@/components/LineChart";
 import type { MovementBar } from "@/components/Movement";
-import { Button } from "@/components/ui";
+import { Button, useFocusBack } from "@/components/ui";
 import { cn, fmtCell, fmtCompact, fmtDate, fmtMonth, fmtPct, fmtStep, keys } from "@/lib/format";
 import { caseLabel, columnLabel } from "@/lib/labels";
 import { projection } from "@/lib/reporting";
@@ -150,6 +150,7 @@ export function tableText(table: SlideData["table"]): { plain: string; html: str
 /** Full screen, and the answer as a picture or a table for a slide or Excel. */
 export function Present({ data }: { data: SlideData }) {
   const [open, setOpen] = useState(false);
+  const focus = useFocusBack();
   const [quiet, setQuiet] = useState(false);
   const [said, say] = useState<{ what: "picture" | "table"; text: string } | null>(null);
   const drawing = useRef<SVGSVGElement>(null);
@@ -202,7 +203,7 @@ export function Present({ data }: { data: SlideData }) {
       <div hidden><Slide ref={drawing} data={data} /></div>
       <RadixDialog.Root open={open} onOpenChange={setOpen}>
         <RadixDialog.Portal>
-          <RadixDialog.Content aria-describedby={undefined} className={cn("fixed inset-0 z-50 flex items-center justify-center bg-white outline-none", quiet && "cursor-none")}>
+          <RadixDialog.Content {...focus} aria-describedby={undefined} className={cn("fixed inset-0 z-50 flex items-center justify-center bg-white outline-none", quiet && "cursor-none")}>
             <RadixDialog.Title className="sr-only">{data.title}</RadixDialog.Title>
             <Slide data={data} className="h-full w-full" />
             <div className={cn("absolute top-4 right-4 flex items-center gap-2 transition-opacity focus-within:has-focus-visible:opacity-100", quiet && "opacity-0")}>

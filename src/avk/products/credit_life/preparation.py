@@ -53,10 +53,10 @@ def _loan_ufunc() -> Callable[
 
 
 class CreditLifeModelPointAdapter(ModelPointAdapter):
-    code, table = "CREDIT_LIFE", "policies_credit_life"
+    table = "policies_credit_life"
 
-    def __init__(self, tables: Mapping[str, Table], fields: tuple[str, ...]) -> None:
-        self.tables, self.fields = tables, fields
+    def __init__(self, code: str, tables: Mapping[str, Table], fields: tuple[str, ...]) -> None:
+        self.code, self.tables, self.fields = code, tables, fields
 
     def product_codes(self, frame: pl.DataFrame) -> pl.Series:
         for name in ("Product Code", "Product_Code"):

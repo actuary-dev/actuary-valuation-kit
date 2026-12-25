@@ -21,7 +21,7 @@ from typing import Any
 import polars as pl
 from avk import api
 
-from . import cards
+from . import cards, understood
 from .cards import Card, Json, Measure, NotFound
 from .comparing import (
     APART,
@@ -30,15 +30,19 @@ from .comparing import (
     Comparer,
     Point,
     cases,
-    largest_part,
     plain_case,
 )
 from .reading import listed
-from .specs import Context, PairArgs, PoliciesArgs, Result
+from .specs import Context, PairArgs, Result
+from .studio import StudioError
 
 # What a model gets to word the opening: the facts and the program's own sentences.
 Words = Callable[[Json, str], Awaitable[str | None]]
 
+NAMED = 3  # causes in the answer
+REASONS = 2  # changes that get their reason, if they are a fifth of the largest or more
+MATTERS = 0.2
+OTHERS = 6  # results beside the lead that fit on the page
 AGREES = 1e-9  # a figure on the page against the one in its file, as a share of it
 STYLE = """
 @page{size:A4;margin:14mm}
@@ -47,13 +51,15 @@ body{margin:0;background:#f5f3ee;color:#1c1b18;font:14px/1.45 "Segoe UI",system-
 main{max-width:800px;margin:0 auto;background:#fff;padding:32px 40px 40px}
 h1{font:600 25px/1.2 Georgia,serif;margin:0 0 4px}
 h2{font:600 16px/1.3 Georgia,serif;color:#0b5a53;margin:20px 0 4px;break-after:avoid}
-p{margin:4px 0}.soft,figcaption{color:#55514a;font-size:12.5px}
+p{margin:4px 0}ul{margin:4px 0;padding-left:18px}li{margin:3px 0}
+.soft,figcaption{color:#55514a;font-size:12.5px}
 .answer{border-left:4px solid #0f6e66;padding:2px 0 2px 14px;margin:14px 0}
 .answer p:first-child{font-size:16.5px;font-weight:600}
 table{border-collapse:collapse;width:100%;margin:6px 0;font-variant-numeric:tabular-nums}
 th,td{text-align:left;vertical-align:top;padding:4px 8px 4px 0;border-bottom:1px solid #e3ded3}
 th{font-size:12px;color:#55514a;font-weight:600;vertical-align:bottom}
 .n{text-align:right;white-space:nowrap;padding-right:0;padding-left:8px}
+.wide .n{white-space:normal}.wide td.n,.wide td:first-child{white-space:nowrap}
 .total td{font-weight:600}td.bar{width:230px;padding:0 4px;vertical-align:middle}
 code{font:11.5px Consolas,monospace;color:#55514a;overflow-wrap:anywhere}
 svg{display:block;print-color-adjust:exact;-webkit-print-color-adjust:exact}
@@ -79,6 +85,8 @@ class Story:
     by_policy: bool = False  # the bars are groups of policies, not causes
     again: bool = False  # the engine worked the steps out again, in no run of their own
     points: list[Point] = field(default_factory=list)  # every place a figure was read
+    # Before and after each change of one run that matters, the largest first.
+    causes: list[tuple[Point, Point]] = field(default_factory=list)
 
     @property
     def alone(self) -> bool:
@@ -137,12 +145,53 @@ def _chart(story: Story, start: float, end: float | None) -> str:
     return f"<table><thead><tr>{heads}</tr></thead><tbody>{body}</tbody></table>"
 
 
+def _day(point: Point) -> str:
+    return understood.on_date(point.detail["run"]["valuation_date"])
+
+
+def _same_day(a: Point, b: Point) -> bool:
+    return _day(a) == _day(b)
+
+
+def _dates(a: Point, b: Point) -> str:
+    """When the figures of a sentence are for."""
+    return f"at {_day(b)}" if _same_day(a, b) else f"between {_day(a)} and {_day(b)}"
+
+
+def _causes(bars: Sequence[Json], unit: str) -> str:
+    """The steps in a sentence, the largest first, with their share where they all go one way."""
+    ranked = sorted((bar for bar in bars if bar["value"]), key=lambda bar: -abs(bar["value"]))
+    if len(ranked) < 2:
+        return f" The cause: {ranked[0]['label']}." if ranked else ""
+    whole = math.fsum(bar["value"] for bar in ranked)
+    one_way = len({bar["value"] > 0 for bar in ranked}) == 1
+    said = [
+        f"{bar['label']}, {cards.money(bar['value'], unit)}"
+        + (f" ({bar['value'] / whole:.0%} of the change)" if one_way else "")
+        for bar in ranked[:NAMED]
+    ]
+    more = f"; and {len(ranked) - NAMED} smaller" if len(ranked) > NAMED else ""
+    return f" The causes, largest first: {'; '.join(said)}{more}."
+
+
 def _sentences(text: str) -> str:
     return "".join(f"<p>{escape(part)}</p>" for part in text.split("\n") if part.strip())
 
 
 class Reporter(Comparer):
     folder: Path  # of the proposals; the reports are kept beside it
+
+    async def why(self, a: Point, b: Point, product: str, lead: Measure) -> str:
+        """The reason for a change from the product's formulas."""
+        raise NotFound("The formulas cannot be read here.")
+
+    def opposite(self, product: str, lead: str, names: Sequence[str]) -> list[str]:
+        """The results that fall for the reasons that make the lead rise."""
+        return []
+
+    def in_rates(self, run_id: str) -> str:
+        """The changes of a run on the book's own rates, as the person approved them."""
+        return ""
 
     def before(self, run_id: str) -> str | None:
         """The run without the changes that this one was compared with."""
@@ -197,16 +246,16 @@ class Reporter(Comparer):
         if start is None or end is None:
             raise NotFound(f"{lead.label} is missing from one of the runs.")
         if story.alone:
-            date = b.detail["run"]["valuation_date"]
-            story.say = f"{lead.label} is {cards.money(end, unit)} at {date}."
+            story.say = f"{lead.label} is {cards.money(end, unit)} {_dates(a, b)}."
             story.points = [b]
             return story
+        moved = cards.moved(lead.label, cards.row("", start, end), unit)
+        story.say = f"{moved[:-1]}{' ' if _same_day(a, b) else ', '}{_dates(a, b)}."
         if a.run != b.run:
             pair = PairArgs(run_a=a.run, run_b=b.run, measure=lead.name)
             told = await self.explain_movement(pair, Context(product=product), offer=False)
             story.bars = [dict(bar) for c in told.cards for bar in c["data"].get("bars") or ()]
-            story.say = cards.moved(lead.label, cards.row("", start, end), unit)
-            story.notes = told.say.removeprefix(story.say).strip()
+            story.notes = told.say.removeprefix(moved).strip()
             done = self.steps_done(a.run, b.run, product)
             if done:  # every step is a result of its own, so it is read and named too
                 details = [await self.studio.run(run) for run in done["runs"]]
@@ -217,6 +266,7 @@ class Reporter(Comparer):
                 for bar in story.bars
             )
             story.again = bool(story.bars) and not done and not story.by_policy
+            story.say += "" if story.by_policy else _causes(story.bars, unit)
             return story
         names = cases(b.detail)
         story.points = [a, *(self._point(b.detail, name) for name in names)]
@@ -225,24 +275,44 @@ class Reporter(Comparer):
             {"label": plain_case(name), "value": effect}
             for name, effect in zip(names, effects, strict=True)
         ]
+        ordered = len(names) > 1 and names[-1] != TOGETHER and self.in_order(b.run)
+        if ordered:
+            story.bars = self._case_bars(b, product, lead.name)
+        tried = [bar for bar in story.bars if bar["label"] != TOGETHER]
+        ranked = sorted(range(len(tried)), key=lambda n: -abs(tried[n]["value"]))
+        least = abs(tried[ranked[0]]["value"]) * MATTERS
+        story.causes = [
+            (story.points[n if ordered else 0], story.points[n + 1])
+            for n in ranked[:REASONS]
+            if abs(tried[n]["value"]) >= least
+        ]
         if names[-1] == TOGETHER:
             both = story.bars.pop()["value"]
             rest = both - sum(bar["value"] for bar in story.bars)
             story.bars.append({"label": "The changes acting on each other", "value": rest})
-        elif len(names) > 1 and self.in_order(b.run):
-            story.bars = self._case_bars(b, product, lead.name)
-        elif len(names) > 1:
-            story.separate = True
-            largest = max(story.bars, key=lambda bar: abs(bar["value"]))
-            story.say = (
-                f"{lead.label} is {cards.money(start, unit)} before any change. Of the changes "
-                f"tried one at a time, {largest['label']} matters most: "
-                f"{cards.money(largest['value'], unit)}."
+        elif len(names) > 1 and not ordered:
+            story.separate, story.causes = True, story.causes[:1]
+            pairs = sorted(
+                zip(story.bars, story.points[1:], strict=True),
+                key=lambda pair: -abs(pair[0]["value"]),
             )
+            story.bars, story.points = [bar for bar, _ in pairs], [a, *(p for _, p in pairs)]
+            largest = story.bars[0]
+            size = f" ({abs(largest['value'] / start):.1%})" if start else ""
+            story.say = (
+                f"{lead.label} is {cards.money(start, unit)} {_dates(a, b)}, before any change. Of "
+                f"the changes tried one at a time, {largest['label']} matters most: "
+                f"{cards.money(largest['value'], unit)}{size}."
+            )
+            up = largest["value"] > 0
+            other = next((bar for bar in story.bars if bar["value"] * largest["value"] < 0), None)
+            if other:
+                story.say += (
+                    f" The largest {'fall' if up else 'rise'} comes from {other['label']}: "
+                    f"{cards.money(other['value'], unit)}."
+                )
             return story
-        story.say = cards.moved(lead.label, cards.row("", start, end), unit)
-        if len(story.bars) > 1:
-            story.say += largest_part(story.bars, unit)
+        story.say += _causes(story.bars, unit)
         return story
 
     # Reading every figure again -----------------------------------------------------------------
@@ -279,16 +349,18 @@ class Reporter(Comparer):
 
     # The parts of the page ----------------------------------------------------------------------
 
-    async def _policies(self, story: Story, count: int) -> tuple[str, str, set[str]]:
+    async def _policies(self, story: Story, count: int) -> tuple[str, str, set[str], int]:
         """Who is behind the change, by group. Policy numbers only when they were asked for."""
         product, lead = story.product, story.lead
+        first, second = story.causes[0] if story.separate else (story.a, story.b)
         try:
-            seen, _ = await self._by_policy(story.a, story.b, product, lead)
+            seen, _ = await self._by_policy(first, second, product, lead)
         except NotFound:
             return (
                 f"The runs do not keep {lead.label} by policy, so it is not split here.",
                 "",
                 set(),
+                0,
             )
         ids = {str(row["id"]) for row in seen["rows"]}
         text = f"{seen['matched']:,} policies were valued."
@@ -300,7 +372,7 @@ class Reporter(Comparer):
                 f"{seen['only_a']:,} left."
             )
         if story.alone:
-            return text, "", ids
+            return text, "", ids, 0
         blocks = ""
         bridge = seen["bridge"]
         if bridge:
@@ -315,26 +387,25 @@ class Reporter(Comparer):
             whole = math.fsum(value for _, _, value in groups if value)
             top = math.fsum(row["diff"] or 0 for row in seen["rows"][:10])
             if whole and 0 < top / whole <= 1 and seen["matched"] > 20:
-                text += f" The 10 that changed most carry {top / whole:.0%} of the change."
+                what = f"change from {plain_case(second.case)}" if story.separate else "change"
+                text += f" The 10 that changed most carry {top / whole:.0%} of the {what}."
+        named: list[tuple[Any, ...]] = []
         if count:
-            pair = PoliciesArgs(
-                run_a=story.a.run, run_b=story.b.run, measure=lead.name, count=count
-            )
-            where = Context(product=product, run_id=story.b.run)
-            if story.a.run == story.b.run:
-                pair = PoliciesArgs(measure=lead.name, count=count)
-            largest = await self.largest_policies(pair, where)
-            if APART in largest.say:
+            if seen["step"] != seen["headline_step"]:
                 text += APART
-            for held in largest.cards:
-                named = []
-                for row in held["data"]["rows"]:
-                    left = "" if row["status"] == "In both" else f", {row['status'].lower()}"
-                    named.append((f"{row['policy']}{left}", row["a"], row["b"], row["change"]))
+            apart = {"only_a": ", left", "only_b": ", new"}
+            named = [
+                (f"{row['id']}{apart.get(row['status'], '')}", row["a"], row["b"], row["diff"])
+                for row in seen["rows"][:count]
+                if row["diff"]
+            ]
+            if named:
                 blocks += _table(("Policy", "Before", "After", "Change"), named, (1, 2, 3))
-        return text, blocks, ids
+            else:
+                text += " None of them changed there, so none is named."
+        return text, blocks, ids, len(named)
 
-    def _assumptions(self, story: Story, pack: Path) -> tuple[str, str]:
+    def _assumptions(self, story: Story, pack: Path) -> tuple[str, str, int]:
         with (pack / "inputs.csv").open(encoding="utf-8", newline="") as file:
             rows = [row for row in csv.DictReader(file) if row["role"] != "run file"]
         made: list[tuple[str, str]] = []
@@ -357,7 +428,7 @@ class Reporter(Comparer):
             if state and name not in [known for known, _ in made]:
                 made.append((name, f"{state} {story.a.label} ({row['role']})"))
         same = sum((row.get("against_a") or "") == "same" for row in rows)
-        text = f"The run read {len(rows)} input files."
+        text = ""
         if story.a.run != story.b.run:
             text = f"{same} of {len(rows)} input files are the same in both runs."
         if tried:
@@ -365,15 +436,38 @@ class Reporter(Comparer):
         elif not made:
             text += " No assumption was changed."
         table = _table(("Changed", "How"), made) if made else ""
-        if story.alone:
-            kinds = [row["name"].replace("_", " ") for row in rows if row["role"] == "assumption"]
-            text += f" The assumptions are: {listed(kinds)}." if kinds else ""
-        return text, table
+        if rates := self.in_rates(story.b.run):
+            each = [part.partition(", so ") for part in rates.split("; ")]
+            table += _table(
+                ("Change", "Example of a rate in the book"),
+                [(name, rate) for name, _, rate in each],
+            )
+        return text.strip(), table, len(rows)
 
-    @staticmethod
-    def _open(story: Story, pack: Path, rest: float | None) -> list[str]:
-        """What the report does not explain, and what a person still has to decide."""
+    async def _basis(self, story: Story) -> tuple[str, bool]:
+        """What was valued, when and how far ahead, and whether a book was made up."""
+        books = {book["id"]: book for book in await self.studio.books()}
+        said, invented = [], False
+        for point in dict.fromkeys([story.a.run, story.b.run]):
+            detail = story.a.detail if point == story.a.run else story.b.detail
+            meta = detail["run"]
+            book = books.get(meta["workspace"]) or {}
+            invented |= str(book.get("origin") or "").startswith("demo")
+            term = (detail["run_file"] or {}).get("Projection_Term")
+            ahead = f" and projected {term} years ahead" if term else ""
+            day = understood.on_date(meta["valuation_date"])
+            said.append(f"{book.get('name') or meta['label']}, valued at {day}{ahead}")
+        text = f"{said[0]}." if len(set(said)) == 1 else f"A is {said[0]}. B is {said[1]}."
+        return text + (" Its policies and rates are invented." if invented else ""), invented
+
+    def _open(self, story: Story, pack: Path, rest: float | None, invented: bool) -> list[str]:
+        """What the report does not explain or say, and what a person still has to decide."""
         found = []
+        if invented:
+            found.append(
+                "The policies and rates are invented, so no decision about real business can rest "
+                "on these figures."
+            )
         if rest is not None and not story.by_policy:
             small = abs(rest) <= SAME * max(
                 abs(story.b.value(story.product, story.lead.name) or 0), 1
@@ -397,7 +491,30 @@ class Reporter(Comparer):
             said = "currency" in row["rule"] or row["rule"] == "pair: input contents"
             if row["severity"] in ("blocker", "review") and not said:
                 found.append(f"{row['message']} {row['remedy']}")
-        return [text for text in found if text][:7]
+        if story.separate:
+            found.append(
+                "Each change was tried on its own. Several at once need not move the result by "
+                "the sum of their effects."
+            )
+        elif len(story.bars) > 1 and not story.by_policy:
+            found.append(
+                "The steps follow the order shown. In another order each has another share of the "
+                "same change."
+            )
+        elif story.alone:
+            found.append(
+                "No changed assumption was tried, so the report does not say how far the result "
+                "moves if one is wrong. Ask for the standard sensitivities to see that."
+            )
+        record = story.b.detail.get("record") or {}
+        paths = ((record.get("scenario_sets") or {}).get(story.product) or {}).get("ids") or ()
+        if record and len(paths) < 2:
+            found.append(
+                "The figures follow one path of interest rates. They do not show how far the "
+                "result can swing by chance."
+            )
+        found.append("The assumptions are taken as they are. Whether they are right is not judged.")
+        return [text for text in found if text]
 
     async def write_report(self, plan: Json, words: Words | None = None) -> Result:
         """Write the page a person approved, from the result files as they are now."""
@@ -423,9 +540,11 @@ class Reporter(Comparer):
             rest = end - start - sum(b["value"] for b in story.bars if b not in left)
             if not left and abs(rest) > SAME * max(abs(start), abs(end), 1.0):
                 story.bars.append({"label": "Unexplained", "value": rest})
-        policies, groups, ids = await self._policies(story, count)
-        inputs, changed = self._assumptions(story, pack)
-        still = self._open(story, pack, rest)
+        policies, groups, ids, count = await self._policies(story, count)
+        inputs, changed, read = self._assumptions(story, pack)
+        basis, invented = await self._basis(story)
+        still = self._open(story, pack, rest, invented)
+        reason = "" if story.alone else await self._reasons(story)
         ties = sum(row["status"] == "ties" for row in made["controls"])
         off = [row["name"] for row in made["controls"] if row["status"] not in ("ties",)]
         steps = " The steps are the differences between them."
@@ -436,15 +555,20 @@ class Reporter(Comparer):
             )
         elif not story.bars or story.by_policy:
             steps = ""
-        checks = f"{ties} of {len(made['controls'])} control totals agree."
+        elif story.separate:
+            steps = " Each effect is the difference from the first of them."
+        checks = f"{ties} of {len(made['controls'])} control totals agree. The run read {read} "
+        checks += "input files, which the review pack lists."
         if off:
             checks += f" These do not, or could not be checked: {listed(off)}."
 
         one = story.alone or story.separate
         points = [story.b if story.alone else story.a] if one else [story.a, story.b]
         heads = ["Result", *(f"{'AB'[n]}. {self._called(p, story)}" for n, p in enumerate(points))]
+        if not _same_day(story.a, story.b):
+            heads[1:] = [f"{head}, {_day(p)}" for head, p in zip(heads[1:], points, strict=True)]
         lines = []
-        for name in seen:
+        for name in sorted(seen, key=lambda name: name != lead.name):
             held = [point.line(product)["values"].get(name) for point in points]
             if None in held:
                 continue
@@ -453,7 +577,9 @@ class Reporter(Comparer):
             lines.append((label, name, *held, *change))
         facts: Json = {
             "measure": {"name": lead.label, "meaning": lead.description, "unit": unit},
+            "about": basis,
             "answer": story.say,
+            "reason": reason,
             "steps": [] if story.alone else story.bars,
             "results": [{"name": line[0], "values": line[2:]} for line in lines],
             "policies": policies,
@@ -465,12 +591,13 @@ class Reporter(Comparer):
         side = [
             f"<tr><td>{escape(line[0])} <code>{escape(line[1])}</code></td>"
             + "".join(f"<td class=n>{cards.money(value)}</td>" for value in line[2:])
+            + ("" if one else f"<td class=n>{_percent(line[2], line[3])}</td>")
             + "</tr>"
             for line in lines
         ]
         top = "".join(
             f"<th{' class=n' if n else ''}>{escape(text)}</th>"
-            for n, text in enumerate([*heads, *([] if one else ["Change"])])
+            for n, text in enumerate([*heads, *([] if one else ["Change", "In %"])])
         )
         ends_at = None if story.separate else end
         where = [
@@ -485,28 +612,47 @@ class Reporter(Comparer):
         ]
         amounts = f"Amounts are in {unit}." if unit else "The runs record no currency."
         meaning = re.sub(r" at the (?:end|start) of month `t`|`", "", lead.description)
+        if "income positive" in lead.label:
+            meaning = (
+                f"{lead.label.partition(' (')[0]} counts income as positive here: above zero, the "
+                "policies are expected to bring in more than they pay out. A fall makes the book "
+                "worth less."
+            )
         parts = [
+            f"<p>{escape(basis)} {amounts}</p>",
             f"<section class=answer><p>{escape(story.say)}</p>",
             f"{_sentences(opening or '')}</section>",
-            f"<p class=soft>{escape(' '.join([meaning, amounts]).strip())}</p>",
+            f"<p class=soft>{escape(meaning)}</p>",
         ]
         if story.bars:
             title = "What each change does on its own" if story.separate else "The change in steps"
             title = "The change by policy" if story.by_policy else title
             parts += [f"<h2>{title}</h2>", _chart(story, start, ends_at)]
+        if reason:
+            parts += ["<h2>Why it changes</h2>", _sentences(reason)]
+        shown = self._beside(story, seen, known) if story.separate else seen
+        turned = [known[name].label for name in self.opposite(product, lead.name, shown)]
+        title = "What each change does to other results" if story.separate else "Main results"
+        when = f" at {_day(story.b)}" if _same_day(story.a, story.b) else ""
         parts += [
-            "<h2>Main results</h2>",
-            f"<table><thead><tr>{top}</tr></thead><tbody>{''.join(side)}</tbody></table>",
+            f"<h2>{title}{when}</h2>",
+            self._others(story, shown, known)
+            if story.separate
+            else f"<table><thead><tr>{top}</tr></thead><tbody>{''.join(side)}</tbody></table>",
+            f"<p class=soft>{escape(listed(turned))}: the same cash flows count with the opposite "
+            f"sign here than in {escape(lead.label)}, so what raises one lowers the other.</p>"
+            if turned
+            else "",
             "<h2>The policies behind it</h2>",
             f"<p>{escape(policies)}</p>{groups}",
             "<h2>Assumptions and changes</h2>",
             f"<p>{escape(inputs)}</p>{changed}",
-            "<h2>What is not explained or still open</h2>",
-            _sentences("\n".join(still)) or "<p>Nothing was found.</p>",
+            "<h2>Limits and open points</h2>",
+            f"<ul>{''.join(f'<li>{escape(text)}</li>' for text in still)}</ul>",
             "<h2>How to check it</h2>",
             f"<p>{escape(checks)} The results above were read again from the files below when this "
             f"page was written, and they agree.{steps}</p>",
-            _table(("", "Run", "Run id", "Result file", "Step"), where),
+            _table(("", "Run", "Run id", "Result file", "Projection step"), where),
             f"<p>The review pack <code>{made['id']}</code> holds these results without policy "
             "numbers, and the Review pack page of the Studio downloads it. Its fingerprint is "
             f"<code>{made['digest']}</code>. <code>avk pack verify</code> checks it.</p>",
@@ -535,6 +681,45 @@ class Reporter(Comparer):
         return Result(
             f"The report is written. {story.say}",
             [self._card(plan, made, story, count, len(lines), bool(opening), sources)],
+        )
+
+    async def _reasons(self, story: Story) -> str:
+        """Why the largest changes move the result, a paragraph for each."""
+        said: list[str] = []
+        for first, second in story.causes or [(story.a, story.b)]:
+            try:
+                reason = await self.why(first, second, story.product, story.lead)
+            except (NotFound, StudioError) as error:
+                reason = f"The reason is not given. {error}"
+            if story.causes:
+                reason = f"{plain_case(second.case)}: {reason}"
+            for one in said:  # what holds for every reason is said once
+                for line in re.split(r"(?<=\.) (?=[A-Z])", one)[1:]:
+                    reason = reason.replace(f" {line}", "")
+            said.append(reason)
+        return "\n".join(said)
+
+    @staticmethod
+    def _beside(story: Story, seen: Sequence[str], known: dict[str, Measure]) -> list[str]:
+        """The results that stand beside the lead in a table with a column for each."""
+        names = [name for name in seen if name != story.lead.name]
+        whole = [name for name in names if name in known and known[name].summable]
+        return (whole or names)[:OTHERS]
+
+    @staticmethod
+    def _others(story: Story, names: Sequence[str], known: dict[str, Measure]) -> str:
+        """What each change does to the results beside the lead."""
+        base = story.a.line(story.product)["values"]
+        rows: list[list[Any]] = [["Before any change", *(base[name] for name in names)]]
+        for bar, point in zip(story.bars, story.points[1:], strict=True):
+            held = point.line(story.product)["values"]
+            moved = [held[n] - base[n] if held.get(n) is not None else None for n in names]
+            rows.append([bar["label"], *moved])
+        heads = ["", *(known[n].label if n in known else api.column_label(n) for n in names)]
+        table = _table(heads, rows, range(1, len(heads)))
+        return (
+            f"<div class=wide>{table}</div><p class=soft>The first line holds the results, and "
+            "the lines below it how much each change adds or takes away.</p>"
         )
 
     @staticmethod
@@ -590,6 +775,13 @@ class Reporter(Comparer):
             },
             sources,
         )
+
+
+def _percent(first: float, second: float) -> str:
+    share = cards.row("", first, second)["change_pct"]
+    if share is None:
+        return ""
+    return "0.0%" if abs(share) < 0.05 else f"{share:+.1f}%"
 
 
 def _other(own: set[str]) -> Callable[[re.Match[str]], str]:

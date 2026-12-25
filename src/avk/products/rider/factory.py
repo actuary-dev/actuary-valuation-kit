@@ -11,7 +11,9 @@ from avk.assumptions.models import (
     CommissionAssumption,
     MorbidityAssumption,
 )
+from avk.inputs.policies import ModelPointAdapter
 from avk.inputs.validation import Issue
+from avk.model.data import Table
 from avk.outputs.schema import OutputSchema
 from avk.products.authoring import (
     MODAL_FACTOR,
@@ -91,9 +93,8 @@ class RiderFactory(DefinedProductFactory):
         "lapse": (ShockChannel("direct", "lapse_rate", "sum_assured", "lives_begin", ("lapses",)),),
     }
 
-    adapter_class = RiderModelPointAdapter
-    validator_class = RiderPolicyValidator
     morbidity_columns: tuple[str, ...]
+    parameter_column: str  # the product whose parameters and modal factors are read
     exits: tuple[tuple[str, str], ...] = EXITS
     cashflows: tuple[tuple[str, str], ...] = CASHFLOWS
     be_layer: tuple[tuple[str, str], ...] = BE_LAYER
@@ -118,13 +119,23 @@ class RiderFactory(DefinedProductFactory):
         tables.ifrs17_renewal("ifrs17_renewal_expenses_rider")
         tables.curve()
         tables.ifrs17_curve()
-        tables.modal_factors(self.code)
+        tables.modal_factors(self.parameter_column)
         # Rider does not bind the unused IFRS current curve; retain only reached scenario names.
         return AssumptionSpec(
             self.code,
             tables,
             tuple(s for s in SCENARIOS if self.measurement or s.name != "ifrs_current"),
+            parameter_column=self.parameter_column,
         )
+
+    def model_point_adapter(self, tables: Mapping[str, Table]) -> ModelPointAdapter:
+        fields = self.definition_class.FIELDS
+        adapter = RiderModelPointAdapter(self.code, self.policy_table, tables, fields)
+        adapter.rider = self.parameter_column
+        return adapter
+
+    def validator(self) -> RiderPolicyValidator:
+        return RiderPolicyValidator(self.code, self.parameter_column)
 
     def decrement_issues(
         self,
@@ -162,6 +173,7 @@ class RiderFactory(DefinedProductFactory):
 
 class AccidentalDeathFactory(RiderFactory):
     code, policy_table = "ACCIDENTAL_DEATH_RIDER", "policies_accidental_death"
+    parameter_column = "ACCIDENTAL_DEATH_RIDER"
     definition_class = AccidentalDeath
     morbidity_columns = ("Accidental Death - Male", "Accidental Death - Female")
 
@@ -170,6 +182,7 @@ class CriticalIllnessFactory(RiderFactory):
     """CI assumptions and schema selected before compilation; no runtime option branch."""
 
     code, policy_table = "CRITICAL_ILLNESS_RIDER", "policies_critical_illness"
+    parameter_column = "CRITICAL_ILLNESS_RIDER"
     definition_class = CriticalIllness
     morbidity_columns = ("Critical illness - Male", "Critical illness - Female")
     exits = tuple(
@@ -191,6 +204,7 @@ class DisabilityFactory(RiderFactory):
     """Standalone disability rider with claimant stock and premium waiver."""
 
     code, policy_table = "DISABILITY_RIDER", "policies_disability"
+    parameter_column = "DISABILITY_RIDER"
     definition_class = Disability
     morbidity_columns = ("Disability Rider - Male", "Disability Rider - Female")
     exits = tuple(

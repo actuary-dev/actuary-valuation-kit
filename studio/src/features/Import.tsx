@@ -425,6 +425,7 @@ function ValueStep({ session, product, run, save, error, busy }: {
         </div>
       </details>
     </Card>}
+    <span role="status" className="sr-only">{preview && !written && `The policies are checked. ${number(preview.rows.written)} can be valued, ${number(preview.rows.rejected)} rejected.${sound ? "" : " Some rows or totals do not agree."}`}</span>
     {preview && <>
       <Reconciliation preview={preview} />
       <ReviewDetails session={session} preview={preview} />
@@ -447,6 +448,7 @@ function ValueStep({ session, product, run, save, error, busy }: {
         {preview && busy ? "Saving, checking and starting" : session.linked || preview ? lastRun ? `Value and compare with ${fmtDate(lastRun.valuation_date)}` : "Value these policies" : "Check the policies"}
       </Button>
       {preview && !written && <Button type="button" disabled={!ready || busy} onClick={() => void run(async () => void (await write()))}>Only save the policies</Button>}
+      {!date && !session.linked && <span className="type-small text-text-2">Choose the valuation date first.</span>}
       {preview && ready && !picked && <span className="type-small text-text-2">Choose the assumptions first.</span>}
     </div>
   </form>;

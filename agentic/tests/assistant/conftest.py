@@ -191,6 +191,8 @@ class FakeStudio(Studio):
                 "tables": [{"name": "mortality"}],
             }
         if path.endswith("/series"):
+            if isinstance(params["columns"], list):  # cash flows, which this double does not hold
+                return {}
             return {params["columns"]: [float(1000 - n) for n in range(48)]}
         if path.startswith("/api/jobs/"):
             return {"status": "completed"}

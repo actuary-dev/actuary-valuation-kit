@@ -1,7 +1,7 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ChevronDown, Info, Loader2, RefreshCw, X } from "lucide-react";
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { forwardRef, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { cn, exact, fmtCell, NONE } from "@/lib/format";
 import { statusOf, TONE_CLASS, type Tone } from "@/lib/status";
 import { navigate, SCREENS, useScreen } from "@/shell/router";
@@ -11,14 +11,17 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "destroy";
 export const Button = forwardRef<
   HTMLButtonElement,
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md"; busy?: boolean; icon?: ReactNode }
->(function Button({ variant = "secondary", size = "md", busy, icon, className, children, disabled, ...rest }, ref) {
+>(function Button({ variant = "secondary", size = "md", busy, icon, className, children, disabled, onClick, ...rest }, ref) {
   return (
     <button
       ref={ref}
-      disabled={disabled || busy}
+      disabled={disabled}
+      // A busy button keeps the focus, so the keyboard is not sent back to the top of the page.
+      aria-disabled={busy || undefined}
+      onClick={busy ? (event) => event.preventDefault() : onClick}
       aria-busy={busy || undefined}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
         size === "sm" ? "h-7 px-2.5 text-[13px]" : "h-9 px-3.5",
         variant === "primary" && "bg-gradient-to-b from-accent-2 to-accent text-on-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.18),var(--shadow-1)] enabled:hover:brightness-110",
         variant === "secondary" && "border border-border bg-surface text-text shadow-[var(--shadow-1)] enabled:hover:border-border-strong enabled:hover:bg-surface-2",
@@ -234,12 +237,26 @@ export function Tip({ content, children }: { content: ReactNode; children: React
   );
 }
 
+/** For a window that a state opens: closing it returns to what the person pressed, or to the page. */
+export function useFocusBack() {
+  const from = useRef<Element | null>(null);
+  return {
+    onOpenAutoFocus: () => { from.current = document.activeElement; },
+    onCloseAutoFocus: (event: Event) => {
+      event.preventDefault();
+      const back = from.current?.isConnected && from.current !== document.body ? from.current : document.querySelector("main");
+      if (back instanceof HTMLElement) back.focus({ preventScroll: true });
+    },
+  };
+}
+
 export function Dialog({ open, onOpenChange, title, description, children, footer, wide }: { open: boolean; onOpenChange: (open: boolean) => void; title: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const focus = useFocusBack();
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="veil fixed inset-0 z-40" />
-        <RadixDialog.Content className={cn("fixed top-1/2 left-1/2 z-50 flex max-h-[88vh] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-surface shadow-[var(--shadow-3)]", wide ? "max-w-4xl" : "max-w-lg")}>
+        <RadixDialog.Content {...focus} className={cn("fixed top-1/2 left-1/2 z-50 flex max-h-[88vh] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-surface shadow-[var(--shadow-3)]", wide ? "max-w-4xl" : "max-w-lg")}>
           <header className="flex items-start gap-3 border-b border-border px-5 py-4">
             <div className="flex-1">
               <RadixDialog.Title className="type-title">{title}</RadixDialog.Title>

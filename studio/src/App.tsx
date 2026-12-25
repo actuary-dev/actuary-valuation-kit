@@ -64,7 +64,7 @@ function useAssistantNews() {
   const client = useQueryClient();
   const news = useAssistant((s) => s.items.map((i) => (i.is === "run" ? i.run.run_id + i.run.status : i.is === "tools" ? i.steps.filter((t) => t.status === "done").length : "")).join() + s.state);
   useEffect(() => {
-    if (/\d/.test(news)) for (const key of ["workspaces", "runs", "run", "packs"]) void client.invalidateQueries({ queryKey: [key] });
+    if (/\d/.test(news)) for (const key of ["workspaces", "runs", "run", "packs", "catalog", "builds"]) void client.invalidateQueries({ queryKey: [key] });
   }, [news, client]);
 }
 
