@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import avk.api
@@ -78,23 +79,15 @@ def books(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     """An invented demo book of 24 policies for every product, from the engine's generator."""
     cli = Path(sys.executable).with_name("avk")
     root = tmp_path_factory.mktemp("books")
-    for product in MATRIX:
-        subprocess.run(
-            [
-                str(cli),
-                "demo",
-                "generate",
-                str(root / product),
-                "--product",
-                product,
-                "--count",
-                str(POLICIES),
-                "--seed",
-                "209",
-            ],
-            check=True,
-            capture_output=True,
-        )
+
+    def generate(product: str) -> None:
+        folder, count = str(root / product), str(POLICIES)
+        command = [str(cli), "demo", "generate", folder, "--product", product]
+        command += ["--count", count, "--seed", "209"]
+        subprocess.run(command, check=True, capture_output=True)
+
+    with ThreadPoolExecutor(4) as pool:  # each command is a process of its own
+        list(pool.map(generate, MATRIX))
     return {product: root / product for product in MATRIX}
 
 

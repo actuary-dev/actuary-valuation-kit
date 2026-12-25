@@ -9,6 +9,7 @@ import csv
 import math
 from dataclasses import dataclass
 from datetime import date
+from functools import cached_property
 from pathlib import Path
 
 FEMALE = {"F", "Female"}
@@ -35,28 +36,41 @@ def _rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def _lookup(table: dict[tuple[int, str], float], row: int, column: str) -> float:
+class Rates(dict[tuple[int, str], float]):
+    """Rates by age or year and column."""
+
+    @cached_property
+    def ends(self) -> dict[str, tuple[int, int]]:
+        """Each column's first and last row."""
+        rows: dict[str, list[int]] = {}
+        for number, name in self:
+            rows.setdefault(name, []).append(number)
+        return {name: (min(numbers), max(numbers)) for name, numbers in rows.items()}
+
+
+def _lookup(table: Rates, row: int, column: str) -> float:
     """A rate by age or year; the first and last rows also serve what lies outside."""
-    numbers = [number for number, name in table if name == column]
-    return table[(min(max(row, min(numbers)), max(numbers)), column)]
+    first, last = table.ends[column]
+    return table[(min(max(row, first), last), column)]
 
 
 @dataclass(frozen=True)
 class Basis:
-    mortality: dict[tuple[int, str], float]
-    ceded: dict[tuple[int, str], float]
-    loading: dict[tuple[int, str], float]
-    lapse: dict[tuple[int, str], float]
-    commission: dict[tuple[int, str], float]
-    curves: dict[tuple[int, str], float]
+    mortality: Rates
+    ceded: Rates
+    loading: Rates
+    lapse: Rates
+    commission: Rates
+    curves: Rates
     initial: dict[str, list[float]]  # sa, of_prem, fixed, of_sa by band
     renewal: dict[str, float]
     parameters: dict[str, float]
 
     @classmethod
     def read(cls, folder: Path) -> "Basis":
-        def table(name: str, row: str, column: str) -> dict[tuple[int, str], float]:
-            return {(int(r[row]), r[column]): float(r["value"]) for r in _rows(folder / name)}
+        def table(name: str, row: str, column: str) -> Rates:
+            rows = _rows(folder / name)
+            return Rates({(int(r[row]), r[column]): float(r["value"]) for r in rows})
 
         expenses = _rows(folder / "expenses_credit_life.csv")
         initial: dict[str, list[float]] = {}
@@ -140,11 +154,17 @@ class Policy:
         payment holiday names, or in the first month."""
         if not self.reducing:
             return self.loan
-        balance = self.loan
-        for m in range(1, month + 1):
-            interest = balance * self.rate / 12 if self.accrue else 0.0
-            balance = max(balance + interest - (self.instalment if m >= self.holiday else 0), 0.0)
-        return balance
+        known = self._balances
+        for m in range(len(known), month + 1):
+            interest = known[-1] * self.rate / 12 if self.accrue else 0.0
+            paid = self.instalment if m >= self.holiday else 0
+            known.append(max(known[-1] + interest - paid, 0.0))
+        return known[max(month, 0)]
+
+    @cached_property
+    def _balances(self) -> list[float]:
+        """The loan after each month so far worked out, from the start."""
+        return [self.loan]
 
 
 def project(policy: Policy, basis: Basis, months: int) -> dict[str, dict[str, list[float]]]:
