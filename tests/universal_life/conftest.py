@@ -40,6 +40,7 @@ def policy_row(number: str, duration: int = 61, **values: Any) -> dict[str, Any]
         "Account Value": 10000.0,
         "Minimum Credited Rate": 0.02,
         "Grace Months Elapsed": 0,
+        "Currency": "INR",
     }
     row.update(values)
     return row

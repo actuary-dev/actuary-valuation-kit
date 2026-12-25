@@ -54,6 +54,7 @@ def policy_row(number: str, start: str, **values: float | int | str) -> dict[str
         "Maturity Sum Assured": 30000.0,
         "Death Sum Assured": 10000.0,
         "Premiums Paid to Date": 0.0,
+        "Currency": "INR",
     }
     row.update(values)
     return row

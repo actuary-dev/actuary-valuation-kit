@@ -377,6 +377,34 @@ def test_a_replacement_default_generator_keeps_its_settings(
     assert api.resolve_scope(book).body["build"]["generator"] == module
 
 
+def test_own_policies_without_a_currency_are_named(book: Path):
+    """Someone adds policies of their own to a list whose policies are in INR."""
+    path = book.with_name("policies.csv")
+    header, first, *rest = path.read_text(encoding="utf-8").splitlines()
+    column = header.split(",").index("Currency")
+
+    def own(number: str, currency: str) -> str:
+        cells = first.split(",")
+        cells[0], cells[column] = number, currency
+        return ",".join(cells)
+
+    def refused(*rows: str) -> str:
+        path.write_text("\n".join([header, *rows]) + "\n", encoding="utf-8")
+        with pytest.raises(api.ConfigError) as error:
+            api.resolve_scope(book)
+        assert "A1" not in json.dumps([item.to_dict() for item in error.value.findings])
+        return str(error.value)
+
+    total = len(rest) + 3
+    message = refused(first, *rest, own("A1", ""), own("A2", " "))
+    assert message == (
+        f"No Currency for 2 of {total} policies: A1, A2. The others are in INR. "
+        "Write the Currency of every policy."
+    )
+    assert "The others" not in refused(own("A1", ""))
+    assert "INR and USD. Split the book" in refused(first, own("A1", "USD"))
+
+
 def test_policy_column_on_term_and_case_currency_conflict(book: Path):
     import polars as pl
 
