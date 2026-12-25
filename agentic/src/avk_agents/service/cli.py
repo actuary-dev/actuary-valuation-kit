@@ -125,7 +125,8 @@ def serve(
 
         home = studio_home or _studio_home()
         app, link = opened_site(home, later(load, make), host, port)
-        print(f"AVK Studio with the assistant: {link}")
+        shown = link.partition("#")[0] if os.environ.get("AVK_HIDE_KEY") else link
+        print(f"AVK Studio with the assistant: {shown}")
         print("The Agent Console is at /console once that page is open.", flush=True)
     else:
         load()

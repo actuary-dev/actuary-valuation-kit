@@ -152,7 +152,9 @@ def _launch(
     command: list[str], home: Path, port: int, log: Path
 ) -> tuple[subprocess.Popen[bytes], StudioClient | None]:
     """Start one server and wait. No client when it ended, or answers but is not a Studio."""
-    environment = {**os.environ, "AVK_STUDIO_HOME": str(home), "PYTHONUTF8": "1"}
+    # The log may be sent with a report, so the server leaves the key out of it.
+    own = {"AVK_STUDIO_HOME": str(home), "PYTHONUTF8": "1", "AVK_HIDE_KEY": "1"}
+    environment = {**os.environ, **own}
     environment.setdefault("AVK_AGENTS_HOME", str(home / "assistant"))
     with log.open("ab") as stream:
         process = subprocess.Popen(
@@ -329,7 +331,9 @@ def start_command(args: argparse.Namespace) -> int:
 
     def show(client: StudioClient, path: str) -> None:
         opened = not args.no_browser and _open(client.url(path))
-        say("Opened in your browser:" if opened else "Open this address in your browser:")
+        # A browser that a Linux desktop fails to start is reported as opened: name the way out.
+        way = "Your browser opens. If it does not, open" if opened else "Open"
+        say(f"{way} this address in your browser:")
         print(f"\n    {client.url(path)}\n", flush=True)
 
     if not 1 <= args.policies <= 200_000:

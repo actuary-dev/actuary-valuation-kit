@@ -1,0 +1,47 @@
+name: A figure looks wrong
+description: AVK gives one figure, and your own calculation, table or system gives another
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You do not have to know which figure is right.
+
+        **Invented data only.** Issues are public: no real policies, assumption tables or company
+        results. If you saw it on real data, look for the same thing in one of AVK's invented books.
+  - type: textarea
+    id: figure
+    attributes:
+      label: Which figure?
+      description: Its name as shown on the screen or in the file, the product, the policy or the whole book, and the date or month.
+      placeholder: Gross reserve per policy, TERM, policy DEMO78, after 1 month
+    validations:
+      required: true
+  - type: textarea
+    id: avk
+    attributes:
+      label: What does AVK give?
+    validations:
+      required: true
+  - type: textarea
+    id: yours
+    attributes:
+      label: What do you get, and how?
+      description: The steps of your calculation, or the public source with its page. You can drop an Excel file here.
+    validations:
+      required: true
+  - type: textarea
+    id: repeat
+    attributes:
+      label: How can we get the same figure?
+      description: For example "the demo book that AVK makes on the first start, with 10% more deaths". For a book made with a command, give the command.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: AVK version
+      description: It is under the name in the top left corner of the Studio, and in the first line that `avk start` prints.
+      placeholder: AVK 0.1.0
+    validations:
+      required: true

@@ -17,11 +17,11 @@ its standard error and the scenarios that drive it.
 
 Run the invented demo:
 
-```powershell
-uv run avk demo generate "$HOME\avk-work\demo-ul" --product UNIVERSAL_LIFE --count 10000 --seed 209
-uv run avk check "$HOME\avk-work\demo-ul\valuation.json"
-uv run avk run "$HOME\avk-work\demo-ul\valuation.json"
-uv run avk guarantee-cost "$HOME\avk-work\demo-ul\guarantee.json"
+```sh
+uv run avk demo generate "$HOME/avk-work/demo-ul" --product UNIVERSAL_LIFE --count 10000 --seed 209
+uv run avk check "$HOME/avk-work/demo-ul/valuation.json"
+uv run avk run "$HOME/avk-work/demo-ul/valuation.json"
+uv run avk guarantee-cost "$HOME/avk-work/demo-ul/guarantee.json"
 ```
 
 The demo folder also holds `cases.json` (a mortality case and a surrender case) and
@@ -174,8 +174,8 @@ opening reserves and present values at step 0 and its annualised premium at step
 
 ## The cost of the floor
 
-```powershell
-uv run avk guarantee-cost "$HOME\avk-work\demo-ul\guarantee.json" --top 10
+```sh
+uv run avk guarantee-cost "$HOME/avk-work/demo-ul/guarantee.json" --top 10
 ```
 
 or `avk.api.guarantee_cost(run_file, output=..., top=10)`. The run file is a Valuation of

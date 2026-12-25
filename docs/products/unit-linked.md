@@ -21,10 +21,10 @@ and pension vesting.
 
 Run the invented demo:
 
-```powershell
-uv run avk demo generate "$HOME\avk-work\demo-ul" --product UNIT_LINKED --count 10000 --seed 209
-uv run avk check "$HOME\avk-work\demo-ul\valuation.json"
-uv run avk run "$HOME\avk-work\demo-ul\valuation.json"
+```sh
+uv run avk demo generate "$HOME/avk-work/demo-ul" --product UNIT_LINKED --count 10000 --seed 209
+uv run avk check "$HOME/avk-work/demo-ul/valuation.json"
+uv run avk run "$HOME/avk-work/demo-ul/valuation.json"
 ```
 
 UNIT_LINKED supports `Valuation`, `StressCapital` and `IFRS17`. The three projection

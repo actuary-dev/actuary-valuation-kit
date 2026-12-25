@@ -118,6 +118,7 @@ def test_a_server_that_is_no_studio_is_replaced(
         yield "The third", ["-c", SERVER, str(port), str(home)]
 
     monkeypatch.setattr(start, "servers", servers)
+    monkeypatch.setattr(start, "PORT", 0)  # any free one: a Studio of the developer may use 8765
     said: list[str] = []
     port = start.free_port(None)
     with start.studio(tmp_path, port, assistant=True, say=said.append) as (process, client):
@@ -218,6 +219,8 @@ def test_the_studio_starts_and_the_address_opens_it(
     assert len(opened) == 1 and opened[0] in text
     assert "Ctrl+C stops the Studio" in text and "Your work is saved" in text
     assert sys.executable not in text
+    log = (tmp_path / "logs" / "start.log").read_text(encoding="utf-8")
+    assert "Valuation Studio" in log and opened[0].split("key=")[1] not in log
 
 
 def test_connect_without_the_agent_layer_says_how_to_install_it(

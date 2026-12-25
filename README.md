@@ -20,7 +20,7 @@ your browser. The first start takes a minute or two. It runs on your computer on
 cloud service.
 
 It is tested on Windows and Linux. A Mac needs an Apple chip (M1 or later) and nobody has tested one yet:
-[tell us how it went](docs/good-first-issues.md#5-try-the-first-five-minutes-on-a-mac). On Windows you can double-click
+[tell us how it went](docs/good-first-issues.md#1-try-the-first-five-minutes-on-a-mac). On Windows you can double-click
 [`Start AVK.cmd`](packaging/Start%20AVK.cmd) instead.
 [Getting started](docs/getting-started.md) helps if a step fails and shows how to add the assistant.
 Then spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
@@ -66,4 +66,4 @@ is invented, and this is version 0.1. [Compare it with other tools](docs/compari
 ## More
 
 [All documentation](docs/index.md) · [Contribute](CONTRIBUTING.md), also without code:
-[five small tasks](docs/good-first-issues.md) · [Apache 2.0](LICENSE)
+[ten small tasks](docs/good-first-issues.md) · [Apache 2.0](LICENSE)
