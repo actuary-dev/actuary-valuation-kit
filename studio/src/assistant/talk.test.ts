@@ -97,10 +97,10 @@ describe("the questions on the home page", () => {
     expect(matching("", questionsFor([], [], "w", []))).toEqual([]);
   });
   it("offer to compare only two finished runs of one kind in this book", () => {
-    const first = (runs: RunMeta[]) => questionsFor(files, runs, "w", shocks)[0];
-    expect(first([newest, before]).deed).toEqual({ is: "compare", a: "a", b: "b" });
+    const offered = (runs: RunMeta[]) => questionsFor(files, runs, "w", shocks).find((q) => q.id === "compare");
+    expect(offered([newest, before])?.deed).toEqual({ is: "compare", a: "a", b: "b" });
     for (const other of [{ run_type: "IFRS17" }, { workspace: "x" }, { status: "failed" }])
-      expect(first([newest, run("a", "2026-01-01", { valuation_date: "2025-12-31", ...other })]).id).not.toBe("compare");
+      expect(offered([newest, run("a", "2026-01-01", { valuation_date: "2025-12-31", ...other })])).toBeUndefined();
   });
   it.each([
     ["value my own policy file", "import"],

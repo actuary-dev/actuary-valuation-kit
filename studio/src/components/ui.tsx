@@ -167,7 +167,7 @@ export function radioKeys(event: KeyboardEvent<HTMLElement>) {
 export function Segmented<T extends string>({ value, onChange, options, className, label, disabled = {} }: { value: T; onChange: (value: T) => void; options: [T, ReactNode][]; className?: string; label?: string; disabled?: Partial<Record<T, string>> }) {
   const reachable = options.some(([key]) => key === value) ? value : options[0]?.[0];
   return (
-    <div className={cn("inline-flex flex-wrap rounded-lg border border-border bg-surface-2 p-0.5", className)} role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
+    <div className={cn("inline-flex w-fit max-w-full flex-wrap rounded-lg border border-border bg-surface-2 p-0.5", className)} role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
       {options.map(([key, text]) => (
         <button
           key={key}

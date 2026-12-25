@@ -11,7 +11,7 @@ import { Button, Card, Chip, Dialog, Empty, Field, Input, Notice, Num, PageHeade
 import { Answer, Ifrs17Answer } from "@/features/Answer";
 import { MoverTable } from "@/features/Compare";
 import { currencyText } from "@/features/RunReview";
-import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
+import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtDate, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, summaryText, variableHint } from "@/lib/labels";
 import type { Part } from "@/lib/questions";
 import { commonPaths, leadMeasure, projection } from "@/lib/reporting";
@@ -185,7 +185,7 @@ function RunView({ id }: { id: string }) {
             <StatusChip status={run.status} detail={busy && run.stage ? stageLabel(run.stage) : undefined} />
           </span>
         }
-        subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${run.valuation_date}`, recordedCurrency(detail.data), fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
+        subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${fmtDate(run.valuation_date)}`, recordedCurrency(detail.data), fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
         actions={
           <>
             {busy && (
@@ -372,7 +372,7 @@ function OnePolicy({ detail }: { detail: RunDetail }) {
           {files.length > 1 && <Field label="Product"><Select className="w-48" value={path!} onChange={(v) => { setPath(v); setTyped(undefined); }} options={files.map((f): [string, string] => [f.path, productLabel(f.product!)])} /></Field>}
           <Field label="Policy number"><Input list={list} className="w-56" value={typed ?? names[0] ?? ""} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} /></Field>
           <datalist id={list}>{names.map((n) => <option key={n} value={n} />)}</datalist>
-          <Button variant="primary" icon={<FileSpreadsheet size={14} />} disabled={!found} onClick={show}>Show the calculation in Excel</Button>
+          <Button icon={<FileSpreadsheet size={14} />} disabled={!found} onClick={show}>Show the calculation in Excel</Button>
         </div>
         {row.error ? <Unread what="This policy" error={row.error} retry={row.refetch} busy={row.isFetching} /> : found ? (
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 @3xl/main:grid-cols-4">

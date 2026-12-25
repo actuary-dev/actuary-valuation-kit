@@ -5,7 +5,7 @@ import { request, useRuns } from "@/api/client";
 import type { RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Empty, Field, Input, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
-import { cn, fmtPct, fmtTime } from "@/lib/format";
+import { cn, fmtDate, fmtPct, fmtTime } from "@/lib/format";
 import { columnLabel, productLabel, variableHint } from "@/lib/labels";
 import { useStudio } from "@/store/studio";
 
@@ -64,7 +64,7 @@ export function controlSummary(controls: ControlTotal[]) {
 
 export function runOptions(runs: RunMeta[], without = ""): [string, string][] {
   return runs.filter((run) => run.status === "completed" && run.id !== without)
-    .map((run) => [run.id, `${run.label} · ${run.valuation_date} · ${fmtTime(run.created)}`]);
+    .map((run) => [run.id, `${run.label} · ${fmtDate(run.valuation_date)} · ${fmtTime(run.created)}`]);
 }
 
 /** The latest earlier pack of the same products: the one a reviewer most likely read last. */

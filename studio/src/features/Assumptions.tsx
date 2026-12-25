@@ -30,7 +30,7 @@ function AssumptionsBody() {
   const active = inputs.find((i) => i.name === selected) ?? shown[0];
   const info = s.productInfo.flatMap((p) => p.tables).find((t) => t.name === active?.name);
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col gap-4">
       <PageHeader title="Assumptions" subtitle="Every table the run reads: mortality, morbidity, lapses, expenses, commission, curves, loadings and factors. A run gets its own copy of what you edit; the stored tables stay as they are." />
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @3xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)]">
         <div className="flex max-h-72 min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @3xl/main:max-h-none">

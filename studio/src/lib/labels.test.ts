@@ -20,7 +20,7 @@ describe("products, tables and cases", () => {
   it("read as words in sentence case", () => {
     expect(["CREDIT_LIFE", "UNIT_LINKED", "TERM"].map(productLabel)).toEqual(["Credit life", "Unit-linked", "Term"]);
     expect(["policies_term", "lapse_rates_ul", "policies_accidental_death", "mortality", "ifrs17_initial_expenses_term"].map(tableLabel)).toEqual(["Term policies", "Unit-linked lapse rates", "Accidental death policies", "Mortality", "Term IFRS 17 initial expenses"]);
-    expect(["StressCapital", "lapse_up", "Base"].map(caseLabel)).toEqual(["Stress capital", "lapse up", "Base"]);
+    expect(["StressCapital", "lapse_up", "Base"].map(caseLabel)).toEqual(["Stress capital", "Lapse up", "Base"]);
   });
 });
 

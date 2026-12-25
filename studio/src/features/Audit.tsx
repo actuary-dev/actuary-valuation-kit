@@ -136,7 +136,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
               Every formula is checked against AVK. This can take a minute.
             </p>
             {generate.error && <Notice tone="error">{(generate.error as Error).message}</Notice>}
-            <Button variant="primary" icon={<FileSpreadsheet size={15} />} busy={generate.isPending} disabled={mode === "pick" ? !picked.length || (picked.length === 1 && all.isPending) : !first} onClick={() => generate.mutate()}>
+            <Button variant="primary" className="self-start" icon={<FileSpreadsheet size={15} />} busy={generate.isPending} disabled={mode === "pick" ? !picked.length || (picked.length === 1 && all.isPending) : !first} onClick={() => generate.mutate()}>
               Make the workbook
             </Button>
             <details>

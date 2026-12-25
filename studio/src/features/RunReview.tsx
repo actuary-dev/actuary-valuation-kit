@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { create } from "zustand";
 import { approveScope, freezeScope, runScope, scopeKey, scopeStatus, short, usable, useRunScope, type RunScope, type ScopeBody } from "@/api/scopes";
 import { Button, Dialog, Field, Input, Notice, Num, StatusChip } from "@/components/ui";
-import { cn, fmtNumber, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
+import { cn, fmtDate, fmtNumber, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { basisLabel, productLabel, summaryText } from "@/lib/labels";
 import { stageLabel } from "@/lib/status";
 import { navigate } from "@/shell/router";
@@ -42,7 +42,7 @@ export function timeText(scope: RunScope): string {
 export function leadText(body: ScopeBody): string {
   const books = body.products.map((code) => plural(body.policies[code] ?? 0, `${productLabel(code)} policy`, `${productLabel(code)} policies`));
   const cases = body.cases.length > 1 ? `, with ${plural(body.cases.length, "case")}` : "";
-  return `${runTypeLabel(body.run_type)} of ${books.join(", ")} at ${body.valuation_date}${cases}.`;
+  return `${runTypeLabel(body.run_type)} of ${books.join(", ")} at ${fmtDate(body.valuation_date)}${cases}.`;
 }
 
 /** The run's currency, or each one with what it belongs to; empty when none is stated. */
@@ -72,7 +72,7 @@ export function ScopeFacts({ body, digest }: { body: ScopeBody; digest: string }
     <div className="flex flex-col gap-4">
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Fact label="Run type">{runTypeLabel(body.run_type)}</Fact>
-        <Fact label="Valuation date">{body.valuation_date}</Fact>
+        <Fact label="Valuation date">{fmtDate(body.valuation_date)}</Fact>
         <Fact label="Projection term">{plural(body.projection_term, "year")}</Fact>
         <Fact label="Currency">{currency || <span className="text-warn">Not stated</span>}</Fact>
         <Fact label="Cases">{named(body.cases)}</Fact>

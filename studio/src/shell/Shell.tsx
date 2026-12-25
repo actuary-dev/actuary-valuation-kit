@@ -152,7 +152,11 @@ function StepMark({ number, step, current }: { number: number; step: Step; curre
   );
 }
 
+/** The screens where a run is put together: running it is their main action. */
+const PREPARING = new Set<string>(["setup", "product", "assumptions", "policies"]);
+
 export function TopBar() {
+  const screen = useScreen();
   const { workspace, runFile, openRun, setWorkspace, setRunFile, theme, setTheme, resetDraft } = useStudio();
   const workspaces = useWorkspaces();
   const files = useRunFiles(workspace);
@@ -234,18 +238,17 @@ export function TopBar() {
       )}
       <div className="ml-auto flex items-center gap-2">
         {workspace && runFile && scope.data && <span className="hidden 2xl:inline-flex"><ScopeState scope={scope.data.scope} /></span>}
-        <Button icon={<Play size={15} />} disabled={!ready} onClick={review} title="Check the run and its inputs without projecting, then approve and start it">
+        <Button variant={PREPARING.has(screen) ? "primary" : "secondary"} icon={<Play size={15} />} disabled={!ready} onClick={review} title="Check the run and its inputs without projecting, then approve and start it">
           Check and run
         </Button>
         {!assistant.open && <Button
-          variant="primary"
-          icon={<MessageSquareText size={15} aria-hidden="true" />}
+          icon={<MessageSquareText size={15} className="text-accent-text" aria-hidden="true" />}
           aria-keyshortcuts="Control+K"
           title="Ask in your own words (Ctrl+K)"
           onClick={() => assistant.show()}
         >
           Ask
-          <kbd className="hidden rounded border border-on-accent/35 px-1 font-sans text-[11px] leading-4 opacity-85 lg:inline">Ctrl K</kbd>
+          <kbd className="hidden rounded border border-border-strong/50 px-1 font-sans text-[11px] leading-4 text-text-2 lg:inline">Ctrl K</kbd>
         </Button>}
         <button className="rounded-md p-2 text-text-2 hover:bg-surface-2" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Use the ${theme === "light" ? "dark" : "light"} theme`} title={`Use the ${theme === "light" ? "dark" : "light"} theme`}>
           {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
