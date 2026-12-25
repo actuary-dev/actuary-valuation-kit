@@ -23,7 +23,7 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from avk.assumptions.context import AssumptionBinding, declare
+from avk.assumptions.context import AssumptionBinding, ScenarioVariable, declare
 from avk.assumptions.models import (
     ExpenseAssumption,
     InterestCurveAssumption,
@@ -68,6 +68,24 @@ IFRS17_INTEREST_COLUMNS = (
     "if17_Current_ROI",
     "if17_Locked_in_Rate",
     "if17_Reference Forward Rates",
+)
+# The expected and valuation rates and the reference curve, read as each month's opening rate.
+MARKET_SCENARIOS = (
+    ScenarioVariable("roi", "interest_rates", "ROI", "lag", months=1),
+    ScenarioVariable("vroi", "interest_rates", "VROI", "lag", months=1),
+    ScenarioVariable(
+        "reference_forward", "interest_rates", "Reference Forward Rates", "lag", months=1
+    ),
+)
+# Unshifted: policy start offsets are applied by the later kernel.
+IFRS_REFERENCE_CURVE = ScenarioVariable(
+    "ifrs_reference_forward", "ifrs17_interest_rates", "if17_Reference Forward Rates", "lag"
+)
+# A product with a policy account binds no IFRS 17 measurement variables, only the reference
+# curve that its frictional cost of capital reads, and reports no IFRS 17 liability.
+ACCOUNT_SCENARIOS = (*MARKET_SCENARIOS, IFRS_REFERENCE_CURVE)
+ACCOUNT_IMPACT_METRICS = tuple(
+    name for name in ProductFactory.case_impact_metrics if name != "MCEV_IFRS_BEL_BE"
 )
 # Comma thousands groups only. "1,5" or "12,00" may be decimals.
 GROUPED = r"^\s*[+-]?\d{1,3}(,\d{3})+(\.\d*)?\s*$"

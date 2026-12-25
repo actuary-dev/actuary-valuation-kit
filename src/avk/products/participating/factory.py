@@ -18,7 +18,13 @@ from avk.model.data import ScenarioSet, Table
 from avk.outputs.grid_report import GridReport
 from avk.outputs.names import output_name
 from avk.outputs.schema import SCENARIO, OutputSchema
-from avk.products.authoring import AssumptionTables, DefinedProductFactory, layered, monthly_schema
+from avk.products.authoring import (
+    MARKET_SCENARIOS,
+    AssumptionTables,
+    DefinedProductFactory,
+    layered,
+    monthly_schema,
+)
 from avk.products.participating import features
 from avk.products.participating.actions_report import ActionsReport
 from avk.products.participating.bindings import (
@@ -66,11 +72,7 @@ from avk.products.participating.validation import (
 from avk.products.term.bindings import SEX
 
 SCENARIOS = (
-    ScenarioVariable("roi", "interest_rates", "ROI", "lag", months=1),
-    ScenarioVariable("vroi", "interest_rates", "VROI", "lag", months=1),
-    ScenarioVariable(
-        "reference_forward", "interest_rates", "Reference Forward Rates", "lag", months=1
-    ),
+    *MARKET_SCENARIOS,
     *(
         ScenarioVariable(name, FUND_CURVES_TABLE, name, "lag", months=1)
         for name in FUND_CURVE_FIELDS

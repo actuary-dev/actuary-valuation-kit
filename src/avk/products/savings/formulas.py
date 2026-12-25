@@ -31,9 +31,7 @@ from avk.model.lang import (
     Component,
     SavingsProduct,
     at_basis,
-    clip,
     curve,
-    if_,
     int_axis,
     keymap,
     param,
@@ -41,7 +39,7 @@ from avk.model.lang import (
 )
 from avk.products.common.case_shocks import CaseShocks
 from avk.products.common.cashflows import NetCashflows
-from avk.products.common.decrements import LoadedRates
+from avk.products.common.decrements import TermSurrenderRates
 from avk.products.common.ledger import AccountLedger
 from avk.products.common.lives import LivesAndExits
 from avk.products.common.mcev import MarketConsistentValue
@@ -52,7 +50,7 @@ from avk.products.common.sharing import shares
 from avk.products.common.solvency import SolvencyCapital
 
 
-@shares(LoadedRates)
+@shares(TermSurrenderRates)
 class SavingsDecrementRates(CaseShocks):
     """Monthly mortality and surrender rates and the maturity month.
 
@@ -62,7 +60,7 @@ class SavingsDecrementRates(CaseShocks):
     is 1.
     """
 
-    surrenders = table(
+    surrender_table = table(
         "surrender_rates_nonpar_savings",
         value="Surrender Rate",
         axes=(
@@ -70,34 +68,6 @@ class SavingsDecrementRates(CaseShocks):
             keymap("Distribution_Channel", unknown="error", above="error"),
         ),
     )
-
-    def surrender_rate(self, t):
-        """Annual surrender rate by policy year and channel, loaded by (1 + MAD): none before
-        issue, none in the maturity month, and after the premium payment term only when
-        surrenders continue after it."""
-        return (
-            clip(
-                (
-                    self.surrenders[self.policy_year(t), self.policy.Distribution_Channel]
-                    + self.lapse_add[t]
-                )
-                * self.lapse_mult[t],
-                max(
-                    0.0,
-                    self.surrenders[self.policy_year(t), self.policy.Distribution_Channel]
-                    - self.lapse_maximum_decrease[t],
-                ),
-                1.0,
-            )
-            * (1 + self.mad_lapse)
-            * (self.policy_month(t) > 0)
-            * (self.policy_month(t) < self.term_months(t))
-            * if_(
-                self.lapses_after_payment_term,
-                1.0,
-                self.policy_month(t) <= self.policy.Premium_Payment_Term * 12,
-            )
-        )
 
     def w(self, t):
         """Monthly surrender rate; none at the valuation instant."""

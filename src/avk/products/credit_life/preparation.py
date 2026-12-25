@@ -13,7 +13,12 @@ from numpy.typing import NDArray
 from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
 from avk.model import arithmetic  # noqa: F401 - compile-time math.fma support
 from avk.model.data import ModelPoints, Table
-from avk.products.authoring import age_faults, initial_expense_rates, key_faults
+from avk.products.authoring import (
+    age_faults,
+    initial_expense_rates,
+    key_faults,
+    months_in_force,
+)
 from avk.products.credit_life.validation import DEFAULTS, NUMERIC
 from avk.products.credit_life.validation import (
     CreditLifePolicyValidator as CreditLifePolicyValidator,
@@ -61,12 +66,7 @@ class CreditLifeModelPointAdapter(ModelPointAdapter):
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
         start = dates("Policy start date", frame.schema["Policy start date"])
-        duration = (
-            (config.valuation_date.year - start.dt.year()) * 12
-            + config.valuation_date.month
-            - start.dt.month()
-            + 1
-        )
+        duration = months_in_force(start, config.valuation_date)
         prepared = frame.with_columns(
             *(
                 (

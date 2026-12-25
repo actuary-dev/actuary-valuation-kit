@@ -11,6 +11,8 @@ from avk.assumptions.models import (
 from avk.outputs.names import output_name
 from avk.outputs.schema import OutputSchema
 from avk.products.authoring import (
+    ACCOUNT_IMPACT_METRICS,
+    ACCOUNT_SCENARIOS,
     AssumptionTables,
     DefinedProductFactory,
     account_ratios,
@@ -18,7 +20,6 @@ from avk.products.authoring import (
     declare_age_sex,
 )
 from avk.products.term.bindings import SEX
-from avk.products.term.factory import SCENARIOS
 from avk.products.universal_life.bindings import (
     CAPABILITIES,
     CODE,
@@ -42,15 +43,6 @@ from avk.products.universal_life.output_columns import (
 )
 from avk.products.universal_life.preparation import UniversalLifeModelPointAdapter
 from avk.products.universal_life.validation import UniversalLifePolicyValidator
-
-# The economic variables the formulas read: the return the declared rate follows (`roi`),
-# the valuation rate, the reference curve (the market-consistent numeraire) and the IFRS
-# reference curve the frictional cost of capital reads.
-UNIVERSAL_LIFE_SCENARIOS = tuple(
-    variable
-    for variable in SCENARIOS
-    if variable.name in ("roi", "vroi", "reference_forward", "ifrs_reference_forward")
-)
 
 
 class SurrenderChargeAssumption(TabularAssumption):
@@ -77,16 +69,7 @@ class UniversalLifeFactory(DefinedProductFactory):
     parameter_column = CODE
     capabilities = CAPABILITIES
     supported_shocks = frozenset({"mortality", "lapse", "expense", "inflation", "interest"})
-    case_impact_metrics = (
-        "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
-        "CASHFLOWS_NET_RESERVE_PP_RESERVING",
-        "CASHFLOWS_BE_RESERVES_BE",
-        "MCEV_BEL_BE",
-        "MCEV_PVFP_BE",
-        "MCEV_PV_PREMIUM_BE",
-        "MCEV_FCC_BE",
-        "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE",
-    )
+    case_impact_metrics = ACCOUNT_IMPACT_METRICS
 
     def assumption_spec(self) -> AssumptionSpec:
         tables = AssumptionTables(self.definition_class)
@@ -107,7 +90,7 @@ class UniversalLifeFactory(DefinedProductFactory):
         tables.curve()
         tables.ifrs17_curve()
         return AssumptionSpec(
-            self.code, tables, UNIVERSAL_LIFE_SCENARIOS, parameter_column=self.parameter_column
+            self.code, tables, ACCOUNT_SCENARIOS, parameter_column=self.parameter_column
         )
 
     def output_schema(self, run_type: str) -> OutputSchema:
