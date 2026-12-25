@@ -296,8 +296,8 @@ class _Form:
         # Totals add one policy after another, so a thread takes a whole block. Without totals
         # any policies may be computed apart, and small pieces keep every thread busy.
         step = BLOCK if nout else PIECE
-        starts = range(lo // step * step, hi, step)
-        items = itertools.product(range(0, S, st), starts)
+        pieces = range(lo // step * step, hi, step)
+        items = itertools.product(range(0, S, st), pieces)
         lock = threading.Lock()
 
         def worker() -> None:
@@ -332,7 +332,7 @@ class _Form:
                 place("pick 0", sel_out.ctypes.data + s0 * sel_out.shape[1] * sel_out.shape[2] * 8)
                 self.loaded.item(mine.ctypes.data)
 
-        most = len(starts) * -(-S // st)
+        most = len(pieces) * -(-S // st)
         threads = min(int(get_num_threads()), most)  # type: ignore[no-untyped-call]
         if threads <= 1:
             worker()
