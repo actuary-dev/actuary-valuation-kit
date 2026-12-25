@@ -22,7 +22,7 @@ from .llm import ChatModel, HttpModel, ModelError, Reply, Tool
 from .prose import LEFT_OUT, Prose, Shown
 from .providers import Connection, Providers
 from .report import Words
-from .specs import Context, Result, as_tools
+from .specs import SPECS, Context, Result, as_tools
 from .studio import Studio, StudioError
 from .threads import Threads, record, title_of
 from .tools import Changed, Toolbox
@@ -377,7 +377,7 @@ class Assistant:
                 if left and call.name.startswith("propose_"):
                     about = {
                         "id": f"{len(thread['messages'])}-{call.id}",
-                        "label": SPECS[call.name][1],
+                        "label": self.tools.specs[call.name][1],
                     }
                     said = "Not proposed: it did not use everything you said"
                     await emit("tool", about | {"status": "failed", "summary": said})
