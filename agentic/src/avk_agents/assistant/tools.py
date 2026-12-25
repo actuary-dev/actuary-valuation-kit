@@ -18,13 +18,14 @@ import polars as pl
 from avk import api
 from pydantic import ValidationError
 
-from . import cards, changes, steps
+from . import cards, changes, repeating, steps
 from .cards import Json, NotFound
 from .changes import Change
+from .checking import Checker
 from .comparing import TOGETHER, Point
 from .outside import Outside, called, edited, shown_arguments
 from .reading import NoBook, listed
-from .report import Reporter, Words
+from .report import Words
 from .specs import (
     SPECS,
     Context,
@@ -33,6 +34,7 @@ from .specs import (
     OneRun,
     PairArgs,
     PoliciesArgs,
+    RepeatArgs,
     ReportArgs,
     Result,
     RunArgs,
@@ -67,7 +69,7 @@ class Changed(Exception):
         super().__init__(why)
 
 
-class Toolbox(Reporter):
+class Toolbox(Checker):
     def __init__(self, studio: Studio, folder: Path) -> None:
         super().__init__(studio)
         self.outside = Outside(folder)
@@ -570,6 +572,149 @@ class Toolbox(Reporter):
         result.say = result.say.replace("Nothing runs until", "Nothing is written until")
         return result
 
+    async def _new_policies(
+        self, words: str | None, meta: Json, old: dict[str, Path], table: str
+    ) -> repeating.Source | list[str]:
+        """The new policies some words mean, or the ones to choose from."""
+        product = meta["products"][0]
+        books = await self.studio.books()
+
+        async def of_book(book: Json) -> repeating.Source | None:
+            for item in await self.studio.run_files(book["id"]):
+                if product in item["products"] and not item["problem"]:
+                    path = Path(book["folder"]) / item["file"]
+                    files = await asyncio.to_thread(repeating.policy_files, path, product)
+                    if table in files:
+                        return repeating.Source(book["name"], files)
+            return None
+
+        if words:
+            text = words.strip().strip("\"'")
+            path = Path(text)
+            if not path.is_absolute():
+                path = old[table].parent / text
+            if path.suffix.lower() in (".xlsx", ".xls", ".txt"):
+                raise NotFound(f"{path.name} has to be read in first. {repeating.OTHER}")
+            if path.suffix.lower() in repeating.READABLE:
+                if not path.is_file():
+                    raise NotFound(f"There is no file {path}. Write its full path.")
+                return repeating.Source(path.name, {table: path})
+            named = next((b for b in books if text.lower() in (b["id"], b["name"].lower())), None)
+            found = await of_book(named) if named else None
+            if found:
+                return found
+            raise NotFound(f'I found no policies called "{words}". Write the file\'s full path.')
+        fresh = await asyncio.to_thread(repeating.newer, old[table], str(meta["finished"] or ""))
+        found_now = [repeating.Source(path.name, {table: path}) for path in fresh]
+        for book in books:
+            if str(book["created"]) > str(meta["created"]):
+                found_now += filter(None, [await of_book(book)])
+        return found_now[0] if len(found_now) == 1 else [source.name for source in found_now]
+
+    async def propose_repeat(self, args: RepeatArgs, context: Context) -> Result:
+        """The last run again with new policies and a new date."""
+        run_id = await self._run_id(args.run, context, context.run_id)
+        detail = await self.studio.run(run_id)
+        meta = detail["run"]
+        if len(meta["products"]) != 1:
+            raise NotFound(
+                "That run values several products, each with its own policy file. Repeat a run of "
+                "one product, or change the files on the Run setup page."
+            )
+        product, run_file = meta["products"][0], self.studio.run_folder(run_id) / "run.json"
+        table = (await self.studio.products())[product]["policy_table"]
+        old = await asyncio.to_thread(repeating.policy_files, run_file, product)
+        if table not in old:
+            raise NotFound("I cannot read which policies that run valued. Choose another run.")
+        new = await self._new_policies(args.policies, meta, old, table)
+        if isinstance(new, list):
+            when = f" at {args.date}" if args.date else ""
+            say = f'To repeat "{meta["label"]}", I need the new policies. '
+            if not new:
+                say += (
+                    f"No new file has appeared beside {old[table].name} since that run. Write the "
+                    "full path of the new file, or import it first."
+                )
+                return Result(say, buttons=["Import my policies"])
+            say += "Which of these should I use?"
+            return Result(say, buttons=[f'Repeat the last run with "{n}"{when}' for n in new[:3]])
+        lacking = sorted(set(old) - set(new.files))
+        if lacking:
+            raise NotFound(
+                f"{api.product_label(product)} also reads {listed(lacking)} for each policy. Link "
+                "a folder that holds all these files on the Books page, then name that book here."
+            )
+        seen = await asyncio.to_thread(repeating.compared, run_file, table, new.files[table])
+        last = str(meta["valuation_date"])[:10]
+        given = repeating.valuation_date(args.date, last)
+        day = given or (seen.stamp if seen.stamp and seen.stamp > last else None)
+        why = "" if given else " as its policies are dated" if day else ", the next month end"
+        day = day or repeating.next_month_end(last)
+        setup = detail["setup"] | {
+            "label": f"{re.sub(r' at [0-9-]{10}$', '', meta['label'])} at {day}"[:120],
+            "settings": (detail["setup"].get("settings") or {}) | {"Valuation_Date": day},
+            "files": {
+                name: path
+                for name, path in (detail["setup"].get("files") or {}).items()
+                if name not in new.files
+            },
+            steps.FROM_FILES: {name: str(path) for name, path in new.files.items()},
+            "policies": None,
+        }
+        checks = await self._check([setup])
+        checked = checks[0][1]
+        rows = [
+            {"what": "Valuation date", "last": last, "now": day},
+            {"what": "Policy file", "last": old[table].name, "now": new.name},
+            {"what": "Policies", "last": f"{seen.before:,}", "now": f"{seen.after:,}"},
+            {"what": "New policies", "last": "", "now": f"{seen.joined:,}"},
+            {"what": "Policies that left", "last": "", "now": f"{seen.left:,}"},
+            {"what": "Policies with changed data", "last": "", "now": f"{seen.changed:,}"},
+        ]
+        scope = (detail.get("record") or {}).get("scope") or {}
+        other = list(repeating.differences(scope, checked.get("scope") or scope))
+        books = {book["id"]: book for book in await self.studio.books()}
+        book_file = Path(books[meta["workspace"]]["folder"]) / meta["run_file"]
+        other += await asyncio.to_thread(
+            lambda: list(repeating.settings_changed(run_file, book_file, setup["settings"]))
+        )
+        rows += [{"what": what, "last": was, "now": now} for what, was, now in other]
+        kept = (
+            f"Also different: {listed([what for what, *_ in other][:4])}."
+            if other
+            else "All settings and assumptions are as last time."
+        )
+        shown = cards.table(
+            "What differs from the last time",
+            (("what", "What", "text"), ("last", meta["label"], "text"), ("now", "Now", "text")),
+            rows,
+        )
+        shown["sources"] = [self._point(detail).source(product, None)]
+        timing = checked["timing"]
+        result = self._propose(
+            "run",
+            f"Repeat {meta['label']} at {day}",
+            f'Values the {seen.after:,} policies of {new.name} at {day}{why}, the way "'
+            f'{meta["label"]}" did. {kept} Your files stay as they are.',
+            {"mode": "repeat", "tool": "propose_repeat", "setups": [setup], "base": None,
+             "digests": [checked["digest"]], "opening": run_id, "product": product,
+             "args": {"run": run_id, "date": day,
+                      "policies": args.policies or str(new.files[table])}},
+            changed=[
+                {"label": "Valuation date", "path": "date", "before": last, "after": day},
+                {"label": "Policies from", "path": "policies", "before": old[table].name,
+                 "after": args.policies or str(new.files[table])},
+            ],
+            estimate={
+                "seconds": round(timing["high"], 1) if timing else None,
+                "policies": (checked["work"] or {}).get("policies"),
+            },
+        )  # fmt: skip
+        assert result.proposal is not None
+        self._checks[result.proposal["id"]] = checks
+        result.cards = [shown]
+        return result
+
     async def propose_demo(self, args: DemoArgs, context: Context) -> Result:
         info = await self._product(args.product)
         body = {"product": info["code"], "count": args.policies}
@@ -597,14 +742,17 @@ class Toolbox(Reporter):
             path = str(item.get("path"))
             if path not in known:
                 raise NotFound("That change is not part of this proposal. Ask for it in words.")
-            try:
-                value = float(str(item["after"]).replace(",", "").strip())
-            except (KeyError, ValueError) as error:
-                raise NotFound(f"{item.get('label', 'The new value')} must be a number.") from error
             target: Any = args
             *way, last = path.split(".")
             for part in way:
                 target = target[int(part)] if part.isdigit() else target[part]
+            if isinstance(target.get(last), str):  # a file or a date
+                target[last] = str(item.get("after") or "").strip()
+                continue
+            try:
+                value = float(str(item["after"]).replace(",", "").strip())
+            except (KeyError, ValueError) as error:
+                raise NotFound(f"{item.get('label', 'The new value')} must be a number.") from error
             target[last] = (
                 int(value) if value.is_integer() and last in ("first", "policies") else value
             )
@@ -666,7 +814,11 @@ class Toolbox(Reporter):
             )
             result.now = {"run": plan["closing"]}
             return result
-        if plan["mode"] == "impacts":
+        if plan["mode"] == "repeat":
+            result = await self.compare_runs(
+                PairArgs(run_a=plan["opening"], run_b=runs[-1]), Context(product=plan["product"])
+            )
+        elif plan["mode"] == "impacts":
             details = [await self.studio.run(run) for run in runs]
             parts = list(zip(details, plan["products"], strict=True))
             result = self.impacts(parts, plan["measure"])

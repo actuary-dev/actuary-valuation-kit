@@ -31,14 +31,19 @@ FAMILIES = {
     "equity": ("Equity values", ""),
 }
 RATES = ("mortality", "morbidity", "lapse")  # a shock to these can cover part of the term
+CUSTOMERS = r"(?:customers?|people|clients?|policyholders?|members?)"
 ALIASES = {
-    "mortality": r"mortalit|death|\bdying\b",
-    "morbidity": r"morbidit|illness|sickness|disabilit",
-    "lapse": r"\blaps|surrender",
+    "mortality": r"mortalit|(?<!accidental )\bdeaths?\b(?! benefit)|\bdying\b|\bdies?\b|\bqx\b"
+    r"|pandemic|epidemic",
+    "morbidity": r"morbidit|illness|sickness|disabilit|\bill\b",
+    "lapse": rf"\blaps|surrender|cancel|persisten|discontinu|\bchurn|attrition|walk away"
+    rf"|{CUSTOMERS} (?:\w+ )?(?:leav|left\b|quit|drop out)|\bpaid-?up\b",
+    "expense": r"expense|\bcosts?\b(?! of (?:capital|guarantees?))|overhead|\bdearer\b",
     "inflation": r"inflation",
-    "expense": r"expense|\bcosts?\b",
-    "interest": r"interest|discount|yield|\brates? curve",
-    "equity": r"equit|stock market|share price",
+    "interest": (
+        r"interest|discount|yield|\brates? curve|investment returns?|earned rate|risk-?free"
+    ),
+    "equity": r"equit|stock market|share price|\bstocks\b",
 }
 
 

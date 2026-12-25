@@ -27,7 +27,7 @@ from .language import Ask
 from .llm import HttpModel, ModelError, Reply, Tool
 from .loop import SYSTEM
 from .providers import Providers
-from .specs import TOOLS
+from .specs import SPECS, TOOLS
 
 REQUESTS = Path(__file__).resolve().parents[3] / "evals" / "assistant" / "requests.yaml"
 LOOKING = {"list_runs", "list_books", "describe_run", "describe_product"}
@@ -87,6 +87,8 @@ def verdict(case: Json, calls: Sequence[Ask], words: str) -> str:
     wanted = [(case["tool"], case.get("with", {})), *((tool, {}) for tool in case.get("then", ()))]
     if not calls:
         return "called no tool"
+    whole = {name: SPECS[name][0].model_construct().model_dump() for name, _ in calls}
+    calls = [(name, whole[name] | dict(held)) for name, held in calls]  # what is left out counts
     for tool, given in wanted[:1]:
         if not any(
             name in (tool, case.get("or")) and _agrees("", given, held) for name, held in calls
