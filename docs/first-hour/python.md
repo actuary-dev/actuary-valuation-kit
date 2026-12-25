@@ -56,7 +56,7 @@ uv run python first.py
 Gross reserve per policy: 337.63, then 412.17 (+22.1%)
 ```
 
-The first run compiles the formulas, which can take a minute or two. The second took 8 seconds here.
+The first run compiles the formulas, which can take a minute or two. Later runs start at once.
 
 Three things to know:
 

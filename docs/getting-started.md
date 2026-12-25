@@ -40,8 +40,8 @@ of disk. The next start is quicker, because the packages and the compiled formul
 
 ## 3. Look around
 
-1. **Results**, *Demo valuation with higher mortality*, the table of cases: what 15% more deaths do to
-   each headline figure. **Charts** shows the projection month by month.
+1. **Home**: type *what if interest falls by 1%* and press **Go**. AVK runs that case and opens the
+   answer in **Results**. [What Home understands](studio.md#what-home-understands) lists more.
 2. **Edit and rerun** opens the setup of that run. Change the valuation date, a case or a rate, then
    press **Check and run**. The original stays as it was.
 3. **Compare**: choose the two runs to see which settings, figures and policies differ.

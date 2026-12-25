@@ -1,10 +1,10 @@
-"""Record the demo in the README: a question, the approval, the answer and the results screen.
+"""Record the demo in the README: a question, the answer, the policies behind it and the workbook.
 
-    uv run --project agentic --with playwright==1.66.1 --with pillow python scripts/record_demo.py
+    uv run --extra ui --with playwright==1.66.1 --with pillow python scripts/record_demo.py
 
 It starts AVK on an invented book in a temporary folder, uses the Studio in an installed Chrome
 or Edge, and writes docs/images/demo.gif. No language model is
-connected and nothing outside the temporary folder is read. Waiting times are cut.
+installed and nothing outside the temporary folder is read. Waiting times are cut.
 """
 
 import argparse
@@ -55,12 +55,6 @@ class Film:
         self.shot(1.6, caption, target)
         target.click()
 
-    def answered(self) -> None:
-        stop = self.page.get_by_role("button", name="Stop answering")
-        stop.wait_for(timeout=MINUTES)
-        stop.wait_for(state="detached", timeout=3 * MINUTES)
-        self.page.wait_for_timeout(800)
-
     def save(self, path: Path) -> None:
         """One palette for the whole film, so that still parts stay still and the file small."""
         sheet = Image.new("RGB", (SHOWN[0], SHOWN[1] * len(self.frames)))
@@ -83,21 +77,21 @@ def record(page: Page, home: str, key: str, out: Path) -> None:
     for end in (*range(6, len(QUESTION), 6), len(QUESTION)):
         box.fill(QUESTION[:end])
         film.shot(0.25, "Ask in plain words")
-    box.press("Enter")
-    film.answered()
-    film.shot(1.6, "AVK shows what it will run")
-    film.press(page.get_by_role("button", name="Run it"), "Nothing runs until you approve")
-    film.answered()
-    profit = page.get_by_text("fell by").last
-    profit.scroll_into_view_if_needed()
-    film.shot(4.5, "Every figure comes from the run")
-    film.press(page.get_by_role("button", name="Which policies changed most?"), "Go deeper")
-    film.answered()
-    film.shot(4, "Down to the policy")
-    page.goto(f"{home}/results")
-    page.get_by_text("Each case against the base").wait_for()
+    film.press(page.get_by_role("button", name="Go", exact=True), "AVK values the book again")
+    drivers = page.get_by_role("button", name="See which policies drive it")
+    drivers.wait_for(timeout=3 * MINUTES)
     page.wait_for_timeout(1500)
-    film.shot(4, "All results, tables and charts are in the Studio")
+    film.shot(4.5, "The answer comes first")
+    film.press(drivers, "Go deeper")
+    page.get_by_text("Policies that drive the change").wait_for()
+    page.wait_for_timeout(2500)
+    film.shot(4.5, "Down to the policy")
+    page.mouse.wheel(0, -9999)
+    page.wait_for_timeout(800)
+    film.press(page.get_by_role("button", name="Audit workbook").last, "Check it in Excel")
+    page.get_by_text("The first ones").wait_for()
+    page.wait_for_timeout(1500)
+    film.shot(4, "Up to 50 policies, in live formulas")
     film.save(out / "demo.gif")
 
 
@@ -112,7 +106,7 @@ def main() -> int:
             browser = player.chromium.launch(channel=args.browser)
             page = browser.new_page(viewport={"width": SIZE[0], "height": SIZE[1]})
             home = Path(folder) / "avk-studio"
-            with studio(home, free_port(None), assistant=True, say=print) as (_, client):
+            with studio(home, free_port(None), assistant=False, say=print) as (_, client):
                 prepare_demo(client, 1000, print)
                 record(page, client.base, client.key(), args.out)
             browser.close()

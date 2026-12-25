@@ -1,7 +1,7 @@
 # AVK beside other tools
 
 Use this page to see whether another tool fits you better. It uses only what each project or vendor
-says on its own public pages, read on 24 December 2026. "Not stated" means that those pages did not
+says on its own public pages, read on 24 December and checked again on 25 December 2026. "Not stated" means that those pages did not
 say it, not that the tool lacks it. Nothing here was measured against another tool.
 
 Found a mistake, or a page that changed?
@@ -25,7 +25,7 @@ Found a mistake, or a page that changed?
 | Licence | Apache 2.0 | MIT | LGPL 3.0 | MIT | MIT for the packages whose licence is listed |
 | Language | Python | Python | Python | Python | Julia |
 | Public since | November 2026 | January 2018 | "In continuous development since 2017" | Not stated | Not stated |
-| What you get | A valuation tool with ready products | Model libraries built on modelx | A general modelling system | A framework and an empty model | A family of packages |
+| What you get | A valuation tool with ready products | Model libraries, some built on modelx | A general modelling system | A framework that writes the files of a new model | A family of packages |
 | Models included | Term, three riders, credit life, unit-linked, participating, savings, two annuities, universal life | Among others: basic life, annuity, savings, IFRS 17, economic curves, assets, and models for several countries | A term life and an option pricing example | None named | Life contingencies, mortality tables, yield curves, short-rate models, experience analysis |
 | How you write a formula | A Python method in a component | A Python function in modelx | A Python function, "spreadsheet-like" | A Python function of time | Calls to Julia functions |
 | Screen | In the browser | Spyder plug-in | Spyder plug-in | Graph of the model | Not stated |
@@ -51,7 +51,7 @@ calculation and each open fault.
 | Large runs | CPU and GPU, on premises or cloud | Managed cloud and pay-per-use compute | Cloud service | One computer |
 | Controls | Audit trail, version control, role-based access | "Integrated governance, controlled access", SOC reports | Operations team, 24/7 monitoring | A record of each run and approvals in files, for one user at a time |
 | Support | Professional services, training | Specialists, training, documentation | Consultants and operations team | Community issues on GitHub. No contract |
-| Price | On request | Not stated | Not stated | Free |
+| Price | "Reach out for pricing details" | Not stated | Not stated | Free |
 | Formulas | "Transparent open code" | Custom coding through formula tables | Can be customised | All open source |
 
 **Where they are ahead of AVK:** almost everywhere a company needs more than a calculation. They cover

@@ -3,9 +3,9 @@
 **Value life insurance books on your own computer, change an assumption, and see what moved and
 why, down to the formula and the policy.**
 
-![A question to Valuation Studio, the approval of the run, the answer, and the results](docs/images/demo.gif)
+![A question to Valuation Studio, the answer, the policies behind it, and the way to an Excel workbook](docs/images/demo.gif)
 
-*An invented book, with the assistant installed and no AI model connected. Waiting times are cut.*
+*An invented book, straight after the command below. No AI model is involved. Waiting times are cut.*
 
 ## Start
 
@@ -23,8 +23,8 @@ fails, see [getting started](docs/getting-started.md).
 
 ## Three things to try
 
-1. **See what an assumption does.** In **Results**, open *Demo valuation with higher mortality* and
-   see how far 15% more deaths move each result: the gross reserve per policy rises by 22%.
+1. **Ask a question.** On **Home**, type *what if deaths go up by 15%* and press **Go**. AVK values
+   the book again and shows what changed. **See which policies drive it** goes down to the policy.
 2. **Change something yourself.** Press **Edit and rerun**, change the valuation date or a rate,
    then **Check and run**. **Compare** shows both runs side by side.
 3. **Check it in Excel.** Open **Audit workbook** and choose a few policies. You get a workbook that
