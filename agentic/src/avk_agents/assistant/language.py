@@ -107,7 +107,7 @@ RULED_OUT = re.compile(
     # "lapses do not change", "lapses stay the same"
     r"\b[\w-]+(?: rates?)? (?:(?:do|does|did|should|must)(?: not|n't)"
     r" (?:chang|mov|budg|ris|fall)\w*"
-    rf"|(?:stay|remain|is|are|be|held|kept)s? {_SAME}\b)|"
+    rf"|(?:stay|remain|is|are|be|held|kept)s? {_SAME}\b|stays?(?= and\b| but\b|,|$))|"
     r"\b(?:but |and )?(?:(?:do|does|did|should|would|must|please do) not|\w+n't|never|not"
     r"|without|no|except(?:ing)?(?: for)?|excluding|exclude|apart from|other than|rather than"
     r"|instead of|unless"
@@ -454,7 +454,8 @@ CUES: tuple[tuple[str, int, str, str], ...] = (
      r"|\bby hand\b|\blive formulas?\b"),
     ("propose_demo", SURE, "", r"\b(?:make|create|generate|start|try|use|value|run|need|want"
      r"|set up|load|with)\b"
-     r".*\b(?:demo|sample|example|invented|dummy|test) ?(?:data|book|policies|portfolio)?\b(?!-\d)"
+     r".*\b(?:demo|sample|example|invented|dummy|made[- ]up|test)"
+     r" ?(?:data|book|policies|portfolio)?\b(?!-\d)"
      r"|\b(?:show|see|give)(?: me)? (?:an?|some|the) (?:demo|sample|example)\b"
      r"|^(?:demo|sample|example|test|dummy)(?: \w+)?(?: (?:book|data|policies|portfolio))?$"
      r"|\b(?:don't|do not|haven't|have no|no|without|not) (?:have |got )*(?:any |my |our |own "

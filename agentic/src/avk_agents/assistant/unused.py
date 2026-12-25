@@ -76,7 +76,7 @@ AGAIN = re.compile(r"\bas (?:many|much|high)\b.*\bagain\b|\bmore again\b")
 # Words such as "up" and "more" that say nothing about an assumption here.
 NOT_A_WAY = re.compile(
     r"(?<=%) on\b"
-    r"|\b(?:break|broken|write|written|set|show|pull|come|go) (?:it |this |that )?(?:up|down)\b"
+    r"|\b(?:break|broken|write|written|set|show|pull) (?:it |this |that )?(?:up|down)\b"
     r"|\bup to\b|\bmore (?:detail\w*|about|information|on)\b|\b(?:tell|show) me more\b"
     r"|\brun-?off\b|\badd(?:ing)? (?:to|up)\b|\bwhich is (?:better|worse)\b"
 )
@@ -166,8 +166,8 @@ SMALL = set(
 # Words of one tool that say nothing against another.
 SHARED = set(
     "age aged ages already behind bring brings build builds built curve curves explain file files "
-    "future gone investment movement movements since stress stresses stressed summarise summarize table "
-    "tables walk walks".split()
+    "future gone investment movement movements since stress stresses stressed summarise summarize "
+    "table tables walk walks".split()
 )
 TOOL_WORDS = {
     tool: {
@@ -383,6 +383,10 @@ def _ruled_out(
         if others and codes and not others & codes and not _families(words):
             continue  # "for unit linked, not term"
         named, rest = _families(words), words
+        against = [up for way, up in ((UP, True), (DOWN, False)) if way.search(words)]
+        if given and against and not named and not NUMBER.search(words):
+            if all(_up(change) not in against for change in given):
+                continue  # "not going down, going up 6%"
         for family in named:
             rest = re.sub(changes.ALIASES[family], " ", rest)
         if named and not named & used:  # "not 5% more expenses"
@@ -489,6 +493,10 @@ def _undirected(said: str) -> Iterator[str]:
             yield match[0] + (unit[0] if unit else "")
 
 
+def changes_nothing(asks: Sequence[Ask]) -> bool:
+    return not any(tool.startswith("propose_") or tool in LOOKS_BACK for tool, _ in asks)
+
+
 def left_out(
     text: str,
     asks: Sequence[Ask],
@@ -553,8 +561,10 @@ def left_out(
     asks_for_change = bool(_families(said)) and bool(UP.search(said) or DOWN.search(said))
     (left.words if starts or asks_for_change else left.noted).extend(amounts)
     left.words += [match[0] for match in FRACTION.finditer(said)]
-    if any(tool == "describe_run" for tool, _ in asks) and re.search(r"\bwhen\b", said):
-        left.words.append("when")
+    if any(tool == "describe_run" for tool, _ in asks):
+        left.words += re.findall(r"\b(?:when|where)\b", said)
+    if (runs := re.search(r"\b2 (?:\w+ )?runs\b", said)) and changes_nothing(asks):
+        left.words.append(runs[0])  # what is shown is of one run
 
     if changing:
         # Expenses mix amounts and shares, so points on them have no meaning.

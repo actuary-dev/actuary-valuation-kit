@@ -1,5 +1,7 @@
-# Written after the last change to the parser, saved before the first score, scored once, and never
-# used to change it. When the parser changes, write new ones. Form as in traps.yaml.
+# Written after the parser was finished, saved before the first score, and scored once: 26 of 40
+# right, 11 asked back, 3 wrong. The three showed another screen than the one meant; no wrong change
+# was proposed. Their causes are corrected since, so write new ones before quoting a score again.
+# Form as in traps.yaml.
 
 # A valuation manager
 - {say: "Please run credit life with claims from death 12% above today", trap: by, tool: propose_run, with: {product: CREDIT_LIFE, changes: [{assumption: mortality, multiply_by: 1.12}]}, wrong: {product: CREDIT_LIFE, changes: [{assumption: mortality, multiply_by: 0.12}]}}
