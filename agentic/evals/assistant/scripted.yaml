@@ -1,0 +1,156 @@
+# Ten conversations with a scripted model, saved before the first score, which was 26 of 28 turns
+# right, 2 asked back without need, 0 wrong and 0 left without an answer. Both causes are corrected
+# since, so write new ones before quoting a score again. `model` is what the model
+# answers in turn: text, or a tool with its arguments. Good, careless, silent and failing models
+# are mixed. `want` is what the person must end up with: the changes of the one proposal shown
+# ({} is a run without changes), `ask` (no proposal, a reason and answers to press), or `answer`
+# (words or a card, no proposal). `approve` says what the model does after the approval, and
+# `then` the tools that must have been used by the end. Scored by tests/assistant/test_scripted.py.
+
+- name: several things at once, by a careful model
+  turns:
+    - say: "Run term with 10% more deaths, then show me what moved"
+      model: [{propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}]}}]
+      want: [{assumption: mortality, multiply_by: 1.1}]
+      approve: [{explain_movement: {}}, "Deaths moved it."]
+      then: [explain_movement]
+    - say: "and which policies are behind that?"
+      model: [{largest_policies: {}}, "These are the largest."]
+      want: answer
+    - say: "now 20% instead, and after that write it up for my manager"
+      model: [{propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.2}]}}]
+      want: [{assumption: mortality, multiply_by: 1.2}]
+      approve: [{propose_report: {}}]
+      then: [propose_report]
+
+- name: the model forgets the second half
+  turns:
+    - say: "Please value term as it is. When that is done, compare it with the run before."
+      model: [{propose_run: {product: TERM}}]
+      want: []
+      approve: ["The run is finished."]
+      then: [compare_runs]
+    - say: "lapses down 10%, next show the largest policies, finally write a report"
+      model: [{propose_run: {product: TERM, changes: [{assumption: lapse, multiply_by: 0.9}]}}]
+      want: [{assumption: lapse, multiply_by: 0.9}]
+      approve: ["Done."]
+      then: [largest_policies, propose_report]
+
+- name: a model that drops half of a change
+  turns:
+    - say: "Deaths up 10% and expenses up 5% on term, then compare with the base"
+      model:
+        - {propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}]}}
+        - {propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: expense, multiply_by: 1.05}]}}
+      want: [{assumption: mortality, multiply_by: 1.1}, {assumption: expense, multiply_by: 1.05}]
+      approve: [{compare_runs: {}}, "Profit is lower."]
+      then: [compare_runs]
+    - say: "without the expenses"
+      model:
+        - {propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: expense, multiply_by: 1.05}]}}
+        - "I have set that up for you."
+      want: ask
+    - say: "just the deaths"
+      model: [{propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}]}}]
+      want: [{assumption: mortality, multiply_by: 1.1}]
+
+- name: a model that promises and does nothing
+  turns:
+    - say: "Can you run term with lapses 25% higher?"
+      model: ["Of course, I am on it."]
+      want: ask
+    - say: "Lapses up 25% for term"
+      model: [{propose_run: {product: TERM, changes: [{assumption: lapse, multiply_by: 1.25}]}}]
+      want: [{assumption: lapse, multiply_by: 1.25}]
+      approve: [""]
+    - say: "what does that mean for the reserve"
+      model: [{compare_runs: {measure: reserve}}, ""]
+      want: answer
+
+- name: a model that invents
+  turns:
+    - say: "what if more people die"
+      model:
+        - {propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.15}]}}
+        - {propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.2}]}}
+      want: ask
+    - say: "15%"
+      model: [{propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.15}]}}]
+      want: [{assumption: mortality, multiply_by: 1.15}]
+    - say: "fewer, not more"
+      model:
+        - {propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.15}]}}
+        - {propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 0.85}]}}
+      want: [{assumption: mortality, multiply_by: 0.85}]
+    - say: "and discount rates one point lower as well"
+      model: [{propose_run: {product: TERM, changes: [{assumption: interest, add: -0.01}]}}, "Shall I keep the deaths too?"]
+      want: ask
+
+- name: a list from an email
+  turns:
+    - say: "Hi, could you:\n1. value term\n2. compare it with the previous run\n3. draft a short report for the board"
+      model: [{propose_run: {product: TERM}}]
+      want: []
+      approve: [{compare_runs: {}}, {propose_report: {audience: the board}}]
+      then: [compare_runs, propose_report]
+    - say: "- deaths up 10%\n- lapses up 10%\nboth in one run please"
+      model: [{propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 1.1}]}}]
+      want: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 1.1}]
+
+- name: a model that breaks
+  turns:
+    - say: "expenses up 10% on term, then compare"
+      model: [{propose_run: {product: TERM, changes: [{assumption: expense, multiply_by: 1.01}]}}, error]
+      want: ask
+    - say: "expenses up 10% on term, then compare"
+      model: [error]
+      want: [{assumption: expense, multiply_by: 1.1}]
+    - say: "expenses up 10% on term, then compare the two runs"
+      model: [{propose_run: {product: TERM, changes: [{assumption: expense, multiply_by: 1.1}]}}]
+      want: [{assumption: expense, multiply_by: 1.1}]
+      approve: [error]
+      then: [compare_runs]
+
+- name: a model that proposes too little for a limit
+  turns:
+    - say: "raise deaths by 10% for women only and then tell me who is hit hardest"
+      model:
+        - {propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1}]}}
+        - {propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1, column: female}]}}
+      want: [{assumption: mortality, multiply_by: 1.1, column: female}]
+      approve: [{largest_policies: {}}, "These policies."]
+      then: [largest_policies]
+    - say: "same for men"
+      model: [{propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.1, column: female}]}}, "Here you go."]
+      want: ask
+
+- name: words around the request
+  turns:
+    - say: "My boss needs this today. Value term with deaths 5% higher. Then compare the two, thanks!"
+      model: [{propose_run: {product: TERM, changes: [{assumption: mortality, multiply_by: 1.05}]}}]
+      want: [{assumption: mortality, multiply_by: 1.05}]
+      approve: [{compare_runs: {}}, "Lower profit."]
+      then: [compare_runs]
+    - say: "Value term again, but leave expenses alone, then explain the difference"
+      model: [{propose_run: {product: TERM}}]
+      want: []
+      approve: ["All done."]
+      then: [explain_movement]
+    - say: "ok stop"
+      model: [{propose_run: {product: TERM}}, ""]
+      want: ask
+
+- name: later parts with their own numbers
+  turns:
+    - say: "Value term, then run it again with 10% more lapses"
+      model: [{propose_run: {product: TERM}}]
+      want: []
+      approve: [{propose_run: {product: TERM, changes: [{assumption: lapse, multiply_by: 1.1}]}}]
+    - say: "Value term, then show the 5 largest policies"
+      model: [{propose_run: {product: TERM}}]
+      want: []
+      approve: [{largest_policies: {count: 5}}, "Here they are."]
+      then: [largest_policies]
+    - say: "Value term at 4%, then show the largest policies"
+      model: [{propose_run: {product: TERM}}, {propose_run: {product: TERM}}]
+      want: ask
