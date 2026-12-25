@@ -130,7 +130,7 @@ def book_currency(report: CheckReport) -> str | None:
             f"Policy data must have one Currency per product, but has {' and '.join(values)}. "
             "Split the book by Currency."
         )
-    actual = values[0]
+    actual: str = values[0]
     if declared and actual != declared:
         key = "Technical_Provisions.Currency" if technical else "Currency"
         raise ConfigError(
