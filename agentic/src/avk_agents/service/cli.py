@@ -190,7 +190,6 @@ async def ask_async(
     *,
     yes: bool,
     external: bool,
-    max_decisions: int = 12,
     selection: RunSelection | None = None,
 ) -> ThreadView:
     from .threads import ThreadManager
@@ -206,7 +205,7 @@ async def ask_async(
             AskRequest(question=question, tags=tags, selection=selection), requester
         )
         summary = await manager.wait(summary.thread_id)
-        for _ in range(max_decisions):
+        for _ in range(12):  # enough decisions for one question
             if summary.status != "awaiting_human" or not yes:
                 break
             view = await manager.view(summary.thread_id, requester.role)

@@ -81,17 +81,6 @@ function AuditBody({ detail }: { detail: RunDetail }) {
   const selected = new Set(picked);
   const valuation = detail.run.run_type === "Valuation" || detail.run.run_type === "Sensitivities";
 
-  const toggle = (key: string, rows?: string[]) => {
-    const next = new Set(picked);
-    for (const item of rows ?? [key]) {
-      if (item.startsWith("-")) next.delete(item.slice(1));
-      else if (rows) next.add(item);
-      else if (next.has(item)) next.delete(item);
-      else next.add(item);
-    }
-    setPicked(Array.from(next).slice(0, LIMIT));
-  };
-
   const generate = useMutation({
     mutationFn: () =>
       post<AuditRecord>(`/api/runs/${detail.run.id}/audit`, {
@@ -190,7 +179,7 @@ function AuditBody({ detail }: { detail: RunDetail }) {
                 </div>
               </div>
               {page.error && <div className="p-3"><Unread what="The policies" error={page.error} retry={page.refetch} busy={page.isFetching} /></div>}
-              {file ? <DataGrid what="policies" page={page.data} state={grid} onState={setGrid} loading={page.isFetching} selectable selected={selected} onToggle={toggle} keyColumn="Policy_Number" height="42vh" /> : <Notice className="m-3">This run wrote no policy results for {productLabel(product)}. Use First ones instead.</Notice>}
+              {file ? <DataGrid what="policies" page={page.data} state={grid} onState={setGrid} loading={page.isFetching} selectable selected={selected} onSelect={(keys) => setPicked(keys.slice(0, LIMIT))} keyColumn="Policy_Number" height="42vh" /> : <Notice className="m-3">This run wrote no policy results for {productLabel(product)}. Use First ones instead.</Notice>}
             </>
           )}
         </Card>
