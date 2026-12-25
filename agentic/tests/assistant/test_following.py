@@ -9,6 +9,7 @@ import pytest
 
 from avk_agents.assistant import scoring, understood
 from avk_agents.assistant.hearing import hear, held_back
+from avk_agents.assistant.parts import check
 
 from .conftest import FakeStudio, Talk, of, said
 from .test_conversation import live, proposal
@@ -101,7 +102,7 @@ def test_the_same_policies_are_not_the_same_changes(text: str) -> None:
     past = [run(DEATHS, product="CREDIT_LIFE")]
     asks = hear(text, KNOWN, past).asks
     assert asks[0] == ("propose_run", {"product": "TERM"})
-    assert held_back(text, asks, KNOWN, {}, past, True, "deaths up 10%") is None
+    assert check(text, asks[:1], KNOWN, {}, past, True, "deaths up 10%")[0] is None
 
 
 def test_the_same_changes_on_the_same_policies_are_kept() -> None:
