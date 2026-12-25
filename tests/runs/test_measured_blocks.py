@@ -6,8 +6,9 @@ import time
 import numpy as np
 import pytest
 
-from avk.model.measures.reductions import nansum, pv, quadratic
-from avk.runs.blocks import side_by_side
+from avk.model.measures.reductions import add_policies, finite, nansum, pv, quadratic
+from avk.model.measures.stress import immediate, revaluation
+from avk.runs.blocks import parts, side_by_side
 
 
 def _one_month_at_a_time(cashflow, rates, start):
@@ -81,3 +82,39 @@ def test_the_first_failing_block_is_the_one_reported():
 
     with pytest.raises(ValueError, match="^1$"):
         list(side_by_side(work, range(4), 4))
+
+
+def _awkward(seed):
+    """Amounts with undefined and infinite cells and zeros of both signs."""
+    r = np.random.default_rng(seed)
+    values = r.normal(size=(300, 40)) * 1e5
+    for special in (np.nan, 0.0, -0.0):
+        values[r.random(values.shape) < 0.15] = special
+    values[:, 7], values[:, 8] = np.nan, -0.0
+    values[0, :2] = np.inf, -np.inf
+    return values
+
+
+def _same_bits(actual, expected):
+    np.testing.assert_array_equal(actual, expected)
+    defined = ~np.isnan(expected)
+    np.testing.assert_array_equal(np.signbit(actual[defined]), np.signbit(expected[defined]))
+
+
+def test_a_sum_carried_from_part_to_part_has_the_bits_of_the_whole_block():
+    values = _awkward(1)
+    total = None
+    for lo, hi in parts(0, len(values)):
+        total = add_policies(values[lo:hi], total)
+    assert len(parts(0, len(values))) == 3
+    _same_bits(total, np.nansum(values, axis=0))
+
+
+def test_capital_strains_have_the_bits_of_the_written_formulas():
+    value, base, lives = _awkward(2), _awkward(3), np.abs(np.nan_to_num(_awkward(4)))
+    _same_bits(finite(value), np.nan_to_num(value))
+    with np.errstate(over="ignore"):
+        shocked = np.maximum(np.nan_to_num(value) - np.nan_to_num(base), 0.0) * lives
+        at_once = 0.4 * np.maximum(value - np.nan_to_num(base), 0.0) * lives
+    _same_bits(revaluation(base, value, lives), shocked)
+    _same_bits(immediate(value, base, lives, 0.4), at_once)

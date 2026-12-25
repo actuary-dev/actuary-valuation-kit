@@ -6,6 +6,7 @@ in the same order, so the additions have the same bits.
 """
 
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from typing import Any
 
@@ -24,6 +25,7 @@ from avk.products.unit_linked.illustration import (
 )
 
 Array = npt.NDArray[np.float64]
+PART = 128  # policies rolled together on one thread
 RATES = ("pac_rate", "admin", "loyalty_rate", "booster_rate", "riy_cap")
 
 
@@ -200,7 +202,7 @@ def residual_additions(frame: pl.DataFrame, tables: Mapping[str, Table], gross: 
             wanted[rows, y - 1] = np.sum(instalment[rows, None] * grown_by, axis=1)
 
     result = np.zeros((frame.height, years))
-    _compiled()(
+    whole_book = (
         instalment,
         due,
         (~needs_all[:, None] | full) & loyal[:, None] & (year >= loyalty_start[:, None]),
@@ -219,4 +221,17 @@ def residual_additions(frame: pl.DataFrame, tables: Mapping[str, Table], gross: 
         wanted,
         result,
     )
+    roll = _compiled()
+
+    def roll_part(first: int) -> None:
+        roll(
+            *(
+                each[first : first + PART] if isinstance(each, np.ndarray) else each
+                for each in whole_book
+            )
+        )
+
+    # Each policy is its own, so the parts run side by side.
+    with ThreadPoolExecutor(int(numba.get_num_threads())) as pool:  # type: ignore[no-untyped-call]
+        list(pool.map(roll_part, range(0, frame.height, PART)))
     return result

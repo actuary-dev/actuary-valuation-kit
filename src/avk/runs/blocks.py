@@ -25,3 +25,14 @@ def side_by_side[Item, Result](
         finally:
             for future in waiting:
                 future.cancel()
+
+
+# Policies measured together inside a logical block. Small enough that a grid's memory is
+# reused instead of requested from the system each time. Never changes a number: measures are
+# per policy, and sums run on from part to part.
+PART = 128
+
+
+def parts(first: int, stop: int, size: int = PART) -> list[tuple[int, int]]:
+    """`[first, stop)` in consecutive ranges of at most `size`."""
+    return [(lo, min(lo + size, stop)) for lo in range(first, stop, size)]

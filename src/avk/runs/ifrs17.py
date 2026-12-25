@@ -18,14 +18,14 @@ from avk.model.executor import Batch, OutputRequest, project
 from avk.model.kernel import Kernel
 from avk.model.measures.ifrs17 import measurement, recognition
 from avk.model.measures.ifrs17_rollforward import period_service
-from avk.model.measures.reductions import nansum
+from avk.model.measures.reductions import add_policies, nansum
 from avk.model.measures.stress import Array, combine, cost_and_pv, operational
 from avk.outputs.names import file_name, output_name, with_column_names
 from avk.outputs.schema import CALENDAR, POLICY, STEP, OutputSchema
 from avk.outputs.sinks import CsvSink
 from avk.outputs.writers import write_aggregate, write_per_policy_month, write_seriatim
 from avk.products.registry import ProductFactory
-from avk.runs.blocks import side_by_side
+from avk.runs.blocks import PART, parts, side_by_side
 from avk.runs.capital_settings import CapitalSettings, capital_settings, discount_curve
 from avk.runs.cases import Case, case_parameters, case_report, currency_note, load_cases
 from avk.runs.check import CheckReport, _check_single, check, check_decrements, run_factory
@@ -563,12 +563,10 @@ def _assess(
             diagnostics.mkdir(parents=True, exist_ok=True)
             diagnostic_stream = stack.enter_context(CsvSink(diagnostics).open_stream("ifrs17"))
 
-        def evaluate(
-            block: tuple[int, int, dict[str, Array], dict[str, Array]],
-        ) -> tuple[pl.DataFrame, dict[str, Array], tuple[dict[str, Array], ...]]:
-            """One logical block: its policy table, each measure's sum over policies, and,
-            only where they are written out, its measures, capital and rates."""
-            lo, hi, grid, stressed = block
+        def measure(
+            lo: int, hi: int, grid: dict[str, Array], stressed: dict[str, Array]
+        ) -> tuple[pl.DataFrame, dict[str, Array], dict[str, Array], dict[str, Array]]:
+            """The policy table, measures, capital and rates of policies `[lo, hi)`."""
             current, locked = curves(report, settings, grid, lo, hi)
             measured = measurement(grid, current, locked, settings.ra_ratio, settings.ri_ratio)
             risks = {}
@@ -647,12 +645,30 @@ def _assess(
                     )
                 )
             frame = pl.DataFrame({"Policy_Number": ids, **policy})
-            sums = (
-                {name: nansum(value, axis=0) for name, value in measured.items()} if schema else {}
-            )
-            if stream is None and diagnostic_stream is None:
-                return frame, sums, ()
-            return frame, sums, (measured, risks, {"current": current, "locked": locked})
+            return frame, measured, risks, {"current": current, "locked": locked}
+
+        whole = stream is not None or diagnostic_stream is not None
+
+        def evaluate(
+            block: tuple[int, int, dict[str, Array], dict[str, Array]],
+        ) -> tuple[pl.DataFrame, dict[str, Array], tuple[dict[str, Array], ...]]:
+            """One logical block: its policy table, each measure's sum over policies, and,
+            only where they are written out, its measures, capital and rates."""
+            lo, hi, grid, stressed = block
+            frames: list[pl.DataFrame] = []
+            sums: dict[str, Array] = {}
+            kept: tuple[dict[str, Array], ...] = ()
+            for start, stop in parts(lo, hi, BLOCK if whole else PART):
+                frame, measured, *rest = measure(
+                    start, stop, _rows(grid, lo, start, stop), _rows(stressed, lo, start, stop)
+                )
+                frames.append(frame)
+                if schema:
+                    for name, value in measured.items():
+                        sums[name] = add_policies(value, sums.get(name))
+                if whole:
+                    kept = (measured, *rest)
+            return pl.concat(frames, rechunk=True), sums, kept
 
         def record(
             lo: int,

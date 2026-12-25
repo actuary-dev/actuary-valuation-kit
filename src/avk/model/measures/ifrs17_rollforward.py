@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from avk.model.measures.stress import Array
+from avk.model.measures.reductions import Array, finite
 
 # The ordered movement steps of every rolled balance: the opening balance, the movements in
 # the order they are applied, and the closing balance.
@@ -42,20 +42,20 @@ def period_service(
     rates = np.broadcast_to(locked, coverage.shape)[:, 1 : months + 1]
     start = np.cumprod((1 + rates)[:, ::-1], axis=1)[:, ::-1]
     end = np.concatenate([start[:, 1:], np.ones((count, 1))], axis=1)
-    lives = np.nan_to_num(inforce[:, : months + 1])
+    lives = finite(inforce[:, : months + 1])
     survival = np.divide(lives, lives[:, :1], out=np.zeros_like(lives), where=lives[:, :1] > 0)
     alive, last = survival[:, 1:], survival[:, months:]
-    cover = np.nan_to_num(coverage[:, 1 : months + 1])
+    cover = finite(coverage[:, 1 : months + 1])
     per_life = np.divide(cover, alive, out=np.zeros_like(cover), where=alive > 0)
     leaving = 1.0 - last
     # A contract the projection cannot lose still left: assume exits spread evenly.
     even = np.broadcast_to(1.0 - np.arange(1, months + 1) / months, alive.shape)
     weights = np.divide(alive - last, leaving, out=even.copy(), where=leaving > 1e-12)
     released = (
-        np.sum(np.nan_to_num(outflows_end[:, 1 : months + 1]) * end, axis=1)
-        + np.sum(np.nan_to_num(outflows_start[:, 1 : months + 1]) * start, axis=1)
-        + np.nan_to_num(ra[:, 0]) * start[:, 0]
-        - np.nan_to_num(ra[:, months])
+        np.sum(finite(outflows_end[:, 1 : months + 1]) * end, axis=1)
+        + np.sum(finite(outflows_start[:, 1 : months + 1]) * start, axis=1)
+        + finite(ra[:, 0]) * start[:, 0]
+        - finite(ra[:, months])
     )
     return {
         "survivor_coverage_units": np.sum(per_life * end, axis=1),

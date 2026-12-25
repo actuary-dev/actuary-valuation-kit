@@ -15,7 +15,7 @@ from avk.model.data import ModelPoints
 from avk.model.emit.common import BLOCK
 from avk.model.executor import Batch, KernelInputs, OutputRequest, project
 from avk.model.kernel import Kernel
-from avk.model.measures.reductions import nansum
+from avk.model.measures.reductions import add_policies
 from avk.model.measures.stress import (
     Array,
     combine,
@@ -27,7 +27,7 @@ from avk.outputs.names import file_name, output_name
 from avk.outputs.sinks import CsvSink
 from avk.products.diagnostics import ProjectionRecorder
 from avk.products.registry import ProductFactory
-from avk.runs.blocks import side_by_side
+from avk.runs.blocks import PART, parts, side_by_side
 from avk.runs.capital_settings import CapitalSettings, discount_curve
 from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, check, run_factory
@@ -424,9 +424,9 @@ class StressCapital(RunType):
 
         def measure(
             grid: dict[str, Array], shocked: dict[str, Array]
-        ) -> tuple[dict[str, Array], dict[str, Array], list[Array], list[Array]]:
-            """One logical block: capital by risk, the combined measures, and each one's sum
-            over policies. The grids themselves are kept for diagnostics only."""
+        ) -> tuple[dict[str, Array], dict[str, Array], list[Array]]:
+            """Capital by risk, the combined measures, and the premiums and best estimate
+            that only the portfolio needs."""
             inforce = grid["lives_end"]
             if code.endswith("_RIDER"):
                 inforce = inforce + grid["maturities"] + grid.get("claim_stock", 0.0)
@@ -442,7 +442,7 @@ class StressCapital(RunType):
             by_module = stress_modules(capital, modules)
             capital.update({f"module_{name}": value for name, value in by_module.items()})
             measured: dict[str, Array] = {}
-            sums: list[Array] = []
+            portfolio: list[Array] = []
             if settings is not None:
                 bel = -grid["bel"] if factory.capital_bel_sign == -1 else grid["bel"]
                 if settings.aggregation == "policy":
@@ -464,15 +464,40 @@ class StressCapital(RunType):
                         cost_and_pv(measured["total"], rates, settings.rate, settings.loading)
                     )
                 else:
-                    sums = [nansum(grid["premium_income"], axis=0), nansum(bel, axis=0)]
-            # Undefined (0/0) expired-policy tails stay NaN in the policy grids, as in the old
-            # model, and every reduction skips them. Those months carry no in-force, so the
-            # skipped cells hold no capital under either aggregation method.
-            by_month = [nansum(v, axis=0) for v in (*capital.values(), *measured.values())]
-            if diagnostic is None:
-                capital = {risk: values[:, step, None].copy() for risk, values in capital.items()}
-                measured = {name: values[:, step, None].copy() for name, values in measured.items()}
-            return capital, measured, by_month, sums
+                    portfolio = [grid["premium_income"], bel]
+            return capital, measured, portfolio
+
+        def evaluate(
+            block: tuple[dict[str, Array], dict[str, Array]],
+        ) -> tuple[dict[str, Array], dict[str, Array], list[Array], list[Array]]:
+            """One logical block: its capital and measures (every month for diagnostics, else
+            the capital month), and each one's sum over policies."""
+            grid, shocked = block
+            kept: list[tuple[dict[str, Array], dict[str, Array]]] = []
+            by_month: list[Array | None] = []
+            columns = 0
+            for lo, hi in parts(0, len(grid["lives_end"]), PART if diagnostic is None else BLOCK):
+                capital, measured, portfolio = measure(
+                    {name: values[lo:hi] for name, values in grid.items()},
+                    {name: values[lo:hi] for name, values in shocked.items()},
+                )
+                columns = len(capital) + len(measured)
+                # Undefined (0/0) expired-policy tails stay NaN in the policy grids, as in the
+                # old model, and every reduction skips them. Those months carry no in-force, so
+                # the skipped cells hold no capital under either aggregation method.
+                values = (*capital.values(), *measured.values(), *portfolio)
+                by_month = by_month or [None] * len(values)
+                by_month = [add_policies(v, t) for v, t in zip(values, by_month, strict=True)]
+                if diagnostic is None:
+                    capital = {k: v[:, step, None].copy() for k, v in capital.items()}
+                    measured = {k: v[:, step, None].copy() for k, v in measured.items()}
+                kept.append((capital, measured))
+            joined = [
+                {name: np.concatenate([part[k][name] for part in kept]) for name in kept[0][k]}
+                for k in (0, 1)
+            ]
+            totals = [total for total in by_month if total is not None]
+            return joined[0], joined[1], totals[:columns], totals[columns:]
 
         at = step if diagnostic is not None else 0
         # A logical block is invariant to physical Batch_Size. Never keep whole-book grids:
@@ -508,7 +533,7 @@ class StressCapital(RunType):
             ]
             with stage("measurement"):
                 for k, (capital, measured, by_month, sums) in enumerate(
-                    side_by_side(lambda block: measure(*block), blocks, workers)
+                    side_by_side(evaluate, blocks, workers)
                 ):
                     lo = start + k * BLOCK
                     if sums:

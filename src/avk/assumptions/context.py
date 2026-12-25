@@ -1,13 +1,16 @@
 """Build exactly the manifest's assumptions once per run, with shared table validation."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, field
 from datetime import date
+from functools import partial
 from types import MappingProxyType
 from typing import Any, Literal, Self
 
+import polars as pl
 from pydantic import ConfigDict, ValidationError, model_validator
 
 from avk.assumptions.models import (
@@ -188,6 +191,7 @@ class AssumptionContext(FrozenSpec):
         return self
 
 
+LOADERS = 4  # tables validated at a time
 _SHARED: ContextVar[dict[Any, TabularAssumption] | None] = ContextVar(
     "avk_shared_tables", default=None
 )
@@ -204,13 +208,21 @@ def shared_tables() -> Iterator[None]:
         _SHARED.reset(token)
 
 
+def _format(binding: AssumptionBinding, inputs: ResolvedInputs) -> str:
+    return (
+        inputs.location(binding.logical_name).format
+        or binding.format_name
+        or inputs.format_of(binding.logical_name)
+    )
+
+
 def _load(
     spec: AssumptionSpec,
     binding: AssumptionBinding,
     inputs: ResolvedInputs,
     config: PreparationConfig,
+    frame: pl.DataFrame,
 ) -> TabularAssumption:
-    frame = inputs.read(binding.logical_name)
     rule = Axis("binding", "int", 0, 0, binding.below, binding.above, (), None)
     fmt = FormatSpec(
         binding.logical_name,
@@ -222,11 +234,7 @@ def _load(
         binding.units,
         binding.optional_columns,
     )
-    selected_format = (
-        inputs.location(binding.logical_name).format
-        or binding.format_name
-        or inputs.format_of(binding.logical_name)
-    )
+    selected_format = _format(binding, inputs)
     fields: dict[str, Any] = {
         "kind": binding.kind,
         "units": binding.units,
@@ -252,11 +260,20 @@ def _load(
 
 
 def _cached(
-    spec: AssumptionSpec, name: str, inputs: ResolvedInputs, config: PreparationConfig
+    spec: AssumptionSpec,
+    name: str,
+    inputs: ResolvedInputs,
+    config: PreparationConfig,
+    load: Callable[[], TabularAssumption] | None = None,
 ) -> TabularAssumption:
     if name not in spec.cache:
         try:
-            spec.cache[name] = _load(spec, spec.tables[name], inputs, config)
+            if load is None:
+                binding = spec.tables[name]
+                load = partial(
+                    _load, spec, binding, inputs, config, inputs.read(binding.logical_name)
+                )
+            spec.cache[name] = load()
         except ValidationError as exc:
             raise ConfigError(f"{spec.product}: invalid assumption {name}: {exc}") from exc
     return spec.cache[name]
@@ -270,8 +287,26 @@ def load_declared(
     This is the input gate: a product's declared inputs are checked even before a formula
     reaches them. Contexts (`build_context`) then hold only what the formulas reach and reuse
     these validated objects rather than reading again.
+
+    Tables are read in order. Those in the kit's own formats are validated side by side; a
+    format plug-in keeps to this thread. The first failure in name order is the one reported,
+    as when each table is loaded in turn.
     """
-    return {name: _cached(spec, name, inputs, config) for name in sorted(spec.tables)}
+    names = sorted(spec.tables)
+    loads: dict[str, Callable[[], TabularAssumption]] = {}
+    with ThreadPoolExecutor(LOADERS, "avk-table") as pool:
+        for name in names:
+            if name in spec.cache:
+                continue
+            binding = spec.tables[name]
+            try:
+                own = _format(binding, inputs) in PUBLIC_READERS
+                frame = inputs.read(binding.logical_name)
+            except Exception:
+                break  # raised again below, after any earlier table's failure
+            load = partial(_load, spec, binding, inputs, config, frame)
+            loads[name] = pool.submit(copy_context().run, load).result if own else load
+        return {name: _cached(spec, name, inputs, config, loads.get(name)) for name in names}
 
 
 def build_context(
