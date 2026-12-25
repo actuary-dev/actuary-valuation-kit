@@ -93,13 +93,14 @@ basis, the reserve per policy and in total, and for a net premium also the premi
 | Universal life | no | benefits follow an account: a basis needs a rule for the rate credited to it |
 | Unit-linked | no | benefits follow unit funds: a basis needs a rule for fund growth and charges |
 | Participating endowment | no | benefits depend on bonuses not yet declared: a basis needs a rule for them |
-| Credit life | no | a product package cannot start from it yet |
-| Accidental death rider | no | a product package cannot start from it yet |
-| Critical illness rider | no | the same, and a claimant needs a value of their own |
-| Disability rider | no | the same, and a claimant needs a value of their own |
+| Credit life | no | the cover follows the loan and the one premium is already paid: a basis needs its own formulas for both |
+| Accidental death rider | no | the claims follow accident rates: a basis needs a setting for them |
+| Critical illness rider | no | a basis needs a setting for illness rates, and a claimant needs a value of their own |
+| Disability rider | no | a basis needs a setting for disability rates, and a claimant needs a value of their own |
 
-`new` writes the formulas of the basis. The hand figures and `checks/independent.py` are yours to add
-before `test` can pass; only a basis from the chat comes with both.
+`new` writes the formulas of the basis, a reserve worked out by hand and a second calculation, so you can
+run `avk extend test` at once. Two cases need your own figures in `checks/` first: a basis with its own
+`[benefits]`, and a product whose other formulas you change too.
 
 ### Ask for a basis in the chat
 
@@ -196,13 +197,13 @@ other people before you enable it.
 ## Limits
 
 - The builder starts from term assurance, the non-participating savings endowment or the
-  participating endowment. By hand you can also start from the deferred annuity, the immediate
-  annuity, universal life and the unit-linked product.
+  participating endowment. By hand you can start from every built-in product.
 - A new product runs in valuations and cases. One made from term assurance, with or without an added
   reserving basis, also runs stress capital, the IFRS 17 measurement and its roll-forward. Technical
   provisions do not offer new products yet.
 - The IFRS 17 files show an added basis beside the reserve held. A stress capital run writes capital
   only, so it shows no reserve on any basis.
+- A product made from a rider keeps the `Rider Option` of that rider in its policy file.
 - A roll-forward needs opening balances. Give them the code of the new product, not the code of the
   product it was made from.
 - A new kind of run cannot be added this way.
