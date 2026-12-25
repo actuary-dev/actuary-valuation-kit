@@ -25,8 +25,9 @@ export function HomeScreen() {
   const workspaces = useWorkspaces();
   const runs = useRuns();
   const list = workspaces.data?.workspaces ?? [];
-  const [another, setAnother] = useState(false);
-  const newcomer = workspaces.isSuccess && (!list.length || another);
+  // The book from which another one was asked for: as soon as the new one is open, it is asked about.
+  const [another, setAnother] = useState<string | null>(null);
+  const newcomer = workspaces.isSuccess && (!list.length || (!!another && another === workspace));
   const book = list.find((w) => w.id === workspace);
 
   if (workspaces.error && !workspaces.data) return <Unread what="Your books" error={workspaces.error} retry={workspaces.refetch} busy={workspaces.isFetching} />;
@@ -38,8 +39,8 @@ export function HomeScreen() {
           <h1 className="font-[family-name:var(--font-display)] text-[32px] leading-[1.12] font-semibold tracking-[-0.02em] text-balance @3xl/main:text-[44px]">What do you want to find out?</h1>
           {newcomer ? <Newcomer /> : <Asking book={book?.name} runs={runs.data?.runs ?? []} />}
         </div>
-        {newcomer && list.length > 0 && <div><Button variant="ghost" onClick={() => setAnother(false)}>Back to {book?.name ?? "my book"}</Button></div>}
-        {!newcomer && <Recent another={() => setAnother(true)} runs={runs.data?.runs ?? []} loading={runs.isPending} name={(id) => list.find((w) => w.id === id)?.name} />}
+        {newcomer && list.length > 0 && <div><Button variant="ghost" onClick={() => setAnother(null)}>Back to {book?.name ?? "my book"}</Button></div>}
+        {!newcomer && <Recent another={() => setAnother(workspace)} runs={runs.data?.runs ?? []} loading={runs.isPending} name={(id) => list.find((w) => w.id === id)?.name} />}
       </div>
     </div>
   );
