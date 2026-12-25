@@ -94,8 +94,12 @@ def test_one_run_is_written_up_on_its_own(talk: Talk, studio: FakeStudio) -> Non
 
 def test_an_invented_book_is_called_invented_in_its_report(talk: Talk, studio: FakeStudio) -> None:
     studio.workspaces[0]["origin"] = "demo:TERM"
+    paths = {"TERM": {"ids": ["1", "2"], "weights": [0.5, 0.5]}}
+    studio.held[BASE]["record"] = {"workload": {"policies": 1200}, "scenario_sets": paths}
     _, page = written(talk, talk.say("Write a report on this run", run_id=BASE))
     assert "Its policies and rates are invented." in words(page)
+    assert "Demo Term with 1,200 policies, valued at 31 December 2025." in words(page)
+    assert "weighted means over 2 economic paths" in words(page)
     assert "no decision about real business can rest on these figures" in words(page)
 
 

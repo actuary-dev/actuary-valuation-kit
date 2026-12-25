@@ -32,6 +32,8 @@ NICKNAMES = {
     "accidental death": "ACCIDENTAL_DEATH_RIDER",
     "non par": "NONPAR_SAVINGS",
     "savings": "NONPAR_SAVINGS",
+    "annuity": "IMMEDIATE_ANNUITY",
+    "annuities": "IMMEDIATE_ANNUITY",
 }
 AMOUNT = re.compile(
     r"(?P<sign>[+-])?\s*(?P<n>\d+(?:\.\d+)?)\s*"
@@ -368,7 +370,7 @@ def _product(text: str, products: Mapping[str, Json]) -> str | None:
     )
     plain = re.sub(r"\bthe term\b(?! (?:book|product|life|policies|run)\b)|\bterms\b", " ", plain)
     for name in sorted(names, key=len, reverse=True):
-        if re.search(rf"\b{re.escape(name)}\b", plain):
+        if re.search(rf"\b{re.escape(name)}s?\b", plain):
             return names[name]
     return None
 

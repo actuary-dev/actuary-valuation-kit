@@ -357,7 +357,9 @@ class Reporter(Comparer):
             seen, _ = await self._by_policy(first, second, product, lead)
         except NotFound:
             return (
-                f"The runs do not keep {lead.label} by policy, so it is not split here.",
+                ""
+                if story.alone
+                else f"The runs do not keep {lead.label} by policy, so it is not split here.",
                 "",
                 set(),
                 0,
@@ -456,7 +458,10 @@ class Reporter(Comparer):
             term = (detail["run_file"] or {}).get("Projection_Term")
             ahead = f" and projected {term} years ahead" if term else ""
             day = understood.on_date(meta["valuation_date"])
-            said.append(f"{book.get('name') or meta['label']}, valued at {day}{ahead}")
+            work = (detail.get("record") or {}).get("workload") or {}
+            many = len(meta["products"]) > 1 or not work.get("policies")
+            size = "" if many else f" with {work['policies']:,} policies"
+            said.append(f"{book.get('name') or meta['label']}{size}, valued at {day}{ahead}")
         text = f"{said[0]}." if len(set(said)) == 1 else f"A is {said[0]}. B is {said[1]}."
         return text + (" Its policies and rates are invented." if invented else ""), invented
 
@@ -512,6 +517,11 @@ class Reporter(Comparer):
             found.append(
                 "The figures follow one path of interest rates. They do not show how far the "
                 "result can swing by chance."
+            )
+        elif record:
+            found.append(
+                f"The results are weighted means over {len(paths):,} economic paths. An amount per "
+                "policy is the mean of the amounts on each path."
             )
         found.append("The assumptions are taken as they are. Whether they are right is not judged.")
         return [text for text in found if text]
@@ -643,8 +653,7 @@ class Reporter(Comparer):
             f"sign here than in {escape(lead.label)}, so what raises one lowers the other.</p>"
             if turned
             else "",
-            "<h2>The policies behind it</h2>",
-            f"<p>{escape(policies)}</p>{groups}",
+            f"<h2>The policies behind it</h2><p>{escape(policies)}</p>{groups}" if policies else "",
             "<h2>Assumptions and changes</h2>",
             f"<p>{escape(inputs)}</p>{changed}",
             "<h2>Limits and open points</h2>",

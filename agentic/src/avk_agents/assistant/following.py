@@ -51,6 +51,11 @@ TAKEN = re.compile(
 )
 KEPT = re.compile(r"^(?:just|only)\b")
 SET = re.compile(r"^(?:make|set|change|put|have|let|with)\b")
+# "On the same policies" names the book, not the changes of the request before.
+SAME_BOOK = re.compile(
+    r"\s*\b(?:on|for|with|over|using|from|against) (?:exactly |precisely )?(?:the|these|those) "
+    r"(?:very |exact )?same (?:\w+ )?(?:policies|book|portfolio|data|file|list)\b"
+)
 SAME = re.compile(r"\b(?:same|all of them|those|that|them|it)\b")
 RUN_IT = re.compile(r"^(?:run|do|value|start|try) (?:it|that|this|them)(?: now| then)?$")
 FLIPPED = re.compile(r"\b(?:the )?(?:other way(?: round| around)?|opposite|reverse|inverse)\b")
@@ -205,7 +210,7 @@ def _sized(named: Iterable[str], size: Json) -> list[Json]:
 
 def follow(text: str, past: Sequence[Ask], products: Mapping[str, Json]) -> Follow | None:
     """A follow-up of the requests in `past`, the latest one last, or None if it is not one."""
-    said = plain(text)
+    said = SAME_BOOK.sub("", plain(text))
     said = LEAD.sub("", said) or said
     if past and past[-1][0] == "propose_repeat" and (day := DATE.search(said)):
         if _only(said, DATE, re.compile(r"\b(?:end|date|month)\b")):  # "no, 28 February"
@@ -378,7 +383,7 @@ MEASURED = (
 
 def forgotten(text: str, asks: Sequence[Ask], past: Sequence[Ask]) -> str:
     """A word such as "too" that a reading ignores: what was there before is not in it."""
-    said = plain(text)
+    said = SAME_BOOK.sub("", plain(text))
     word = ADDED.search(said) or UNDO.search(said) or re.search(r"\bsame\b", said)
     if word is None or not any(tool in CHANGING for tool, _ in asks):
         return ""

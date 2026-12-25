@@ -88,6 +88,28 @@ def test_a_new_request_starts_again_but_keeps_the_product() -> None:
     assert given["product"] == "TERM"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Value the usual term product on the same policies",
+        "Value the usual term product on the same policies, then compare the two",
+        "Value term on the same policies",
+        "Run term with exactly the same book",
+    ],
+)
+def test_the_same_policies_are_not_the_same_changes(text: str) -> None:
+    past = [run(DEATHS, product="CREDIT_LIFE")]
+    asks = hear(text, KNOWN, past).asks
+    assert asks[0] == ("propose_run", {"product": "TERM"})
+    assert held_back(text, asks, KNOWN, {}, past, True, "deaths up 10%") is None
+
+
+def test_the_same_changes_on_the_same_policies_are_kept() -> None:
+    past = [run(DEATHS, product="CREDIT_LIFE")]
+    heard = hear("the same for term on the same policies", KNOWN, past)
+    assert heard.asks == [run(DEATHS, product="TERM")]
+
+
 def test_undo_goes_back_one_request_at_a_time(talk: Talk) -> None:
     changed(talk, "deaths up 10%")
     changed(talk, "also lapses up 10%")
