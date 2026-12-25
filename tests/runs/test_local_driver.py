@@ -200,6 +200,19 @@ def test_drivers_agree_across_batches_and_tiles(book, threads):
         set_num_threads(previous)
 
 
+def test_a_book_without_grids_is_projected_in_one_call(book):
+    kernel, calls = next(iter(book.kernels.values())), []
+
+    def spy(lo, hi, *arguments):
+        calls.append((lo, hi))
+        kernel.run_rows(lo, hi, *arguments)
+
+    request = replace(book.request, grids=(), diagnostics=False, batch_size=700)
+    watched = project(replace(kernel, run_rows=spy), book.inputs, request)
+    assert calls == [(0, POLICIES)]
+    _same(watched, project(kernel, book.inputs, replace(request, batch_size=None)))
+
+
 def test_drivers_agree_on_path_tiles(book):
     whole = _project(book, "reference")
     for tile in (PathTile(0, 0, 2), PathTile(1, 2, 3)):
