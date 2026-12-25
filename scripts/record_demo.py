@@ -78,9 +78,8 @@ def record(page: Page, home: str, key: str, out: Path) -> None:
     film.shot(1.8, "An invented book of 1,000 policies is ready")
     for typed in ("What if deaths are 15%", QUESTION):
         box.fill(typed)
-        page.wait_for_timeout(300)
+        page.get_by_text("A new run beside the base").wait_for()
         film.shot(0.6, "Ask in plain words")
-    page.get_by_text("A new run beside the base").wait_for()
     film.press(page.get_by_role("button", name="Go", exact=True), "AVK values the book again")
     drivers = page.get_by_role("button", name="See which policies drive it")
     drivers.wait_for(timeout=3 * MINUTES)
