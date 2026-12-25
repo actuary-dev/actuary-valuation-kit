@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -196,7 +197,9 @@ class ScreenArgs(Args):
 
 
 # name -> (arguments, label while it works, description for the model)
-SPECS: dict[str, tuple[type[Args], str, str]] = {
+# What a tool takes, what the person reads while it works, and what the model reads about it.
+Spec = tuple[type[Args], str, str]
+SPECS: dict[str, Spec] = {
     "list_books": (
         NoArgs,
         "Looking at your books",
@@ -340,6 +343,12 @@ def _flat(schema: Json) -> Json:
     return dict(clean(schema))
 
 
-TOOLS = tuple(
-    Tool(name, spec[2], _flat(spec[0].model_json_schema())) for name, spec in SPECS.items()
-)
+def as_tools(specs: Mapping[str, Spec]) -> tuple[Tool, ...]:
+    """The tools as a model sees them."""
+    return tuple(
+        Tool(name, about, _flat(args.model_json_schema()))
+        for name, (args, _, about) in specs.items()
+    )
+
+
+TOOLS = as_tools(SPECS)
