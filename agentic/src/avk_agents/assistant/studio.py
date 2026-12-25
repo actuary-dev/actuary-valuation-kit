@@ -8,16 +8,20 @@ from __future__ import annotations
 
 import asyncio
 import re
+import tempfile
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 import httpx
+import polars as pl
+from avk.ui.studio import results
+
+from .cards import Json
 
 POLL_SECONDS = 0.4
 FINISHED = ("completed", "failed", "stopped", "interrupted")
-Json = dict[str, Any]
 
 
 class StudioError(Exception):
@@ -71,6 +75,13 @@ class Session:
         )
         target.write_bytes(response.content)
         return target
+
+    async def rows(self, run_id: str, path: str, *only: pl.Expr) -> pl.DataFrame:
+        """The rows of a result file, or those that `only` keeps."""
+        with tempfile.TemporaryDirectory(prefix="avk-result-") as folder:
+            target = Path(folder) / f"result{Path(path).suffix}"
+            await self.download(run_id, path, target)
+            return results.scan(target).filter(*only).collect()
 
     async def check(self, setup: Json) -> Json:
         """Freeze a setup and wait until the engine has checked it."""

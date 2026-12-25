@@ -12,7 +12,6 @@ from typing import Any
 
 import anyio
 from avk import api
-from avk.ui.studio import movers
 
 from . import cards
 from .cards import Card, Json, Measure, NotFound
@@ -25,6 +24,12 @@ RUN_AVK = "import sys; from avk.cli import main; sys.exit(main())"
 FULL_RUNS = ("Valuation", "Sensitivities")
 TOGETHER = "All together"  # the case that holds every change of a table of impacts
 SAME = 1e-9  # differences below this share of the figure are rounding
+
+
+APART = (
+    " These values by policy are from one step before the main results, so they do not add up to "
+    "them."
+)
 
 
 @dataclass(frozen=True)
@@ -46,16 +51,32 @@ class Point:
         held = self.line(product)["values"].get(name)
         return None if held is None else float(held)
 
+    def by_policy(self, product: str) -> str | None:
+        """The file of this case with a row for each policy, where the run kept one."""
+        for item in self.detail["files"]:
+            if (item["kind"], item["product"], item["case"] or "Base") == (
+                "seriatim",
+                product,
+                self.case,
+            ):
+                return str(item["path"])
+        return None
+
     def source(self, product: str, column: str | None) -> Json:
         line = self.line(product)
         return cards.source(self.run, line["file"], column, line["step"], self.case)
 
 
-def _cases(detail: Json) -> list[str]:
+def cases(detail: Json) -> list[str]:
     """The cases of a run in the order they were asked for."""
     held = {item["case"] for item in detail["headline"]} - {None, "Base"}
     asked = [item["Name"] for item in (detail["run_file"] or {}).get("Cases") or []]
     return sorted(held, key=lambda name: asked.index(name) if name in asked else len(asked))
+
+
+def largest_part(bars: list[Json], unit: str) -> str:
+    largest = max(bars, key=lambda bar: abs(bar["value"]))
+    return f" The largest part is: {largest['label']}, {cards.money(largest['value'], unit)}."
 
 
 def plain_case(name: str) -> str:
@@ -77,7 +98,7 @@ class Comparer(Reader):
         raise NotFound("The steps cannot be run here.")
 
     def _point(self, detail: Json, case: str | None = None) -> Point:
-        meta, names = detail["run"], _cases(detail)
+        meta, names = detail["run"], cases(detail)
         if case is None:
             last = names and (len(names) == 1 or self.in_order(meta["id"]))
             case = names[-1] if last else "Base"
@@ -173,7 +194,7 @@ class Comparer(Reader):
         lead = self._lead(a, b, product, args.measure)
         line = cards.row(lead.label, a.value(product, lead.name), b.value(product, lead.name))
         say = cards.moved(lead.label, line, lead.unit(b.detail["run"]["currency"])) + note
-        return Result(say, [self._side_by_side(a, b, product)])
+        return Result(say, [self._side_by_side(a, b, product)], pair=(a.run, b.run))
 
     # What moved -------------------------------------------------------------------------------
 
@@ -187,7 +208,7 @@ class Comparer(Reader):
             context = Context(product=walk["product"])
         elif not named:  # a run that holds its own before and after explains itself
             detail = await self.studio.run(await self._run_id(None, context, context.run_id))
-            if _cases(detail):
+            if cases(detail):
                 return self.case_effects(detail, context.product, args.measure)
         a, b = await self._pair(args, context)
         if a.run == b.run:
@@ -240,10 +261,7 @@ class Comparer(Reader):
         unit = lead.unit(b.detail["run"]["currency"])
         say = cards.moved(lead.label, cards.row(lead.label, start, end), unit)
         if bars:
-            largest = max(bars, key=lambda bar: abs(bar["value"]))
-            say += (
-                f" The largest part is: {largest['label']}, {cards.money(largest['value'], unit)}."
-            )
+            say += largest_part(bars, unit)
         elif same.get("Valuation date") == "same":
             say += " The two runs give the same results."
         held = cards.card(
@@ -258,7 +276,7 @@ class Comparer(Reader):
             [a.source(product, lead.name), b.source(product, lead.name), *sources],
         )
         shown = [held] if bars else [self._side_by_side(a, b, product)]
-        return Result(say + note + last, shown, proposal)
+        return Result(say + note + last, shown, proposal, pair=(a.run, b.run))
 
     async def _walked(
         self, plan: Json, first: Point, before: float, after: float, product: str, lead: Measure
@@ -298,7 +316,7 @@ class Comparer(Reader):
         """The steps from a run's base to the case a comparison uses."""
         if point.case == "Base":
             return []
-        steps = _cases(point.detail) if self.in_order(point.run) else [point.case]
+        steps = cases(point.detail) if self.in_order(point.run) else [point.case]
         bars, held = [], self._point(point.detail, "Base").value(product, name)
         for case in steps:
             value = self._point(point.detail, case).value(product, name)
@@ -313,7 +331,7 @@ class Comparer(Reader):
         codes = detail["run"]["products"]
         product = str(wanted if wanted in codes else codes[0])
         base = self._point(detail, "Base")
-        names = _cases(detail)
+        names = cases(detail)
         if names[-1] == TOGETHER:
             return self.impacts([(detail, product)], words)
         last = self._point(detail, names[-1])
@@ -333,7 +351,8 @@ class Comparer(Reader):
                 shown.append(
                     cards.card("waterfall", f"What each change did: {lead.label}", unit, data, ends)
                 )
-            return Result(cards.moved(lead.label, cards.row("", start, end), unit), shown)
+            say = cards.moved(lead.label, cards.row("", start, end), unit)
+            return Result(say, shown, pair=(base.run, base.run))
         rows, bars, sources = [], [], [base.source(product, lead.name)]
         for name in names:
             point = self._point(detail, name)
@@ -361,7 +380,7 @@ class Comparer(Reader):
             {"start": {"label": "Before any change", "value": start}, "bars": bars},
             sources,
         )
-        return Result(say, [chart, held])
+        return Result(say, [chart, held], pair=(base.run, base.run))
 
     def impacts(self, parts: list[tuple[Json, str]], words: str | None) -> Result:
         """Each change alone, all of them together and the difference, a column for each product."""
@@ -372,7 +391,7 @@ class Comparer(Reader):
         def put(label: str, key: str, value: float | None) -> None:
             rows.setdefault(label, {"label": label})[key] = value
 
-        labels = [name for detail, _ in parts for name in _cases(detail) if name != TOGETHER]
+        labels = [name for detail, _ in parts for name in cases(detail) if name != TOGETHER]
         for name in ("Before any change", *map(plain_case, labels)):
             rows.setdefault(name, {"label": name})
         for place, (detail, product) in enumerate(parts):
@@ -380,7 +399,7 @@ class Comparer(Reader):
             lead = self._lead(base, self._point(detail, TOGETHER), product, words)
             unit = lead.unit(detail["run"]["currency"])
             start = base.value(product, lead.name)
-            points = [self._point(detail, name) for name in _cases(detail)]
+            points = [self._point(detail, name) for name in cases(detail)]
             values = [point.value(product, lead.name) for point in points]
             if start is None or None in values:
                 raise NotFound(f"{lead.label} is missing from one of the cases.")
@@ -442,6 +461,7 @@ class Comparer(Reader):
             if not row["Effect"] or abs(float(row["Effect"])) <= SAME * max(size, 1.0):
                 continue
             label = re.sub(r"^(\S+) to the closing basis$", r"New assumptions: \1", row["Step"])
+            label = re.sub(r"\b1 months\b", "1 month", label)
             bars.append({"label": label.replace("_", " "), "value": float(row["Effect"])})
         return bars, ""
 
@@ -468,7 +488,7 @@ class Comparer(Reader):
         bars = [bar for bar in bars if bar["value"]]
         rest = change - sum(bar["value"] for bar in bars)
         if abs(rest) > SAME * max(abs(change), 1.0):
-            bars.append({"label": "First month of the projection", "value": rest})
+            bars.append({"label": "Not split by policy", "value": rest})
         return bars, "this shows policies in both runs, new ones and those that left."
 
     # The policies behind it -------------------------------------------------------------------
@@ -476,42 +496,37 @@ class Comparer(Reader):
     async def _by_policy(
         self, a: Point, b: Point, product: str, measure: Measure
     ) -> tuple[Json, list[Json]]:
-        found: list[Path] = []
-        sources: list[Json] = []
-        with tempfile.TemporaryDirectory(prefix="avk-policies-") as folder:
-            for side, point in enumerate((a, b)):
-                path = next(
-                    (
-                        item["path"]
-                        for item in point.detail["files"]
-                        if item["kind"] == "seriatim"
-                        and item["product"] == product
-                        and (item["case"] or "Base") == point.case
-                    ),
-                    None,
-                )
-                if path is None:
-                    raise NotFound(f"{point.label} kept no results by policy.")
-                target = Path(folder) / f"{side}{Path(path).suffix}"
-                found.append(await self.studio.download(point.run, path, target))
-                sources.append(cards.source(point.run, path, measure.name, None, point.case))
-            try:
-                seen: Json = await anyio.to_thread.run_sync(
-                    lambda: movers.compare(
-                        found[0], found[1], measure.name, None, additive=measure.summable
-                    )
-                )
-            except ValueError as error:
-                raise NotFound(f"The policies cannot be compared. {error}") from error
-        return seen, sources
+        """The Studio's comparison policy by policy, at the step of the main results where the
+        engine can work the values out there."""
+        paths: list[str] = []
+        for point in (a, b):
+            path = point.by_policy(product)
+            if path is None:
+                raise NotFound(f"{point.label} kept no results by policy.")
+            paths.append(path)
+        try:
+            seen: Json = await self.studio.get(
+                f"/api/runs/{a.run}/movers",
+                other=b.run,
+                path=paths[0],
+                other_path=paths[1],
+                column=measure.name,
+                headline="true",
+            )
+        except StudioError as error:
+            raise NotFound(f"The policies cannot be compared. {error}") from error
+        return seen, [
+            cards.source(point.run, path, measure.name, None, point.case)
+            for point, path in zip((a, b), paths, strict=True)
+        ]
 
     async def largest_policies(self, args: PoliciesArgs, context: Context) -> Result:
         named = args.run_a or args.run_b or (context.run_id and context.other_run_id)
         detail = await self.studio.run(await self._run_id(None, context, context.run_id))
-        if not named and _cases(detail):
+        if not named and cases(detail):
             a, b = self._point(detail, "Base"), self._point(detail)
             if b.case == "Base":  # several separate cases: the last one tried
-                b = self._point(detail, _cases(detail)[-1])
+                b = self._point(detail, cases(detail)[-1])
         else:
             a, b = await self._pair(args, context)
         product = self._shared(a, b, context)
@@ -544,11 +559,7 @@ class Comparer(Reader):
         )
         card = cards.table(f"Largest changes: {measure.label}", columns, rows)
         card["unit"], card["sources"] = measure.unit(b.detail["run"]["currency"]), sources
-        step = info["seriatim_steps"][measure.name]
         say = f"Policy {rows[0]['policy']} changed most, by {cards.money(rows[0]['change'])}."
-        if step != info["headline_step"]:
-            say += (
-                " Policy values are at the valuation date; the main results are one month later, "
-                "so their totals differ."
-            )
-        return Result(say, [card])
+        if seen["step"] != seen["headline_step"]:
+            say += APART
+        return Result(say, [card], pair=(a.run, b.run))

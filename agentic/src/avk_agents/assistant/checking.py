@@ -9,20 +9,17 @@ from __future__ import annotations
 
 import asyncio
 import math
-import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
 
 import polars as pl
 from avk import api
-from avk.ui.studio import results
 
 from . import cards, changes
 from .cards import Json
 from .comparing import Point, plain_case
 from .reading import listed
-from .report import Reporter
+from .reasons import Reasoner
 from .specs import Context, OneRun, Result
 
 FAR = 10.0  # a value this many times above or below the middle one is extreme
@@ -115,25 +112,13 @@ def _columns(frame: pl.DataFrame, ids: pl.Series, whose: str) -> Iterator[Odd]:
             )
 
 
-class Checker(Reporter):
+class Checker(Reasoner):
     async def _by_id(self, point: Point, product: str) -> pl.DataFrame | None:
         """The results by policy, where the run kept them. With scenarios, those of the first."""
-        path = next(
-            (
-                item["path"]
-                for item in point.detail["files"]
-                if item["kind"] == "seriatim"
-                and item["product"] == product
-                and (item["case"] or "Base") == "Base"
-            ),
-            None,
-        )
+        path = point.by_policy(product)
         if path is None:
             return None
-        with tempfile.TemporaryDirectory(prefix="avk-check-") as folder:
-            target = Path(folder) / f"policies{Path(path).suffix}"
-            await self.studio.download(point.run, path, target)
-            held = results.scan(target).collect()
+        held = await self.studio.rows(point.run, path)
         if "Scenario" in held.columns:
             held = held.filter(pl.col("Scenario") == held["Scenario"][0]).drop("Scenario")
         return held
@@ -310,7 +295,9 @@ class Checker(Reporter):
                 found += [*gone, *self._weight(rows, ids, lead)]
             if (detail["run_file"] or {}).get("Cases"):
                 looked.append("the direction of each change")
-                found += self._directions(detail, product, lead)
+                names = [name for name in line["values"] if "PVFP" in name]
+                profit = cards.measures(product, meta["run_type"])[names[0]] if names else lead
+                found += self._directions(detail, product, profit)  # its direction is known
             found += await self._since(detail, product, lead)
         return self._told(meta["label"], found, looked, left, sources)
 

@@ -455,4 +455,10 @@ class Reader:
                 if other is None:
                     target["run_id"] = await self._run_id("previous", context, None)
                 target["other_run_id"] = await self._run_id(other, context, None)
+        if args.export and args.screen == "results":
+            return Result(
+                "Opening the results. Press Excel at the top of that page: the file holds the "
+                "figures and tables of this run.",
+                open=target,
+            )
         return Result("Opening it now.", open=target)

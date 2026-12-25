@@ -24,6 +24,7 @@ from avk_agents.assistant.providers import Connection, headers, trust
 
 MAX_TOKENS = 16_000
 TRIES = 3
+SOON = 90.0  # seconds: a longer wait means that an allowance is used up
 FALLBACK_MODELS = ("claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6")
 DONE = {"finished": True}  # the end mark of the chat format, passed on as an event
 NO_TOOLS = re.compile(r"tool|function", re.IGNORECASE)
@@ -117,7 +118,7 @@ class HttpModel:
         path, extra, body = make(self.connection, system, history, tools, by)
         async with httpx.AsyncClient(
             transport=self.transport,
-            timeout=httpx.Timeout(300.0, connect=10.0),
+            timeout=httpx.Timeout(self._patience(), connect=10.0),
             verify=await trust(self.connection.base_url),
         ) as client:
             async for piece in read(self._events(client, path, extra, body, bool(tools))):
@@ -154,14 +155,25 @@ class HttpModel:
                                 self._stopped(event)
                                 yield event
                     return
-            except httpx.ConnectError as error:
+            except (httpx.ConnectError, httpx.ConnectTimeout) as error:
                 where = held.provider.label
-                action = f"Start {where} and try again." if held.local else "Check your connection."
+                action = f"Start {where}, then press Ask again."
+                if not held.local:
+                    action = "Check your internet connection, then press Ask again."
                 raise ModelError(f"{where} is not answering.", action) from error
+            except httpx.ReadTimeout as error:
+                raise ModelError(
+                    f"{held.provider.label} sent nothing for {_long(self._patience())}.",
+                    "Choose a faster model in AI settings.",
+                ) from error
             except (httpx.HTTPError, ValueError) as error:
                 raise ModelError(
                     f"The answer from {held.provider.label} broke off.", "retry"
                 ) from error
+
+    def _patience(self) -> float:
+        """How long the line may be silent. A model on this computer first has to be loaded."""
+        return 300.0 if self.connection.local else 120.0
 
     def _stopped(self, event: Mapping[str, Any]) -> None:
         """An error that arrives inside the stream."""
@@ -191,19 +203,32 @@ class HttpModel:
         said, status = self._clean(said), response.status_code
         label, model = self.connection.provider.label, self.connection.model
         if tools and status in (400, 404, 422, 501) and NO_TOOLS.search(said):
-            return ModelError(f"{model} cannot use tools.", "Choose another model.", no_tools=True)
+            return ModelError(
+                f"{model} cannot use tools.", "Choose another in AI settings.", no_tools=True
+            )
         if status in (401, 403):
             return ModelError(f"{label} did not accept the key.", "Check it in AI settings.")
         if status == 402:
-            return ModelError(f"{label} says there is no credit left.", "Choose a free model.")
+            return ModelError(
+                f"{label} says there is no credit left.", "Choose a free model in AI settings."
+            )
         if status == 404:
             return ModelError(f"{label} has no model {model}.", "Choose one in AI settings.")
         if status == 429:
-            return ModelError(
-                f"{label} has had too many requests.", "Wait a minute, or choose another model."
-            )
+            wait = _seconds(response.headers.get("retry-after"), 0.0)
+            when = f"Ask again in {_long(wait)}" if wait > SOON else "Ask again in a minute"
+            what = "has no free requests left for now" if wait > SOON else "is busy with requests"
+            return ModelError(f"{label} {what}. {when}.", "Or choose another in AI settings.")
         tail = f": {said}" if said else ""
         return ModelError(f"{label} answered with error {status}{tail}.", "retry")
+
+
+def _long(seconds: float) -> str:
+    """A time to wait, in words."""
+    minutes = max(1, round(seconds / 60))
+    if minutes >= 90:
+        return f"about {round(minutes / 60)} hours"
+    return "a minute" if minutes == 1 else f"{minutes} minutes"
 
 
 def _seconds(text: str | None, default: float) -> float:
@@ -439,7 +464,7 @@ async def _read_openai(events: AsyncIterator[dict[str, Any]]) -> AsyncIterator[s
         text += rest
         yield rest
     if finish is None and not text and not calls:
-        raise ModelError("The answer was empty.", "Ask again, or choose another model.")
+        raise ModelError("The answer was empty.", "retry")
     if finish is None and not ended:  # the line closed in the middle, without saying so
         raise ModelError("The answer broke off.", "retry")
     for number, call in enumerate(calls):

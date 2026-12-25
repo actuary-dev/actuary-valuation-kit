@@ -10,14 +10,12 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .cards import NotFound
+from .cards import Json, NotFound
 from .studio import Studio, StudioError
 
-Json = dict[str, Any]
 MAX_ROWS = 20_000
 
 # assumption -> (what people call it, start of its table's name)
@@ -123,17 +121,20 @@ def describe(change: Change) -> str:
     return f"{subject(change)} {'up' if amount > 0 else 'down'} {number(abs(amount))} {points}"
 
 
+def _covers(change: Change, row: Json) -> bool:
+    """Whether a row of a table is in the ages and policy years of a change."""
+    age, year = float(row.get("age", 0)), float(row.get("year", 0))
+    return (change.from_age or 0) <= age <= (change.to_age or math.inf) and (
+        change.from_year or 0
+    ) <= year <= (change.to_year or math.inf)
+
+
 def _cell(rows: list[Json], change: Change) -> tuple[Json, str] | None:
     """One rate that a change covers and where it stands: a middle age, or the first year."""
     held = []
     for row in rows:
         value = row["value"]
-        if not isinstance(value, float) or value == 0:
-            continue
-        if not (
-            (change.from_age or 0) <= row.get("age", 0) <= (change.to_age or math.inf)
-            and (change.from_year or 0) <= row.get("year", 0) <= (change.to_year or math.inf)
-        ):
+        if not isinstance(value, float) or value == 0 or not _covers(change, row):
             continue
         if change.column and change.column.lower() not in (str(v).lower() for v in row.values()):
             continue
@@ -331,12 +332,8 @@ async def _edited(
             )
     touched = 0
     for line in rows:
-        spot = dict(zip(columns, line, strict=True))
-        if not (
-            (change.from_age or 0) <= spot.get("age", 0) <= (change.to_age or math.inf)
-            and (change.from_year or 0) <= spot.get("year", 0) <= (change.to_year or math.inf)
-            and (not wanted or any(str(item).lower() == wanted for item in line))
-        ):
+        inside = _covers(change, dict(zip(columns, line, strict=True)))
+        if not inside or (wanted and wanted not in (str(item).lower() for item in line)):
             continue
         for n in values:
             if line[n] is None:
