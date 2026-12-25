@@ -8,7 +8,8 @@ import { confirmed } from "@/components/confirm";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Dialog, Field, Input, NoRun, Notice, Num, PageHeader, Segmented, Select, Spinner, StatusChip, Unread } from "@/components/ui";
-import { Answer, Ifrs17Answer } from "@/features/Answer";
+import { Answer, caseChange, Ifrs17Answer } from "@/features/Answer";
+import { explain, headlineFigure, Reason, type Figure } from "@/features/Trace";
 import { MoverTable, policyDate } from "@/features/Compare";
 import { currencyText } from "@/features/RunReview";
 import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtDate, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
@@ -295,7 +296,7 @@ function Overview({ detail }: { detail: RunDetail }) {
     <div className="flex flex-col gap-4">
       {ifrs17.slice(0, 1).map((file) => <Ifrs17Answer key={file.path} detail={detail} file={file} />)}
       {Array.from(byProduct.entries()).map(([product, items]) => <Answer key={product} detail={detail} items={items} />)}
-      {impact && <ImpactCard run={detail.run.id} file={impact} />}
+      {impact && <ImpactCard detail={detail} file={impact} />}
       <CaseMovers detail={detail} />
       <OnePolicy key={detail.run.id} detail={detail} />
       {ifrs17.map((file) => <Ifrs17Card key={file.path} run={detail.run.id} file={file} />)}
@@ -354,6 +355,7 @@ function CaseMovers({ detail }: { detail: RunDetail }) {
 function OnePolicy({ detail }: { detail: RunDetail }) {
   const files = perPolicy(detail).filter((f) => !f.case || f.case === "Base");
   const [path, setPath] = useState(files[0]?.path);
+  const catalog = useCatalog();
   const { auditPolicy, setAuditRun, setAuditPolicy } = useStudio();
   const [chosen, setTyped] = useState<string>();
   const typed = chosen ?? auditPolicy ?? undefined; // the policy a question named
@@ -366,6 +368,10 @@ function OnePolicy({ detail }: { detail: RunDetail }) {
   if (!files.length || (all.data && !names.length)) return null;
   const at = row.data?.columns.indexOf("Policy_Number") ?? -1;
   const found = row.data?.rows.find((r) => String(r[at]).toLowerCase() === policy.toLowerCase());
+  const product = files.find((f) => f.path === path)?.product ?? "";
+  const steps = catalog.data?.[product]?.seriatim_steps ?? {};
+  const policyFigure = (measure: string): Figure | null => (steps[measure] === undefined ? null
+    : { is: "traced", target: { run: detail.run.id, product, case: "Base", measure, step: steps[measure], policy: String(found![at]) } });
   const show = () => { setAuditRun(detail.run.id); setAuditPolicy(String(found![at])); navigate("audit"); };
   return (
     <div ref={card} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
@@ -379,7 +385,7 @@ function OnePolicy({ detail }: { detail: RunDetail }) {
         {row.error ? <Unread what="This policy" error={row.error} retry={row.refetch} busy={row.isFetching} /> : found ? (
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 @3xl/main:grid-cols-4">
             {row.data!.columns.map((c, i) => i !== at && typeof found[i] === "number" && found[i] !== 0 && (
-              <div key={c} title={variableHint(c)}><dt className="type-caption text-text-2">{columnLabel(c)}</dt><dd className="font-medium tabular-nums">{fmtCell(found[i])}</dd></div>
+              <div key={c} title={variableHint(c)}><dt className="type-caption text-text-2">{columnLabel(c)}</dt><dd className="font-medium tabular-nums"><Reason figure={policyFigure(c)} label={columnLabel(c)}>{fmtCell(found[i])}</Reason></dd></div>
             ))}
           </dl>
         ) : row.data && <p className="mt-3 text-text-2">No policy {policy} in this run. Choose one from the list.</p>}
@@ -388,7 +394,8 @@ function OnePolicy({ detail }: { detail: RunDetail }) {
   );
 }
 
-function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
+function ImpactCard({ detail, file }: { detail: RunDetail; file: OutputFile }) {
+  const run = detail.run.id;
   const table = useOutput(run, file.path, { limit: 500 });
   const [metric, setMetric] = useState<string>("");
   if (!table.data) return table.error ? <Unread what="The case impacts" error={table.error} retry={table.refetch} busy={table.isFetching} /> : <Spinner label="Loading the case impacts" />;
@@ -406,6 +413,15 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
   const value = cols.indexOf(chosen);
   const amount = columnFormat(rows.map((r) => r[value]));
   const moved = columnFormat(rows.map((r) => r[change]));
+  const headlineOf = (r: unknown[], of = String(r[ci])) => detail.headline.find((h) => h.product === (pi < 0 ? h.product : r[pi]) && h.case === of);
+  const valueOf = (r: unknown[]): Figure | null => {
+    const h = headlineOf(r);
+    return h && typeof r[value] === "number" ? headlineFigure(run, h, chosen) : null;
+  };
+  const changeOf = (r: unknown[]) => {
+    const [base, h] = [headlineOf(r, "Base"), headlineOf(r)];
+    return base && h && h !== base && typeof r[change] === "number" ? caseChange(run, base, h, chosen) : null;
+  };
   // The case that moves the chosen measure most, said first.
   const based = new Set(rows.filter((r) => r[ci] === "Base" && typeof r[value] === "number").map((r) => r[pi]));
   const most = rows.filter((r) => r[ci] !== "Base" && based.has(r[pi]) && typeof r[change] === "number" && r[change] !== 0).sort((a, b) => Math.abs(b[change] as number) - Math.abs(a[change] as number))[0];
@@ -428,8 +444,8 @@ function ImpactCard({ run, file }: { run: string; file: OutputFile }) {
               <tr key={i}>
                 {several && <td>{productLabel(String(r[pi]))}</td>}
                 <td className="font-medium" title={String(r[ci])}>{caseLabel(String(r[ci]))}</td>
-                <td className="num"><Num value={r[value]} format={amount} /></td>
-                <td className="num"><Num value={change >= 0 ? r[change] : null} format={moved} /></td>
+                <td className="num"><Reason figure={valueOf(r)} label={`${columnLabel(chosen)}, ${caseLabel(String(r[ci]))}`}><Num value={r[value]} format={amount} /></Reason></td>
+                <td className="num"><Reason figure={changeOf(r)} label={`change with ${caseLabel(String(r[ci]))}`}><Num value={change >= 0 ? r[change] : null} format={moved} /></Reason></td>
                 <td className="num">{fmtPct(pct >= 0 ? (r[pct] as number) : null)}</td>
               </tr>
             ))}
@@ -490,7 +506,7 @@ export function Ifrs17Card({ run, file }: { run: string; file: OutputFile }) {
             {rows.map((r, i) => (
               <tr key={start + i}>
                 {keys.map((c) => <td key={c}>{c === "Product" ? productLabel(String(r[cols.indexOf(c)] ?? "")) : String(r[cols.indexOf(c)] ?? "")}</td>)}
-                {values.map((c) => <td key={c} className="num"><Num value={r[cols.indexOf(c)]} format={format[c]} /></td>)}
+                {values.map((c) => <td key={c} className="num"><Reason quiet figure={{ is: "written", run, label: columnLabel(c), measure: c, value: r[cols.indexOf(c)] as number | null, file: file.path, where: keys.map((k) => k === "Product" ? productLabel(String(r[cols.indexOf(k)] ?? "")) : String(r[cols.indexOf(k)] ?? "")).join(" · ") }} label={columnLabel(c)}><Num value={r[cols.indexOf(c)]} format={format[c]} /></Reason></td>)}
               </tr>
             ))}
           </tbody>
@@ -588,6 +604,19 @@ function Charts({ detail }: { detail: RunDetail }) {
   );
 }
 
+const LABELS = new Set(["Projection_Step", "Calendar_Month", "Policy_Month", "Scenario", "Policy_Number"]);
+
+/** What a cell of an output table is a figure of. */
+export function cellFigure(detail: RunDetail, file: OutputFile, steps: Record<string, number>, columns: string[], column: string, row: unknown[]): Figure {
+  const at = (name: string) => row[columns.indexOf(name)];
+  const [policy, step, path] = [at("Policy_Number"), at("Projection_Step") ?? steps[column], at("Scenario")];
+  const value = at(column);
+  const nested = file.path.split("/").length > 2; // the opening position of a roll-forward, say
+  if (file.product && !nested && file.case !== "StressCapital" && ["aggregate", "seriatim", "policy_month"].includes(file.kind) && typeof step === "number" && !LABELS.has(column))
+    return { is: "traced", target: { run: detail.run.id, product: file.product, case: file.case ?? "Base", measure: column, step, path: path == null ? undefined : String(path), policy: policy == null ? undefined : String(policy) } };
+  return { is: "written", run: detail.run.id, label: columnLabel(column), measure: column, value: typeof value === "number" ? value : null, file: file.path, where: [outputLabel(file), ...columns.flatMap((_, i) => (typeof row[i] === "string" ? [String(row[i])] : [])).slice(0, 4)].join(" · ") };
+}
+
 function Tables({ detail, first }: { detail: RunDetail; first: string | null }) {
   const files = detail.files.filter((f) => f.kind !== "record");
   // The source of a figure names its table by path or by the kind of output it is.
@@ -598,6 +627,7 @@ function Tables({ detail, first }: { detail: RunDetail; first: string | null }) 
   const page = useOutput(detail.run.id, file?.path ?? null, grid);
   const catalog = useCatalog();
   const outputs = new Map((file?.product ? catalog.data?.[file.product]?.outputs ?? [] : []).map((o) => [o.name, o]));
+  const steps = (file?.product && catalog.data?.[file.product]?.seriatim_steps) || {};
   if (!file) return <Notice>This run has no output files.</Notice>;
   return (
     <div className="grid grid-cols-1 gap-4 @5xl/main:grid-cols-[260px_minmax(0,1fr)]">
@@ -620,6 +650,7 @@ function Tables({ detail, first }: { detail: RunDetail; first: string | null }) 
           loading={page.isFetching}
           height="calc(100vh - 340px)"
           columnTitle={(c) => prose(outputs.get(c)?.definition)}
+          onFigure={(column, row) => explain(cellFigure(detail, file, steps, page.data!.columns, column, row))}
           toolbar={
             <a className="type-small inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 hover:bg-surface-2" href={`/api/runs/${detail.run.id}/download?path=${encodeURIComponent(`output/${file.path}`)}`}>
               <Download size={13} aria-hidden="true" /> Download CSV

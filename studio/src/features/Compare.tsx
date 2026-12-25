@@ -5,7 +5,8 @@ import type { Headline, PairCheck, PolicyComparison, RunDetail, RunMeta, Workspa
 import { LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Empty, InfoTip, NoRun, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
 import { Effects } from "@/components/Movement";
-import { moved, reasons, runBefore } from "@/features/Answer";
+import { caseChange, moved, reasons, runBefore, runChange } from "@/features/Answer";
+import { headlineFigure, opens, Reason } from "@/features/Trace";
 import { cn, columnFormat, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtStep, fmtTime, NONE, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, readable, variableHint } from "@/lib/labels";
 import { commonPaths, leadMeasure, projection, statisticLabel } from "@/lib/reporting";
@@ -135,9 +136,10 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
                 return (
                   <tr key={m}>
                     <td className="font-medium" title={variableHint(m)}>{columnLabel(m)}</td>
-                    <td className="num"><Num value={va} format={format} /></td>
-                    <td className="num"><Num value={vb} format={format} /></td>
-                    <td className="num"><Num value={diff} format={format} /></td>
+                    {([[a, ha, va, "A"], [b, hb!, vb, "B"]] as const).map(([run, h, value, side]) => (
+                      <td key={side} className="num"><Reason figure={typeof value === "number" ? headlineFigure(run.run.id, h, m) : null} label={`${columnLabel(m)} in ${side}`}><Num value={value} format={format} /></Reason></td>
+                    ))}
+                    <td className="num"><Reason figure={diff === null ? null : runChange(a.run, b.run, ha, hb!, m)} label={`change in ${columnLabel(m)}`}><Num value={diff} format={format} /></Reason></td>
                     <td className="num">{fmtPct(pct)}</td>
                   </tr>
                 );
@@ -217,7 +219,7 @@ function Verdict({ a, b, pairs, blocked }: { a: RunDetail; b: RunDetail; pairs: 
     const measure = leadMeasure(Object.keys(ha.values));
     const [va, vb] = [ha.values[measure], hb?.values[measure]];
     if (!measure || va === null || vb === null || vb === undefined || ha.measure !== hb!.measure || ha.statistic !== hb!.statistic || ha.step !== hb!.step) return [];
-    return [{ key: ha.file, measure, where: [pairs.length > 1 && productLabel(ha.product), pairs.length > 1 && ha.case !== "Base" && caseLabel(ha.case)].filter(Boolean).join(", "), va, vb, change: vb - va }];
+    return [{ key: ha.file, measure, where: [pairs.length > 1 && productLabel(ha.product), pairs.length > 1 && ha.case !== "Base" && caseLabel(ha.case)].filter(Boolean).join(", "), va, vb, change: vb - va, why: runChange(a.run, b.run, ha, hb!, measure) }];
   });
   const why = [...moved(a.run, b.run), ...reasons(b.changes, a.changes)];
   // Cases are listed by name, so two lists can read the same and still hold other values.
@@ -229,7 +231,7 @@ function Verdict({ a, b, pairs, blocked }: { a: RunDetail; b: RunDetail; pairs: 
     const measure = leadMeasure(Object.keys(base.values));
     return run.headline.filter((h) => h.product === base.product && h !== base && !pairs.some((p) => p.a === h || p.b === h)).flatMap((h) => {
       const [from, to] = [base.values[measure], h.values[measure]];
-      return typeof from === "number" && typeof to === "number" ? [{ label: `${caseLabel(h.case)} (${at ? "B" : "A"})`, value: to - from }] : [];
+      return typeof from === "number" && typeof to === "number" ? [{ label: `${caseLabel(h.case)} (${at ? "B" : "A"})`, value: to - from, why: opens(caseChange(run.run.id, base, h, measure)) }] : [];
     });
   }) : [];
   const same = lines.length > 0 && lines.every((l) => l.change === 0);
@@ -241,7 +243,7 @@ function Verdict({ a, b, pairs, blocked }: { a: RunDetail; b: RunDetail; pairs: 
           {lines.slice(0, 3).map((l) => (
             <div key={l.key} title={variableHint(l.measure)}>
               <h2 className="type-subhead text-text-2">{columnLabel(l.measure)}{l.where && ` · ${l.where}`}{same && own.length > 0 && ", before any case"}</h2>
-              <p className="type-figure text-[36px] leading-[1.15] @3xl/main:text-[44px]" title={String(l.change)}>{l.change === 0 ? "No change" : `${l.change > 0 ? "+" : ""}${fmtCompact(l.change)}`}</p>
+              <p className="type-figure text-[36px] leading-[1.15] @3xl/main:text-[44px]" title={String(l.change)}><Reason figure={l.why} label={`change in ${columnLabel(l.measure)}`}>{l.change === 0 ? "No change" : `${l.change > 0 ? "+" : ""}${fmtCompact(l.change)}`}</Reason></p>
               <p className="type-small text-text-2">{l.change !== 0 && l.va !== 0 && `${fmtPct((l.change / Math.abs(l.va)) * 100, 1)}, `}from {fmtCompact(l.va)} in A to {fmtCompact(l.vb)} in B</p>
             </div>
           ))}

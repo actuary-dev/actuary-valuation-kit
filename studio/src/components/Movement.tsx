@@ -3,7 +3,13 @@ import { cn, exact, fmtCompact } from "@/lib/format";
 export interface MovementBar {
   label: string;
   value: number;
+  /** Opens where the amount comes from. */
+  why?: () => void;
 }
+
+const Amount = ({ bar, children }: { bar: MovementBar; children: string }) => bar.why
+  ? <button type="button" aria-haspopup="dialog" aria-label={`Why: ${bar.label}, ${children}`} onClick={bar.why} className="cursor-pointer decoration-dotted underline-offset-4 hover:underline focus-visible:underline">{children}</button>
+  : <>{children}</>;
 
 /** Up and down keep the two colours that charts use for a rise and a fall; the sign is in the
  * figure as well, so the colour is never the only sign of it. */
@@ -30,7 +36,7 @@ export function Waterfall({ start, end, bars }: { start?: MovementBar | null; en
   const total = (bar: MovementBar) => (
     <li className="flex items-baseline justify-between gap-3 py-1.5 font-semibold">
       <span className="min-w-0">{bar.label}</span>
-      <span className="type-figure text-[17px]" title={exact(bar.value)}>{bar.value ? fmtCompact(bar.value) : "–"}</span>
+      <span className="type-figure text-[17px]" title={exact(bar.value)}><Amount bar={bar}>{bar.value ? fmtCompact(bar.value) : "–"}</Amount></span>
     </li>
   );
   return (
@@ -43,7 +49,7 @@ export function Waterfall({ start, end, bars }: { start?: MovementBar | null; en
             <span className={cn("absolute inset-y-[3px] min-w-[2px] rounded-[3px]", fill(s.value))} style={{ left: `${x(Math.min(s.from, s.to))}%`, width: `${(Math.abs(s.value) / span) * 100}%` }} />
             {i < steps.length - 1 && <span className="absolute top-[17px] h-[10px] w-px bg-border-strong" style={{ left: `${x(s.to)}%` }} />}
           </span>
-          <span className="text-right font-medium tabular-nums">{signed(s.value)}</span>
+          <span className="text-right font-medium tabular-nums"><Amount bar={s}>{signed(s.value)}</Amount></span>
         </li>
       ))}
       {end && total(end)}
@@ -70,7 +76,7 @@ export function Effects({ bars }: { bars: MovementBar[] }) {
               <span className="absolute -inset-y-0.5 w-px bg-border-strong" style={{ left: `${zero}%` }} />
               <span className={cn("absolute inset-y-[3px]", b.value >= 0 ? "rounded-r-[3px]" : "rounded-l-[3px]", fill(b.value))} style={{ left: `${b.value >= 0 ? zero : zero - share}%`, width: `${share}%` }} />
             </span>
-            <span className="text-right font-medium tabular-nums">{signed(b.value)}</span>
+            <span className="text-right font-medium tabular-nums"><Amount bar={b}>{signed(b.value)}</Amount></span>
           </li>
         );
       })}

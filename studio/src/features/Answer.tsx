@@ -7,7 +7,7 @@ import type { Change, Headline, OutputFile, RunDetail, RunMeta, Workspace } from
 import { Effects, Waterfall, type MovementBar } from "@/components/Movement";
 import { Skeleton, Stat } from "@/components/ui";
 import { useReview } from "@/features/RunReview";
-import { TraceButton } from "@/features/Trace";
+import { explain, headlineFigure, opens, Reason, TraceButton, type Figure } from "@/features/Trace";
 import { Present, PresentAnswer } from "@/features/Slide";
 import { cn, exact, fmtCell, fmtCompact, fmtDate, fmtPct, fmtStep, fmtTime } from "@/lib/format";
 import { caseLabel, columnLabel, productLabel, prose, readable, variableHint } from "@/lib/labels";
@@ -79,7 +79,7 @@ export function Answer({ detail, items: every }: { detail: RunDetail; items: Hea
   const lead = leadMeasure(Object.keys(base.values));
   const outputs = new Map((catalog.data?.[base.product]?.outputs ?? []).map((o) => [o.name, o]));
   const hint = (name: string) => [columnLabel(name), prose(outputs.get(name)?.definition), variableHint(name)].filter(Boolean).join("\n");
-  const target = (measure: string) => ({ run: run.id, product: base.product, case: base.case, paths: base.scenarios, measure, step: base.step });
+  const figureOf = (measure: string) => headlineFigure(run.id, base, measure);
   const books = useWorkspaces();
   const before = runBefore(run, runs.data?.runs ?? [], books.data?.workspaces);
   if (!lead) return null;
@@ -96,8 +96,8 @@ export function Answer({ detail, items: every }: { detail: RunDetail; items: Hea
       sign={signText(lead, amount)}
       note={[amount !== null && Math.abs(amount) >= 1e4 && fmtCell(amount), note].filter(Boolean).join(" · ")}
       present={<PresentAnswer detail={detail} base={base} items={items} measure={lead} note={note} before={before} />}
-      trace={(figure) => <TraceButton title={`${hint(lead)}\nPress to see how it is calculated`} target={target(lead)}>{figure}</TraceButton>}
-      aside={stresses.length > 0 ? <Stresses values={stresses} /> : items.length > 1 ? <CaseEffects base={base} items={items} measure={lead} /> : before ? <Since key={before.id} detail={detail} before={before} now={base} measure={lead} /> : <Next first={runs.isSuccess} run={run} />}
+      trace={(figure) => <TraceButton title={`${hint(lead)}\nPress to see how it is calculated`} measure={lead} figure={figureOf(lead)}>{figure}</TraceButton>}
+      aside={stresses.length > 0 ? <Stresses values={stresses} why={(measure) => explain(figureOf(measure))} /> : items.length > 1 ? <CaseEffects run={run.id} base={base} items={items} measure={lead} /> : before ? <Since key={before.id} detail={detail} before={before} now={base} measure={lead} /> : <Next first={runs.isSuccess} run={run} />}
     >
       {others.length > 0 && (
         <div className="border-t border-border px-5 py-4 @3xl/main:px-6">
@@ -106,7 +106,7 @@ export function Answer({ detail, items: every }: { detail: RunDetail; items: Hea
             {others.map(([name, value]) => {
               const large = value !== null && Math.abs(value) >= 1e4;
               return (
-                <TraceButton key={name} title={hint(name)} target={target(name)}>
+                <TraceButton key={name} title={hint(name)} measure={name} figure={figureOf(name)}>
                   <Stat hint={hint(name)} label={columnLabel(name)} value={large ? fmtCompact(value) : fmtCell(value)} sub={large ? fmtCell(value) : undefined} />
                 </TraceButton>
               );
@@ -118,13 +118,29 @@ export function Answer({ detail, items: every }: { detail: RunDetail; items: Hea
   );
 }
 
+/** The change one case makes to a figure, or null when either is missing. */
+export function caseChange(run: string, base: Headline, item: Headline, measure: string): Figure | null {
+  const [from, to] = [base.values[measure], item.values[measure]];
+  if (typeof from !== "number" || typeof to !== "number" || base.scenarios > 1) return null;
+  const target = { run, product: base.product, measure, step: base.step };
+  return { is: "change", label: `What ${caseLabel(item.case)} changes`, from: { name: caseLabel(base.case), value: from, figure: headlineFigure(run, base, measure), target: { ...target, case: base.case } }, to: { name: caseLabel(item.case), value: to, figure: headlineFigure(run, item, measure), target: { ...target, case: item.case } } };
+}
+
+/** The change of a figure from one run to another. */
+export function runChange(a: RunMeta, b: RunMeta, from: Headline, to: Headline, measure: string): Figure | null {
+  const [was, is] = [from.values[measure], to.values[measure]];
+  if (typeof was !== "number" || typeof is !== "number" || from.scenarios > 1 || to.scenarios > 1) return null;
+  const target = { product: to.product, measure, step: to.step };
+  return { is: "change", label: `Change in ${columnLabel(measure)}`, from: { name: a.label, value: was, figure: headlineFigure(a.id, from, measure), target: { ...target, run: a.id, case: from.case } }, to: { name: b.label, value: is, figure: headlineFigure(b.id, to, measure), target: { ...target, run: b.id, case: to.case } } };
+}
+
 /** What each case of this run does to the figure, the largest effect first. */
-function CaseEffects({ base, items, measure }: { base: Headline; items: Headline[]; measure: string }) {
+function CaseEffects({ run, base, items, measure }: { run: string; base: Headline; items: Headline[]; measure: string }) {
   const from = base.values[measure];
   const setPart = useStudio((s) => s.setPart);
   const bars = items.filter((h) => h !== base).flatMap((h) => {
     const to = h.values[measure];
-    return typeof to === "number" && typeof from === "number" ? [{ label: caseLabel(h.case), value: to - from }] : [];
+    return typeof to === "number" && typeof from === "number" ? [{ label: caseLabel(h.case), value: to - from, why: opens(caseChange(run, base, h, measure)) }] : [];
   });
   const [only] = bars;
   if (!only) return <p className="text-text-2">The effect of the cases on this figure is not available.</p>;
@@ -133,7 +149,7 @@ function CaseEffects({ base, items, measure }: { base: Headline; items: Headline
       {bars.length > 1 ? <><p className="type-subhead mb-2">What each case changes</p><Effects bars={bars} /></> : <>
         <p className="type-small text-text-2">With <span className="font-medium text-text">{only.label}</span></p>
         <p className="mt-1 flex flex-wrap items-baseline gap-x-2.5" title={exact(only.value)}>
-          <span className="type-figure text-[26px] leading-9">{only.value ? `${only.value > 0 ? "+" : ""}${fmtCompact(only.value)}` : "No change"}</span>
+          <span className="type-figure text-[26px] leading-9"><Reason figure={caseChange(run, base, items.find((h) => h !== base)!, measure)} label={only.label}>{only.value ? `${only.value > 0 ? "+" : ""}${fmtCompact(only.value)}` : "No change"}</Reason></span>
           {!!(only.value && from) && <span className="font-medium text-text-2">{fmtPct((only.value / Math.abs(from!)) * 100, 1)}</span>}
         </p>
       </>}
@@ -143,12 +159,12 @@ function CaseEffects({ base, items, measure }: { base: Headline; items: Headline
 }
 
 /** The capital each stress asks for by itself, before the stresses are combined. */
-function Stresses({ values }: { values: [string, number | null][] }) {
+function Stresses({ values, why }: { values: [string, number | null][]; why: (measure: string) => void }) {
   return (
     <div>
       <p className="type-subhead">What each stress asks for by itself</p>
       <p className="type-small mt-0.5 mb-2 text-text-2">The total is less than their sum, because the stresses are not expected together.</p>
-      <Effects bars={values.flatMap(([name, value]) => (value ? [{ label: columnLabel(name), value }] : []))} />
+      <Effects bars={values.flatMap(([name, value]) => (value ? [{ label: columnLabel(name), value, why: () => why(name) }] : []))} />
     </div>
   );
 }
@@ -183,7 +199,7 @@ function Since({ detail, before, now, measure }: { detail: RunDetail; before: Ru
       {change === 0 ? <p className="type-title mt-1.5">No change</p> : (
         <p className="mt-1 flex flex-wrap items-baseline gap-x-2.5" title={exact(change)}>
           <Icon size={19} className="self-center text-text-2" aria-hidden="true" />
-          <span className="type-figure text-[26px] leading-9">{change > 0 ? `+${fmtCompact(change)}` : fmtCompact(change)}</span>
+          <span className="type-figure text-[26px] leading-9"><Reason figure={runChange(before, detail.run, was, now, measure)} label="the change since the run before">{change > 0 ? `+${fmtCompact(change)}` : fmtCompact(change)}</Reason></span>
           {a !== 0 && <span className="font-medium text-text-2">{fmtPct((change / Math.abs(a)) * 100, 1)}</span>}
         </p>
       )}
@@ -245,14 +261,15 @@ export function Ifrs17Answer({ detail, file }: { detail: RunDetail; file: Output
   if (!table.data) return table.error ? null : <Skeleton className="h-44 rounded-2xl" />;
   if (!lead || totals![lead].value === null || totals![lead].missing) return null;
   const beside = names.filter((n) => n !== lead && /^LOSS_COMPONENT$|^BEL_CURRENT$|^RA_CURRENT$/.test(n) && totals![n].value !== null && !totals![n].missing).slice(0, 4);
-  const margin = rolled(totals!, "CSM");
-  const others = BALANCES.slice(1).map(([balance, name]) => [balance, name, rolled(totals!, balance)] as const).filter(([, , steps]) => steps);
+  const margin = rolled(totals!, "CSM", (name) => explain(written(name)));
+  const others = BALANCES.slice(1).map(([balance, name]) => [balance, name, rolled(totals!, balance, (name) => explain(written(name)))] as const).filter(([, , steps]) => steps);
+  const written = (measure: string): Figure => ({ is: "written", run: detail.run.id, label: columnLabel(measure), measure, value: totals![measure]?.value ?? null, file: file.path, where: `All contract groups on ${fmtDate(detail.run.valuation_date, "long")}`, groups: true });
   const figures = beside.length > 0 && (
     <dl className={cn("grid gap-x-6 gap-y-3", beside.length > 1 && "grid-cols-2")}>
       {beside.map((n) => (
         <div key={n} title={variableHint(n)}>
           <dt className="type-caption text-text-2">{columnLabel(n)}</dt>
-          <dd className="type-figure text-[22px] leading-8" title={exact(totals![n].value)}>{totals![n].value === 0 ? "–" : fmtCompact(totals![n].value)}</dd>
+          <dd className="type-figure text-[22px] leading-8" title={exact(totals![n].value)}><Reason figure={written(n)} label={columnLabel(n)}>{totals![n].value === 0 ? "–" : fmtCompact(totals![n].value)}</Reason></dd>
         </div>
       ))}
     </dl>
@@ -273,6 +290,7 @@ export function Ifrs17Answer({ detail, file }: { detail: RunDetail; file: Output
       }} />}
       label={columnLabel(lead)}
       value={totals![lead].value}
+      trace={(figure) => <Reason figure={written(lead)} label={columnLabel(lead)}>{figure}</Reason>}
       note={[Math.abs(totals![lead].value!) >= 1e4 && fmtCell(totals![lead].value), detail.run.currency, groups].filter(Boolean).join(" · ")}
       aside={margin ? <><p className="type-subhead mb-1">From opening to closing</p>{margin}</> : figures}
     >
@@ -290,10 +308,10 @@ const STEPS = [["NEW_BUSINESS", "New business"], ["INTEREST", "Interest"], ["EXP
 const BALANCES = [["CSM", "Contractual service margin"], ["LOSS_COMPONENT", "Loss component"], ["RI_CSM", "Reinsurance margin"], ["LOSS_RECOVERY_COMPONENT", "Loss recovery component"]] as const;
 
 /** One balance of the book from its opening to its closing, or null when it does not move. */
-function rolled(totals: Record<string, { value: number | null }>, balance: string) {
+function rolled(totals: Record<string, { value: number | null }>, balance: string, explained: (measure: string) => void) {
   const at = (step: string) => totals[`${balance}_${step}`]?.value ?? null;
   const [start, end] = [at("OPENING"), at("CLOSING")];
-  const bars = STEPS.flatMap(([step, label]) => { const value = at(step); return value ? [{ label, value }] : []; });
+  const bars = STEPS.flatMap(([step, label]) => { const value = at(step); return value ? [{ label, value, why: () => explained(`${balance}_${step}`) }] : []; });
   return start === null || end === null || !(start || end || bars.length) ? null
-    : <Waterfall start={{ label: "Opening", value: start }} bars={bars} end={{ label: "Closing", value: end }} />;
+    : <Waterfall start={{ label: "Opening", value: start, why: () => explained(`${balance}_OPENING`) }} bars={bars} end={{ label: "Closing", value: end, why: () => explained(`${balance}_CLOSING`) }} />;
 }

@@ -49,6 +49,8 @@ export interface ProductInfo {
   outputs: OutputColumn[];
   seriatim: string[];
   headline_metrics: string[];
+  /** The projection step each column of the policy output stands at. */
+  seriatim_steps?: Record<string, number>;
   headline_step: number;
   run_types: string[];
 }

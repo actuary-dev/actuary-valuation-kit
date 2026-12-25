@@ -123,7 +123,7 @@ _MEASUREMENT = (
 )
 
 
-def _scan(path: Path) -> pl.LazyFrame:
+def scan(path: Path) -> pl.LazyFrame:
     if path.suffix == ".parquet":
         return with_column_names(pl.scan_parquet(path, glob=False))
     header = pl.scan_csv(path, infer_schema=False, glob=False).collect_schema().names()
@@ -281,7 +281,7 @@ def read_output(path: Path, **options: Any) -> dict[str, Any]:
     elif path.stem.endswith("_IFRS17_group_output"):
         additive = _MEASUREMENT
     return page(
-        _scan(path),
+        scan(path),
         additive=additive,
         projection=path.stem.endswith("_aggregate_output"),
         **options,
@@ -292,7 +292,7 @@ def column_values(
     path: Path, columns: Sequence[str], *, scenario: str | None = None
 ) -> dict[str, Any]:
     """Chart columns, optionally restricted to a single path before materialisation."""
-    lazy = _scan(path)
+    lazy = scan(path)
     names = lazy.collect_schema().names()
     if scenario is not None:
         if "Scenario" not in names:
@@ -386,7 +386,7 @@ def headline(
         path = folder / item["path"]
         paths = sets.get(item["product"]) if isinstance(sets, dict) else None
         try:
-            lazy = _scan(path)
+            lazy = scan(path)
             names = lazy.collect_schema().names()
             step = info.get("headline_step", 1)
             metrics = [m for m in info.get("headline_metrics", ()) if m in names]

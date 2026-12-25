@@ -10,7 +10,8 @@ import pytest
 
 from avk import api
 from avk.demo.generate import generate
-from avk.ui.studio.movers import at_headline, compare
+from avk.ui.studio import movers
+from avk.ui.studio.movers import by_policy, compare, heaviest
 
 pytestmark = pytest.mark.ui
 AMOUNT = "MCEV_BEL_BE"
@@ -158,7 +159,9 @@ def test_nonfinite_output_cannot_reach_browser(
         compare(a, b, AMOUNT, additive=True)
 
 
-def test_policy_values_at_the_headline_step_add_up_to_the_published_figure(tmp_path: Path) -> None:
+def test_policy_values_at_the_headline_step_add_up_to_the_published_figure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     book = generate(tmp_path / "book", "TERM", 6, 3)
     settings = json.loads(book.with_name("cases.json").read_text(encoding="utf-8"))
     run = tmp_path / "run"
@@ -172,15 +175,27 @@ def test_policy_values_at_the_headline_step_add_up_to_the_published_figure(tmp_p
         case: run / "output" / case / f"TERM_{case}_seriatim_output.csv",
     }
     for name, output in outputs.items():
-        kept = at_headline(run, output, "TERM", None if name == "Base" else name, AMOUNT)
-        assert kept is not None and kept.is_relative_to(run / "by_policy")
+        kept = by_policy(run, "TERM", None if name == "Base" else name, AMOUNT, 1)
+        assert kept.is_relative_to(run / "by_policy")
         published = pl.read_csv(output.with_name(f"TERM_{name}_aggregate_output.csv"))
         at_one = published.filter(pl.col("Projection_Step") == 1)[AMOUNT].item()
         assert math.isclose(pl.read_parquet(kept)[AMOUNT].sum(), at_one, rel_tol=1e-12)
         assert pl.read_csv(output)[AMOUNT].sum() != pytest.approx(at_one)
+        top = heaviest(kept, AMOUNT, 2)
+        assert top["policies"] == 6 and len(top["rows"]) == 2
+        assert math.isclose(
+            top["other"] + sum(row["value"] for row in top["rows"]), at_one, rel_tol=1e-12
+        )
+    with pytest.raises(ValueError, match="per policy or a ratio"):
+        by_policy(run, "TERM", None, "CASHFLOWS_GROSS_RESERVE_PP_RESERVING", 1)
+    monkeypatch.setattr(movers, "MOST_POLICIES", 5)
+    with pytest.raises(ValueError, match="more than 5 policies"):
+        by_policy(run, "TERM", None, AMOUNT, 2)
+    monkeypatch.undo()
     # Inputs that changed since the run no longer give its figure, so nothing is shown for them.
     shutil.rmtree(run / "by_policy")
     policies = book.with_name("policies.csv")
     policies.write_text("\n".join(policies.read_text().splitlines()[:-1]) + "\n")
-    assert at_headline(run, outputs["Base"], "TERM", None, AMOUNT) is None
+    with pytest.raises(ValueError, match="no longer add up"):
+        by_policy(run, "TERM", None, AMOUNT, 1)
     assert not list(run.glob("by_policy/*"))

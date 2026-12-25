@@ -660,18 +660,20 @@ def create_app(
             additive = measure is not None and bool(measure["Summable"])
             step = product["seriatim_steps"].get(column)
             if headline and step not in (None, product["headline_step"]):
-                sides = [
-                    movers.at_headline(
-                        store.run_dir(key),
-                        file,
-                        info["product"],
-                        None if found["case"] in (None, "Base") else found["case"],
-                        column,
+                try:
+                    a, b = (
+                        movers.by_policy(
+                            store.run_dir(key),
+                            info["product"],
+                            None if found["case"] in (None, "Base") else found["case"],
+                            column,
+                            product["headline_step"],
+                        )
+                        for key, found in ((run_id, info), (other, second))
                     )
-                    for key, file, found in ((run_id, a, info), (other, b, second))
-                ]
-                if sides[0] and sides[1]:
-                    a, b, step = sides[0], sides[1], product["headline_step"]
+                    step = product["headline_step"]
+                except ValueError:
+                    pass  # the opening values are shown, and the screen says so
             return movers.compare(a, b, column, scenario, additive=additive) | {
                 "step": step,
                 "headline_step": product["headline_step"],
