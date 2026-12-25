@@ -220,9 +220,7 @@ class Store:
                 workspace_id, number = base, 2
                 while workspace_id in taken:
                     workspace_id, number = f"{base}-{number}", number + 1
-            workspace = Workspace(
-                workspace_id, name, str(folder), now(), origin, follows=follows
-            )
+            workspace = Workspace(workspace_id, name, str(folder), now(), origin, follows=follows)
             self._save([*items, workspace], removed)
             return workspace
 

@@ -357,7 +357,9 @@ def router(store: Store) -> APIRouter:
                 choice = next((entry for entry in entries if _fit(entry[1], source)), None)
             reused = choice[0]["id"] if choice else None
             books = [w for w in store.workspaces() if w.origin == "import"]
-            follows = next((w.id for w in reversed(books) if choice and w.name == choice[1].name), None)
+            follows = next(
+                (w.id for w in reversed(books) if choice and w.name == choice[1].name), None
+            )
             if choice:
                 mapping = choice[1].model_copy(
                     update={
@@ -525,9 +527,7 @@ def router(store: Store) -> APIRouter:
             basis_file = base_path(store, Setup(workspace=body.workspace, run_file=body.run_file))
             bundle = _inside(book, "import")
             target = _inside(book, "valuation.json")
-            api.use_import(
-                bundle, basis_file, target, body.allow_demo_basis, body.allow_other_date
-            )
+            api.use_import(bundle, basis_file, target, body.allow_demo_basis, body.allow_other_date)
             try:
                 workspace = store.add_workspace(
                     state["mapping"]["name"], book, "import", state.get("follows") or ""
