@@ -468,7 +468,7 @@ export function Movers({ a, b, pair }: { a: RunDetail; b: RunDetail; pair?: stri
 export function policyDate(m: Pick<PolicyComparison, "step" | "headline_step" | "additive">): string {
   if (m.step == null) return "The date of the values by policy is not recorded.";
   if (m.step === m.headline_step) return `Same date as the result${m.additive ? ", and the policies add up to it" : ""}.`;
-  return `The policies are at projection step ${m.step} and the result is at step ${m.headline_step}, so they do not add up to it.`;
+  return `The values by policy are of ${m.step < m.headline_step ? "an earlier" : "a later"} moment than the result, so they do not add up to it.`;
 }
 
 /** The policies behind a change, largest first, with what the whole book adds up to. */

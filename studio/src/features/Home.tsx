@@ -1,8 +1,8 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ArrowUp, BarChart3, FileInput, FolderOpen, GitCompare, Loader2, Play, Sparkles, type LucideIcon } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, ArrowUp, BarChart3, Download, FileInput, FolderOpen, GitCompare, Loader2, Play, Sparkles, type LucideIcon } from "lucide-react";
 import { Suspense, useRef, useState } from "react";
 import { useAssistantStatus } from "@/api/assistant";
-import { useCatalog, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
+import { exportRun, useCatalog, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import type { RunMeta } from "@/api/types";
 import { Button, Notice, RunOff, StatusChip, Unread } from "@/components/ui";
 import { useReview } from "@/features/RunReview";
@@ -17,7 +17,7 @@ import { makeDemo, useQuickRun } from "@/store/quickRun";
 import { useStudio } from "@/store/studio";
 
 const LinkDialog = late(() => import("@/features/BookDialogs").then((m) => m.LinkDialog));
-const ICONS: Record<Question["deed"]["is"], LucideIcon> = { run: Play, read: BarChart3, compare: GitCompare, page: ArrowRight };
+const ICONS: Record<Question["deed"]["is"], LucideIcon> = { excel: Download, run: Play, read: BarChart3, compare: GitCompare, page: ArrowRight };
 
 /** The first page: one question, answered by a run, a comparison or the assistant. */
 export function HomeScreen() {
@@ -88,6 +88,8 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
       setAuditRun(q.deed.run ?? null);
       setAuditPolicy(null);
       navigate(q.deed.screen);
+    } else if (q.deed.is === "excel") {
+      excel.mutate({ run: q.deed.run, name: q.deed.name });
     } else if (q.deed.is === "compare") {
       setCompare([q.deed.a, q.deed.b]);
       navigate("compare");
@@ -101,8 +103,9 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
       navigate("results");
     }
   };
+  const excel = useMutation({ mutationFn: ({ run, name }: { run: string; name: string }) => exportRun(run, name) });
   const submit = () => {
-    const asked = questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase()) ?? (answers && (live || fits[0]?.talk || !fits[0]?.asked?.test(text)) ? undefined : fits[0]);
+    const asked = questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase() && !(answers && q.talk)) ?? (answers && (live || fits[0]?.talk || !fits[0]?.asked?.test(text)) ? undefined : fits[0]);
     if (asked) void choose(asked);
     else if (answers) put(text);
   };
@@ -140,7 +143,8 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
       </form>
 
       <div aria-live="polite">
-        {quick.problem && <Notice tone="error" className="mt-3">{quick.problem}</Notice>}
+        {(quick.problem ?? excel.error) && <Notice tone="error" className="mt-3">{quick.problem ?? excel.error!.message}</Notice>}
+        {excel.isSuccess && <Notice tone="ok" className="mt-3">The workbook is in your downloads.</Notice>}
         {lost && <Notice className="mt-3">That was not understood. Try “what if interest falls by 1%”, “show one policy” or “send it to a colleague”.</Notice>}
       </div>
 
@@ -148,7 +152,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
         {files.isPending && !!workspace && [0, 1, 2, 3].map((i) => <li key={i} className="h-[4.25rem] animate-pulse rounded-xl bg-surface/70" />)}
         {shown.map((q) => {
           const Icon = ICONS[q.deed.is];
-          const busy = quick.busy === q.id;
+          const busy = quick.busy === q.id || (q.deed.is === "excel" && excel.isPending);
           return (
             <li key={q.id}>
               <button
@@ -160,7 +164,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">{busy ? <Loader2 size={16} className="animate-spin" /> : <Icon size={16} aria-hidden="true" />}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium text-pretty">{q.text}</span>
-                  <span className="type-caption block truncate font-normal text-text-2">{busy ? "Checking every input, then it runs" : q.detail}</span>
+                  <span className="type-caption block truncate font-normal text-text-2">{!busy ? q.detail : q.deed.is === "excel" ? "Writing the workbook" : "Checking every input, then it runs"}</span>
                 </span>
                 <ArrowRight size={15} className="shrink-0 text-text-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
               </button>

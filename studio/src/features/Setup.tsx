@@ -103,7 +103,7 @@ function RunCard() {
             </ul>
           )}
         </Labelled>
-        <Labelled label="Valuation date" {...field("Valuation_Date")} hint="Projection step 1 is the row reported at this date.">
+        <Labelled label="Valuation date" {...field("Valuation_Date")} hint="The results are reported at this date.">
           <Input type="date" aria-label="Valuation date" edited={s.isEdited("Valuation_Date")} value={normaliseDate(s.value<string>("Valuation_Date"))} onChange={(e) => s.setValue("Valuation_Date", e.target.value)} />
         </Labelled>
         <Labelled label="Fiscal year starts" {...field("fiscal_start_month")}>

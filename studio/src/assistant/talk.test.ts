@@ -115,6 +115,9 @@ describe("the questions on the home page", () => {
     ["IFRS 17 opening to closing", "run-r.json"],
     ["capital under stress", "run-s.json"],
     ["give me an Excel I can check by hand", "workbook"],
+    ["export the results to Excel", "excel"],
+    ["import this month's policies", "import"],
+    ["how do I upload my file", "import"],
     ["send my colleague something they can open", "pack"],
     ["what is my solvency margin", "run-s.json"],
   ])("understand “%s”", (typed, id) => expect(answer(typed).id).toBe(id));
@@ -127,6 +130,8 @@ describe("the questions on the home page", () => {
     expect([pack("a"), pack(null), pack("gone")]).toMatchObject([{ run: "a" }, { run: "b" }, { run: "b" }]);
   });
   it("say so when nothing fits", () => expect(answer("football")).toBeUndefined());
+  it.each(["explain my data", "which of my policies lapse first?", "what happens if I import a file with errors?", "is the interest rate in my file right?"])(
+    "leave “%s” to the assistant", (typed) => expect(answer(typed)?.asked?.test(typed) && answer(typed).id).not.toBe("import"));
   it("compare with an earlier month wherever it was valued", () => {
     const november = run("n", "2026-01-03", { workspace: "other", valuation_date: "2025-11-30" });
     expect(answer("compare this month with last month", [november, newest, before]).deed).toEqual({ is: "compare", a: "n", b: "b" });

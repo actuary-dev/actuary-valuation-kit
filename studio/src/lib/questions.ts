@@ -6,7 +6,7 @@ import type { ScreenId } from "@/shell/router";
 /** What choosing a question does. */
 export interface Case { Name: string; Shocks: Record<string, Record<string, number>> }
 export type Part = "policies" | "policy";
-export type Deed = { is: "run"; file: string; label?: string; cases?: Case[] } | { is: "read"; run: string; part?: Part; policy?: string } | { is: "page"; screen: ScreenId; run?: string } | { is: "compare"; a: string; b: string };
+export type Deed = { is: "run"; file: string; label?: string; cases?: Case[] } | { is: "read"; run: string; part?: Part; policy?: string } | { is: "page"; screen: ScreenId; run?: string } | { is: "compare"; a: string; b: string } | { is: "excel"; run: string; name: string };
 
 export interface Question {
   id: string;
@@ -66,6 +66,9 @@ export function whatIf(typed: string): { risk: string; label: string; case: Case
   return amount > 0 && !(down && !RATES.has(risk) && amount >= 100) ? { risk, ...shock(risk, name, amount, down) } : null;
 }
 
+/** A request to value or bring in a list. A question about one ("which of my policies…") is not. */
+const IMPORT = /^\W*((please|can (i|we|you)|could (i|we|you)|how (do|can) (i|we)|(i|we) (want|need|would like) to|i'd like to|let me|let's)\s+)*((value|import|upload|load|bring|add|read|use|open|run|calculate|price)\b.*\b(my|own|our|import|upload|excel|csv|new|this)\b.*(polic|file|list|data|extract|book)|(import|upload)\b)/i;
+
 const STANDARD = ([["mortality", 10, false], ["lapse", 10, false], ["lapse", 10, true], ["expense", 10, false], ["interest", 1, false], ["interest", 1, true]] as const)
   .map(([risk, amount, down]) => ({ risk, case: shock(risk, RISKS.find(([r]) => r === risk)![2], amount, down).case }));
 
@@ -121,15 +124,17 @@ export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: 
     const months = /\b(compar\w*|differ\w*|chang\w*|mov(ed?|ing)|versus|vs)\b.*\b(month|quarter|year|last|previous|before)|\b(month|quarter|year)\b.*\b(compar\w*|differ\w*|chang\w*|mov(ed?|ing)|versus|vs)\b/i;
     if (month) more("months", `Compare ${day(now.valuation_date)} with ${day(month.valuation_date)}`, `${month.label} and ${now.label}`, months, { is: "compare", a: month.id, b: now.id });
     else more("months", "Compare this month with last month", "Needs a run at an earlier date: import last month's list and value it", months, { is: "page", screen: "import" });
+    if (!month) found.at(-1)!.talk = true;
     // A follow-up is about the run last looked at, else the newest.
     const open = done.find((r) => r.id === openRun) ?? last;
     more("policies", "Which policies drive the change?", open.label, /(which|what) polic|polic\w* .*(change|drive|move)/i, { is: "read", run: open.id, part: "policies" });
     const policy = /polic(?:y|ies)\s+(?:(?:number|no)\b\.?\s*)?([\w./-]*\d[\w/-]*)/i.exec(typed)?.[1];
     more("policy", policy ? `Show policy ${policy} and how it is calculated` : "Show one policy and how it is calculated", open.label, policy ? /./ : /(one|single|a) policy|policy (number|no)\b/i, { is: "read", run: open.id, part: "policy", policy });
-    more("workbook", "Make an Excel workbook I can check by hand", `Live formulas, from ${open.label}`, /excel|workbook|spreadsheet|by hand|xlsx/i, { is: "page", screen: "audit", run: open.id });
+    more("excel", "Download the results as an Excel workbook", open.label, /^(?!.*(formula|by hand|check|audit)).*(excel|spreadsheet|xlsx|\bexport\b|\bdownload\b)/i, { is: "excel", run: open.id, name: open.label });
+    more("workbook", "Make an Excel workbook I can check by hand", `Live formulas, from ${open.label}`, /formula|audit|workbook|by hand|(check.*(excel|spreadsheet|xlsx))|((excel|spreadsheet|xlsx).*check)/i, { is: "page", screen: "audit", run: open.id });
     more("pack", "Make a file a colleague can open", `A review pack of ${open.label}`, /send|share|colleague|hand over|\bpack\b|e-?mail|print/i, { is: "page", screen: "packs", run: open.id });
   }
-  more("import", "Value my own list of policies", "From Excel or CSV, in three steps", /\b(my|own|import|upload)\b.*(polic|file|list|data|extract)|import/i, { is: "page", screen: "import" });
+  more("import", "Value my own list of policies", "From Excel or CSV, in three steps", IMPORT, { is: "page", screen: "import" });
   const missing = (type: string) => usable.length > 0 && !usable.some((f) => f.run_type === type);
   if (missing("StressCapital")) more("setup-capital", "How much capital do the stresses ask for?", "This book has no stress run yet. Set one up", RUNS.StressCapital.asked!, { is: "page", screen: "setup" });
   if (usable.length && !roll) more("setup-roll", "What moved since the last IFRS 17 closing?", "This book has no opening position yet. Set one up", moved, { is: "page", screen: "setup" });

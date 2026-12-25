@@ -5,7 +5,7 @@ import { useOutput, useRun } from "@/api/client";
 import { useTrace, useWeights, type Trace, type TraceTarget } from "@/api/traces";
 import type { Headline } from "@/api/types";
 import { Button, Dialog, Field, Input, Notice, Spinner } from "@/components/ui";
-import { cn, fmtDate, fmtNumber, fmtStep, fmtTime } from "@/lib/format";
+import { cn, fmtAfter, fmtDate, fmtNumber, fmtStep, fmtTime } from "@/lib/format";
 import { caseLabel, columnLabel, inCurrency, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
 import { navigate } from "@/shell/router";
 import { useStudio } from "@/store/studio";
@@ -89,7 +89,7 @@ function TraceDialog({ first, paths, onClose }: { first: TraceTarget; paths: num
   const needsPath = paths > 1 && !path;
   const trace = useTrace(needsPath ? null : current);
   const follow = (measure: string, step: number) => setTrail([...trail, { ...first, measure, step }]);
-  const day = run.data ? fmtStep(run.data.run.valuation_date, current.step, "long") : `projection step ${current.step}`;
+  const day = run.data ? fmtStep(run.data.run.valuation_date, current.step, "long") : fmtAfter(current.step);
   return (
     <Dialog
       open
