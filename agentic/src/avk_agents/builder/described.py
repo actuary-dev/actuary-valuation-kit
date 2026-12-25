@@ -10,6 +10,7 @@ import shutil
 from pathlib import Path
 from typing import Any, Literal
 
+from avk import api
 from pydantic import Field
 
 from avk_agents.assistant.reading import listed
@@ -29,14 +30,23 @@ PERCENT = {
     "zillmer_rate": "Zillmer allowance, % of the sum assured",
 }
 
+# The products that a basis can be added to, in words.
+CARRIERS = {code: BASES[code] for code in ("TERM", "NONPAR_SAVINGS")} | {
+    "IMMEDIATE_ANNUITY": "Immediate annuity"
+}
+
 
 class BasisArgs(Args):
     """Every setting that is left out keeps its usual value, which the proposal shows."""
 
-    product: Literal["TERM", "NONPAR_SAVINGS"] = Field(description="The product that gets it")
+    product: Literal["TERM", "NONPAR_SAVINGS", "IMMEDIATE_ANNUITY"] = Field(
+        description="The product that gets it"
+    )
     name: str = Field(description="A few plain words, such as Gross premium reserve")
     key: str = Field(description="2 to 12 small letters or digits for the results, such as gpr")
-    method: Literal["gross premium", "net premium"]
+    method: Literal["gross premium", "net premium"] = Field(
+        description="An annuity has gross premium only"
+    )
     floor: Literal["zero", "surrender value", "none"] = Field(
         "zero",
         description="The least a reserve can be, usually zero. Term has no surrender value",
@@ -47,7 +57,7 @@ class BasisArgs(Args):
     curve: Literal["roi", "vroi"] | None = Field(
         None,
         description="The book's own curve: roi is best estimate, vroi is the valuation rate. "
-        "Only for a gross premium",
+        "Only for a gross premium. The annuity has vroi only",
     )
     interest_margin: float | None = Field(
         None, description="Percentage points added to the curve: -0.5 lowers it by half a point"
@@ -65,6 +75,14 @@ class BasisArgs(Args):
     zillmer_rate: float | None = Field(
         None, description="Percent of the sum assured. Net premium only"
     )
+    reinsurance: bool | None = Field(
+        None,
+        description="Term only. The reserve after reinsurance, with the cover that the product "
+        "cedes; usually before it",
+    )
+    capital: bool | None = Field(
+        None, description="Also show the capital this basis would require; usually not"
+    )
 
 
 def as_toml(args: BasisArgs) -> str:
@@ -74,7 +92,14 @@ def as_toml(args: BasisArgs) -> str:
         return None if value is None else round(value / 100, 12)
 
     parts: dict[str, dict[str, Any]] = {
-        "": {"name": args.name, "key": args.key, "method": args.method, "floor": args.floor},
+        "": {
+            "name": args.name,
+            "key": args.key,
+            "method": args.method,
+            "floor": args.floor,
+            "reinsurance": args.reinsurance,
+            "capital": args.capital,
+        },
         "interest": {
             "rate": share(args.interest_rate),
             "curve": args.curve,
@@ -110,13 +135,19 @@ def product_name(args: BasisArgs) -> str:
     """The product that carries the basis: both sit in one list, so the name says which it is."""
     name = args.name.strip()
     small = name if name[1:2].isupper() else name[:1].lower() + name[1:]
-    return f"{BASES[args.product]} with {small}"
+    return f"{CARRIERS[args.product]} with {small}"
 
 
 def in_words(basis: engine.Basis, base: str) -> str:
     """The choices of a basis that are not numbers."""
-    product = BASES[base].lower()
-    if basis.net:
+    product = CARRIERS[base].lower()
+    if base == "IMMEDIATE_ANNUITY":
+        said = [
+            "A reserve for the immediate annuity: the payments still to come, while the annuitant "
+            "lives or the guarantee lasts"
+            + (", with the expense of each payment." if basis.expenses else ", without expenses.")
+        ]
+    elif basis.net:
         said = [
             f"A net premium reserve for {product}: a level premium is worked out from the "
             "benefits, the death rates and the interest alone. There are no lapses and no expenses."
@@ -148,6 +179,17 @@ def in_words(basis: engine.Basis, base: str) -> str:
             "none": "A reserve can be negative.",
         }[basis.floor]
     )
+    if basis.reinsurance:
+        said.append(
+            "It is after reinsurance: the cover above the product's retention is ceded, at the "
+            "reinsurer's own death rates."
+        )
+    elif base == "TERM":
+        said.append("It is before reinsurance.")
+    if basis.capital:
+        said.append("The capital it would require is a result too.")
+    if basis.held:
+        said.append("It is the reserve held.")
     return " ".join(said)
 
 
@@ -169,6 +211,11 @@ class Described(Build):
             first = next((c for c in report.checks if c["status"] == "failed"), None)
             why = f"{first['name']}. {first['detail']}" if first else "a check is still open."
             raise Stopped(f"The basis is not proven: {why}")
+        moved = {item["column"] for item in report.changed}
+        if surprise := sorted(moved - set(held.get("moves", ()))):
+            raise Stopped(
+                f"A result moved that was not in the list: {api.column_label(surprise[0])}"
+            )
         state.report = basis_report(folder, held, report)
         self.end("ready", "ready", "Every check passes. Read the report, then use it if it is "
                  "right.")  # fmt: skip
@@ -179,7 +226,8 @@ class Described(Build):
         state = self.state
         description = self.original.parent / "basis.toml"
         description.write_text(state.basis, encoding="utf-8", newline="\n")
-        start = f"{base.split('_')[-1].lower()}-{engine.read_basis(description).key}"
+        basis = engine.read_basis(description, base)
+        start = f"{base.split('_')[-1].lower()}-{basis.key}{'-held' if basis.held else ''}"
         slug, number = start, 1
         while engine.package_folder(self.workspace, slug).exists():
             number += 1
@@ -193,7 +241,7 @@ class Described(Build):
 
 def basis_report(folder: Path, held: dict[str, Any], report: engine.Report) -> str:
     """What was built and what was checked, from the files and not from memory."""
-    basis = engine.read_basis(folder / "basis.toml")
+    basis = engine.read_basis(folder / "basis.toml", held["base"])
     settings = numbers(basis)
     lines = [
         f"# {held['name']} ({report.code})",
@@ -207,8 +255,7 @@ def basis_report(folder: Path, held: dict[str, Any], report: engine.Report) -> s
         "",
         *(f"- {PERCENT[name]}: {value:g}" for name, value in settings.items()),
         "",
-        f"The rest of the product is {BASES[held['base']].lower()}, unchanged: its reserve held, "
-        "its best estimate and its profit do not move. Shocks to a run do not move the new basis.",
+        *_effect(basis, held["base"], report),
         "",
         "## Checks",
         "",
@@ -222,12 +269,31 @@ def basis_report(folder: Path, held: dict[str, Any], report: engine.Report) -> s
         "- The example policies and rates are invented. Test your own data before use.",
         "- Whether the basis meets your rules is for you to decide.",
         *(
-            ["- The new basis is before reinsurance. The reserve held is after it."]
-            if held["base"] == "TERM"
+            ["- The new basis is before reinsurance. The reserve it is compared with is after it."]
+            if held["base"] == "TERM" and not basis.reinsurance and not basis.held
             else []
         ),
-        "- Only valuations and cases are offered: no IFRS 17 or other run types.",
+        f"- It runs in {engine.run_types(held['base'])}, and in no other kind of run.",
         "",
         (folder / "checks" / "hand.md").read_text(encoding="utf-8").replace("# ", "## ", 1),
     ]
     return "\n".join(lines)
+
+
+def _effect(basis: engine.Basis, base: str, report: engine.Report) -> list[str]:
+    """What the basis does to the results that the product already had."""
+    product = CARRIERS[base].lower()
+    if not basis.held:
+        return [
+            f"The rest of the product is {product}, unchanged: its reserve held, its best estimate "
+            "and its other results do not move. Shocks to a run do not move the new basis."
+        ]
+    labels = sorted(api.column_label(item["column"]) for item in report.changed)
+    return [
+        f"It takes the place of the reserve held of {product}, so {len(labels)} results move. They "
+        "are the ones you approved:",
+        "",
+        *(f"- {label}" for label in labels),
+        "",
+        "Every other result is the same to the last digit on the example policies.",
+    ]

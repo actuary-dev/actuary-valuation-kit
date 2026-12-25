@@ -110,7 +110,10 @@ def _engine(job: dict[str, Any]) -> Work:
         try:
             package = read_package(folder)
             factory = trial.enter_context(on_trial(package))
-            checks.append(check(stage, PASSED, f"{package.code} is built on {package.base}."))
+            told = f"{package.code} is built on {package.base}."
+            if factory.capabilities is not None:
+                told += f" It runs in {', '.join(factory.capabilities.modes)}."
+            checks.append(check(stage, PASSED, told))
 
             stage = "Every column has one owner, and every replacement is marked"
             base = ProductRegistry.default(extensions=False).for_code(package.base)
@@ -248,12 +251,14 @@ def _second(mine: Any, rows: Any, added: Iterable[str], name: str) -> Check:
     if wrong:
         return check(name, FAILED, "; ".join(wrong[:5]) + ".")
     for column in added:
-        nonzero = mine.filter(pl.col(column) != 0).select(keys)
+        nonzero = mine.filter(pl.col(column) != 0).select(*keys, column)
         covered = other.filter(pl.col("Column") == column).select(keys)
         open_rows = nonzero.join(covered, on=keys, how="anti")
         if open_rows.height:
-            told = f"{column} is new, and {open_rows.height} of its values have no second figure."
-            return check(name, FAILED, told)
+            policy, step, value = open_rows.row(0)
+            told = f"The second calculation leaves out {open_rows.height} values of the new result "
+            told += f"{column}, the first for policy {policy} at step {step}, where the product "
+            return check(name, FAILED, f"{told}gives {value:.10g}.")
     columns = other["Column"].n_unique()
     return check(name, PASSED, f"{counted:,} figures of {columns} results agree, step by step.")
 

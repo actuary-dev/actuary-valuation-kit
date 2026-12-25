@@ -34,6 +34,7 @@ class Result:
     proposal: Json | None = None
     open: Json | None = None
     now: Json | None = None  # what later messages mean by "it"
+    pair: tuple[str, str] | None = None  # the runs whose difference it shows, for "why?"
     buttons: list[str] = field(default_factory=list)  # answers to a question in `say`
     outside: Json | None = None  # the server a result came from and what it returned
 
@@ -139,6 +140,12 @@ class PairArgs(Args):
     measure: str | None = Field(None, description=MEASURE)
 
 
+class ReasonArgs(PairArgs):
+    change: str | None = Field(
+        None, max_length=80, description="Which change of a run with several, such as deaths"
+    )
+
+
 class PoliciesArgs(PairArgs):
     count: int = Field(10, ge=1, le=25)
 
@@ -194,6 +201,9 @@ class ScreenArgs(Args):
     ]  # fmt: skip
     run: str | None = Field(None, description=RUN)
     other_run: str | None = Field(None, description=RUN)
+    export: bool = Field(
+        False, description="With the results screen: the person wants the figures as an Excel file"
+    )
 
 
 # name -> (arguments, label while it works, description for the model)
@@ -263,6 +273,12 @@ SPECS: dict[str, Spec] = {
         PairArgs,
         "Working out what moved",
         "Split the change between two runs, or two dates, into its causes.",
+    ),
+    "explain_reason": (
+        ReasonArgs,
+        "Reading the formulas for the reason",
+        "Why a result changed: the cash flows behind it that moved, from the product's own "
+        "formulas, with the figures of the runs. For 'why?' after a change was shown.",
     ),
     "largest_policies": (
         PoliciesArgs,

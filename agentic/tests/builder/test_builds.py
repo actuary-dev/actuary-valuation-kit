@@ -62,11 +62,6 @@ class Checks:
         return report
 
 
-@pytest.fixture(autouse=True)
-def own_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "enabled.json"))
-
-
 def build(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -139,6 +134,16 @@ def test_faults_go_back_to_their_authors_in_turn(
     assert "A differs" in str(model.asked[4][1][-1])
     assert "A still differs" in str(model.asked[5][1][-1])
     assert "Corrections: 3" in builds.shown(made)["report_md"]
+
+
+def test_figures_left_out_go_to_the_author_of_the_second_calculation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Scripted(*answers(), second("# 2\n"))
+    checks = Checks("", "The second calculation leaves out 4 values", "")
+    builds, made = build(tmp_path, monkeypatch, model, checks)
+    assert builds.shown(made)["status"] == "ready"
+    assert "leaves out 4 values" in str(model.asked[3][1][-1])
 
 
 def test_nothing_is_proven_when_both_authors_stand_by_their_figures(

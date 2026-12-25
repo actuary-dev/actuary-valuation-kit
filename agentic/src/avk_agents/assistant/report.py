@@ -11,7 +11,6 @@ import csv
 import json
 import math
 import re
-import tempfile
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -21,11 +20,19 @@ from typing import Any
 
 import polars as pl
 from avk import api
-from avk.ui.studio import results
 
 from . import cards
 from .cards import Card, Json, Measure, NotFound
-from .comparing import SAME, TOGETHER, Comparer, Point, plain_case
+from .comparing import (
+    APART,
+    SAME,
+    TOGETHER,
+    Comparer,
+    Point,
+    cases,
+    largest_part,
+    plain_case,
+)
 from .reading import listed
 from .specs import Context, PairArgs, PoliciesArgs, Result
 
@@ -162,7 +169,7 @@ class Reporter(Comparer):
         )
         detail = await self.studio.run(run_id)
         first = walk["opening"] if walk else self.before(run_id)
-        if first is None and args.about == "change" and len(self._names(detail)) < 2:
+        if first is None and args.about == "change" and not cases(detail):
             done = [run["id"] for run in await self.studio.runs() if run["status"] == "completed"]
             earlier = [
                 key
@@ -180,14 +187,7 @@ class Reporter(Comparer):
             first = earlier[0]
         if first is not None:
             return self._point(await self.studio.run(first)), self._point(detail)
-        names = self._names(detail)
-        return self._point(detail, "Base"), self._point(detail, names[-1])
-
-    @staticmethod
-    def _names(detail: Json) -> list[str]:
-        asked = [item["Name"] for item in (detail["run_file"] or {}).get("Cases") or []]
-        held = {item["case"] for item in detail["headline"]} - {None, "Base"}
-        return ["Base", *sorted(held, key=lambda n: asked.index(n) if n in asked else len(asked))]
+        return self._point(detail, "Base"), self._point(detail, ["Base", *cases(detail)][-1])
 
     async def _story(self, a: Point, b: Point, product: str, words: str | None) -> Story:
         lead = self._lead(a, b, product, words)
@@ -210,15 +210,15 @@ class Reporter(Comparer):
             done = self.steps_done(a.run, b.run, product)
             if done:  # every step is a result of its own, so it is read and named too
                 details = [await self.studio.run(run) for run in done["runs"]]
-                cases = ("Base", *done["labels"]) if done["in_one_run"] else ("Base",)
-                story.points += [self._point(detail, case) for detail in details for case in cases]
+                steps = ("Base", *done["labels"]) if done["in_one_run"] else ("Base",)
+                story.points += [self._point(detail, case) for detail in details for case in steps]
             story.by_policy = not done and any(
                 bar["label"].startswith(("Policies in both", "New policies (", "All changes"))
                 for bar in story.bars
             )
             story.again = bool(story.bars) and not done and not story.by_policy
             return story
-        names = self._names(b.detail)[1:]
+        names = cases(b.detail)
         story.points = [a, *(self._point(b.detail, name) for name in names)]
         effects = [(p.value(product, lead.name) or 0) - start for p in story.points[1:]]
         story.bars = [
@@ -242,10 +242,7 @@ class Reporter(Comparer):
             return story
         story.say = cards.moved(lead.label, cards.row("", start, end), unit)
         if len(story.bars) > 1:
-            largest = max(story.bars, key=lambda bar: abs(bar["value"]))
-            story.say += (
-                f" The largest part is: {largest['label']}, {cards.money(largest['value'], unit)}."
-            )
+            story.say += largest_part(story.bars, unit)
         return story
 
     # Reading every figure again -----------------------------------------------------------------
@@ -253,11 +250,8 @@ class Reporter(Comparer):
     async def _reread(self, point: Point, product: str, names: Sequence[str]) -> None:
         """The figures of a point against the rows of its own result file."""
         line = point.line(product)
-        with tempfile.TemporaryDirectory(prefix="avk-report-") as folder:
-            target = Path(folder) / f"result{Path(line['file']).suffix}"
-            await self.studio.download(point.run, line["file"], target)
-            held = results.scan(target)
-            rows = held.filter(pl.col("Projection_Step") == line["step"]).collect()
+        at = pl.col("Projection_Step") == line["step"]
+        rows = await self.studio.rows(point.run, line["file"], at)
         sets = (point.detail.get("record") or {}).get("scenario_sets") or {}
         paths = sets.get(product) or {}
         for name in names:
@@ -329,18 +323,15 @@ class Reporter(Comparer):
             where = Context(product=product, run_id=story.b.run)
             if story.a.run == story.b.run:
                 pair = PoliciesArgs(measure=lead.name, count=count)
-            for held in (await self.largest_policies(pair, where)).cards:
+            largest = await self.largest_policies(pair, where)
+            if APART in largest.say:
+                text += APART
+            for held in largest.cards:
                 named = []
                 for row in held["data"]["rows"]:
                     left = "" if row["status"] == "In both" else f", {row['status'].lower()}"
                     named.append((f"{row['policy']}{left}", row["a"], row["b"], row["change"]))
                 blocks += _table(("Policy", "Before", "After", "Change"), named, (1, 2, 3))
-        info = (await self.studio.products())[product]
-        if blocks and info["seriatim_steps"].get(lead.name, 0) != info["headline_step"]:
-            text += (
-                " Values by policy are at the valuation date and the main results one month "
-                "later, so their totals differ."
-            )
         return text, blocks, ids
 
     def _assumptions(self, story: Story, pack: Path) -> tuple[str, str]:
@@ -559,15 +550,11 @@ class Reporter(Comparer):
         """The policy numbers of the runs, to keep them out of names people typed."""
         found: set[str] = set()
         for point in (story.a, story.b):
-            for item in point.detail["files"]:
-                if item["kind"] != "seriatim":
-                    continue
-                with tempfile.TemporaryDirectory(prefix="avk-report-") as folder:
-                    target = Path(folder) / f"policies{Path(item['path']).suffix}"
-                    await self.studio.download(point.run, item["path"], target)
-                    held = results.scan(target).select(pl.col("Policy_Number").cast(pl.String))
-                    found |= set(held.collect().to_series().drop_nulls())
-                break
+            files = point.detail["files"]
+            path = next((item["path"] for item in files if item["kind"] == "seriatim"), None)
+            if path:
+                held = (await self.studio.rows(point.run, path))["Policy_Number"]
+                found |= set(held.cast(pl.String).drop_nulls())
         return found
 
     @staticmethod

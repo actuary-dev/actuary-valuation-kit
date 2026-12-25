@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from avk_agents.assistant.language import EXAMPLES, understand
+from avk_agents.assistant.language import EXAMPLES, guesses, understand
 from avk_agents.assistant.meaning import COMMON, PAGES
 
 from .conftest import TERM, UNIT_LINKED, Talk, of, said
@@ -195,3 +195,10 @@ def test_parameters_are_explained_from_the_formulas(talk: Talk) -> None:
 def test_the_pages_linked_to_exist() -> None:
     docs = Path(__file__).parents[3] / "docs"
     assert all((docs / path).is_file() for _, path in [*PAGES.values(), *COMMON])
+
+
+@pytest.mark.parametrize(
+    "text", ["what does that mean for the reserve", "which parameters and formulas mean most"]
+)
+def test_a_tool_without_an_offer_is_left_out_of_the_guesses(text: str) -> None:
+    assert all(understand(each.lower(), PRODUCTS) for each in guesses(text, PRODUCTS))

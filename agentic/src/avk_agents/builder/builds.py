@@ -7,7 +7,7 @@ import difflib
 import json
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -83,11 +83,18 @@ class Builds:
         return state.id
 
     def describe(
-        self, base: str, name: str, brief: str, basis: str, thread_id: str | None = None
+        self,
+        base: str,
+        name: str,
+        brief: str,
+        basis: str,
+        thread_id: str | None = None,
+        moves: Sequence[str] = (),
     ) -> str:
-        """Build a reserving basis from its description. This needs no model."""
+        """Build a reserving basis from its description. This needs no model. `moves` are the
+        results that the person approved to move; any other that moves stops the build."""
         state = State(id=uuid.uuid4().hex[:12], brief=brief, thread_id=thread_id, basis=basis)
-        state.spec = {"base": base, "name": name}
+        state.spec = {"base": base, "name": name, "moves": [*moves]}
         state.detail = "Reading the settings"
         with self._lock:
             self._run(state)

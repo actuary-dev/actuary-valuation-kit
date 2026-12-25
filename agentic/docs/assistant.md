@@ -32,10 +32,12 @@ documentation from the Console does need one, because the pages come from it.
 - Try the standard sensitivities
 - Compare the last two runs
 - What moved?
+- Why?
 - Which policies changed most?
 - How does this product work?
 - What does each parameter do?
 - How is the liability calculated?
+- Export the results to Excel
 - Make an Excel workbook for 3 policies
 - Impact of 10% more deaths and 10% more lapses on reserves
 - Explain the change in reserves to my CFO
@@ -140,6 +142,28 @@ What the steps do not reach is a bar of its own, "Unexplained", and the text nam
 that no step can switch, such as the projection term. If a policy file repeats the valuation date,
 each step writes its own date there in a copy. Books of more than 100,000 policies cannot be split
 with a run for each step.
+
+The change by policy is taken at the step of the main results, so it adds up to them. Where the
+engine cannot work policy values out there, the text says that they do not add up.
+
+### Why it changed
+
+`Why?` after a run, a comparison or a movement gives the reason in a few sentences:
+
+> Best estimate liability (income positive) fell by INR 41,866 (3.6%), from INR 1,159,724 to INR
+> 1,117,858. Death benefits (the sum assured on each death) went up from INR 657,078 to INR 720,893,
+> which lowers it; deaths went up from 4.35 to 4.78.
+
+Nothing in it is a prepared answer. The formulas of the product say which cash flows the result is
+made of and whether each raises or lowers it, their descriptions give the words, and the result
+files give the figures. So more deaths lower the value of a term book, and fewer deaths raise the
+reserve of an annuity. The figures are sums over the rest of the projection, before discounting. A
+cash flow is named when its effect is at least a tenth of the largest one, and the card lists up to
+twelve.
+
+If the cash flows did not change, or do not explain the direction, the answer names discounting. If
+AVK has no description of the formulas behind a result, the answer says that it cannot say why.
+Runs with several economic paths get no reason yet.
 
 ### What assumption changes do
 
@@ -252,7 +276,19 @@ same default. `AVK_AGENTS_MODEL_STRONG=claude-opus-5-6` chooses the other one.
 - A sentence with a figure you cannot see on screen is left out, and you are told.
 - A sentence that says something ran, when you approved nothing, is replaced by the truth.
 - A model that repeats itself is stopped after eight rounds.
-- If the service fails, a request that needs no model is still answered.
+
+### When a model does not answer
+
+Results on screen stay, and a run you approved is finished and shown. A request that needs no model
+is still answered. Otherwise you see what happened, and buttons for what works without a model:
+
+| What happened | What to press |
+| --- | --- |
+| It is not there | Start it or check your connection, then **Ask again** |
+| It is silent for 15 seconds | Wait, or stop it and ask something else |
+| It is silent for 2 minutes, or 5 for one on this computer | **Open AI settings** for a faster model |
+| Its requests or its credit are used up | **Ask again** after the time it names, or **Open AI settings** |
+| It broke off in the middle | **Ask again**, or the button with the part that is still open |
 
 ### Score a model
 

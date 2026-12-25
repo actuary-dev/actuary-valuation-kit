@@ -11,7 +11,7 @@ prescribed: shocks and stresses do not move it.
 import re
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from string import Template
 from typing import Any
@@ -84,6 +84,7 @@ _AFTER_TERM = (
     "if_(self.[lapses_after_payment_term], 1.0, "
     "self.policy_month(t) <= self.policy.Premium_Payment_Term * 12)"
 )
+ANNUITY = "IMMEDIATE_ANNUITY"  # its basis is written in `avk.extend.annuity_basis`
 PRODUCTS: Mapping[str, Product] = {
     "TERM": Product(
         mortality="self.[mortality][self.age(t), self.policy.Gender_Code] * self.policy.EMR",
@@ -137,6 +138,8 @@ PRODUCTS: Mapping[str, Product] = {
     ),
 }
 
+DESCRIBED = (*PRODUCTS, ANNUITY)
+
 
 @dataclass(frozen=True)
 class Basis:
@@ -161,9 +164,11 @@ class Basis:
         return self.method == METHODS[0]
 
 
-def read_basis(path: str | Path) -> Basis:
+def read_basis(path: str | Path, base: str = "") -> Basis:
+    """A description from its file, as the product `base` can carry it when that is given."""
     try:
-        return parse_basis(tomllib.loads(Path(path).read_text(encoding="utf-8")))
+        basis = parse_basis(tomllib.loads(Path(path).read_text(encoding="utf-8")))
+        return fitted(basis, base) if base else basis
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
         raise ConfigError(f"Cannot read the basis {path}: {error}") from error
 
@@ -706,23 +711,59 @@ def _floored(basis: Basis, product: Product, reserve: str) -> tuple[str, str]:
     }[basis.floor]
 
 
+def interest_formula(basis: Basis) -> str:
+    """The month's interest rate."""
+    k = basis.key
+    if basis.curve is None:
+        return f"(1 + self.{k}_interest_rate) ** (1 / 12) - 1"
+    annual = (
+        f"max((1 + self.{k}_curve[t]) ** 12 - 1 + self.{k}_interest_margin, "
+        f"self.{k}_interest_minimum) + 1"
+    )
+    return f"({annual}) ** (1 / 12) - 1"
+
+
+def finished(source: str, k: str, definition: type) -> str:
+    """The template with the product's own names, and what it reads and imports."""
+    source = _bound_names(source, definition)
+    read = re.findall(r"(?:self\.)([a-z]\w*)(?=\(t\)|\)\(t\)|, 0\.0\)|, 1\.0\))", source)
+    ports = sorted({name for name in read if not name.startswith(f"{k}_")})
+    names = ("at_basis", "if_", "int_axis", "keymap", "nxt", "param", "prev", "scen", "table")
+    used = ["Component"] + [name for name in names if re.search(rf"\b{name}\(", source)]
+    return Template(source).substitute(
+        requires="".join(f'\n        "{name}",' for name in ports) + "\n    ",
+        imports=", ".join(used),
+    )
+
+
+def fitted(basis: Basis, base: str) -> Basis:
+    """The basis as `base` can carry it. An annuity has no lapses and no commission."""
+    if base not in DESCRIBED:
+        raise ConfigError(
+            f"A basis can be described for {', '.join(DESCRIBED)}, not for {base} yet"
+        )
+    if base != ANNUITY:
+        return basis
+    from avk.extend.annuity_basis import check_fits
+
+    check_fits(basis)
+    kept = {k: v for k, v in basis.parameters.items() if k != f"{basis.key}_lapse_margin"}
+    return replace(basis, lapses=False, commission=False, parameters=kept)
+
+
 def formulas(basis: Basis, base: str) -> str:
     """The source of the basis's formula file for a product built on `base`."""
-    if base not in PRODUCTS:
-        raise ConfigError(f"A basis can be described for {', '.join(PRODUCTS)}, not for {base} yet")
+    basis = fitted(basis, base)
+    definition = ProductRegistry.default(extensions=False).for_code(base).definition()
+    if base == ANNUITY:
+        from avk.extend.annuity_basis import annuity_formulas
+
+        return annuity_formulas(basis, definition)
     product, k = PRODUCTS[base], basis.key
     if basis.floor == "surrender value" and product.surrender == "0.0":
         raise ConfigError(f"Basis: {base} has no surrender value to use as a floor")
     if basis.reinsurance and not product.reinsurer:
         raise ConfigError(f"Basis: {base} has no reinsurance. Leave reinsurance out")
-    if basis.curve is None:
-        interest = f"(1 + self.{k}_interest_rate) ** (1 / 12) - 1"
-    else:
-        interest = (
-            f"max((1 + self.{k}_curve[t]) ** 12 - 1 + self.{k}_interest_margin, "
-            f"self.{k}_interest_minimum) + 1"
-        )
-        interest = f"({interest}) ** (1 / 12) - 1"
     bindings = [f'    {name} = param("{name}")' for name in basis.parameters]
     if basis.curve is not None:
         bindings.append(f'    {k}_curve = scen("{basis.curve}")')
@@ -775,7 +816,7 @@ def formulas(basis: Basis, base: str) -> str:
         cls=class_name(basis),
         k=k,
         bindings="\n".join(bindings),
-        interest=interest,
+        interest=interest_formula(basis),
         mortality=product.mortality,
         start_mortality=product.start_mortality.replace("{key}", k),
         lapse=f"({product.lapse.replace('{key}', k)}) * (t > 0) * ({now} > 0)"
@@ -802,13 +843,4 @@ def formulas(basis: Basis, base: str) -> str:
         ceded=f"self.{k}_ceded(t)" if product.reinsurer else "0.0",
         reinsurer=product.reinsurer,
     )
-    definition = ProductRegistry.default(extensions=False).for_code(base).definition()
-    source = _bound_names(source, definition)
-    read = re.findall(r"(?:self\.)([a-z]\w*)(?=\(t\)|\)\(t\)|, 0\.0\)|, 1\.0\))", source)
-    ports = sorted({name for name in read if not name.startswith(f"{k}_")})
-    names = ("at_basis", "if_", "int_axis", "keymap", "nxt", "param", "prev", "scen", "table")
-    used = ["Component"] + [name for name in names if re.search(rf"\b{name}\(", source)]
-    return Template(source).substitute(
-        requires="".join(f'\n        "{name}",' for name in ports) + "\n    ",
-        imports=", ".join(used),
-    )
+    return finished(source, k, definition)

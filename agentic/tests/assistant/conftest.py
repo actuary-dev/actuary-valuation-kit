@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+from avk.ui.studio import movers
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from avk_agents.assistant import cards
 from avk_agents.assistant.loop import Assistant
 from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.routes import router
@@ -74,6 +77,7 @@ class FakeStudio(Studio):
         self.checked: list[Json] = []
         self.digest = "d1"
         self.takes_cases = True
+        self.policy_step = 1  # 0 when the engine cannot work policy values out at the headline
         self.drifted = 1.0  # another number: result files that changed after the run
         self.outcome = "completed"  # how a run ends
         self.workspaces = [{"id": "book", "name": "Demo Term", "created": "2026-01-01"}]
@@ -126,7 +130,20 @@ class FakeStudio(Studio):
     async def products(self) -> dict[str, Json]:
         return {"TERM": TERM, "UNIT_LINKED": UNIT_LINKED}
 
+    async def movers(self, run: str, **given: Any) -> Json:
+        """Compared as the server does, from the files this double hands out."""
+        with tempfile.TemporaryDirectory() as folder:
+            sides = [
+                await self.download(run, given["path"], Path(folder) / "a.csv"),
+                await self.download(given["other"], given["other_path"], Path(folder) / "b.csv"),
+            ]
+            additive = cards.measures("TERM")[given["column"]].summable
+            seen = movers.compare(sides[0], sides[1], given["column"], None, additive=additive)
+        return seen | {"step": self.policy_step, "headline_step": 1}
+
     async def get(self, path: str, /, **params: Any) -> Any:
+        if path.endswith("/movers"):
+            return await self.movers(path.split("/")[-2], **params)
         if path == "/api/workspaces":
             return {"workspaces": self.workspaces}
         if path.endswith("/runfiles"):
@@ -235,9 +252,10 @@ class FakeStudio(Studio):
                     f"Projection_Step,{names}\n0{',0' * len(held)}\n1,{numbers}\n", encoding="utf-8"
                 )
                 return target
-        size = self.held[run_id]["headline"][0]["values"][PROFIT]
-        lines = [f"P{n},{size * n / 10}" for n in range(1, 5)]
-        target.write_text(f"Policy_Number,{PROFIT}\n" + "\n".join(lines), encoding="utf-8")
+        held = self.held[run_id]["headline"][0]["values"]
+        lines = [f"P{n},{held[PROFIT] * n / 10},{held[BEL] * n / 10}" for n in range(1, 5)]
+        head = f"Policy_Number,{PROFIT},{BEL}\n"
+        target.write_text(head + "\n".join(lines), encoding="utf-8")
         return target
 
 

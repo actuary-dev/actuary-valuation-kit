@@ -39,13 +39,12 @@ AVK says what it is doing at each step:
 3. It values the book and opens the result in your browser.
 4. It values the book again with 15% more deaths, so that you have something to compare.
 
-On a laptop with only uv installed, the first result was there after about a minute and a half. That
-includes Python, the packages and compiling the formulas, but not the 36 MB download of AVK itself. A
-slower computer or connection takes longer. Everything together uses about 640 MB of disk. The
-assistant adds about half a minute and 240 MB. The next start is quicker, because the packages and
-the compiled formulas are kept. The same commands were tried as a new user on Ubuntu 26.04 with Python
-3.14: with most packages already downloaded, the first result was there after 14 to 17 seconds, and
-after 29 seconds with the assistant.
+On a Windows laptop with only uv installed, the first result was there after 51 seconds, and after 86
+with the assistant. That includes Python, the packages and compiling the formulas, but not the
+download of AVK itself, which is under 10 MB. A slower computer or connection takes longer.
+Everything together uses about 560 MB of disk, or 760 MB with the assistant. The next start took 7
+and 12 seconds. On Ubuntu 26.04, as a new user with most packages already downloaded, the first
+result was there after 16 seconds, and after 20 with the assistant.
 
 **Keep the terminal window open while you work.** Ctrl+C in it stops AVK (on a Mac also Control, not Command). Your work is kept in the
 `avk-studio` folder in your home folder, and the same command brings it back.

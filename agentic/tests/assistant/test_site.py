@@ -115,10 +115,11 @@ def test_a_real_book_from_nothing_to_what_moved(
         (held,) = of(talk.say("Value my policies"), "proposal")
         events = talk.decide(held, "approve")
         (table,) = of(events, "card")
-        assert table["kind"] == "table" and "is made and valued. Present value" in said(events)
+        assert table["kind"] == "table" and "is made and valued. Best estimate" in said(events)
         cards = of(approved("Run it with 15% more deaths and 10% more lapses"), "card")
         assert [card["kind"] for card in cards] == ["comparison", "waterfall"]
-        assert of(talk.say("Which policies changed most?"), "card")
+        events = talk.say("Which policies changed most?")
+        assert of(events, "card") and "do not add up" not in said(events)
 
         # An edited table is a second book of rates, which the engine splits into its causes.
         approved("Deaths up 10% for ages 40 to 60")
@@ -131,6 +132,9 @@ def test_a_real_book_from_nothing_to_what_moved(
         moved = walk["data"]["end"]["value"] - walk["data"]["start"]["value"]
         assert walk["data"]["bars"][0]["value"] == pytest.approx(moved)
         assert "could not" not in said(events)
+        told = said(talk.say("why?"))
+        assert "Death benefits (the sum assured on each death) went up" in told
+        assert "which lowers it; deaths went up" in told
 
 
 def test_the_site_opens_without_the_packages_of_a_build_or_the_console() -> None:

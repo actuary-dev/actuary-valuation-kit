@@ -16,7 +16,7 @@ from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site
 from avk_agents.assistant.studio import Studio
 
-from .conftest import BASE, PROFIT, WORSE, FakeStudio, Talk, of, said
+from .conftest import BASE, BEL, WORSE, FakeStudio, Talk, of, said
 from .test_site import console
 
 PRODUCT, POLICIES = "UNIT_LINKED", "policies_ul"
@@ -127,8 +127,8 @@ def test_steps_wait_for_approval_and_the_rest_is_shown(
     assert [bar["label"] for bar in bars] == ["New policies (2)", "Time", "Unexplained"]
     assert start + sum(bar["value"] for bar in bars) == pytest.approx(end)
     assert "is unexplained" in said(events) and "the scenario files" in said(events)
-    assert start == studio.held[BASE]["headline"][0]["values"][PROFIT]
-    assert end == studio.held[WORSE]["headline"][0]["values"][PROFIT]
+    assert start == studio.held[BASE]["headline"][0]["values"][BEL]
+    assert end == studio.held[WORSE]["headline"][0]["values"][BEL]
 
     # The steps are not "the last run", and asking again needs no second run.
     events = talk.say("What moved?")
