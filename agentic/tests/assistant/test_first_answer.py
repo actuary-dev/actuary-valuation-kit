@@ -84,8 +84,8 @@ def test_a_model_that_runs_nothing_there_is_leads_to_the_same_approval(
 @pytest.mark.parametrize(
     "words",
     [
-        "Make a demo book of immediate annuity",
-        "Run immediate annuity with 10% fewer deaths",
+        "Make a demo book of annuities",
+        "Run annuity with 10% fewer deaths",
         "Value immediate annuity",
     ],
 )
@@ -108,6 +108,17 @@ def test_a_product_without_an_invented_book_is_not_offered_one(
     assert offered["items"][:2] == ["Import my own policies", "Make a demo book of Term"]
     (held,) = of(talk.say(offered["items"][1]), "proposal")
     assert held["title"] == "Value an invented Term book"
+
+
+@pytest.mark.parametrize(
+    ("words", "left"),
+    [("Make a demo book of health", "health"), ("Make a demo book of deferred annuities", "defer")],
+)
+def test_no_other_product_is_offered_for_one_that_is_not_here(
+    words: str, left: str, talk: Talk, empty: FakeStudio
+) -> None:
+    events = talk.say(words)
+    assert not of(events, "proposal") and left in said(events)
 
 
 def test_an_invented_book_says_what_was_understood(talk: Talk, empty: FakeStudio) -> None:

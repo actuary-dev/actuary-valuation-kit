@@ -277,7 +277,7 @@ class Reader:
         ]
         changed = listed([changes.FAMILIES[n][0].lower() for n in info["supported_shocks"]])
         say = (
-            f"{info['label']} is a {info['family']} product. IFRS 17 measures it with the "
+            f"IFRS 17 measures {info['label']} with the "
             f"{MODELS.get(info['measurement_model'], info['measurement_model'])}. "
             f"A run projects each policy month by month, with the rates in the input tables "
             f"shown here and {len(info['parameters'])} parameters, and adds the policies up. "

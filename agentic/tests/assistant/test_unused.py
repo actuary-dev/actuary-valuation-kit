@@ -55,7 +55,7 @@ def test_a_size_is_read_as_it_is_meant(text: str, factor: float) -> None:
         ("deaths up 10% except for women", "except for women"),
         ("deaths up 10% for smokers", "smokers"),
         ("deaths up 10% at 31 March 2026", "31 march 2026"),
-        ("run term and annuity with 10% more deaths", "annuity"),
+        ("run term and annuity with 10% more deaths", "Term"),
         ("deaths up 10%, lapses 5% the other way", "the other way"),
         ("run term without lapses", "without lapses"),
         ("raise expenses to 90%", "raise"),

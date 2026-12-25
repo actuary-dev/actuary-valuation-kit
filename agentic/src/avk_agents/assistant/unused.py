@@ -467,12 +467,14 @@ def _unnamed(said: str, codes: set[str], products: Mapping[str, Json]) -> str:
 def _strange(said: str, tools: set[str], by_model: bool) -> Iterator[str]:
     """Words that are not of the tools in use: they may ask for something else.
 
-    Before a change is proposed, that is every word nobody here knows. For the other tools it is
+    Before a change or an invented book is proposed, that is every word nobody here knows, so
+    that no other product is offered for one that is not here. For the other tools it is
     the words of another tool, such as "report" in what was read as a repeat. A model understands
     more words than the parser, so of its readings only the words that may limit a change, as in
     "for the reinsured policies", are asked about."""
     changing = bool(tools & set(CHANGING))
-    if (by_model and not changing) or "open_screen" in tools:
+    strict = changing or "propose_demo" in tools
+    if (by_model and not strict) or "open_screen" in tools:
         return
     own = SMALL | SHARED
     for tool in {*tools, *(CHANGING if changing else ())}:
@@ -482,7 +484,7 @@ def _strange(said: str, tools: set[str], by_model: bool) -> Iterator[str]:
         said = re.sub(named, " # ", said)  # "stock market" is one name of two words
     limits = r"\b(?:for|in|among|within|across|outside|during) (?:the |our |all |only )*"
     for word in re.findall(rf"{limits if by_model else ''}(?<![\w#%])([a-z][a-z'-]+)", said):
-        if not _known(word, own) and (changing or _of(word, others)):
+        if not _known(word, own) and (strict or _of(word, others)):
             yield word
 
 
