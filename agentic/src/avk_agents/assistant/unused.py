@@ -193,6 +193,11 @@ FRACTION = re.compile(
 )
 
 
+UNTOUCHED = re.compile(
+    r"\bleav\w+ .*\b(?:alone|unchanged|as (?:it|they) (?:is|are))\b|\b(?:chang|touch)\w*"
+)
+
+
 @dataclass
 class Left:
     """Words with a meaning that the reading does not hold."""
@@ -383,6 +388,8 @@ def _ruled_out(
         if others and codes and not others & codes and not _families(words):
             continue  # "for unit linked, not term"
         named, rest = _families(words), words
+        if not given and UNTOUCHED.search(words):
+            continue  # "leave expenses alone", and nothing is changed
         against = [up for way, up in ((UP, True), (DOWN, False)) if way.search(words)]
         if given and against and not named and not NUMBER.search(words):
             if all(_up(change) not in against for change in given):
