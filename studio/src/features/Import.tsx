@@ -84,10 +84,10 @@ function Stepper({ session, current, open, busy }: {
     session?.confirmed && session.mapping?.name,
     session?.written && session.preview && number(session.preview.rows.written) + " policies written",
   ];
-  return <nav aria-label="Import steps"><ol className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+  return <nav aria-label="Import steps"><ol className="grid grid-cols-3 gap-2">
     {steps.map((label, i) => <li className="min-w-0" key={label}>
       <button type="button" aria-current={current === i ? "step" : undefined}
-        className="flex h-full min-h-16 w-full flex-wrap content-start items-center gap-2 rounded-lg border bg-surface p-3 text-left enabled:hover:bg-surface-2 disabled:text-text-2 aria-[current=step]:border-accent aria-[current=step]:bg-accent-soft"
+        className="flex h-full min-h-16 w-full flex-wrap content-start items-center gap-x-1.5 gap-y-2 rounded-lg border bg-surface p-2 sm:p-3 text-left enabled:hover:bg-surface-2 disabled:text-text-2 aria-[current=step]:border-accent aria-[current=step]:bg-accent-soft"
         disabled={busy || i > reached} onClick={() => open(i)}>
         <span className={cn("grid size-6 shrink-0 place-items-center rounded-full type-caption", done[i] ? "bg-pos-soft text-pos" : current === i ? "bg-accent text-on-accent" : "bg-surface-2")}>{done[i] ? <Tick size={13} aria-label="Done" /> : i + 1}</span>
         <span className="type-subhead">{label}</span>

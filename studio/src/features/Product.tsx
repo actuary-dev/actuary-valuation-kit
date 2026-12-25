@@ -39,7 +39,7 @@ function ProductBody() {
   const product = products.find((p) => p.code === code) ?? products[0];
   const features = product.tables.filter((t) => t.fields.length);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Product"
         subtitle="The parameters and features the formulas read. A change applies to the next run and is recorded with it; nothing has to be rebuilt."

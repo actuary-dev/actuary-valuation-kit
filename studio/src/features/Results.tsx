@@ -7,11 +7,11 @@ import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
-import { Button, Card, Chip, Dialog, Empty, Field, Input, Notice, Num, PageHeader, Segmented, Select, Spinner, StatusChip, Unread } from "@/components/ui";
+import { Button, Card, Chip, Dialog, Field, Input, NoRun, Notice, Num, PageHeader, Segmented, Select, Spinner, StatusChip, Unread } from "@/components/ui";
 import { Answer, Ifrs17Answer } from "@/features/Answer";
 import { MoverTable } from "@/features/Compare";
 import { currencyText } from "@/features/RunReview";
-import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
+import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtDate, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, summaryText, variableHint } from "@/lib/labels";
 import type { Part } from "@/lib/questions";
 import { commonPaths, leadMeasure, projection } from "@/lib/reporting";
@@ -34,7 +34,7 @@ export function ResultsScreen() {
     <div className="grid h-full grid-cols-1 content-start gap-4 @5xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)] @5xl/main:content-stretch">
       {/* Narrow, the list would push the answer below the fold, so it becomes one line. */}
       {list.length > 0 && <Select className="@5xl/main:hidden" label="Run shown" value={open ?? ""} onChange={setOpenRun} options={list.map((r) => [r.id, `${r.label} · ${fmtTime(r.created)}`])} />}
-      <section aria-label="Runs" className={cn("min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @5xl/main:flex", list.length ? "hidden" : "flex")}>
+      {(!runs.isSuccess || every.length > 0) && <section aria-label="Runs" className={cn("min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @5xl/main:flex", list.length ? "hidden" : "flex")}>
         <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
           <span className="type-subhead flex-1">Runs</span>
           <Segmented label="Runs listed" value={all ? "all" : "ws"} onChange={(v) => setAll(v === "all")} options={[["ws", "This book"], ["all", "All"]]} />
@@ -45,11 +45,13 @@ export function ResultsScreen() {
           ))}
           {runs.isPending && <Spinner label="Loading the runs" />}
           {runs.error && !runs.data && <Unread what="The list of runs" error={runs.error} retry={runs.refetch} busy={runs.isFetching} />}
-          {runs.isSuccess && !list.length && <div className="type-small p-3 text-text-2">{every.length ? "No runs of this book yet." : "No runs yet."}</div>}
         </div>
-      </section>
-      <div className="min-w-0">
-        {open ? <RunView key={open} id={open} /> : runs.isSuccess && <Empty icon={<BarChart3 size={30} />} title="No run to show">Press Check and run in the top bar to value the current setup.</Empty>}
+      </section>}
+      <div className={cn("min-w-0", runs.isSuccess && !every.length && "col-span-full")}>
+        {open ? <RunView key={open} id={open} /> : runs.isSuccess && <div className="flex flex-col gap-4">
+          <PageHeader title="Results" subtitle="What a run found, what moved it, and where each figure comes from." />
+          <NoRun icon={<BarChart3 size={30} />} title={every.length ? "No run of this book yet" : undefined}>Ask a question on Home and its answer opens here.</NoRun>
+        </div>}
       </div>
     </div>
   );
@@ -185,7 +187,7 @@ function RunView({ id }: { id: string }) {
             <StatusChip status={run.status} detail={busy && run.stage ? stageLabel(run.stage) : undefined} />
           </span>
         }
-        subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${run.valuation_date}`, recordedCurrency(detail.data), fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
+        subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${fmtDate(run.valuation_date)}`, recordedCurrency(detail.data), fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
         actions={
           <>
             {busy && (
@@ -372,7 +374,7 @@ function OnePolicy({ detail }: { detail: RunDetail }) {
           {files.length > 1 && <Field label="Product"><Select className="w-48" value={path!} onChange={(v) => { setPath(v); setTyped(undefined); }} options={files.map((f): [string, string] => [f.path, productLabel(f.product!)])} /></Field>}
           <Field label="Policy number"><Input list={list} className="w-56" value={typed ?? names[0] ?? ""} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} /></Field>
           <datalist id={list}>{names.map((n) => <option key={n} value={n} />)}</datalist>
-          <Button variant="primary" icon={<FileSpreadsheet size={14} />} disabled={!found} onClick={show}>Show the calculation in Excel</Button>
+          <Button icon={<FileSpreadsheet size={14} />} disabled={!found} onClick={show}>Show the calculation in Excel</Button>
         </div>
         {row.error ? <Unread what="This policy" error={row.error} retry={row.refetch} busy={row.isFetching} /> : found ? (
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 @3xl/main:grid-cols-4">

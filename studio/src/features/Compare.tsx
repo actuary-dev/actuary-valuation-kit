@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useMovers, useOutput, usePair, useRun, useRuns, useSeries } from "@/api/client";
 import type { Headline, PairCheck, PolicyComparison, RunDetail, RunMeta } from "@/api/types";
 import { LineChart } from "@/components/LineChart";
-import { Button, Card, Chip, Empty, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
+import { Button, Card, Chip, Empty, InfoTip, NoRun, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
+import { Effects } from "@/components/Movement";
 import { moved, reasons, runBefore } from "@/features/Answer";
 import { cn, columnFormat, fmtCell, fmtCompact, fmtNumber, fmtPct, fmtTime, NONE, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, readable, variableHint } from "@/lib/labels";
@@ -35,7 +36,7 @@ export function CompareScreen() {
       </div>
       {runs.error && !runs.data && <Unread what="The list of runs" error={runs.error} retry={runs.refetch} busy={runs.isFetching} />}
       {!a || !b ? (
-        <Card>
+        runs.isSuccess && done.length < 2 ? <NoRun icon={<GitCompare size={30} />} title="Two finished runs are needed">Ask a what-if on Home: it gives you a second run to compare.</NoRun> : <Card>
           <Empty icon={<GitCompare size={30} />} title="Choose two runs">
             For example a base valuation, and the same run with another lapse table. B is read as the change from A.
           </Empty>
@@ -143,9 +144,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
           </table>
         </Card>
       ))}
-      {pair.data && <Overlay a={a} b={b} blocked={blocked} />}
-      {pair.data && !blocked && <Movers a={a} b={b} pair={pair.data.digest} />}
-      <div className="grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-2">
+      {(pair.data || pair.error) && <div className="grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-2">
         <Card title="Setup differences" padded={false}>
           {settings.length + inputs.length === 0 ? (
             <div className="type-small p-4 text-text-2">The settings and the input files are the same. Edited tables can still differ: see the changes of each run.</div>
@@ -201,7 +200,9 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
             ))}
           </div>
         </Card>
-      </div>
+      </div>}
+      {pair.data && <Overlay a={a} b={b} blocked={blocked} />}
+      {pair.data && !blocked && <Movers a={a} b={b} pair={pair.data.digest} />}
       {pair.data && !pair.data.review && !blocked && <Comparability a={a.run.id} b={b.run.id} />}
     </div>
   );
@@ -220,6 +221,16 @@ function Verdict({ a, b, pairs, blocked }: { a: RunDetail; b: RunDetail; pairs: 
   // Cases are listed by name, so two lists can read the same and still hold other values.
   const alike = settingsDiff(a.run_file, b.run_file).filter((d) => b.changes.some((c) => c.name === d.key && a.changes.some((o) => o.name === c.name && o.detail === c.detail)));
   why.push(...alike.map((d) => `${readable(d.key)}: the same names with other values`));
+  // Two what-ifs share their base: then the effect of each run's own cases is what the reader came for.
+  const own = pairs.length ? [a, b].flatMap((run, at) => {
+    const base = at ? pairs[0].b! : pairs[0].a;
+    const measure = leadMeasure(Object.keys(base.values));
+    return run.headline.filter((h) => h.product === base.product && h !== base && !pairs.some((p) => p.a === h || p.b === h)).flatMap((h) => {
+      const [from, to] = [base.values[measure], h.values[measure]];
+      return typeof from === "number" && typeof to === "number" ? [{ label: `${caseLabel(h.case)} (${at ? "B" : "A"})`, value: to - from }] : [];
+    });
+  }) : [];
+  const same = lines.length > 0 && lines.every((l) => l.change === 0);
   if (!lines.length) return null;
   return (
     <section className="rounded-2xl border border-border bg-surface p-5 shadow-[var(--shadow-1)] @3xl/main:p-6">
@@ -227,13 +238,17 @@ function Verdict({ a, b, pairs, blocked }: { a: RunDetail; b: RunDetail; pairs: 
         <div className="flex flex-col gap-4">
           {lines.slice(0, 3).map((l) => (
             <div key={l.key} title={variableHint(l.measure)}>
-              <h2 className="type-subhead text-text-2">{columnLabel(l.measure)}{l.where && ` · ${l.where}`}</h2>
+              <h2 className="type-subhead text-text-2">{columnLabel(l.measure)}{l.where && ` · ${l.where}`}{same && own.length > 0 && ", before any case"}</h2>
               <p className="type-figure text-[36px] leading-[1.15] @3xl/main:text-[44px]" title={String(l.change)}>{l.change === 0 ? "No change" : `${l.change > 0 ? "+" : ""}${fmtCompact(l.change)}`}</p>
               <p className="type-small text-text-2">{l.change !== 0 && l.va !== 0 && `${fmtPct((l.change / Math.abs(l.va)) * 100, 1)}, `}from {fmtCompact(l.va)} in A to {fmtCompact(l.vb)} in B</p>
             </div>
           ))}
         </div>
         <div>
+          {own.length > 0 && <div className="mb-4">
+            <h2 className="type-subhead mb-2">What each case changes</h2>
+            <Effects bars={own.slice(0, 8)} />
+          </div>}
           <h2 className="type-subhead">What is different in B</h2>
           {why.length ? <ul className="mt-1 list-disc space-y-1 pl-5 text-text-2">{why.slice(0, 6).map((line) => <li key={line} className="break-words">{line}</li>)}</ul>
             : <p className="mt-1 text-text-2">{a.run.run_file === b.run.run_file ? "No setting or table was edited in one run and not in the other." : `B starts from another run file, ${b.run.run_file}.`}</p>}
@@ -340,7 +355,7 @@ export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail;
       </div>}
     >
       {!!unmatched && <Notice tone="warn">{unmatched} {unmatched === 1 ? "path is" : "paths are"} in only one of the runs. Only paths in both can be shown.</Notice>}
-      {issue ? <Notice tone="warn">{issue}</Notice> : !sa.data || !sb.data ? <Spinner label="Loading the series" /> : !data ? (
+      {issue ? <Notice tone="warn">{issue}</Notice> : !sa.data || !sb.data ? <div className="min-h-80"><Spinner label="Loading the series" /></div> : !data ? (
         <Notice tone="warn">Some projection steps are missing or appear twice, so the lines cannot be drawn.</Notice>
       ) : (
         <LineChart
@@ -360,11 +375,12 @@ export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail;
 
 function MovementSummary({ report: m, sides }: { report: PolicyComparison; sides: [string, string] }) {
   const net = m.total_a === null || m.total_b === null ? null : m.total_b - m.total_a;
+  const total = (side: string) => (side.length === 1 ? `Total in ${side}` : `${side}, total`);
   const amounts: [string, number | null, boolean][] = [
-    [`Total ${sides[0]}`, m.total_a, false],
+    [total(sides[0]), m.total_a, false],
     // The same policies on both sides: the net change says it all.
     ...(m.only_a || m.only_b ? [["Continuing", m.bridge?.matched ?? null, true], ["Entered", m.bridge?.entered ?? null, true], ["Exited", m.bridge?.exited ?? null, true]] as [string, number | null, boolean][] : []),
-    [`Total ${sides[1]}`, m.total_b, false],
+    [total(sides[1]), m.total_b, false],
     ["Net change", net, true],
   ];
   return (
@@ -387,7 +403,7 @@ function MovementSummary({ report: m, sides }: { report: PolicyComparison; sides
       )}
       {m.measure && (
         <p className="type-caption px-4 pt-2 text-text-2" title={m.measure.evidence}>
-          {m.measure.kind} · {m.measure.units} · {m.measure.aggregation}
+          {m.measure.kind.replace(/^./, (c) => c.toUpperCase())}, in {m.measure.units} <InfoTip>{m.measure.aggregation}</InfoTip>
         </p>
       )}
       <div className="type-small flex flex-wrap gap-4 px-4 py-2 text-text-2">

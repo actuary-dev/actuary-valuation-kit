@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { request, useRuns } from "@/api/client";
 import type { RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
-import { Button, Card, Empty, Field, Input, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
-import { cn, fmtPct, fmtTime } from "@/lib/format";
+import { Button, Card, Field, Input, NoRun, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
+import { cn, fmtDate, fmtPct, fmtTime } from "@/lib/format";
 import { columnLabel, productLabel, variableHint } from "@/lib/labels";
 import { useStudio } from "@/store/studio";
 
@@ -64,7 +64,7 @@ export function controlSummary(controls: ControlTotal[]) {
 
 export function runOptions(runs: RunMeta[], without = ""): [string, string][] {
   return runs.filter((run) => run.status === "completed" && run.id !== without)
-    .map((run) => [run.id, `${run.label} · ${run.valuation_date} · ${fmtTime(run.created)}`]);
+    .map((run) => [run.id, `${run.label} · ${fmtDate(run.valuation_date)} · ${fmtTime(run.created)}`]);
 }
 
 /** The latest earlier pack of the same products: the one a reviewer most likely read last. */
@@ -112,9 +112,7 @@ function CreateCard({ onCreated }: { onCreated: (pack: PackDetail) => void }) {
   };
   if (!runs.data) return runs.error ? <Unread what="The list of runs" error={runs.error} retry={runs.refetch} busy={runs.isFetching} />
     : <Spinner label="Loading the completed runs" />;
-  if (!completed.length) return <Card><Empty icon={<FileText size={30} />} title="No completed run yet">
-    A review pack is written from the results of a run. Press Check and run in the top bar first.
-  </Empty></Card>;
+  if (!completed.length) return <NoRun icon={<FileText size={30} />}>A review pack is written from a finished run, so value something first.</NoRun>;
   return <Card title="Create a review pack" subtitle="Everything a reviewer needs, in one folder and one zip file.">
     <form onSubmit={submit} className="space-y-4">
       <div className="grid gap-3 md:grid-cols-2">

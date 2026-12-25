@@ -98,7 +98,7 @@ export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: 
   if (roll) found.push({ id: `run-${roll.file}`, text: "What moved since the last IFRS 17 closing?", detail: "IFRS 17, opening to closing", words: "roll forward rollforward movement ifrs 17 opening closing", asked: moved, deed: { is: "run", file: roll.file } });
   const last = done[0];
   const pair = done.slice(1).find((r) => r.run_type === last.run_type);
-  if (pair) found.unshift({ id: "compare", text: "What changed between my last two runs?", detail: `${pair.label} and ${last.label}`, words: "compare comparison difference changed moved why previous last", asked: /last two runs/i, deed: { is: "compare", a: pair.id, b: last.id } });
+  if (pair) found.splice(2, 0, { id: "compare", text: "What changed between my last two runs?", detail: `${pair.label} and ${last.label}`, words: "compare comparison difference changed moved why previous last", asked: /last two runs/i, deed: { is: "compare", a: pair.id, b: last.id } });
   if (last && found.length < 6) found.push({ id: "read", text: "What did my last run find?", detail: last.label, words: "latest last result results open show", deed: { is: "read", run: last.id } });
   const more = (id: string, text: string, detail: string, asked: RegExp, deed: Deed) => found.push({ id, text, detail, words: "", asked, typed: true, deed });
   if (last) {

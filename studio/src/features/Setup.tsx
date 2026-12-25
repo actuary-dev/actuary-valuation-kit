@@ -54,7 +54,7 @@ function SetupBody() {
   const s = useRunSetup();
   const runType = s.value<string>("Run_Type");
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader title="Run setup" subtitle={`Starting from ${s.runFile}. What you change is highlighted, and the run file itself stays as it is.`} />
       <div className="grid grid-cols-1 items-start gap-5 @5xl/main:grid-cols-2">
         <RunCard />
@@ -79,7 +79,7 @@ function RunCard() {
   const runType = s.value<string>("Run_Type");
   const unsupported = unsupportedRunTypes(capabilities.data ?? [], s.products);
   // Technical provisions need a block of settings that this screen does not write.
-  if (!s.value("Technical_Provisions")) unsupported.TechnicalProvisions ??= "Start from a run file that holds Technical_Provisions settings.";
+  if (!s.value("Technical_Provisions")) unsupported.TechnicalProvisions ??= "choose a run file made for them on Books.";
   const device = s.value<string>("Device") ?? "cpu";
   const field = (key: string) => ({ edited: s.isEdited(key), onReset: () => s.resetValue(key) });
   return (
@@ -162,25 +162,32 @@ function ProductsCard() {
     const next = Object.keys(s.catalog ?? {}).filter((c) => (c === code ? !chosen.has(c) : chosen.has(c)));
     if (next.length) s.setValue("Products_to_run", next);
   };
+  const row = (p: (typeof all)[number]) => {
+    const available = inputs.has(p.policy_table);
+    return (
+      <label key={p.code} className={cn("flex cursor-pointer items-start gap-2 rounded-lg border border-border p-2.5 has-disabled:cursor-not-allowed", chosen.has(p.code) && "border-accent bg-accent-soft/50", !available && "bg-surface-2")}>
+        <input type="checkbox" className="mt-0.5" checked={chosen.has(p.code)} disabled={!available && !chosen.has(p.code)} onChange={() => toggle(p.code)} />
+        <span className="min-w-0">
+          <span className="block font-medium">{productLabel(p.code)}</span>
+          <span className="type-caption block font-normal text-text-2">
+            {[readable(p.family), modelLabel(p.measurement_model), p.bases.map(basisLabel).join(", ")].join(" · ")}
+          </span>
+          {!available && <span className="type-caption block font-normal text-text-2">Needs the table <span className="font-medium" title={variableHint(p.policy_table)}>{tableLabel(p.policy_table)}</span></span>}
+        </span>
+      </label>
+    );
+  };
+  const usable = all.filter((p) => inputs.has(p.policy_table) || chosen.has(p.code));
+  const rest = all.filter((p) => !usable.includes(p));
   return (
-    <Card title="Products and riders" subtitle="Each product needs its policy table among the inputs of the run">
+    <Card title="Products and riders" subtitle="What this run values">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {all.map((p) => {
-          const available = inputs.has(p.policy_table);
-          return (
-            <label key={p.code} className={cn("flex cursor-pointer items-start gap-2 rounded-lg border border-border p-2.5 has-disabled:cursor-not-allowed", chosen.has(p.code) && "border-accent bg-accent-soft/50", !available && "bg-surface-2")}>
-              <input type="checkbox" className="mt-0.5" checked={chosen.has(p.code)} disabled={!available && !chosen.has(p.code)} onChange={() => toggle(p.code)} />
-              <span className="min-w-0">
-                <span className="block font-medium">{productLabel(p.code)}</span>
-                <span className="type-caption block font-normal text-text-2">
-                  {[readable(p.family), modelLabel(p.measurement_model), p.bases.map(basisLabel).join(", ")].join(" · ")}
-                </span>
-                {!available && <span className="type-caption block font-normal text-text-2">Needs the table <span className="font-medium" title={variableHint(p.policy_table)}>{tableLabel(p.policy_table)}</span></span>}
-              </span>
-            </label>
-          );
-        })}
+        {usable.map(row)}
       </div>
+      {rest.length > 0 && <details className="mt-3">
+        <summary>{rest.length} more products, which this book has no policies for</summary>
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{rest.map(row)}</div>
+      </details>}
       <Reset edited={s.isEdited("Products_to_run")} onReset={() => s.resetValue("Products_to_run")} />
     </Card>
   );

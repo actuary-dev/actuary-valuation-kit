@@ -3,7 +3,7 @@ import { useState } from "react";
 import { matchingPolicies, useInputTable, usePolicySummary } from "@/api/client";
 import type { PolicyIds } from "@/api/types";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
-import { Button, Chip, Notice, PageHeader, Segmented, Stat, Unread } from "@/components/ui";
+import { Button, Chip, Notice, PageHeader, Segmented, Spinner, Stat, Unread } from "@/components/ui";
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { headlineAmounts } from "@/lib/capabilities";
 import { fmtCompact, fmtNumber, isCode } from "@/lib/format";
@@ -76,15 +76,17 @@ function PoliciesBody() {
         subtitle="The policies the run reads. Select some to value only those, or to project up to 50 of them in an audit workbook."
         actions={tables.length > 1 ? <Segmented label="Policy table" value={name} onChange={(v) => { setTableName(v); setGrid(initialGrid(100)); setFilters([]); }} options={tables.map((t): [string, string] => [t, tableLabel(t)])} /> : undefined}
       />
+      {summary.isPending ? <Spinner label="Reading the policies" /> : <>
       <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
-        <Stat label="Policies" value={summary.data?.rows.toLocaleString("en-GB") ?? (summary.error ? "n/a" : "…")} sub={summary.error ? "The summary could not be read" : tableLabel(name)} />
+        <Stat label="Policies" value={summary.data?.rows.toLocaleString("en-GB") ?? "n/a"} sub={summary.error ? "The summary could not be read" : tableLabel(name)} />
         {amounts.map((c) => (
           <Stat key={c.name} label={`Total ${readable(c.name).replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase())}`} value={fmtCompact(c.total)} sub={`${fmtCompact(c.minimum)} to ${fmtCompact(c.maximum)} a policy`} />
         ))}
         <Stat label="Selected" value={s.draft.selected.length.toLocaleString("en-GB")} sub={s.draft.scope === "selected" ? "The run values only these" : "The run values the whole book"} />
       </div>
       {categorical.length > 0 && (
-        <div role="group" aria-label="Filter by value" className="flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-border bg-surface p-3">
+        <div role="group" aria-label="Filter by value" className="flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-border bg-surface p-4">
+          <p className="type-small w-full text-text-2">Press a value to see only its policies. The number after it counts them.</p>
           {categorical.slice(0, 8).map((c) => (
             <div key={c.name} className="min-w-40">
               <div className="type-caption mb-1 text-text-2" title={variableHint(c.name)}>{readable(c.name)}</div>
@@ -99,9 +101,9 @@ function PoliciesBody() {
                         setGrid({ ...grid, offset: 0 });
                         setFilters(on ? filters.filter(([fc, fv]) => !(fc === c.name && fv === value)) : [...filters.filter(([fc]) => fc !== c.name), [c.name, String(value)]]);
                       }}
-                      className={on ? "type-caption rounded-full bg-accent px-2 py-0.5 text-on-accent" : "type-caption rounded-full bg-surface-2 px-2 py-0.5 font-normal text-text-2 hover:bg-accent-soft"}
+                      className={on ? "type-caption rounded-full bg-accent px-2 py-0.5 text-on-accent" : "type-caption rounded-full bg-surface-2 px-2 py-0.5 text-text-2 hover:bg-accent-soft"}
                     >
-                      {value === null || value === "" ? "Blank" : typeof value !== "string" || Number.isNaN(Number(value)) || /^0\d/.test(value) ? value : isCode(c.name) ? String(Number(value)) : fmtNumber(Number(value))} · {count.toLocaleString("en-GB")}
+                      {value === null || value === "" ? "Blank" : typeof value !== "string" || Number.isNaN(Number(value)) || /^0\d/.test(value) ? value : isCode(c.name) ? String(Number(value)) : fmtNumber(Number(value))} <span className="ml-1 font-normal">{count.toLocaleString("en-GB")}</span>
                     </button>
                   );
                 })}
@@ -124,10 +126,10 @@ function PoliciesBody() {
         <Button size="sm" variant="ghost" icon={<X size={13} />} disabled={!selected.size} onClick={() => { setPicked(null); s.updateDraft((d) => ({ ...d, selected: [] })); }}>
           Clear
         </Button>
-        <span className="mx-2 hidden h-5 w-px bg-border @5xl/main:block" />
-        <Segmented label="Policies to value" value={s.draft.scope} onChange={(scope) => s.updateDraft((d) => ({ ...d, scope }))} options={[["all", "Value the whole book"], ["selected", "Value the selection only"]]} />
-        <Button size="sm" variant="primary" icon={<FileSpreadsheet size={13} />} className="ml-auto" disabled={!selected.size} onClick={() => navigate("audit")}>
-          Audit workbook for the selection
+        <span className="type-small ml-2 text-text-2">Value</span>
+        <Segmented label="Policies to value" value={s.draft.scope} onChange={(scope) => s.updateDraft((d) => ({ ...d, scope }))} options={[["all", "Whole book"], ["selected", "Selection only"]]} />
+        <Button size="sm" icon={<FileSpreadsheet size={13} />} className="ml-auto" disabled={!selected.size} onClick={() => navigate("audit")}>
+          Audit workbook
         </Button>
         {selected.size > AUDIT_LIMIT && <Chip tone="warn">An audit workbook takes at most {AUDIT_LIMIT}</Chip>}
       </div>
@@ -150,14 +152,10 @@ function PoliciesBody() {
         {page.error && !page.data ? (
           <div className="p-3"><Unread what="This table" error={page.error} retry={page.refetch} busy={page.isFetching} /></div>
         ) : (
-          <DataGrid what="policies" page={page.data} state={grid} onState={setGrid} loading={page.isFetching} selectable={!!keyColumn} selected={selected} onToggle={toggle} keyColumn={keyColumn} height="max(20rem, calc(100vh - 470px))" toolbar={<ColumnFilter columns={categorical.map((c) => c.name)} />} />
+          <DataGrid what="policies" page={page.data} state={grid} onState={setGrid} loading={page.isFetching} selectable={!!keyColumn} selected={selected} onToggle={toggle} keyColumn={keyColumn} height="max(20rem, calc(100vh - 470px))" />
         )}
       </div>
+      </>}
     </div>
   );
-}
-
-function ColumnFilter({ columns }: { columns: string[] }) {
-  if (!columns.length) return null;
-  return <span className="type-caption font-normal text-text-2">Click a value above to filter</span>;
 }

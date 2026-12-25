@@ -4,7 +4,7 @@ import { ChevronDown, Info, Loader2, RefreshCw, X } from "lucide-react";
 import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { cn, exact, fmtCell, NONE } from "@/lib/format";
 import { statusOf, TONE_CLASS, type Tone } from "@/lib/status";
-import { SCREENS, useScreen } from "@/shell/router";
+import { navigate, SCREENS, useScreen } from "@/shell/router";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "destroy";
 
@@ -167,7 +167,7 @@ export function radioKeys(event: KeyboardEvent<HTMLElement>) {
 export function Segmented<T extends string>({ value, onChange, options, className, label, disabled = {} }: { value: T; onChange: (value: T) => void; options: [T, ReactNode][]; className?: string; label?: string; disabled?: Partial<Record<T, string>> }) {
   const reachable = options.some(([key]) => key === value) ? value : options[0]?.[0];
   return (
-    <div className={cn("inline-flex flex-wrap rounded-lg border border-border bg-surface-2 p-0.5", className)} role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
+    <div className={cn("inline-flex w-fit max-w-full flex-wrap rounded-lg border border-border bg-surface-2 p-0.5", className)} role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
       {options.map(([key, text]) => (
         <button
           key={key}
@@ -331,6 +331,11 @@ export function Stat({ label, value, sub, hint }: { label: ReactNode; value: Rea
       {sub && <div className="type-caption line-clamp-2 font-normal text-text-3" title={hint ?? (typeof sub === "string" ? sub : undefined)}>{sub}</div>}
     </div>
   );
+}
+
+/** Nothing to read yet. Home makes a run from nothing, with a demo or a list of one's own. */
+export function NoRun({ icon, title = "No finished run yet", children }: { icon: ReactNode; title?: string; children: ReactNode }) {
+  return <Card><Empty icon={icon} title={title} action={<Button variant="primary" onClick={() => navigate("home")}>Start on Home</Button>}>{children}</Empty></Card>;
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
