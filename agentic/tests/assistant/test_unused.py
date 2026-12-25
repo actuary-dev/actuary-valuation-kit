@@ -113,3 +113,49 @@ def test_a_model_may_propose_two_things_and_use_its_own_words(
 ) -> None:
     talk, _ = live(studio, tmp_path, [("", [MORE])])
     assert of(talk.say("Folks bail out 50% more often, on paper"), "proposal")
+
+
+@pytest.mark.parametrize(
+    ("text", "word"),
+    [
+        ("lapses up 10% for the next 3 years", "3"),
+        ("run a stress", "stress"),
+        ("lapses up 10% each year", "each year"),
+        ("lapses up between 10 and 20%", "between 10"),
+        ("interest 1% higher in relative terms", "relative"),
+        ("run all products with deaths up 10%", "all products"),
+        ("expenses up 5 per policy", "per policy"),
+    ],
+)
+def test_a_limit_or_another_kind_of_size_is_asked_about(text: str, word: str) -> None:
+    heard = hear(text, KNOWN)
+    assert not heard.asks and f'"{word}"' in heard.question
+
+
+def test_what_is_ruled_out_and_not_changed_needs_no_question() -> None:
+    for text in (
+        "deaths up 10% but leave lapses alone",
+        "no change to lapses, deaths up 10%",
+        "lapses don't change but deaths go up by a tenth",
+        "deaths up 10%, everything else flat",
+    ):
+        assert [change["assumption"] for change in changed(text)] == ["mortality"], text
+    ((_, given),) = hear("deaths up 10% on credit life, not term", KNOWN).asks
+    assert given["product"] == "CREDIT_LIFE"
+
+
+def test_a_limit_said_afterwards_belongs_to_the_one_change() -> None:
+    (change,) = changed("twice as many people leave, but only in year one")
+    assert (change["from_year"], change["to_year"], change["multiply_by"]) == (1, 1, 2)
+
+
+def test_a_result_of_another_date_is_not_shown() -> None:
+    heard = hear("Give me the numbers at 31 March 2026 instead of year end", KNOWN)
+    assert not heard.asks and "31 march 2026" in heard.question
+    ((tool, given),) = hear(heard.buttons[0], KNOWN).asks
+    assert tool == "propose_repeat" and given["date"]
+
+
+def test_a_second_change_that_was_not_read_offers_no_half_reading() -> None:
+    heard = hear("lapses down 10% if expenses rise 5%", KNOWN)
+    assert not heard.asks and "Lapses down 10%" not in heard.buttons

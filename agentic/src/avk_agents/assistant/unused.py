@@ -35,8 +35,19 @@ from .language import (
     plain,
 )
 
-LOOKS_BACK = ("explain_movement", "compare_runs", "largest_policies", "propose_report")
-CLAUSE = re.compile(r"\band\b|\bor\b|\bthen\b|\bif\b|\bwhen\b|\bplus\b|\bwith\b|,|;|:|\.(?!\d)")
+ASKS_FOR_CHANGES = re.compile(
+    r"\b(?:stress\w*|shock\w*|sensi\w*|scenarios?|what if|adjust\w*|flex\w*|worst case|best case)\b"
+)
+ONLY = re.compile(
+    r"\b(?:only|just) (?:in|for|on|to|from|during|until|among|within)\b(?: [\w-]+){1,3}"
+)
+YEARS = re.compile(
+    r"(?<!by )(?<!by policy )(?<!per )(?<!over the )\b(?:(?:policy |calendar )?years?|months?)\b"
+)
+LOOKS_BACK = ("list_runs", "explain_movement", "compare_runs", "largest_policies", "propose_report")
+CLAUSE = re.compile(
+    r"\bwhile\b|\bwhereas\b|\band\b|\bor\b|\bthen\b|\bif\b|\bwhen\b|\bplus\b|\bwith\b|,|;|:|\.(?!\d)"
+)
 NUMBER = re.compile(r"(?<![\w#.])\d+(?:,\d{3})*(?:\.\d+)?")
 UNIT = re.compile(
     r"\s*(?:(?P<points>percentage points?|points?\b|pp\b)|(?P<bps>bps?\b|basis points?)"
@@ -71,7 +82,7 @@ THE_REST = re.compile(
     r"\b(?:leav\w+|keep\w*|hold\w*|with)? ?(?:all |the )?(?:the )?"
     r"(?:rest|everything|others?|all else|else|other \w+)\b.{0,12}"
     r"\b(?:alone|unchanged|as (?:it|they) (?:is|are|was|were)|as is|constant|equal|the same"
-    r"|fixed)\b"
+    r"|fixed|flat)\b"
     r"|\bnothing else\b|\bno other changes?\b|\bnot only\b|\bwhy (?:not|don't we|\w+n't)\b"
     r"|\b(?:can|could|would|is|are|do|does|did)n't (?:you|we|it|they)\b|\bcan't (?:you|we)\b"
     r"|\bdon't (?:worry|mind)\b|\bnot sure\b|\bno (?:rush|hurry|problem)\b|\bwhether or not\b"
@@ -89,7 +100,7 @@ AS_IT_IS = re.compile(
 BESIDE = re.compile(
     r"\b(?:but|and|do|does|did|should|would|must|please|not|\w+n't|never|without|no|except\w*|for"
     r"|excluding|exclude|apart|from|other|than|rather|instead|of|unless|leav\w+|keep\w*|hold\w*"
-    r"|ignor\w+|skip\w*|neither|nor|none|touch\w*|chang\w*|mov\w*|alone|unchanged|as|is|are|they"
+    r"|stays?|remains?|held|kept|flat|ignor\w+|skip\w*|neither|nor|none|touch\w*|chang\w*|mov\w*|alone|unchanged|as|is|are|they"
     r"|it|same|constant|fixed|rates?|any|the|our|my|to|in|on|at|a|an|this|time|"
     r"assumptions?|either|too|please|where|were|up|down|rais\w*|increas\w*|lower\w*)\b"
 )
@@ -179,6 +190,8 @@ class Left:
     words: list[str] = field(default_factory=list)  # nothing may be proposed while one is left
     noted: list[str] = field(default_factory=list)  # said beside the answer
     way: bool = False  # what is left is a direction against the change
+    mixed: bool = False  # a second change is left, so the first may have its size
+    day: str = ""  # a date that is left
 
     def __bool__(self) -> bool:
         return bool(self.words)
@@ -308,7 +321,7 @@ def _ways(said: str, given: list[Json]) -> Iterator[str]:
         near = [change for change in given if not named or _meant(change) in named] or given
         for words, up in ((UP, True), (DOWN, False)):
             for match in words.finditer(part):
-                if near and not any(_up(change) == up for change in near):
+                if not any(_up(change) == up for change in near):
                     yield match[0]
 
 
@@ -317,6 +330,7 @@ def _dates(said: str, asks: Sequence[Ask]) -> Iterator[tuple[str, bool]]:
     days = [str(given["date"]) for tool, given in asks if given.get("date")]
     repeats = any(tool == "propose_repeat" for tool, _ in asks)
     back = all(tool in LOOKS_BACK for tool, _ in asks)
+    starts = any(tool.startswith("propose_") for tool, _ in asks)
     for match in DATE.finditer(said):
         try:
             meant = repeating.valuation_date(match[0], "2025-12-31")
@@ -329,11 +343,18 @@ def _dates(said: str, asks: Sequence[Ask]) -> Iterator[tuple[str, bool]]:
         ):
             yield match[0], back
     for match in RELATIVE.finditer(DATE.sub(" ", said)):
-        if not repeats:
-            yield match[0], back
+        if not repeats:  # "this year" is what a result on screen is about
+            now = not starts and match[0].startswith(("this", "coming"))
+            yield match[0], back or now
 
 
-def _ruled_out(said: str, asks: Sequence[Ask], given: list[Json]) -> Iterator[str]:
+def _ruled_out(
+    said: str,
+    asks: Sequence[Ask],
+    given: list[Json],
+    codes: set[str],
+    products: Mapping[str, Json],
+) -> Iterator[str]:
     """What the person rules out and the reading does not honour."""
     used = {_meant(change) for change in given}
     tools = {tool for tool, _ in asks}
@@ -345,6 +366,9 @@ def _ruled_out(said: str, asks: Sequence[Ask], given: list[Json]) -> Iterator[st
             if any(args.get("policies") for tool, args in asks if tool == "propose_report"):
                 yield words
             continue
+        others = {code for code in _products(words, products) if code != "all"}
+        if others and codes and not others & codes and not _families(words):
+            continue  # "for unit linked, not term"
         named, rest = _families(words), words
         for family in named:
             rest = re.sub(changes.ALIASES[family], " ", rest)
@@ -379,10 +403,10 @@ def _limits(said: str, given: list[Json]) -> Iterator[str]:
         yield sex[0]
     if re.search(r"\bage[ds]?\b", said) and not {"from_age", "to_age"} & ranged:
         yield "age"
-    if re.search(r"\b(?:first|policy) (?:\d+ )?years?\b", said) and not (
-        {"from_year", "to_year"} & ranged
-    ):
-        yield "year"
+    if (years := YEARS.search(said)) and not {"from_year", "to_year"} & ranged:
+        yield years[0]
+    if (only := ONLY.search(said)) and not ranged - {"assumption", "multiply_by", "add"}:
+        yield only[0]
 
 
 def _unnamed(said: str, codes: set[str], products: Mapping[str, Json]) -> str:
@@ -444,24 +468,27 @@ def left_out(
         left.words.append(as_is[0])
         said = AS_IT_IS.sub(" ", said)
 
-    ruled = list(_ruled_out(said, asks, given))
+    codes = {str(args[key]) for _, args in asks for key in ("product",) if args.get(key)}
+    codes |= {str(code) for _, args in asks for code in args.get("products") or ()}
+    codes = {code.upper().replace(" ", "_") for code in codes}
+    ruled = list(_ruled_out(said, asks, given, codes, products))
     (left.words if starts else left.noted).extend(ruled)
     said = RULED_OUT.sub(" , ", said)
 
     for words, enough in _dates(said, asks):
-        (left.noted if enough or not starts else left.words).append(words)
+        (left.noted if enough else left.words).append(words)
+        if not enough and DATE.search(words):
+            left.day = words
     said = RELATIVE.sub(" ", DATE.sub(" ", said))
 
-    codes = {str(args[key]) for _, args in asks for key in ("product",) if args.get(key)}
-    codes |= {str(code) for _, args in asks for code in args.get("products") or ()}
-    codes = {code.upper().replace(" ", "_") for code in codes}
     named = [code for code in _products(said, products) if code != "all"]
     takes = any("product" in args or tool in CHANGING for tool, args in asks)
     if "ALL" not in codes:
         if "all" in _products(said, products) and changing:
             left.words.append("all products")
         missed = [str(products[code]["label"]) for code in named if code not in codes]
-        (left.words if starts and takes else left.noted).extend(missed)
+        back = any(tool in LOOKS_BACK for tool, _ in asks)
+        (left.words if takes or not back else left.noted).extend(missed)
 
     if any(tool in LOOKS_BACK for tool, _ in asks):
         said = re.sub(
@@ -478,13 +505,25 @@ def left_out(
         measure = " ".join(str(args.get("measure") or "") for _, args in asks).lower()
         spoken = said.replace(measure, " ") if measure.strip() else said
         used = {_meant(change) for change in given}
-        for family in sorted(_families(spoken) - used):
+        others = sorted(_families(spoken) - used)
+        left.mixed = bool(others) and bool(amounts or ways)
+        for family in others:
             found = re.search(changes.ALIASES[family], spoken)
             assert found is not None
             left.words.append(re.search(r"^\w*", spoken[found.start() :])[0] or family)  # type: ignore[index]
+        if not given and (asked := ASKS_FOR_CHANGES.search(said)):
+            if any(tool == "propose_run" for tool, _ in asks):
+                left.words.append(asked[0])
         left.words += _limits(_unnamed(said, codes, products), given)
         left.words += _strange(_unnamed(said, codes, products), by_model)
 
+    left.words = [  # "only in year 1" says "1" and "year" as well
+        words
+        for words in left.words
+        if not any(
+            re.search(rf"\b{re.escape(words)}\b", more) for more in left.words if more != words
+        )
+    ]
     left.words = [_as_typed(words, text) for words in dict.fromkeys(left.words)]
     left.noted = [_as_typed(words, text) for words in left.noted]
     left.noted = [words for words in dict.fromkeys(left.noted) if words not in left.words]

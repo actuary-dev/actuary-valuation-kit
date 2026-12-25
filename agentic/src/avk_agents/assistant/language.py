@@ -97,15 +97,23 @@ _END = (
     r"|\band (?:then |also )?(?:raise|increase|lower|reduce|cut|run|show|value|deaths?|mortality"
     r"|lapses?|expenses?|interest|\d))"
 )
+_SAME = r"(?:the same|unchanged|constant|fixed|flat|alone|as (?:is|it is|they are))"
 RULED_OUT = re.compile(
+    # "lapses do not change", "lapses stay the same"
+    r"\b[\w-]+(?: rates?)? (?:(?:do|does|did|should|must)(?: not|n't)"
+    r" (?:chang|mov|budg|ris|fall)\w*"
+    rf"|(?:stay|remain|is|are|be|held|kept)s? {_SAME}\b)|"
     r"\b(?:but |and )?(?:(?:do|does|did|should|would|must|please do) not|\w+n't|never|not"
     r"|without|no|except(?:ing)?(?: for)?|excluding|exclude|apart from|other than|rather than"
-    r"|instead of"
-    r"|unless"
+    r"|instead of|unless"
     r"|(?:leav(?:e|ing)|keep(?:ing)?|hold(?:ing)?)(?= .*\b(?:alone|unchanged|constant|fixed|flat"
     r"|the same|as (?:is|it|they|before))\b)"
-    r"|ignor(?:e|ing)|skip(?:ping)?|nothing|none|neither|nor)"
+    r"|(?:leav|tak)(?:e|ing) out|omit(?:ting)?|ignor(?:e|ing)|skip(?:ping)?"
+    r"|nothing|none|neither|nor)"
     rf"\b.*?{_END}"
+)
+PARTED = re.compile(
+    r"\band\b|\bor\b|\bthen\b|\bplus\b|\bwith\b|\bwhile\b|\bwhereas\b|,|;|:|\.(?!\d)"
 )
 SEX = re.compile(r"\b(female|male|transgender|women|men)s?\b")
 RUN_ID = re.compile(r"\b\d{8}-\d{6}-[0-9a-f]{4}\b")
@@ -152,6 +160,7 @@ def plain(text: str) -> str:
     )
     said = re.sub(r"\b(?:one|1|(\d+)) and a half times\b", lambda m: f"{m[1] or 1}.5 times", said)
     said = re.sub(r"\b(\d+)-?fold\b", r"\1 times", said)
+    said = re.sub(r"\byear one\b", "year 1", said)
     said = re.sub(r"\bone(?= (?:%|percent|per cent|percentage|basis|points?\b))", "1", said)
     # "half a percent", "a quarter point", "half of one percent"
     said = re.sub(
@@ -271,7 +280,7 @@ def read_changes(text: str) -> tuple[list[Json], list[str]]:
     found: list[Json] = []
     loose: list[str] = []
     waiting: list[tuple[str, str]] = []
-    for part in re.split(r"\band\b|\bor\b|\bthen\b|\bplus\b|\bwith\b|,|;|:|\.(?!\d)", text):
+    for part in PARTED.split(text):
         name = changes.family(part)
         amount = _amount(part, name or "")
         if name is None and amount is not None and re.search(r"\brates?\b|\bbps?\b", part):
@@ -305,6 +314,8 @@ def read_changes(text: str) -> tuple[list[Json], list[str]]:
                 elif size["multiply_by"] < 2:
                     found.append(other | {"multiply_by": round(2 - size["multiply_by"], 10)})
         waiting = []
+    if len(found) == 1 and len(ranges) == 1:  # "lapses up 10%, but only in year 1"
+        found[0] |= ranges[0]
     return found, loose
 
 
@@ -437,7 +448,8 @@ CUES: tuple[tuple[str, int, str, str], ...] = (
     ("propose_report", LIKELY, "", r"\b(?:board|committee) (?:meeting|pack|paper)"
      r"|\b(?:draft|prepare|write)\b.*\b(?:runs?|results?|numbers|figures|changes?|movement"
      r"|valuation|something|this|that|it|summary|note|for)\b"),
-    ("propose_sensitivities", SURE, "", r"\bsensi|tornado|stress test|what if .*\beach\b"
+    ("propose_sensitivities", SURE, "", r"\bsensi|tornado|stress test"
+     r"|\b(?:usual|standard|normal|regular) (?:stress|shock|scenario|test)\w*|what if .*\beach\b"
      r"|one at a time|separately"),
     ("propose_sensitivities", LIKELY, "", r"\b(?:biggest|main|key|top|largest"
      r"|greatest) (?:\w+ )?(?:risks?|exposures?)\b"
@@ -650,7 +662,11 @@ def _filled(tool: str, said: str, products: Mapping[str, Json]) -> Ask | None:
             r"(?: an?| the)? [\"']?(.+?)[\"']?(?: means?| stands? for| product)?$",
             said,
         )
-        return (tool, {"term": match[1]}) if match else None
+        # "what does this product promise the customer" is a question, not a term
+        long = match and (
+            match[1].count(" ") > 3 or re.search(r"\b(?:this|that|our|my|it|last)\b", match[1])
+        )
+        return (tool, {"term": match[1]}) if match and not long else None
     if tool == "show_table":
         table = re.search(r"\b([a-z0-9]+(?:_[a-z0-9]+)+)\b", said)
         name = table[1] if table else family
@@ -724,6 +740,8 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
         found["explain_term"] = 2 if found else LIKELY
     if found.get("propose_sensitivities") == LIKELY and changes.family(said):
         return None  # "lapse stress": by how much?
+    if found.get("show_series") == SURE and has(r"\bover (?:time|the (?:years|term|life))\b"):
+        found.pop("explain_movement", None)  # "how reserves move over the years"
     best = max(found.values(), default=0)
     if best < LIKELY:
         return None

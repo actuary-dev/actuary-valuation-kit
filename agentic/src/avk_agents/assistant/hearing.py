@@ -313,6 +313,14 @@ def _missing(text: str, last: Ask | None, products: Mapping[str, Json]) -> tuple
             for n in (float(more[1]), float(more[1]) + 1)
         ]
         return f"Is that {more[1]} times as many, or {float(more[1]) + 1:g} times as many?", both
+    if family in ("interest", "inflation") and loose and amount and LEVEL.search(text):
+        way = "down" if DOWN.search(text) else "up"
+        part = float(amount["n"]) / 100 * (-1 if way == "down" else 1)
+        name = _plural(family).capitalize()
+        return f"Is that {size} of the rate, or {amount['n']} percentage points?", [
+            f"{name} times {1 + part:g}",
+            f"{name} {way} {amount['n']} percentage points",
+        ]
     if family and loose and LEVEL.search(text):
         return f"Do you mean a change of {size}?", _sizes(family, text, size)
     about = r"chang|adjust|shock|stress|flex|what if|what happens|suppose|assume|imagine|\blot\b"
@@ -426,7 +434,9 @@ def ask_about(left: Left, asks: list[Ask], products: Mapping[str, Json]) -> tupl
     """One question about the words a reading did not use, and requests that would answer it."""
     whole = [in_words(ask, products) for ask in asks]
     held = [change for _, given in asks for change in given.get("changes") or ()]
-    options = whole if len(whole) == 1 else []
+    options = whole if len(whole) == 1 and not left.mixed else []
+    if left.day and not held:
+        options = [f"Run the same as last time at {left.day}"]
     if left.way and len(held) == 1 and held[0].get("multiply_by") is not None:
         factor = 2 - held[0]["multiply_by"]
         if factor > 0:  # the same size the other way
@@ -441,6 +451,8 @@ def ask_about(left: Left, asks: list[Ask], products: Mapping[str, Json]) -> tupl
     if not sure:
         sure = guesses(" ".join(whole) or left.words[0], products) or list(EXAMPLES[:2])
         return f"I did not use {quoted(left.words)}. What would you like instead?", sure
+    if left.day and not held:
+        return f"What is on screen is not for {left.day}. Do you want a new run for it?", sure
     if len(sure) > 1:
         return f"I am not sure how to read {quoted(left.words)}. Which do you mean?", sure
     return f"I cannot use {quoted(left.words)}. Do you want this without it?", sure
