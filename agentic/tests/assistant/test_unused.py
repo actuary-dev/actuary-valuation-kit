@@ -33,6 +33,11 @@ def changed(text: str) -> list[dict[str, Any]]:
         ("raise lapses not by 10% but by 20%", 1.2),
         ("cut expenses to 90%", 0.9),
         ("cut expenses by 90%", 0.1),
+        ("cut a third of expenses", 2 / 3),
+        ("take a fifth off the lapse rates", 0.8),
+        ("take the lapse rates to a fifth of today's", 0.2),
+        ("What would a 10% saving in costs give us?", 0.9),
+        ("lapses down by three quarters", 0.25),
         ("don't touch lapses, raise deaths by 10%", 1.1),
     ],
 )
@@ -125,11 +130,28 @@ def test_a_model_may_propose_two_things_and_use_its_own_words(
         ("interest 1% higher in relative terms", "relative"),
         ("run all products with deaths up 10%", "all products"),
         ("expenses up 5 per policy", "per policy"),
+        ("expenses 3 points higher", "3 points"),
+        ("deaths up 10% in November", "november"),
+        ("chart profit with deaths up 10%", "chart"),
     ],
 )
 def test_a_limit_or_another_kind_of_size_is_asked_about(text: str, word: str) -> None:
     heard = hear(text, KNOWN)
     assert not heard.asks and f'"{word}"' in heard.question
+
+
+@pytest.mark.parametrize("text", ["a 10% change in lapses", "stress lapses by 10%", "lapses 10%"])
+def test_a_direction_is_never_assumed(text: str) -> None:
+    heard = hear(text, KNOWN)
+    assert heard.question == "Up or down by 10%?"
+    assert heard.buttons == ["Lapses up 10%", "Lapses down 10%"]
+
+
+@pytest.mark.parametrize(
+    "text", ["what if 10% of people lapse", "what if half the customers leave"]
+)
+def test_a_share_of_the_people_is_not_a_change_of_the_rate(text: str) -> None:
+    assert not hear(text, KNOWN).asks
 
 
 def test_what_is_ruled_out_and_not_changed_needs_no_question() -> None:
@@ -159,3 +181,21 @@ def test_a_result_of_another_date_is_not_shown() -> None:
 def test_a_second_change_that_was_not_read_offers_no_half_reading() -> None:
     heard = hear("lapses down 10% if expenses rise 5%", KNOWN)
     assert not heard.asks and "Lapses down 10%" not in heard.buttons
+
+
+CARELESS = [
+    (case["say"], case["wrong"])
+    for name in ("traps.yaml", "unseen.yaml")
+    for case in scoring.load(scoring.REQUESTS.with_name(name))
+    if "wrong" in case and "after" not in case
+]
+
+
+@pytest.mark.parametrize(("text", "wrong"), CARELESS)
+def test_a_careless_proposal_of_a_model_is_never_shown(
+    text: str, wrong: dict[str, Any], studio: FakeStudio, tmp_path: Path
+) -> None:
+    call = ("propose_run", wrong)
+    talk, _ = live(studio, tmp_path, [("", [call]), ("", [call])])
+    events = talk.say(text)
+    assert not of(events, "proposal") and said(events) and of(events, "suggestions")

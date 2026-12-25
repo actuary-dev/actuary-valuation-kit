@@ -430,7 +430,13 @@ class Assistant:
             return None
         before = [(tool, given) for tool, given in request["made"]]
         products = await self.studio.products()
-        left = held_back(request["text"], [*before, *made], products, await self._names())
+        left = held_back(
+            request["text"],
+            [*before, *made],
+            products,
+            await self._names(),
+            follows=sum(m["role"] == "user" for m in thread["messages"]) > 1,
+        )
         if left is None:
             request["made"] += [list(ask) for ask in made]
         return left

@@ -96,7 +96,7 @@
 - {say: "lapse stress", ask: "how much"}
 - {say: "is this right?", ask: ""}
 - {say: "undo that", ask: ""}
-- {say: "stress lapses by 25%", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.25}]}}
+- {say: "stress lapses by 25%", ask: "up or down"}
 - {say: "I'd like to see the effect of 5% lower expenses on term", tool: propose_run, with: {product: TERM, changes: [{assumption: expense, multiply_by: 0.95}]}}
 - {say: "discount rate minus 25bp", tool: propose_run, with: {changes: [{assumption: interest, add: -0.0025}]}}
 - {say: "morbidty x1.5", tool: propose_run, with: {changes: [{assumption: morbidity, multiply_by: 1.5}]}}

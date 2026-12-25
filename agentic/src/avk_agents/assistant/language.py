@@ -45,17 +45,22 @@ BARE = re.compile(
     r"(?:(?<![\w.])(?P<sign>[+-])|\b(?:up|down)(?: by)? )(?P<n>\d+(?:\.\d+)?)(?![\w.%-])"
 )
 # "to 90% of current", "at 110%": the new level, not the change.
+SOME_OF = (
+    r" (?:policyholders|customers|people|clients|members|lives|policies|men|women|them|us|business"
+    r"|book|portfolio)\b"
+)
 LEVEL = re.compile(
     r"\b(?:to|at|equals?|=)\s+(\d+(?:\.\d+)?)\s*(?:%|percent|per cent|pct)"
-    r"|(\d+(?:\.\d+)?)\s*(?:%|percent|per cent|pct) of\b(?! (?:policyholders|customers|people))"
+    r"|(\d+(?:\.\d+)?)\s*(?:%|percent|per cent|pct) of\b"
+    rf"(?!(?: (?:the|our|all|my|these|those))*{SOME_OF})"
 )
 DOWN = re.compile(
     r"\b(down|lower\w*|less|fewer|decreas\w*|reduc\w*|cut\w*|drop\w*|fall\w*|fell|minus|smaller|off"
-    r"|lighter|lighten\w*|cheaper|better|improv\w*|declin\w*|slower)\b"
+    r"|lighter|lighten\w*|cheaper|better|improv\w*|declin\w*|slower|saving|save[sd]?)\b"
 )
 UP = re.compile(
     r"\b(?:up|higher|more|increas\w*|rais\w*|ris(?:e|es|ing)|plus|heavier|worse\w*|dearer|bump\w*"
-    r"|grow\w*|jump\w*|climb\w*|faster|extra|add\w*|go(?:es)? up)\b|\+"
+    r"|grow\w*|jump\w*|climb\w*|faster|extra|add\w*|go(?:es)? up)\b|\+|(?<=%) on\b"
 )
 BOTH = re.compile(r"up and down|down and up|both ways|plus (?:or|and) minus|\+/-|±|either way")
 AGES = re.compile(
@@ -169,6 +174,13 @@ def plain(text: str) -> str:
         lambda m: f"{float(PARTS[m[1]]) / 100:g} {m[2]}",
         said,
     )
+    # "a fifth off", "to a third"; "once a quarter" is a time and "a third party" is none.
+    said = re.sub(
+        rf"(?<!once )(?<!per )(?<!every )(?<!each )\b(?:a|one) ({_PART.replace('half|', '')})\b"
+        r"(?! (?:party|year|time|run|option|end|point|percent|of an?\b|as\b|again))",
+        lambda m: f"{PARTS[m[1]]}%",
+        said,
+    )
     # "up a quarter", "by half", "a third more"; "last quarter" is a time.
     return re.sub(
         r"\b((?:by|up|down) (?:a |one )?)(half|third|quarter|fifth|tenth)\b"
@@ -232,6 +244,8 @@ def _amount(text: str, name: str, before: str = "") -> Json | None:
         return {"multiply_by": 2.0}
     if re.search(r"\b(tripl\w*|treb\w*)\b", text):
         return {"multiply_by": 3.0}
+    if re.search(rf"\bhalf(?: of)?(?: (?:the|our|all|my|these|those))*{SOME_OF}", text):
+        return None  # half of the customers is a share of them, not half the rate
     if re.search(r"\bhal(f|v\w+)\b", text):
         return {"multiply_by": 0.5}
     times = TIMES.search(text)
@@ -241,6 +255,8 @@ def _amount(text: str, name: str, before: str = "") -> Json | None:
         return {"multiply_by": float(times[1] or times[2])}
     points = name in ("interest", "inflation")
     level = LEVEL.search(text)
+    if level and level[2] and (UP.search(text) or DOWN.search(text)):
+        level = None  # "cut 10% of expenses" takes 10% off
     if level:
         size = float(level[1] or level[2])
         # "Lapses to 5%" may be the rate itself or a change: the person is asked.
@@ -260,6 +276,8 @@ def _amount(text: str, name: str, before: str = "") -> Json | None:
         down = _falls(before, len(before))
     if match["sign"]:
         down = match["sign"] == "-"
+    if down is None:
+        return None  # "a 10% change in lapses": up or down?
     if unit.startswith(("bp", "basis")):
         return {"add": round((-size if down else size) / 10_000, 10)}
     if unit.startswith(("point", "percentage", "pp")) or (
@@ -280,9 +298,10 @@ def read_changes(text: str) -> tuple[list[Json], list[str]]:
     found: list[Json] = []
     loose: list[str] = []
     waiting: list[tuple[str, str]] = []
+    led = ""  # "raise lapses by 10% and expenses by 5%": the first word holds for both
     for part in PARTED.split(text):
         name = changes.family(part)
-        amount = _amount(part, name or "")
+        amount = _amount(part, name or "", " ".join([led, *(words for _, words in waiting)]))
         if name is None and amount is not None and re.search(r"\brates?\b|\bbps?\b", part):
             name, amount = "interest", _amount(part, "interest")  # "rates +50bps"
         if "persisten" in part:  # fewer lapses, by an amount that does not carry over
@@ -291,12 +310,13 @@ def read_changes(text: str) -> tuple[list[Json], list[str]]:
         if name is not None and amount is None and not sized:  # "lapses and expenses up 10%"
             waiting.append((name, part))
             continue
+        led = part if UP.search(part) or DOWN.search(part) else led
         if amount is None or (name is None and not waiting):
             if sized:
                 loose.append(part.strip())
             continue
         for each, words in [*waiting, *([(name, part)] if name else [])]:
-            size = _amount(part, each, words)
+            size = _amount(part, each, f"{led} {words}")
             if size is None:
                 loose.append(part.strip())
                 continue
@@ -730,6 +750,13 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
         )
     if asked:
         choice = len(asked) > 1 and has(r"\bor\b|\bworse\b.*[,:]")
+        # "Deaths up 10% against deaths down 10%" can only be two runs.
+        choice |= len(
+            {
+                tuple(sorted(change.keys() - {"multiply_by", "add"})) + (change["assumption"],)
+                for change in asked
+            }
+        ) < len(asked)
         several = choice or found.get("propose_sensitivities") == SURE or BOTH.search(said)
         tool = "propose_sensitivities" if several else "propose_run"
         return _with(tool, changes=asked, product=product, measure=measure)

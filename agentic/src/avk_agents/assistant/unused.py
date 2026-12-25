@@ -54,12 +54,14 @@ UNIT = re.compile(
     r"|(?P<percent>%|percent\b|per cent\b|pct\b)|(?P<times>x\b|times\b))"
 )
 BY_TIMES = re.compile(r"(?:\btimes|\bx|×|multipl\w+ by|factor of)\s*$")
+POINTS = re.compile(r"[\d.]+ (?:percentage |basis )?(?:points?|pp|bps)\b")
 AS_LEVEL = re.compile(r"\b(?:to|at|equals?|=)\s*$")
 RANGE = re.compile(
     r"\bfrom (\d+(?:\.\d+)?)\s*(?:%|percent|points?)?\s*to (\d+(?:\.\d+)?)\s*(?:%|percent|points?)?"
 )
 RELATIVE = re.compile(
-    r"\b(?:last|previous|prior|this|next|coming) (?:month|quarter|year|week)(?:'s|s)?(?: end)?\b"
+    r"\b(?:january|february|april|june|july|august|september|october|november|december)\b"
+    r"|\b(?:last|previous|prior|this|next|coming) (?:month|quarter|year|week)(?:'s|s)?(?: end)?\b"
     r"|\byesterday\b|(?<!meeting )\btomorrow\b"
     r"|\b(?:19|20)\d\d\b(?!\s*(?:%|percent|per cent|bps|points?|times|x\b|polic|people))"
     r"|\b(?:month|quarter|year)[- ]end\b"
@@ -73,7 +75,8 @@ TYPED_AGAIN = re.compile(r"\b(?:\w+ )?as (?:many|much|high)\b.*?\bagain\b|\b\w+ 
 AGAIN = re.compile(r"\bas (?:many|much|high)\b.*\bagain\b|\bmore again\b")
 # Words such as "up" and "more" that say nothing about an assumption here.
 NOT_A_WAY = re.compile(
-    r"\b(?:break|broken|write|written|set|show|pull|come|go) (?:it |this |that )?(?:up|down)\b"
+    r"(?<=%) on\b"
+    r"|\b(?:break|broken|write|written|set|show|pull|come|go) (?:it |this |that )?(?:up|down)\b"
     r"|\bup to\b|\bmore (?:detail\w*|about|information|on)\b|\b(?:tell|show) me more\b"
     r"|\brun-?off\b|\badd(?:ing)? (?:to|up)\b|\bwhich is (?:better|worse)\b"
 )
@@ -100,7 +103,7 @@ AS_IT_IS = re.compile(
 BESIDE = re.compile(
     r"\b(?:but|and|do|does|did|should|would|must|please|not|\w+n't|never|without|no|except\w*|for"
     r"|excluding|exclude|apart|from|other|than|rather|instead|of|unless|leav\w+|keep\w*|hold\w*"
-    r"|stays?|remains?|held|kept|flat|ignor\w+|skip\w*|neither|nor|none|touch\w*|chang\w*|mov\w*|alone|unchanged|as|is|are|they"
+    r"|stays?|remains?|held|kept|flat|includ\w*|count\w*|assum\w*|appl\w*|ignor\w+|skip\w*|neither|nor|none|touch\w*|chang\w*|mov\w*|alone|unchanged|as|is|are|they"
     r"|it|same|constant|fixed|rates?|any|the|our|my|to|in|on|at|a|an|this|time|"
     r"assumptions?|either|too|please|where|were|up|down|rais\w*|increas\w*|lower\w*)\b"
 )
@@ -128,29 +131,29 @@ LIMIT = re.compile(
 SMALL = set(
     "onward onwards least terms term "
     "a about above actual actually affect affects after afternoon afterwards again all alone "
-    "along alright also amount an and any anyone anything apiece applied apply applying april are "
-    "as asap assume assumed assuming assumption assumptions at august away back bad base "
+    "along alright also amount an and any anyone anything apiece applied apply applying are "
+    "as asap assume assumed assuming assumption assumptions at away back bad base "
     "basically basis be been before being best better between big bit book books boss both bps "
     "business but by calculate can case cases change changes check cheers clients colleague "
     "combined company compare compared compares comparing comparison compute consequence "
-    "consequences could curious current currently customer customers december detail did "
+    "consequences could curious current currently customer customers detail did "
     "different do does doing done each effect effects either else end engine enough entire even "
     "evening every everybody everyone everyone's everything exactly existing expect expected fact "
-    "factor far february few figure figures first follow following for force fresh from full "
+    "factor far few figure figures first follow following for force fresh from full "
     "further general get give go going good great group had happen happens has have having head "
     "hello help her here hi his hit how however hurt hurts i i'd i'll idea if imagine impact "
-    "impacts in input inputs instead interested into is it it's its itself january jointly july "
-    "june just keep kind kindly know last latest leave leaves leaving left let let's level levels "
+    "impacts in input inputs instead interested into is it it's its itself jointly "
+    "just keep kind kindly know last latest leave leaves leaving left let let's level levels "
     "liabilities like line little lives ll long long-term look looking looks lot love make many "
     "march matter matters may maybe me mean members might mind model moment month more morning "
-    "most move moved much my myself near need new next no normal not nothing november now number "
-    "numbers october of off ok okay on once one only open or order other our out outcome over "
+    "most move moved much my myself near need new next no normal not nothing now number "
+    "numbers of off ok okay on once one only open or order other our out outcome over "
     "overall own parallel part parts pct people per percent percentage perform perhaps place plan "
     "please pls point policies policy policyholders portfolio possible prepare present previous "
     "produce product products project purposes put quarter quick quickly rate rates rather re "
     "really reason relative required rerun respect respectively result results return returns "
     "revalue right run running runs same save saves say scale scaled scenario see seem sees sensi "
-    "sensis sensitive sensitivities sensitivity september set sets setting shift shifted shock "
+    "sensis sensitive sensitivities sensitivity set sets setting shift shifted shock "
     "shocked shocks should show shows side simple simply simultaneously single size so some "
     "somebody someone something soon standard start still straight stressed stresses such suppose "
     "supposing sure take team tell telling tells term test than thanks that that's the their them "
@@ -160,16 +163,20 @@ SMALL = set(
     "where whether which while who whole why will with within without wonder wondering words work "
     "world worry worse would year years yes yet you you'd your".split()
 )
-KNOWN = SMALL | {
-    word
-    for source in (
-        *(cue[3] for cue in CUES),
-        *changes.ALIASES.values(),
-        *(pattern for pattern, _ in WORDS),
-        UP.pattern,
-        DOWN.pattern,
-    )
-    for word in re.findall(r"[a-z]{3,}", source.replace("\\b", " "))
+# Words of one tool that say nothing against another.
+SHARED = set(
+    "age aged ages already behind bring brings build builds built curve curves explain file files "
+    "future gone investment movement movements since stress stresses stressed summarise summarize table "
+    "tables walk walks".split()
+)
+TOOL_WORDS = {
+    tool: {
+        word
+        for name, _, _, pattern in CUES
+        if name == tool
+        for word in re.findall(r"[a-z]{3,}", re.sub(r"\\[a-zA-Z]", " ", pattern))
+    }
+    for tool in {cue[0] for cue in CUES}
 }
 
 
@@ -180,6 +187,9 @@ SOURCES = (
     DOWN.pattern,
     SEX.pattern,
     *(words.pattern for words, _ in WORDS_OF_SIZE),
+)
+FRACTION = re.compile(
+    r"(?<!last )(?<!this )(?<!next )(?<!per )\b(?:thirds?|fifths?|tenths?)\b(?! part)"
 )
 
 
@@ -251,8 +261,11 @@ def _sized(said: str, at: re.Match[str], given: Sequence[Json]) -> bool:
         kind = "times"
     if kind == "times" and re.match(r"\s+(?:more|higher|greater|less|lower|fewer)\b", rest):
         return False  # "three times more" is read as three or as four times
+    here = _around(said, at.start())
     level = AS_LEVEL.search(before) is not None or (
-        LEVEL.match(said, at.start()) is not None and kind == "percent"
+        LEVEL.match(said, at.start()) is not None
+        and kind == "percent"
+        and not (UP.search(here) or DOWN.search(here))  # "cut 10% of expenses"
     )
     for change in given:
         factor, add = change.get("multiply_by"), change.get("add")
@@ -372,6 +385,14 @@ def _ruled_out(
         named, rest = _families(words), words
         for family in named:
             rest = re.sub(changes.ALIASES[family], " ", rest)
+        if named and not named & used:  # "not 5% more expenses"
+            rest = DOWN.sub(
+                " ", UP.sub(" ", re.sub(rf"{NUMBER.pattern}(?:{UNIT.pattern})?", " ", rest))
+            )
+        elif re.search(r"\b(?:later|other|earlier|remaining) (?:years?|ages?)\b", rest) and any(
+            {"from_year", "to_year", "from_age", "to_age"} & change.keys() for change in given
+        ):
+            continue  # what a limited change leaves as it is
         amount = NUMBER.search(rest)
         if amount and given and not named and not _sized(rest, amount, given):  # "not 10% but 20%"
             rest = re.sub(rf"{NUMBER.pattern}(?:{UNIT.pattern})?", " ", rest)
@@ -418,36 +439,67 @@ def _unnamed(said: str, codes: set[str], products: Mapping[str, Json]) -> str:
     return said
 
 
-def _strange(said: str, by_model: bool) -> Iterator[str]:
-    """Words that neither the parser nor this check knows. They may change what is meant.
+def _strange(said: str, tools: set[str], by_model: bool) -> Iterator[str]:
+    """Words that are not of the tools in use: they may ask for something else.
 
-    A model understands more words than the parser, so of its readings only the words that may
-    limit a change, as in "for the reinsured policies", are asked about."""
-    before = (
-        r"\b(?:for|in|among|within|across|outside|during) (?:the |our |all |only )*"
-        if by_model
-        else ""
-    )
-    for word in re.findall(rf"{before}(?<![\w#%])([a-z][a-z'-]+)", said):
-        if not _known(word):
+    Before a change is proposed, that is every word nobody here knows. For the other tools it is
+    the words of another tool, such as "report" in what was read as a repeat. A model understands
+    more words than the parser, so of its readings only the words that may limit a change, as in
+    "for the reinsured policies", are asked about."""
+    changing = bool(tools & set(CHANGING))
+    if (by_model and not changing) or "open_screen" in tools:
+        return
+    own = SMALL | SHARED
+    for tool in {*tools, *(CHANGING if changing else ())}:
+        own |= TOOL_WORDS.get(tool, set())
+    others = set().union(*(words for tool, words in TOOL_WORDS.items() if tool not in tools))
+    for named in (*changes.ALIASES.values(), *(pattern for pattern, _ in WORDS)):
+        said = re.sub(named, " # ", said)  # "stock market" is one name of two words
+    limits = r"\b(?:for|in|among|within|across|outside|during) (?:the |our |all |only )*"
+    for word in re.findall(rf"{limits if by_model else ''}(?<![\w#%])([a-z][a-z'-]+)", said):
+        if not _known(word, own) and (changing or _of(word, others)):
             yield word
 
 
-def _known(word: str) -> bool:
+def _of(word: str, known: set[str]) -> bool:
     word = word.strip("'").removesuffix("'s")
     stems = {word, *(word.removesuffix(end) for end in ("s", "es", "ed", "ing", "d", "ly", "er"))}
-    return (
-        len(word) < 3
-        or bool(stems & KNOWN)
-        or not word[0].isalpha()
-        or any(re.search(pattern, word) for pattern in SOURCES)
-    )
+    return bool(stems & known) or any(len(k) > 4 and word.startswith(k) for k in known)
+
+
+def _known(word: str, own: set[str]) -> bool:
+    return len(word) < 3 or _of(word, own) or any(re.search(known, word) for known in SOURCES)
+
+
+def _undirected(said: str) -> Iterator[str]:
+    """Sizes in a sentence that does not say up or down: "a 10% change in lapses"."""
+    if UP.search(said) or DOWN.search(said) or RANGE.search(said):
+        return
+    for match in NUMBER.finditer(said):
+        unit = UNIT.match(said, match.end())
+        kind = unit.lastgroup if unit else ""
+        before = said[: match.start()]
+        if (
+            kind in ("percent", "points", "bps")
+            and not re.search(r"[-+]\s*$", before)
+            and not (
+                kind == "percent" and (AS_LEVEL.search(before) or LEVEL.match(said, match.start()))
+            )
+        ):
+            yield match[0] + (unit[0] if unit else "")
 
 
 def left_out(
-    text: str, asks: Sequence[Ask], products: Mapping[str, Json], by_model: bool = False
+    text: str,
+    asks: Sequence[Ask],
+    products: Mapping[str, Json],
+    *,
+    by_model: bool = False,
+    follows: bool = False,
 ) -> Left:
-    """What a reading of a request does not use. Names of runs and books are set aside before."""
+    """What a reading of a request does not use. Names of runs and books are set aside before.
+
+    `follows` is true where an earlier message may have said what this one leaves open."""
     said = plain(text)
     said = RUN_ID.sub(
         " ", re.sub(r"\b(?:book|file)#\d+|\bifrs[- ]?17\b|\bsolvency (?:2|ii)\b", " ", said)
@@ -472,7 +524,9 @@ def left_out(
     codes |= {str(code) for _, args in asks for code in args.get("products") or ()}
     codes = {code.upper().replace(" ", "_") for code in codes}
     ruled = list(_ruled_out(said, asks, given, codes, products))
-    (left.words if starts else left.noted).extend(ruled)
+    for words in ruled:  # "don't run anything, just compare" is honoured by comparing
+        about = re.search(r"\b(?:run|new|chang\w*|touch\w*|start\w*)\b", words)
+        (left.noted if about and not starts else left.words).append(words)
     said = RULED_OUT.sub(" , ", said)
 
     for words, enough in _dates(said, asks):
@@ -496,10 +550,19 @@ def left_out(
         )
     held = {number for _, args in asks for number in _holds(args)}
     amounts = list(dict.fromkeys(_amounts(said, given, held)))
-    (left.words if starts else left.noted).extend(amounts)
+    asks_for_change = bool(_families(said)) and bool(UP.search(said) or DOWN.search(said))
+    (left.words if starts or asks_for_change else left.noted).extend(amounts)
+    left.words += [match[0] for match in FRACTION.finditer(said)]
+    if any(tool == "describe_run" for tool, _ in asks) and re.search(r"\bwhen\b", said):
+        left.words.append("when")
 
     if changing:
+        # Expenses mix amounts and shares, so points on them have no meaning.
+        if any(_meant(change) == "expense" and change.get("add") is not None for change in given):
+            left.words.append(next((m[0] for m in POINTS.finditer(said)), "points"))
         ways = list(dict.fromkeys(_ways(said, given)))
+        if given and not ways and not follows:
+            ways = list(_undirected(said))
         left.way = bool(ways) and not left.words
         left.words += ways
         measure = " ".join(str(args.get("measure") or "") for _, args in asks).lower()
@@ -515,7 +578,7 @@ def left_out(
             if any(tool == "propose_run" for tool, _ in asks):
                 left.words.append(asked[0])
         left.words += _limits(_unnamed(said, codes, products), given)
-        left.words += _strange(_unnamed(said, codes, products), by_model)
+    left.words += _strange(_unnamed(said, codes, products), {tool for tool, _ in asks}, by_model)
 
     left.words = [  # "only in year 1" says "1" and "year" as well
         words
