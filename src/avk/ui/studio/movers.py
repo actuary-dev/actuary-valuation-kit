@@ -145,16 +145,18 @@ def heaviest(file: Path, column: str, count: int) -> dict[str, Any]:
 def _paths(frame: pl.LazyFrame, column: str) -> set[str] | None:
     schema = frame.collect_schema()
     if schema.get("Policy_Number") != pl.String:
-        raise ValueError("The policy numbers of both outputs must be text.")
+        raise ValueError("The policy numbers of one run cannot be read as text. Run it again.")
     if column in ("Policy_Number", "Scenario") or column not in schema:
-        raise ValueError("Choose a measure present in both policy outputs.")
+        raise ValueError("Only one of the runs has this measure by policy. Choose another.")
     if "Scenario" not in schema:
         return None
     if schema["Scenario"] != pl.String:
-        raise ValueError("The scenario names of both outputs must be text.")
+        raise ValueError("The path names of one run cannot be read as text. Run it again.")
     paths = set(frame.select(pl.col("Scenario").unique()).collect().to_series().to_list())
     if any(path is None or not path.strip() for path in paths):
-        raise ValueError("An output contains blank scenario identifiers.")
+        raise ValueError(
+            "One of the runs has a path without a name. Name every scenario, then run it again."
+        )
     return paths
 
 
@@ -163,12 +165,18 @@ def _policies(frame: pl.LazyFrame, column: str, scenario: str | None, side: str)
         frame = frame.filter(pl.col("Scenario") == scenario)
     data = frame.select(pl.col("Policy_Number").alias("id"), pl.col(column).alias(side)).collect()
     if data.select((pl.col("id").str.strip_chars() == "").fill_null(True).any()).item():
-        raise ValueError(f"Run {side.upper()} contains blank policy numbers on this path.")
+        raise ValueError(
+            f"Run {side.upper()} has a policy without a number, so policies cannot be matched. Add "
+            "the number to its book, then run it again."
+        )
     if data["id"].n_unique() != data.height:
-        raise ValueError(f"Run {side.upper()} repeats a policy number on this path.")
+        raise ValueError(
+            f"Run {side.upper()} has a policy number twice, so policies cannot be matched. Correct "
+            "its book, then run it again."
+        )
     # An entirely blank CSV column can be inferred as text.
     if not data[side].dtype.is_numeric() and data[side].null_count() != data.height:
-        raise ValueError("Choose a numeric measure in both policy outputs.")
+        raise ValueError("This measure is not a number in both runs. Choose another.")
     value = pl.col(side).cast(pl.Float64)
     return data.with_columns(pl.when(value.is_finite()).then(value).alias(side))
 
@@ -180,7 +188,9 @@ def _total(values: pl.Series) -> float | None:
     try:
         return math.fsum(values)
     except OverflowError as error:
-        raise ValueError("The selected amounts overflow the portfolio total.") from error
+        raise ValueError(
+            "The amounts of this measure are too large to add. Choose another."
+        ) from error
 
 
 def compare(
@@ -198,23 +208,29 @@ def compare(
         first, second = results.scan(a), results.scan(b)
         pa, pb = _paths(first, column), _paths(second, column)
         if (pa is None) != (pb is None):
-            raise ValueError("Only one output contains scenarios. Choose compatible outputs.")
+            raise ValueError(
+                "Only one of the runs has economic paths. Choose two runs of the same kind."
+            )
         common = sorted((pa or set()) & (pb or set()))
         if pa is not None and not common:
-            raise ValueError("The outputs have no scenario in common.")
+            raise ValueError(
+                "The runs have no economic path in common. Choose two runs with the same scenarios."
+            )
         if scenario is None and common:
             scenario = common[0]
         if scenario is not None and scenario not in common:
-            raise ValueError("Choose a scenario present in both outputs.")
+            raise ValueError("Only one of the runs has this path. Choose another.")
         left = _policies(first, column, scenario, "a")
         right = _policies(second, column, scenario, "b")
     except pl.exceptions.PolarsError as error:
-        raise ValueError("Cannot read the selected policy outputs. Check both files.") from error
+        raise ValueError(
+            "The policy tables of these runs cannot be read. Run them again."
+        ) from error
 
     total_a = _total(left["a"]) if additive else None
     total_b = _total(right["b"]) if additive else None
     if total_a is not None and total_b is not None and not math.isfinite(total_b - total_a):
-        raise ValueError("The selected amounts overflow the portfolio difference.")
+        raise ValueError("The amounts of this measure are too large to compare. Choose another.")
     # Retain both keys until after classifying entries and exits. A null amount alone
     # cannot tell us whether the policy was absent.
     joined = left.join(right, on="id", how="full", coalesce=False)
@@ -224,7 +240,7 @@ def compare(
         delta = pl.when(entry).then(pl.col("b")).when(exit_).then(-pl.col("a")).otherwise(delta)
     ranked = joined.with_columns(delta.alias("diff"))
     if ranked["diff"].is_infinite().any():
-        raise ValueError("The selected amounts overflow the policy difference.")
+        raise ValueError("The amounts of this measure are too large to compare. Choose another.")
     bridge = None
     if total_a is not None and total_b is not None:
         # Use the entire selected path for each contribution, before ranking the preview.

@@ -296,7 +296,9 @@ def column_values(
     names = lazy.collect_schema().names()
     if scenario is not None:
         if "Scenario" not in names:
-            raise ValueError("This output has no scenario column.")
+            raise ValueError(
+                "This table has no economic paths to choose from. Show it without a path."
+            )
         lazy = lazy.filter(pl.col("Scenario").cast(pl.String) == scenario)
     wanted = [name for name in columns if name in names]
     frame = lazy.select(wanted).collect()

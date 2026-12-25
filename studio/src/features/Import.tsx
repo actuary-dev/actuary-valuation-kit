@@ -254,13 +254,30 @@ function Reconciliation({ preview }: { preview: Preview }) {
   </Card>;
 }
 
+/** What each rule for a row means, and what to do about it. */
+const REJECTED: Record<string, [string, string]> = {
+  "identifier missing": ["No policy number", "Give each policy a number in your file."],
+  "identifier repeated": ["The same policy number more than once", "Keep one row per policy, or number them apart."],
+  "value missing": ["Empty", "Fill in the value in your file, or press Start again and give one value for every row."],
+  "unreadable date": ["Not a date in the form you chose", "Correct the date in your file, or press Start again and choose how dates are written."],
+  "unreadable number": ["Not a number", "Correct the value in your file. Leave out text such as units."],
+  "unreadable converted amount": ["Not a number after the change of scale", "Check the amount in your file and the scale you chose."],
+  "not a whole number": ["Has decimals where a whole number is needed", "Correct the value, or choose another column."],
+  "whole number outside supported range": ["Far too large", "Correct the value in your file."],
+  "months do not make whole years": ["Months that do not make whole years", "Correct the term, or choose years as its unit."],
+  "negative or zero value": ["Zero or below, or outside the range", "Correct the value in your file."],
+  "code has no mapping": ["A code that was given no meaning", "Press Start again and say what the code means."],
+  "payment term exceeds policy term": ["Longer than the policy term or the deferral period", "Correct one of the two terms in your file."],
+  "matured before valuation date": ["The cover ended before the valuation date", "Leave these policies out of your file, or choose an earlier date."],
+};
+
 function ReviewDetails({ session, preview }: { session: ImportSession; preview: Preview }) {
   return <>
     {(preview.rejections.length > 0 || preview.exclusions.length > 0) && <Card title="Rows outside the book">
       {preview.rejections.length > 0 && <>
-        <Table headings={["Rejection reason", "Input", "Rows", "First data row"]} numeric={[2, 3]}>
+        <Table headings={["Input", "What is wrong", "What to do", "Rows", "First data row"]} numeric={[3, 4]}>
           {preview.rejections.map((item, i) => <tr key={i}>
-            <th scope="row">{item.rule}</th><td>{item.field}</td><td className="num">{number(item.rows)}</td><td className="num">{number(item.first_row)}</td>
+            <th scope="row">{item.field}</th><td>{REJECTED[item.rule]?.[0] ?? item.rule}</td><td>{REJECTED[item.rule]?.[1] ?? "Correct these rows in your file, then import it again."}</td><td className="num">{number(item.rows)}</td><td className="num">{number(item.first_row)}</td>
           </tr>)}
         </Table>
         <a className="mt-3 inline-block text-accent-text underline" href={onboarding.rejected(session.id)}>Download rejected rows and reasons</a>

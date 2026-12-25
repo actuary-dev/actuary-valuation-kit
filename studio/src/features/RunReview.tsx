@@ -205,8 +205,8 @@ function Review() {
       {scope?.state === "failed" && (
         <Notice tone="error">
           <div role="alert">
-            <strong className="block">The check did not pass. Correct the setup or its inputs, then check again.</strong>
-            <span className="font-mono text-[12px] break-words whitespace-pre-wrap">{scope.error}</span>
+            <strong className="block">The check did not pass. Correct what it names, then check again.</strong>
+            <span className="break-words whitespace-pre-wrap">{scope.error}</span>
           </div>
         </Notice>
       )}

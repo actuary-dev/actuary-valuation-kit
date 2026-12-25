@@ -113,7 +113,7 @@ function Comparison({ a, b }: { a: RunDetail; b: RunDetail }) {
         <Card key={ha.file} title={`${productLabel(ha.product)} ${sameDay ? `on ${fmtStep(a.run.valuation_date, ha.step)}` : "at the valuation date of each run"}`}
           subtitle={[caseLabel(ha.case), statisticLabel(ha) === statisticLabel(hb!) ? statisticLabel(ha) : `A ${statisticLabel(ha)}, B ${statisticLabel(hb!)}`].join(" · ")} padded={false}>
           {(ha.measure !== hb!.measure || ha.statistic !== hb!.statistic || ha.step !== hb!.step) && (
-            <Notice tone="warn" className="m-3">A and B show another statistic, measure or month here, so no differences are shown.</Notice>
+            <Notice tone="warn" className="m-3">A and B show another statistic, measure or month here, so no differences are shown. Choose two runs of the same kind above.</Notice>
           )}
           <table className="grid-table w-full">
             <thead>
@@ -360,7 +360,7 @@ export function Overlay({ a, b, blocked = false }: { a: RunDetail; b: RunDetail;
     >
       {!!unmatched && <Notice tone="warn">{unmatched} {unmatched === 1 ? "path is" : "paths are"} in only one of the runs. Only paths in both can be shown.</Notice>}
       {issue ? <Notice tone="warn">{issue}</Notice> : !sa.data || !sb.data ? <div className="min-h-80"><Spinner label="Loading the series" /></div> : !data ? (
-        <Notice tone="warn">Some months are missing or appear twice, so the lines cannot be drawn.</Notice>
+        <Notice tone="warn">Some months are missing or appear twice, so the lines cannot be drawn. Open each run and look at its months under Tables.</Notice>
       ) : (
         <LineChart
           x={data.x}

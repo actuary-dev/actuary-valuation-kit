@@ -60,7 +60,7 @@ def test_reordered_csv_paths_keep_exact_policy_and_scenario_keys(tmp_path: Path)
         {"id": "1", "a": 15, "b": 12, "diff": -3, "status": "matched"},
     ]
     assert compare(a, b, AMOUNT, "1", additive=True)["rows"][0]["diff"] == -10
-    with pytest.raises(ValueError, match="scenario"):
+    with pytest.raises(ValueError, match="path"):
         compare(a, b, AMOUNT, "2", additive=True)
 
 
@@ -118,14 +118,14 @@ def test_rejects_incompatible_path_sets_and_invalid_measures(tmp_path: Path) -> 
     for column in ("Policy_Number", "missing", "label", "*"):
         with pytest.raises(ValueError):
             compare(a, a, column, additive=True)
-    with pytest.raises(ValueError, match="scenario"):
+    with pytest.raises(ValueError, match="path"):
         compare(a, a, AMOUNT, "Central", additive=True)
     frame.with_columns(Scenario=pl.lit("Central")).write_parquet(b)
-    with pytest.raises(ValueError, match="scenario"):
+    with pytest.raises(ValueError, match="path"):
         compare(a, b, AMOUNT, additive=True)
     for scenario in (" ", "Down"):
         frame.with_columns(Scenario=pl.lit(scenario)).write_parquet(a)
-        with pytest.raises(ValueError, match="scenario"):
+        with pytest.raises(ValueError, match="path"):
             compare(a, b, AMOUNT, additive=True)
 
 
@@ -155,7 +155,7 @@ def test_nonfinite_output_cannot_reach_browser(
     ids = ["A", "B"][: len(left)]
     pl.DataFrame({"Policy_Number": ids, AMOUNT: left}).write_parquet(a)
     pl.DataFrame({"Policy_Number": ids, AMOUNT: right}).write_parquet(b)
-    with pytest.raises(ValueError, match="overflow"):
+    with pytest.raises(ValueError, match="too large"):
         compare(a, b, AMOUNT, additive=True)
 
 

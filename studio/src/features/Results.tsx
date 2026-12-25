@@ -220,8 +220,9 @@ function RunView({ id }: { id: string }) {
       )}
       {run.status === "failed" && (
         <Notice tone="error">
-          <p className="font-semibold">This run failed. It has no complete results.</p>
-          {run.error && <div className="mt-1 font-mono text-[12px] whitespace-pre-wrap">{run.error}</div>}
+          <p className="font-semibold">This run failed, so it has no complete results.</p>
+          {run.error && <p className="mt-1 break-words whitespace-pre-wrap">{run.error}</p>}
+          <p className="mt-1">To change its setup, press Edit and rerun. To try the same again, press Rerun.</p>
         </Notice>
       )}
       {run.status === "stopped" && <Notice>This run was stopped before it finished, so its results are not complete. Press Rerun to start it again.</Notice>}
@@ -564,7 +565,7 @@ function Charts({ detail }: { detail: RunDetail }) {
   const ready = !!page && !error && chosen.length > 0;
   const series = useSeries(detail.run.id, file?.path ?? null, ready ? ["Projection_Step", ...chosen] : [], scenario);
   const data = series.data && projection(series.data, chosen);
-  if (!aggregates.length) return <Notice>This run has no totals by month, so there is nothing to plot.</Notice>;
+  if (!aggregates.length) return <Notice>This run has no totals by month, so there is nothing to plot. Its figures are under Tables.</Notice>;
   const outputs = new Map((product?.outputs ?? []).map((o) => [o.name, o]));
   const toggle = (c: string) => setColumns(chosen.includes(c) ? chosen.filter((x) => x !== c) : [...chosen, c].slice(-8));
   const problem = head.error?.message ?? error ?? series.error?.message ?? (page && !chosen.length ? "This output has no numeric columns to plot." : null);
@@ -579,7 +580,7 @@ function Charts({ detail }: { detail: RunDetail }) {
         </div>}
       >
         {problem ? <Notice tone="warn">{problem}</Notice> : !series.data ? <Spinner label="Loading the series" /> : !data ? (
-          <Notice tone="warn">Some months are missing or appear twice, so the lines cannot be drawn.</Notice>
+          <Notice tone="warn">Some months are missing or appear twice, so the lines cannot be drawn. The months are listed under Tables.</Notice>
         ) : <LineChart x={data.x} from={detail.run.valuation_date} series={chosen.map((c, i) => ({ name: columnLabel(c), values: data.series[i] }))} height={340} />}
       </Card>
       <Card title="Lines to draw" subtitle="Up to 8 at a time" padded={false}>
@@ -628,7 +629,7 @@ function Tables({ detail, first }: { detail: RunDetail; first: string | null }) 
   const catalog = useCatalog();
   const outputs = new Map((file?.product ? catalog.data?.[file.product]?.outputs ?? [] : []).map((o) => [o.name, o]));
   const steps = (file?.product && catalog.data?.[file.product]?.seriatim_steps) || {};
-  if (!file) return <Notice>This run has no output files.</Notice>;
+  if (!file) return <Notice>This run wrote no tables. Press Rerun to value it again.</Notice>;
   return (
     <div className="grid grid-cols-1 gap-4 @5xl/main:grid-cols-[260px_minmax(0,1fr)]">
       <div className="scroll-thin grid max-h-48 content-start gap-1 overflow-auto sm:grid-cols-2 @5xl/main:max-h-none @5xl/main:grid-cols-1">

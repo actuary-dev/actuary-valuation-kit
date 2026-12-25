@@ -255,7 +255,7 @@ def test_selecting_every_match_covers_the_whole_book(tmp_path: Path) -> None:
         sample = client.get(ids, params=narrowed | {"sample": 5}).json()
         assert sample == found | {"ids": found["ids"][:5], "sample": True}
         none = client.get(ids, params=at | {"name": "product_parameters"})
-        assert none.status_code == 422 and "policy number column" in none.json()["detail"]
+        assert none.status_code == 422 and "no column of policy numbers" in none.json()["detail"]
 
 
 def test_an_audit_of_a_version_2_capital_run_reads_its_valuation_basis(

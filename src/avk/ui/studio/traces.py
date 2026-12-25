@@ -31,7 +31,9 @@ def router(store: Store) -> APIRouter:
     ) -> dict[str, Any]:
         """The source, formula, components, tables and policies behind one amount."""
         if store.meta(run_id).status != "completed":
-            raise HTTPException(409, "Trace an amount of a completed run.")
+            raise HTTPException(
+                409, "This run is not completed. Open a completed run to trace a figure."
+            )
         try:
             found = api.trace_run(
                 store.run_dir(run_id) / "output",
@@ -66,7 +68,9 @@ def router(store: Store) -> APIRouter:
         measure = api.column_name(measure)
         asked = [(run_id, case)] if other is None else [(other, other_case), (run_id, case)]
         if any(store.meta(key).status != "completed" for key, _ in asked):
-            raise HTTPException(409, "Open a completed run to see its policies.")
+            raise HTTPException(
+                409, "This run is not completed. Open a completed run to see its policies."
+            )
         try:
             files = [
                 movers.by_policy(

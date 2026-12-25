@@ -170,7 +170,7 @@ def test_csv_reports_count_for_long_rows(tmp_path):
 def test_csv_without_data(tmp_path, payload):
     path = tmp_path / "extract.csv"
     path.write_bytes(payload)
-    with pytest.raises(InputError, match="data rows"):
+    with pytest.raises(InputError, match="no policies under the headings"):
         read_source(path)
 
 
@@ -240,10 +240,10 @@ def test_parquet_blank_rows_keep_native_types(tmp_path):
         ("extract.parquet", b"ID\n0001\n", "Parquet"),
         ("extract.xlsx", b"ID\n0001\n", "Excel"),
         ("extract.csv", b"PAR1contentsPAR1", "Parquet"),
-        ("extract.xls", b"", r"save as \.xlsx or CSV"),
-        ("extract.xlsb", b"", r"save as \.xlsx or CSV"),
+        ("extract.xls", b"", r"Save it as \.xlsx or CSV"),
+        ("extract.xlsb", b"", r"Save it as \.xlsx or CSV"),
         ("extract.xlsx", bytes.fromhex("D0 CF 11 E0 00"), "password"),
-        ("extract.json", b"", "suffix"),
+        ("extract.json", b"", "kind of file"),
     ],
 )
 def test_source_suffix_matches_bytes(tmp_path, name, payload, match):
