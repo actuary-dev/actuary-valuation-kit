@@ -8,26 +8,32 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import secrets
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+import polars as pl
 from avk import api
 from pydantic import ValidationError
 
 from . import cards, changes, steps
 from .cards import Json, NotFound
 from .changes import Change
-from .comparing import Comparer, Point
+from .comparing import TOGETHER, Point
 from .outside import Outside, called, edited, shown_arguments
 from .reading import NoBook, listed
+from .report import Reporter, Words
 from .specs import (
     SPECS,
     Context,
     DemoArgs,
+    ImpactArgs,
     OneRun,
     PairArgs,
+    PoliciesArgs,
+    ReportArgs,
     Result,
     RunArgs,
     SensitivityArgs,
@@ -49,6 +55,9 @@ STANDARD = (
 )
 
 
+VALUED_ONLY = re.compile(r"(\w+) supports the Valuation run type only")
+
+
 class Changed(Exception):
     """What the proposal rests on changed after the person saw it. The text says what."""
 
@@ -58,7 +67,7 @@ class Changed(Exception):
         super().__init__(why)
 
 
-class Toolbox(Comparer):
+class Toolbox(Reporter):
     def __init__(self, studio: Studio, folder: Path) -> None:
         super().__init__(studio)
         self.outside = Outside(folder)
@@ -66,6 +75,7 @@ class Toolbox(Comparer):
         self.folder.mkdir(parents=True, exist_ok=True)
         self._checks: dict[str, list[tuple[Session, Json]]] = {}
         self._built_on: set[str] = set()  # runs whose cases build on each other
+        self._before: dict[str, str] = {}  # a run with changed tables, and the one without them
         self._walks: dict[str, Json] = {}  # runs that split a change into steps, with their plans
         for path in self.folder.glob("*.json"):
             self._remember(json.loads(path.read_text(encoding="utf-8")))
@@ -108,10 +118,15 @@ class Toolbox(Comparer):
         runs = proposal.get("runs") or []
         if runs and (plan["mode"] == "run" or (plan["mode"] == "steps" and plan["in_one_run"])):
             self._built_on.add(runs[-1])
+        if len(runs) > 1 and plan["mode"] == "run":
+            self._before[runs[-1]] = runs[0]
         if plan["mode"] == "steps":
             walk = {key: value for key, value in plan.items() if key != "setups"}
             walk |= {"runs": runs, "finished": bool(proposal.get("finished"))}
             self._walks.update(dict.fromkeys(runs, walk))
+
+    def before(self, run_id: str) -> str | None:
+        return self._before.get(run_id)
 
     def in_order(self, run_id: str) -> bool:
         return run_id in self._built_on
@@ -222,9 +237,18 @@ class Toolbox(Comparer):
         """Have the engine check each setup, each in a session of its own."""
         setups = [await asyncio.to_thread(steps.filled, setup) for setup in setups]
         sessions = [self.studio.session() for _ in setups]
-        seen = await asyncio.gather(
-            *(session.check(setup) for session, setup in zip(sessions, setups, strict=True))
-        )
+        try:
+            seen = await asyncio.gather(
+                *(session.check(setup) for session, setup in zip(sessions, setups, strict=True))
+            )
+        except StudioError as error:
+            only = VALUED_ONLY.search(str(error))
+            if only is None:
+                raise
+            raise StudioError(
+                f"The engine does not try changed assumptions on {api.product_label(only[1])}. "
+                "Change its tables on the Assumptions page, or name another product."
+            ) from error
         return list(zip(sessions, seen, strict=True))
 
     async def _unchanged(self, book: str, run_file: str) -> str | None:
@@ -360,6 +384,122 @@ class Toolbox(Comparer):
     async def propose_sensitivities(self, args: SensitivityArgs, context: Context) -> Result:
         return await self._propose_checked(args, context, together=False)
 
+    async def propose_impacts(self, args: ImpactArgs, context: Context) -> Result:
+        """One run a product, with a case for each change alone and one for all of them."""
+        wanted = args.changes or [
+            Change(assumption=name, **amount) for name, amount in dict(reversed(STANDARD)).items()
+        ]
+        if len(wanted) == 1:
+            return await self.propose_run(
+                RunArgs(changes=wanted, product=(args.products or [None])[0], measure=args.measure),
+                context,
+            )
+        products: list[str | None] = list(args.products) or [None]
+        if [str(name).lower() for name in products] == ["all"]:
+            files = [
+                f for b in await self.studio.books() for f in await self.studio.run_files(b["id"])
+            ]
+            held = {str(code) for file in files for code in file["products"]}
+            products = list(sorted(held)) if held else [None]
+        setups, checks, codes, notes, used = [], [], [], [], []
+        for product in products:
+            try:
+                setup, info, kept = await self._impact_setup(wanted, product, args, context)
+                checks += await self._check([setup])
+            except NoBook as none:
+                if len(products) == 1:
+                    return await self._propose_checked(
+                        RunArgs(product=none.product), context, together=True
+                    )
+                notes.append(str(none))
+                continue
+            except (NotFound, StudioError) as error:
+                if len(products) == 1:
+                    raise
+                notes.append(f"{(await self._product(product))['label']} is left out: {error}")
+                continue
+            setups.append(setup)
+            codes.append(info["code"])
+            used += [change for change in kept if change not in used]
+            if len(kept) < len(wanted):
+                left = [changes.subject(c).lower() for c in wanted if c not in kept]
+                notes.append(f"{info['label']} does not depend on {listed(left)}.")
+        if not setups:
+            raise NotFound(" ".join(notes))
+        words = [changes.describe(change) for change in used]
+        names = listed([api.product_label(code) for code in codes])
+        times = [seen["timing"] for _, seen in checks]
+        result = self._propose(
+            "change",
+            f"Show what {len(words)} assumption changes do",
+            " ".join(
+                [
+                    f"Values {names} with each change alone and with all together: "
+                    f"{'; '.join(words)}. Your files stay as they are.",
+                    *notes,
+                ]
+            ),
+            {"mode": "impacts", "tool": "propose_impacts", "setups": setups, "base": None,
+             "digests": [seen["digest"] for _, seen in checks],
+             "product": codes[0], "products": codes, "measure": args.measure,
+             "args": args.model_dump(exclude_none=True)
+             | {"changes": [change.model_dump(exclude_none=True) for change in wanted]}},
+            changed=changes.shown(wanted),
+            estimate={
+                "seconds": round(sum(time["high"] for time in times), 1) if all(times) else None,
+                "policies": sum((seen["work"] or {}).get("policies") or 0 for _, seen in checks),
+            },
+        )  # fmt: skip
+        assert result.proposal is not None
+        self._checks[result.proposal["id"]] = checks
+        return result
+
+    async def _impact_setup(
+        self, wanted: list[Change], product: str | None, args: ImpactArgs, context: Context
+    ) -> tuple[Json, Json, list[Change]]:
+        book, run_file, info = await self._book(RunArgs(product=product), context)
+        if args.measure:
+            cards.pick(args.measure, info["headline_metrics"], cards.measures(info["code"]))
+        kept = [
+            change
+            for change in wanted
+            if changes.family(change.assumption) in (None, *info["supported_shocks"])
+        ]
+        if len(kept) < 2:
+            raise NotFound(
+                f"{info['label']} depends on fewer than two of these. "
+                f"You can change: {', '.join(info['supported_shocks'])}."
+            )
+        order, done = await changes.apply(self.studio, book, run_file, info, kept)
+        cases: dict[int, Json] = {}
+        whole: Json = {"Name": TOGETHER, "Shocks": {}}
+        for change, shock in done.shocks:
+            whole["Shocks"][change.assumption] = shock
+            name = changes.case_name(change, True)
+            cases[id(change)] = {"Name": name, "Shocks": {change.assumption: shock}}
+        folder = self.folder.parent / "impacts" / secrets.token_hex(8)
+        places: Json = {}
+        for change, (table, held) in zip(done.table_changes, done.tables.items(), strict=True):
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / f"{table}.csv"
+            pl.DataFrame(held["rows"], schema=held["columns"], orient="row").write_csv(target)
+            places[table] = {"Path": str(target)}
+            own = {"Tables": {table: places[table]}}
+            cases[id(change)] = {"Name": changes.case_name(change, True), "Overrides": own}
+        if places:
+            whole["Overrides"] = {"Tables": places}
+        setup = {
+            "workspace": book,
+            "run_file": run_file,
+            "label": f"Impact of {len(kept)} changes on {info['label']}"[:120],
+            "tables": {},
+            "settings": {
+                "Run_Type": "Sensitivities",
+                "Cases": [*(cases[id(c)] for c in order), whole],
+            },
+        }
+        return setup, info, kept
+
     async def propose_workbook(self, args: WorkbookArgs, context: Context) -> Result:
         run_id = await self._run_id(args.run, context, context.run_id)
         meta = (await self.studio.run(run_id))["run"]
@@ -383,6 +523,48 @@ class Toolbox(Comparer):
             changed=[] if args.policies else [_count("First policies", "first", args.first)],
             confirm="Make it",
         )  # fmt: skip
+
+    async def propose_report(self, args: ReportArgs, context: Context) -> Result:
+        """What the report would hold. It is written from the runs as they are on approval."""
+        a, b = await self._report_ends(args, context)
+        product = self._shared(a, b, context)
+        await self._checked(a, b)
+        lead = self._lead(a, b, product, args.measure)
+        label = api.product_label(product)
+        alone = (a.run, a.case) == (b.run, b.case)
+        subject = lead.label[:1].lower() + lead.label[1:]
+        title = f"{label}: {lead.label}" if alone else f"{label}: change in {subject}"
+        if a.run != b.run:
+            named = f'from "{a.label}" to "{b.label}"'
+        else:
+            named = f'from "{b.label}"' + ("" if alone else ", before and after its changes")
+        who = "It holds no policy numbers."
+        if args.policies and not alone:
+            pair = PoliciesArgs(measure=lead.name, count=args.policies)
+            if a.run != b.run:
+                pair = pair.model_copy(update={"run_a": a.run, "run_b": b.run})
+            seen = await self.largest_policies(pair, Context(product=product, run_id=b.run))
+            ids = [str(row["policy"]) for card in seen.cards for row in card["data"]["rows"]]
+            who = f"It names these policies: {', '.join(ids)}." if ids else who
+        elif args.policies:
+            who = "It is about one run without a change, so it names no policy."
+        result = self._propose(
+            "run",
+            "Write a report" + (f" for {args.audience}" if args.audience else ""),
+            f"One to two pages on {subject}, {named}: the answer, "
+            f"{'' if alone else 'the change in steps, '}the policies and assumptions behind it, "
+            f"what is open and how to check it. {who} It also makes a review pack of the same "
+            "results, so that others can check them.",
+            {"mode": "report", "tool": "propose_report", "report": secrets.token_hex(8),
+             "title": title, "audience": args.audience, "product": product, "measure": lead.name,
+             "a": {"run": a.run, "case": a.case}, "b": {"run": b.run, "case": b.case},
+             "args": args.model_dump() | {"run_a": None if a.run == b.run else a.run,
+                                          "run_b": b.run}},
+            changed=[] if alone else [_count("Policies named", "policies", args.policies)],
+            confirm="Write it",
+        )  # fmt: skip
+        result.say = result.say.replace("Nothing runs until", "Nothing is written until")
+        return result
 
     async def propose_demo(self, args: DemoArgs, context: Context) -> Result:
         info = await self._product(args.product)
@@ -424,9 +606,11 @@ class Toolbox(Comparer):
             )
         return args
 
-    async def approve(self, proposal: Json, tell: Tell) -> Result:
-        """Do what the person approved, and only that."""
+    async def approve(self, proposal: Json, tell: Tell, words: Words | None = None) -> Result:
+        """Do what the person approved, and only that. `words` is a model that may word a report."""
         plan = proposal["plan"]
+        if plan["mode"] == "report":
+            return await self.write_report(plan, words)
         if plan["mode"] == "demo":
             job = await self.studio.post("/api/workspaces/demo", plan["body"])
             done = await self.studio.finish_job(job["id"])
@@ -478,7 +662,12 @@ class Toolbox(Comparer):
             )
             result.now = {"run": plan["closing"]}
             return result
-        result = await self._outcome(plan, runs)
+        if plan["mode"] == "impacts":
+            details = [await self.studio.run(run) for run in runs]
+            parts = list(zip(details, plan["products"], strict=True))
+            result = self.impacts(parts, plan["measure"])
+        else:
+            result = await self._outcome(plan, runs)
         result.now = {"run": runs[-1]}
         return result
 

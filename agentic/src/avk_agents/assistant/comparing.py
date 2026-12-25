@@ -23,6 +23,7 @@ from .studio import StudioError
 MOVEMENT_MINUTES = 30
 RUN_AVK = "import sys; from avk.cli import main; sys.exit(main())"
 FULL_RUNS = ("Valuation", "Sensitivities")
+TOGETHER = "All together"  # the case that holds every change of a table of impacts
 SAME = 1e-9  # differences below this share of the figure are rounding
 
 
@@ -176,7 +177,9 @@ class Comparer(Reader):
 
     # What moved -------------------------------------------------------------------------------
 
-    async def explain_movement(self, args: PairArgs, context: Context) -> Result:
+    async def explain_movement(
+        self, args: PairArgs, context: Context, *, offer: bool = True
+    ) -> Result:
         named = args.run_a or args.run_b or (context.run_id and context.other_run_id)
         walk = self.steps_ends(context.run_id) if not named else None
         if walk:
@@ -226,10 +229,10 @@ class Comparer(Reader):
             if causes is None:
                 causes, extra = await self._policy_bridge(base_a, base_b, product, lead)
                 note += f" {why}, so {extra}"
-                if types <= set(FULL_RUNS):
+                if types <= set(FULL_RUNS) and offer:
                     try:
-                        offer = await self.offer_steps(a, b, product, args.measure)
-                        proposal, last = offer.proposal, f" {offer.say}"
+                        made = await self.offer_steps(a, b, product, args.measure)
+                        proposal, last = made.proposal, f" {made.say}"
                     except (NotFound, StudioError) as error:
                         last = f" A split by separate runs is not possible either: {error}"
             bars += causes
@@ -311,6 +314,8 @@ class Comparer(Reader):
         product = str(wanted if wanted in codes else codes[0])
         base = self._point(detail, "Base")
         names = _cases(detail)
+        if names[-1] == TOGETHER:
+            return self.impacts([(detail, product)], words)
         last = self._point(detail, names[-1])
         lead = self._lead(base, last, product, words)
         unit = lead.unit(detail["run"]["currency"])
@@ -357,6 +362,51 @@ class Comparer(Reader):
             sources,
         )
         return Result(say, [chart, held])
+
+    def impacts(self, parts: list[tuple[Json, str]], words: str | None) -> Result:
+        """Each change alone, all of them together and the difference, a column for each product."""
+        rows: dict[str, Json] = {}
+        columns: list[tuple[str, str, str]] = [("label", "Change", "text")]
+        sources, said, units = [], [], set()
+
+        def put(label: str, key: str, value: float | None) -> None:
+            rows.setdefault(label, {"label": label})[key] = value
+
+        labels = [name for detail, _ in parts for name in _cases(detail) if name != TOGETHER]
+        for name in ("Before any change", *map(plain_case, labels)):
+            rows.setdefault(name, {"label": name})
+        for place, (detail, product) in enumerate(parts):
+            base, key = self._point(detail, "Base"), f"p{place}"
+            lead = self._lead(base, self._point(detail, TOGETHER), product, words)
+            unit = lead.unit(detail["run"]["currency"])
+            start = base.value(product, lead.name)
+            points = [self._point(detail, name) for name in _cases(detail)]
+            values = [point.value(product, lead.name) for point in points]
+            if start is None or None in values:
+                raise NotFound(f"{lead.label} is missing from one of the cases.")
+            effects = [float(value or 0) - start for value in values]
+            alone, both = sum(effects[:-1]), effects[-1]
+            put("Before any change", key, start)
+            for point, effect in zip(points[:-1], effects, strict=False):
+                put(plain_case(point.case), key, effect)
+            put("Sum of each alone", key, alone)
+            put(TOGETHER, key, both)
+            put("Difference", key, both - alone)
+            named = api.product_label(product)
+            columns.append(
+                (key, f"{named}: {lead.label}" + (f", {unit}" if unit else ""), "number")
+            )
+            units.add(unit)
+            sources += [point.source(product, lead.name) for point in (base, *points)]
+            said.append(
+                f"{named}: together the changes {'raise' if both > 0 else 'lower'} {lead.label} by "
+                f"{cards.money(abs(both), unit)}. One at a time they add up to "
+                f"{cards.money(alone, unit)}. The difference, {cards.money(both - alone, unit)}, "
+                "comes from the changes acting on each other."
+            )
+        held = cards.table("What each assumption change does", columns, list(rows.values()))
+        held["unit"], held["sources"] = units.pop() if len(units) == 1 else "", sources
+        return Result(" ".join(said), [held])
 
     async def _causes(
         self, opening: str, closing: str, product: str, name: str
