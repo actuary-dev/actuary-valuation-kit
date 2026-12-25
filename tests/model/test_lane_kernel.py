@@ -202,6 +202,9 @@ def test_every_operation_matches_the_scalar_kernel(kernel, paths):
         assert_same_bits(lanes.aggregate[:, k], plain.aggregate[:, k], f"total {name}")
     assert_same_bits(lanes.slices, plain.slices, "slices")
     assert np.isnan(plain.grids).any() and np.isinf(plain.grids).any()
+    # A grid's NaN has the same bits in every run, whatever sign the arithmetic gave it.
+    undefined = lanes.grids[np.isnan(lanes.grids)]
+    assert (undefined.view(np.uint64) == np.array(np.nan).view(np.uint64)).all()
 
 
 @pytest.mark.parametrize("paths", [1, 3])

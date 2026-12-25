@@ -427,7 +427,8 @@ def project(
                 for b in done:
                     on_block(b, part[:, b - first])
             start = stop
-        _one_nan(grid_out)
+        if not getattr(kernel.run_rows, "one_nan", False):
+            _one_nan(grid_out)
         if whole is not None:
             whole[:, :, lo:hi] = grid_out
         if on_batch is not None and ngrid:

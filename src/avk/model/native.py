@@ -155,6 +155,8 @@ def _read(path: Path) -> tuple[LanePlan, bytes] | None:
 class LaneRows:
     """The lane driver of one kernel, called like the scalar driver."""
 
+    one_nan = True  # the grids it writes hold no NaN but `numpy.nan`
+
     def __init__(self, ir: ProductIR, layout: Layout, folder: Path) -> None:
         self.ir, self.layout, self.folder = ir, layout, folder
         self._forms: dict[bool, _Form] = {}

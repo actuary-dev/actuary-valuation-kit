@@ -211,6 +211,12 @@ class Function:
     def store(self, val: Val, address: Val) -> None:
         self.lines.append(f"store {self.type(val)} {val.text}, ptr {address.text}, align 8")
 
+    def store_result(self, val: Val, address: Val) -> None:
+        """Store one value of a grid the caller reads; every NaN gets the same bits (see
+        `avk.model.executor._one_nan`)."""
+        undefined = self.compare("uno", val, val)
+        self.store(self.select(undefined, Val("double", False, NAN), val), address)
+
     @contextmanager
     def block(self) -> Iterator[None]:
         """Values computed inside are not reused after it."""
@@ -1126,7 +1132,7 @@ class LaneEmitter:
             with f.loop(paths) as s, f.loop(count) as u:
                 at = f.address(out, f.integer("mul", s, self.input("grid path step")))
                 at = f.address(at, f.integer("add", f.integer("mul", u, self.input("M")), t))
-                f.store(f.load(f.address(source, u)), at)
+                f.store_result(f.load(f.address(source, u)), at)
         start, stop = self._range("picks", stage)
         with f.loop(stop, start=start) as j:
             picks = self.input("picks", "ptr")
@@ -1199,7 +1205,9 @@ class LaneEmitter:
                 out = f.address(self.input("grid out", "ptr"), self._entry(grids, j, 1, 2))
                 with f.loop(paths) as s, f.loop(count) as i:
                     at = f.address(out, f.integer("mul", s, self.input("grid path step")))
-                    f.store(val, f.address(at, f.integer("add", f.integer("mul", i, size), t)))
+                    f.store_result(
+                        val, f.address(at, f.integer("add", f.integer("mul", i, size), t))
+                    )
             start, stop = self._range("common picks", group)
             with f.loop(stop, start=start) as j:
                 val = f.load(
