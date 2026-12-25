@@ -62,6 +62,15 @@ class ProductFactory(ABC):
     capabilities: Capabilities | None = None
 
     @property
+    def made_from(self) -> str:
+        """The code of the built-in product whose rules this one follows: its own code for a
+        built-in product, the starting product's for one made from it."""
+        named = {(f"avk.products.{package}.factory", name): code
+                 for code, (package, name) in BUILT_IN.items()}  # fmt: skip
+        places = ((kind.__module__, kind.__name__) for kind in type(self).__mro__)
+        return next((named[place] for place in places if place in named), self.code)
+
+    @property
     def usable_shocks(self) -> frozenset[str]:
         """The shocks a run of this product alone accepts. A morbidity shock needs a product
         that reads morbidity rates, such as a rider or a term plan with illness cover."""
@@ -290,3 +299,11 @@ class ProductRegistry:
                 elif code not in registry._factories:
                     registry.register(product)
         return registry
+
+
+def made_from(code: str) -> str:
+    """`ProductFactory.made_from` by product code. A code that nothing has stays as it is."""
+    if code in BUILT_IN:
+        return code
+    registry = ProductRegistry.default()
+    return registry.for_code(code).made_from if code in registry.codes() else code

@@ -406,7 +406,7 @@ class TechnicalProvisions(RunType):
             grid = {name: values[rows] for name, values in chunk_grid.items()}
             with stage("measurement"):
                 inforce = grid["lives_end"]
-                if code.endswith("_RIDER"):
+                if factory.made_from.endswith("_RIDER"):
                     inforce = inforce + grid["maturities"] + grid.get("claim_stock", 0.0)
                 risks = risk_capital(
                     report.stresses,

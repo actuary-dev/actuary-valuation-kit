@@ -104,7 +104,7 @@ class CreditLifeFactory(DefinedProductFactory):
         return CreditLifeModelPointAdapter(self.code, tables, self.definition_class.FIELDS)
 
     def validator(self) -> CreditLifePolicyValidator:
-        return CreditLifePolicyValidator()
+        return CreditLifePolicyValidator(self.code)
 
     def decrement_issues(
         self,

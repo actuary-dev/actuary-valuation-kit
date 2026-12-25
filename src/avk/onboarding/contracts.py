@@ -10,7 +10,7 @@ from typing import Literal, cast
 from avk.products.credit_life import validation as credit
 from avk.products.immediate_annuity.bindings import CODE as ANNUITY
 from avk.products.immediate_annuity.validation import REQUIRED as IMMEDIATE
-from avk.products.registry import ProductRegistry
+from avk.products.registry import ProductRegistry, made_from
 from avk.products.rider.validation import OPTIONS
 from avk.products.savings.bindings import DEFERRED, ENDOWMENT
 from avk.products.savings.validation import DEFERRED_REQUIRED, ENDOWMENT_REQUIRED
@@ -79,6 +79,7 @@ class PolicyContract:
     premium_fields: tuple[str, ...]
     companions: tuple[str, ...]
     companion: bool = False
+    made_from: str = ""  # the built-in product whose columns these are, when it is another
 
 
 def normalise(text: str) -> str:
@@ -214,28 +215,30 @@ def supported_products() -> tuple[str, ...]:
     return tuple(_REQUIRED)
 
 
-@cache
 def _registry() -> ProductRegistry:
+    """Read each time: a product can be put in use while the app is open."""
     return ProductRegistry.default()
 
 
 def policy_contract(code: str) -> PolicyContract:
-    """Use the validator's order and the factory's table for each supported book."""
-    if code in ("UNIT_LINKED", "PARTICIPATING"):
-        guide = code.lower().replace("_", "-")
+    """Use the validator's order and the factory's table for each supported book. A product made
+    from another one has the policy columns of that one."""
+    base = made_from(code)
+    if base in ("UNIT_LINKED", "PARTICIPATING"):
+        guide = base.lower().replace("_", "-")
         raise ConfigError(
             f"The wizard does not import {code} because the book also needs "
             f"companion tables and policy history. See docs/products/{guide}.md. "
             "The command line imports its tables together as one book. "
             "See docs/inputs/importing-policies.md."
         )
-    if code not in _REQUIRED:
+    if base not in _REQUIRED:
         raise ConfigError(f"Unknown import product {code}. Choose a supported product.")
     factory = _registry().for_code(code)
-    fields = described("single", code)
+    fields = described("single", base)
     labels = []
     for option, rider in OPTIONS.items():
-        if rider == code:
+        if rider == base:
             labels.append(_RIDER_LABELS[option])
             fields["Rider Option"] = PolicyField(
                 "Rider Option",
@@ -247,7 +250,9 @@ def policy_contract(code: str) -> PolicyContract:
                 whole=True,
             )
     fields["Product Code"] = replace(product_field(code, *labels), required=False)
-    names = tuple(dict.fromkeys((*_REQUIRED[code], "Policy Status", "Currency", "Product Code")))
+    names = tuple(dict.fromkeys((*_REQUIRED[base], "Policy Status", "Currency", "Product Code")))
     ordered = tuple(fields[k] for k in names)
     premiums = tuple(f.name for f in ordered if f.units in (ANNUAL, SINGLE))
-    return PolicyContract(code, factory.policy_table, ordered, premiums, factory.companion_tables)
+    return PolicyContract(
+        code, factory.policy_table, ordered, premiums, factory.companion_tables, made_from=base
+    )

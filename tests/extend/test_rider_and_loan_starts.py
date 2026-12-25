@@ -10,18 +10,22 @@ from avk.extend.checks import check_package
 from avk.extend.create import new_package
 
 # Every yearly rate is 10%, so a month has 1 - 0.9 ** (1 / 12) = 0.00874161. Twice a cover of
-# 100,000 on that part of the lives is 1,748.32 in the first month.
-HAND = 1748.32
+# 100,000 on that part of the lives is 1,748.32 in the first month. An illness or a disability
+# is counted after the month's deaths: 1,748.32 * (1 - 0.00874161) = 1,733.04.
 SECOND = '''"""Twice the cover on the lives that claim in the first month, from the tables."""
+
+AFTER_DEATHS = ILLNESS
 
 
 def calculate(policies, tables, run):
+    deaths = {row["age"]: row["value"] for row in tables["mortality"] if row["field"] == "male"}
     rates = {row["age"]: row["value"] for row in tables["TABLE"] if row["field"] == "FIELD"}
     found = []
     for policy in policies:
         year, month = (int(part) for part in str(policy["START"]).split("-")[:2])
         age = policy["Age at Policy Start"] + ((2025 - year) * 12 + 13 - month) // 12
         claims = 1 - (1 - rates[age]) ** (1 / 12)
+        claims *= (1 - deaths[age]) ** (1 / 12) if AFTER_DEATHS else 1
         paid = 2 * policy["COVER"] * claims
         found.append({"Policy": policy["NUMBER"], "Column": "COLUMN", "Step": 1, "Value": paid})
     return found
@@ -70,13 +74,15 @@ def test_a_changed_benefit_is_proven(base: str, tmp_path: Path) -> None:
         loadings = example / "basis" / "mortality_loadings_credit_life.csv"
         pl.read_csv(loadings).with_columns(value=pl.lit(1.0)).write_csv(loadings)
     book.write_csv(example / "policies.csv")
-    rates = example / "basis" / f"{table}.csv"
-    pl.read_csv(rates).with_columns(
-        value=pl.when(pl.col("field") == field).then(0.1).otherwise("value")
-    ).write_csv(rates)
+    for name_of_table, male in ((table, field), ("mortality", "male")):
+        rates = example / "basis" / f"{name_of_table}.csv"
+        pl.read_csv(rates).with_columns(
+            value=pl.when(pl.col("field") == male).then(0.1).otherwise("value")
+        ).write_csv(rates)
 
     number = "Policy ID" if loan else "Policy Number"
-    second = SECOND
+    illness = formula == "event_benefit"
+    second = SECOND.replace("ILLNESS", str(illness))
     for word, value in {
         "TABLE": table,
         "FIELD": field,
@@ -87,7 +93,8 @@ def test_a_changed_benefit_is_proven(base: str, tmp_path: Path) -> None:
     }.items():
         second = second.replace(f'"{word}"', f'"{value}"')
     (checks / "independent.py").write_text(second, encoding="utf-8")
-    hand = f"Column,Step,Value,Tolerance,Policy\n{column},1,{HAND},0.005,{book[number][0]}\n"
+    amount = 1733.04 if illness else 1748.32
+    hand = f"Column,Step,Value,Tolerance,Policy\n{column},1,{amount},0.005,{book[number][0]}\n"
     (checks / "hand.csv").write_text(hand, encoding="utf-8")
 
     report = check_package(folder, compare=True)

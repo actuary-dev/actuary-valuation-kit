@@ -43,9 +43,9 @@ class Support:
 
 
 def _restrictions(factory: ProductFactory) -> list[str]:
-    code = factory.code
+    code = factory.made_from
     limits = ["No currency conversion is performed."]
-    if code in ELIGIBLE:
+    if factory.code in ELIGIBLE:
         limits.append("Technical provisions are illustrative.")
     if code == "TERM":
         limits.append("Every policy is projected as in force and premium-paying.")
@@ -68,7 +68,7 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
     if (
         not factory.capabilities
         and factory.code not in ELIGIBLE
-        and factory.code not in PREPARATION
+        and factory.made_from not in PREPARATION
     ):
         conditions.append("the product declares no capabilities; its own checks apply")
     if mode == "Cases":
@@ -265,8 +265,8 @@ def _check_mode(factory: ProductFactory, request: SimpleNamespace, mode: str) ->
         raise ConfigError(
             f"{FRAMEWORK} does not measure {code}; eligible products: {', '.join(ELIGIBLE)}"
         )
-    if code in PREPARATION:
-        PREPARATION[code].require_run_type(request.run_type)
+    if factory.made_from in PREPARATION:
+        PREPARATION[factory.made_from].require_run_type(request.run_type)
     if mode == "Cases":
         schema = factory.output_schema(request.run_type)
         labels = {name for name, _, _ in schema.entries}

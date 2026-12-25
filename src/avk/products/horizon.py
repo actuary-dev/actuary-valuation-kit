@@ -47,8 +47,11 @@ def horizon_findings(
     months: int,
     *,
     required: bool,
+    made_from: str | None = None,
     valuation_date: date | None = None,
 ) -> list[Finding]:
+    """`made_from` is the built-in product whose endpoint a product of another code has."""
+    made_from = made_from or code
     short = steps >= max(months, 1)
     if not short.any():
         return []
@@ -57,24 +60,24 @@ def horizon_findings(
     years = required_years(latest)
     action = f"Set Projection_Term to at least {years} years for the full runoff"
     column = "Policy Term (Years)"
-    if code == "UNIT_LINKED":
+    if made_from == "UNIT_LINKED":
         settlement = short & (points["V_settlement_on"] == 1)
         if settlement.any():
             required = True
             short = settlement
     if required:
         end = "maturity"
-        if code in ("IMMEDIATE_ANNUITY", "DEFERRED_ANNUITY"):
+        if made_from in ("IMMEDIATE_ANNUITY", "DEFERRED_ANNUITY"):
             end = "last possible payment"
             column = "Guarantee Period (Months)"
         message = (
             f"Projection_Term {months // 12} years ends before the {end} of "
             f"{{count}} {code} policies; set it to at least {{needed}} years"
         )
-        if code == "UNIT_LINKED":
+        if made_from == "UNIT_LINKED":
             message = "policies_ul: settlement period extends beyond Projection_Term"
     else:
-        end = "end" if code.endswith("_RIDER") or code == "CREDIT_LIFE" else "maturity"
+        end = "end" if made_from.endswith("_RIDER") or made_from == "CREDIT_LIFE" else "maturity"
         message = (
             f"{code}: truncated projection: Projection_Term {months // 12} years ends before "
             f"the {end} of {{count}} of {{total}} policies (first at data row {{row}}). "
