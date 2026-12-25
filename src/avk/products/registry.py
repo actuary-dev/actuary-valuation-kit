@@ -63,10 +63,11 @@ class ProductFactory(ABC):
 
     @property
     def usable_shocks(self) -> frozenset[str]:
-        """The shocks a run of this product alone accepts. Only riders use morbidity rates, so
-        a case with a morbidity shock needs a rider in the run."""
-        rider = self.code.endswith("_RIDER")
-        return self.supported_shocks if rider else self.supported_shocks - {"morbidity"}
+        """The shocks a run of this product alone accepts. A morbidity shock needs a product
+        that reads morbidity rates, such as a rider or a term plan with illness cover."""
+        if "morbidity" in self.assumption_spec().tables:
+            return self.supported_shocks
+        return self.supported_shocks - {"morbidity"}
 
     def required_companions(self, tables: Mapping[str, Table]) -> tuple[str, ...]:
         """Companion input names after the run's assumptions have been loaded."""
