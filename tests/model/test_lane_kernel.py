@@ -228,6 +228,9 @@ def test_no_tile_batch_window_or_thread_count_changes_a_bit(kernel, paths):
             assert_same_bits(again.aggregate, whole.aggregate)
             assert_same_bits(again.slices, whole.slices)
             assert_same_bits(again.grids, whole.grids)
+            apart = project(kernel, inputs, replace(request, aggregate=(), batch_size=batch))
+            assert_same_bits(apart.grids, whole.grids)
+            assert_same_bits(apart.slices, whole.slices)
     finally:
         set_num_threads(before)
     last = project(kernel, inputs, request, paths=PathTile(0, paths - 1, paths))

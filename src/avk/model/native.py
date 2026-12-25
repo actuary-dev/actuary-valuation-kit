@@ -34,6 +34,7 @@ from avk.model.emit.common import BLOCK, Layout
 from avk.model.emit.lanes import LaneEmitter, LanePlan, StagePlan
 from avk.model.ir import ProductIR
 
+PIECE = 128  # policies of a work item that adds nothing up
 Array = npt.NDArray[np.float64]
 Ints = npt.NDArray[np.int64]
 _POOL: dict[int, ThreadPoolExecutor] = {}
@@ -292,9 +293,11 @@ class _Form:
             "lane mask": lanes,
             "sites": len(plan.sites),
         }
-        first_block = lo // BLOCK
-        blocks = (hi - 1) // BLOCK - first_block + 1
-        items = itertools.product(range(0, S, st), range(first_block, first_block + blocks))
+        # Totals add one policy after another, so a thread takes a whole block. Without totals
+        # any policies may be computed apart, and small pieces keep every thread busy.
+        step = BLOCK if nout else PIECE
+        starts = range(lo // step * step, hi, step)
+        items = itertools.product(range(0, S, st), starts)
         lock = threading.Lock()
 
         def worker() -> None:
@@ -314,20 +317,23 @@ class _Form:
                     item = next(items, None)
                 if item is None:
                     return
-                s0, block = item
+                s0, at = item
+                start = max(lo, at)
                 place("paths", min(st, S - s0))
-                place("first", max(lo, block * BLOCK))
-                place("last", min(hi, (block + 1) * BLOCK))
+                place("first", start)
+                place("last", min(hi, at + step))
                 place("path 0", scn.ctypes.data + s0 * M * 8)
-                place("partial 0", part.ctypes.data + (s0 * part.shape[1] + block) * nout * M * 8)
-                start = max(lo, block * BLOCK) - lo
                 place(
-                    "grid 0", grid_out.ctypes.data + (s0 * grid_out.shape[1] * rows + start * M) * 8
+                    "partial 0",
+                    part.ctypes.data + (s0 * part.shape[1] + at // BLOCK) * nout * M * 8,
                 )
+                row = s0 * grid_out.shape[1] * rows + (start - lo) * M
+                place("grid 0", grid_out.ctypes.data + row * 8)
                 place("pick 0", sel_out.ctypes.data + s0 * sel_out.shape[1] * sel_out.shape[2] * 8)
                 self.loaded.item(mine.ctypes.data)
 
-        threads = min(int(get_num_threads()), blocks * -(-S // st))  # type: ignore[no-untyped-call]
+        most = len(starts) * -(-S // st)
+        threads = min(int(get_num_threads()), most)  # type: ignore[no-untyped-call]
         if threads <= 1:
             worker()
             return
