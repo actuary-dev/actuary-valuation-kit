@@ -421,17 +421,13 @@ class ToolResultGuard:
                 )
                 raise
             ctx.calls += 1
+        called = {"task_id": ctx.task_id, "server": server, "tool": tool}
         runtime.log.emit(
             ctx.thread_id,
             "tool_call",
             f"{server}/{tool}",
             node=ctx.node,
-            payload={
-                "task_id": ctx.task_id,
-                "server": server,
-                "tool": tool,
-                "arguments": loggable(arguments),
-            },
+            payload=called | {"arguments": loggable(arguments)},
         )
         try:
             raw = await runtime.gateway.call(server, tool, arguments)
@@ -452,13 +448,7 @@ class ToolResultGuard:
                 "tool_result",
                 f"{server}/{tool} failed: {failed.error.code}",
                 node=ctx.node,
-                payload={
-                    "task_id": ctx.task_id,
-                    "server": server,
-                    "tool": tool,
-                    "ok": False,
-                    "error": failed.error.model_dump(mode="json"),
-                },
+                payload=called | {"ok": False, "error": failed.error.model_dump(mode="json")},
             )
             raise
         items = evidence_in(value)
@@ -474,10 +464,8 @@ class ToolResultGuard:
             "tool_result",
             f"{server}/{tool}",
             node=ctx.node,
-            payload={
-                "task_id": ctx.task_id,
-                "server": server,
-                "tool": tool,
+            payload=called
+            | {
                 "ok": True,
                 "evidence_ids": [item.evidence_id for item in items],
                 "passage_ids": [passage.passage_id for passage in passages],
