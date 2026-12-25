@@ -105,6 +105,13 @@ def numbers(basis: engine.Basis) -> dict[str, float]:
     return {name: round(held[name] * 100, 10) for name in PERCENT if name in held}
 
 
+def product_name(args: BasisArgs) -> str:
+    """The product that carries the basis: both sit in one list, so the name says which it is."""
+    name = args.name.strip()
+    small = name if name[1:2].isupper() else name[:1].lower() + name[1:]
+    return f"{BASES[args.product]} with {small}"
+
+
 def in_words(basis: engine.Basis, base: str) -> str:
     """The choices of a basis that are not numbers."""
     product = BASES[base].lower()

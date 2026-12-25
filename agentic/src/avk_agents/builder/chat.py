@@ -24,7 +24,14 @@ from avk_agents.assistant.studio import Studio
 from avk_agents.assistant.tools import Toolbox
 from avk_agents.builder import engine
 from avk_agents.builder.builds import BuildError, Builds
-from avk_agents.builder.described import PERCENT, BasisArgs, as_toml, in_words, numbers
+from avk_agents.builder.described import (
+    PERCENT,
+    BasisArgs,
+    as_toml,
+    in_words,
+    numbers,
+    product_name,
+)
 from avk_agents.builder.shapes import BASES
 
 PAUSE = 0.5  # seconds between two looks at a running build
@@ -427,9 +434,13 @@ class BuildingAssistant(Assistant):
                 wanted = BasisArgs.model_validate(args)
                 brief = f"{proposal['title']}. {proposal['summary']}"
                 build = await asyncio.to_thread(
-                    self.builds.describe, wanted.product, wanted.name, brief, as_toml(wanted),
+                    self.builds.describe,
+                    wanted.product,
+                    product_name(wanted),
+                    brief,
+                    as_toml(wanted),
                     thread["thread_id"],
-                )  # fmt: skip
+                )
             elif build:
                 await asyncio.to_thread(self.builds.revise, build, args["brief"])
             else:

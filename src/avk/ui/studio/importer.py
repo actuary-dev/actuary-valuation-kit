@@ -2,7 +2,7 @@
 
 import re
 import shutil
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
 from functools import lru_cache
 from ntpath import isreserved
@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 from starlette.concurrency import run_in_threadpool
 
 from avk import api
-from avk.extend.packages import in_use
+from avk.extend.packages import enabled_packages, in_use
 from avk.runtime.progress import replace_file
 from avk.ui.studio.compose import Setup, base_path
 from avk.ui.studio.store import Store, new_id, read_json, write_json
@@ -245,7 +245,8 @@ def _load_review(folder: Path, state: dict[str, Any]) -> tuple[api.Mapping, api.
 
 @lru_cache(maxsize=1)
 def _catalog(_: tuple[tuple[str, str], ...]) -> tuple[api.ProductInfo, ...]:
-    return tuple(api.catalog())
+    names = {found.code: found.name for _, found in enabled_packages() if found}
+    return tuple(replace(info, label=names.get(info.code, info.label)) for info in api.catalog())
 
 
 def catalog() -> tuple[api.ProductInfo, ...]:

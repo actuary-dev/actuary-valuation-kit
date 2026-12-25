@@ -24,5 +24,7 @@ def test_products_follow_the_enabled_packages_without_a_restart(package, tmp_pat
         enable(read_package(package))
         assert codes() == before | {"PLAIN_TERM"} == {info.code for info in catalog()}
         assert catalog() is catalog()
+        [label] = [info.label for info in catalog() if info.code == "PLAIN_TERM"]
+        assert label == read_package(package).name  # the name it was given, not its code
         disable(package)
         assert codes() == before

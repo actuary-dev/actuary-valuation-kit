@@ -51,7 +51,10 @@ def test_a_basis_is_proposed_changed_and_built_without_a_model(
         done = app.decide(again, "approve")
         assert "press Use this product" in said(done)
         [build] = client.get("/api/assistant/builds").json()["builds"]
-        assert (build["title"], build["enabled"]) == ("Gross premium reserve", False)
+        assert (build["title"], build["enabled"]) == (
+            "Term assurance with gross premium reserve",
+            False,
+        )
         path = f"/api/assistant/builds/{build['build_id']}"
         held = client.get(path).json()
         assert held["model"] == "" and "- Added to the death rates, %: 25" in held["report_md"]
