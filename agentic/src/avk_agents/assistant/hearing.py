@@ -176,10 +176,12 @@ def _ignored(text: str, asks: list[Ask]) -> str:
 
 def _one(text: str, products: Mapping[str, Json], last: Ask | None) -> Ask | None:
     found = _follow(text, last) or understand(text, products)
-    if found and found[0] == "propose_report" and last and last[0] in LOOKED:
-        # "Write this up" means what was just compared.
-        kept = {key: last[1][key] for key in ("run_a", "run_b", "measure") if key in last[1]}
-        return found[0], {"about": "change"} | kept | found[1]
+    if found and found[0] == "propose_report" and last:
+        # "Write this up" means the figure just asked about, and the runs just compared.
+        looked = last[0] in LOOKED
+        names = ("run_a", "run_b", "measure") if looked else ("measure",)
+        kept = {name: last[1][name] for name in names if name in last[1]}
+        return found[0], ({"about": "change"} if looked else {}) | kept | found[1]
     return found
 
 

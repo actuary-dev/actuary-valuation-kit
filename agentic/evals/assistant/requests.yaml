@@ -130,3 +130,4 @@
 - {say: "I need a one-pager on the last run with policy numbers", tool: propose_report, with: {policies: 10}}
 - {say: "Give me one table with 10% more deaths, 5% higher expenses and 10% more lapses, each alone and all together, for capital", tool: propose_impacts, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: expense, multiply_by: 1.05}, {assumption: lapse, multiply_by: 1.1}], measure: capital}}
 - {say: "Impact of the assumption changes on future profit for all products", tool: propose_impacts, with: {products: [all], measure: future profit}}
+- {say: "write this up for the auditor", tool: propose_report, with: {audience: the auditor, measure: reserve}, after: ["impact of 10% more deaths and 10% more lapses on reserves"]}
