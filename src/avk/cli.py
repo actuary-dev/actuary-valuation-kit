@@ -10,16 +10,13 @@ from typing import Any
 from avk.api import (
     capabilities,
     capability_manifest,
-    check,
     compile,
-    diagnose,
     estimate_run,
     guarantee_cost,
     migrate_run_file,
     par_calibrate,
     par_sensitivities,
     replicate,
-    run,
     run_kernels,
     ul_compliance,
     ul_illustration,
@@ -29,7 +26,14 @@ from avk.api import (
 from avk.cli_analysis import add_analysis_arguments, analysis_command
 from avk.cli_job import add_job_arguments, job_command
 from avk.cli_operator import add_operator_arguments, operator_command
-from avk.cli_text import AvkParser, counted, describe, shown_path
+from avk.cli_run import (
+    add_check_arguments,
+    add_run_arguments,
+    check_command,
+    kernel_status,
+    run_command,
+)
+from avk.cli_text import AvkParser, describe
 from avk.conformance.commands import add_product_check_arguments, product_check_command
 from avk.demo.generate import add_generate_arguments, generate
 from avk.extend.commands import add_extend_arguments, extend_command
@@ -201,51 +205,6 @@ def _config_command(args: argparse.Namespace) -> int:
     return 0
 
 
-def _built(seconds: float, cache_hit: object) -> str:
-    return f"{'cache hit, loaded' if cache_hit else 'compiled'} in {seconds:.2f} s"
-
-
-def _run_command(args: argparse.Namespace) -> int:
-    result = run(
-        args.config,
-        root=args.root,
-        diagnostics=args.diagnostics,
-        output=args.output,
-        write_policy_capital=args.write_policy_capital,
-    )
-    seconds = result.timings.get("compile", 0.0)
-    kernels = ", ".join(
-        f"{code} {identity[:16]}; {_built(seconds, result.cache_hits.get(code))}"
-        for code, identity in result.kernels.items()
-    )
-    print(
-        f"{result.run_type} complete: {counted(len(result.files), 'file')} written "
-        f"(kernel {kernels})"
-    )
-    for note in result.notes:
-        print(f"  {note}")
-    for path in result.files:
-        print(f"  {shown_path(path)}")
-    return 0
-
-
-def _check_command(args: argparse.Namespace) -> int:
-    if args.show_values and not args.json:
-        args.usage_error("--show-values requires --json")
-    if args.json:
-        diagnosis = diagnose(args.config, root=args.root, dump_inputs=args.dump_inputs)
-        print(json.dumps(diagnosis.to_dict(reveal=args.show_values), indent=2))
-        return 0 if diagnosis.ok else 1
-    report = check(args.config, root=args.root, dump_inputs=args.dump_inputs)
-    print("Input check passed")
-    for text in report.product_summaries:
-        print(f"  {text}")
-    for finding in report.all_findings:
-        label = "warning" if finding.severity == "warning" else "note"
-        print(f"  {label}: {finding.message}")
-    return 0
-
-
 def _compile_command(args: argparse.Namespace) -> int:
     if args.run is not None:
         if args.codes or args.explain:
@@ -262,7 +221,7 @@ def _compile_command(args: argparse.Namespace) -> int:
         else:
             columns = f"{len(info.columns)} column{'s' if len(info.columns) != 1 else ''}"
             passes = f"{len(info.passes)} pass{'es' if len(info.passes) != 1 else ''}"
-            built = _built(info.compile_seconds or 0.0, info.cache_hit)
+            built = kernel_status(info.compile_seconds or 0.0, info.cache_hit)
             identity = (info.identity or "")[:16]
             print(
                 f"{info.code}: {columns} in {passes} on bases {', '.join(info.bases)}; "
@@ -405,29 +364,8 @@ def _parser() -> AvkParser:
     commands = parser.add_subparsers(
         dest="command", prog="avk", parser_class=argparse.ArgumentParser
     )
-    runner = commands.add_parser("run", help="Validate, project and write one run")
-    runner.add_argument("config")
-    runner.add_argument("--root")
-    runner.add_argument("--output", help="output folder (replaces the run's Output_path)")
-    runner.add_argument(
-        "--write-policy-capital",
-        action="store_true",
-        help="export participating valuation-date policy capital from StressCapital",
-    )
-    runner.add_argument(
-        "--diagnostics", help="folder for every column of every policy-month (small books)"
-    )
-    checker = commands.add_parser("check", help="Validate the run and its input tables")
-    checker.set_defaults(usage_error=checker.error)
-    checker.add_argument("config")
-    checker.add_argument("--root")
-    checker.add_argument("--dump-inputs")
-    checker.add_argument("--json", action="store_true", help="print the diagnosis as JSON")
-    checker.add_argument(
-        "--show-values",
-        action="store_true",
-        help="print policy numbers, values and full paths (requires --json)",
-    )
+    add_run_arguments(commands.add_parser("run", help="Validate, project and write one run"))
+    add_check_arguments(commands.add_parser("check", help="Validate the run and its input tables"))
     compiler = commands.add_parser(
         "compile",
         help="Build product kernels into the cache (every product if none named)",
@@ -691,8 +629,8 @@ def _schedule_command(args: argparse.Namespace) -> int:
 
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
-    "run": _run_command,
-    "check": _check_command,
+    "run": run_command,
+    "check": check_command,
     "compile": _compile_command,
     "capability-manifest": _manifest_command,
     "capabilities": _capabilities_command,

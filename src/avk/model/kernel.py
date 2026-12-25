@@ -258,3 +258,8 @@ def compile_product(
         hit,
         path,
     )
+
+
+def is_loaded(identity: str) -> bool:
+    """Whether this process holds the kernel's driver."""
+    return identity in _LOADED
