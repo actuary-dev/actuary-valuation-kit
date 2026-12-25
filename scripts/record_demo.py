@@ -60,8 +60,10 @@ class Film:
         sheet = Image.new("RGB", (SHOWN[0], SHOWN[1] * len(self.frames)))
         for number, frame in enumerate(self.frames):
             sheet.paste(frame, (0, SHOWN[1] * number))
-        palette = sheet.quantize(256, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE)
-        first, *rest = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in self.frames]
+        # Two rounds of k-means keep the large areas in their true colours.
+        cover, plain = Image.Quantize.MAXCOVERAGE, Image.Dither.NONE
+        palette = sheet.quantize(256, method=cover, kmeans=2, dither=plain)
+        first, *rest = [f.quantize(palette=palette, dither=plain) for f in self.frames]
         first.save(
             path, save_all=True, append_images=rest, duration=self.times, loop=0, optimize=True
         )
