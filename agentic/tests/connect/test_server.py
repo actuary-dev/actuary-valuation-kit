@@ -13,7 +13,7 @@ from fastmcp.exceptions import ToolError
 
 from avk_agents.config import Settings
 from avk_agents.connect import server as combined
-from avk_agents.jobs.engine_identity import CACHE_FILE, current_engine_build
+from avk_agents.jobs.engine_identity import current_engine_build
 from avk_agents.mcp_servers.scopes import TOOL_ACCESS
 
 EVERY_TOOL = {tool for tools in TOOL_ACCESS.values() for tool in tools}
@@ -144,13 +144,12 @@ def test_an_installed_engine_is_identified_without_a_checkout(
 ) -> None:
     monkeypatch.setenv("AVK_AGENTS_REPO", str(tmp_path))
     settings = Settings.from_env(tmp_path / "home")
-    combined.identify_installed_engine(settings)
+    assert not settings.in_checkout
     build = current_engine_build(settings)
     assert build.version and len(build.wheel_sha256) == 64
+    assert build == current_engine_build(settings)
     monkeypatch.undo()
-    checkout = Settings.from_env(tmp_path / "other")
-    combined.identify_installed_engine(checkout)
-    assert not (checkout.home / CACHE_FILE).exists()
+    assert Settings.from_env(tmp_path / "other").in_checkout
 
 
 def test_the_home_does_not_depend_on_the_folder_a_client_starts_in(

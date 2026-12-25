@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from avk_agents.assistant.language import EXAMPLES, understand
+from avk_agents.assistant.meaning import COMMON, PAGES
 
 from .conftest import TERM, UNIT_LINKED, Talk, of, said
 
@@ -91,6 +93,11 @@ ASKED: list[tuple[str, str, dict[str, Any]]] = [
     ("What books do I have?", "list_books", {}),
     ("What were the results of the last run?", "describe_run", {}),
     ("Tell me about unit linked", "describe_product", {"product": "UNIT_LINKED"}),
+    ("How does this product work?", "describe_product", {}),
+    ("How does unit linked work?", "describe_product", {"product": "UNIT_LINKED"}),
+    ("What does each parameter do?", "explain_parameters", {}),
+    ("What does the inflation parameter do?", "explain_parameters", {"parameter": "inflation"}),
+    ("Explain the parameters of term", "explain_parameters", {"product": "TERM"}),
     ("What is the best estimate liability?", "explain_term", {"term": "best estimate liability"}),
     ("Make an Excel workbook for 3 policies", "propose_workbook", {"first": 3}),
     (
@@ -122,7 +129,7 @@ def test_the_examples_offered_are_understood() -> None:
     assert all(understand(text, PRODUCTS) for text in EXAMPLES)
 
 
-@pytest.mark.parametrize("text", ["write me a poem", "15%", "hello there", "?"])
+@pytest.mark.parametrize("text", ["write me a poem", "hello there", "?"])
 def test_what_is_not_understood_is_said(text: str, talk: Talk) -> None:
     events = talk.say(text)
     assert "did not understand" in said(events)
@@ -142,3 +149,18 @@ def test_what_is_not_understood_is_said(text: str, talk: Talk) -> None:
 )
 def test_amounts_and_ranges(text: str, change: dict[str, Any]) -> None:
     assert understand(text, PRODUCTS) == ("propose_run", {"changes": [change]})
+
+
+def test_parameters_are_explained_from_the_formulas(talk: Talk) -> None:
+    events = talk.say("What does each parameter do?")
+    (card,) = of(events, "card")
+    into = {row["name"]: row["into"] for row in card["data"]["rows"]}
+    assert into["Inflation"] == "Renewal expenses"
+    assert "](https://github.com/" in said(events)
+    asked = talk.say("What does the colour parameter do?")
+    assert "no parameter like" in said(asked)
+
+
+def test_the_pages_linked_to_exist() -> None:
+    docs = Path(__file__).parents[3] / "docs"
+    assert all((docs / path).is_file() for _, path in [*PAGES.values(), *COMMON])

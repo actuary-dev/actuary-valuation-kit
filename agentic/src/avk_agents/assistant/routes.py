@@ -76,6 +76,7 @@ def router(assistant: Assistant) -> APIRouter:
 
     @routes.get("/status")
     async def status() -> Json:
+        assistant.warm()
         return assistant.status()
 
     # Providers. A key goes in and is never sent back. -------------------------------------------
