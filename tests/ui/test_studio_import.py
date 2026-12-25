@@ -229,3 +229,14 @@ def test_import_and_reuse(tmp_path, monkeypatch):
     assert http.delete(url).is_success
     assert original.read_text(encoding="utf-8") == EXTRACT
     assert Path(next_book["written"]["policy_file"]).is_file()
+
+    # An import that was given up saves its matching under the new name, but no book.
+    given_up = ok(http.post(BASE + "/sessions/from-path", json={"path": str(original)}))
+    url = BASE + "/sessions/" + given_up["id"]
+    ok(http.post(url + "/propose", json={"product": "TERM", "options": {}}))
+    ok(http.post(url + "/confirm", json={"by": "Next reviewer", "name": "March"}))
+    assert http.delete(url).is_success
+    again = ok(http.post(BASE + "/sessions/from-path", json={"path": str(original)}))
+    url = BASE + "/sessions/" + again["id"]
+    again = ok(http.post(url + "/propose", json={"product": "TERM", "options": {}}))
+    assert again["follows"] == following["workspace"]

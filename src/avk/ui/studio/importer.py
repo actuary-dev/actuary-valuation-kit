@@ -392,8 +392,21 @@ def router(store: Store) -> APIRouter:
                 choice = next((entry for entry in entries if _fit(entry[1], source)), None)
             reused = choice[0]["id"] if choice else None
             books = [w for w in store.workspaces() if w.origin == "import"]
-            follows = next(
-                (w.id for w in reversed(books) if choice and w.name == choice[1].name), None
+            # An import that was given up saved its matching but no book. Then the list goes on
+            # from the newest book with the same columns.
+            fitting = {entry[1].name for entry in entries if _fit(entry[1], source)}
+            follows = (
+                next(
+                    (
+                        w.id
+                        for names in ({choice[1].name}, fitting)
+                        for w in reversed(books)
+                        if w.name in names
+                    ),
+                    None,
+                )
+                if choice
+                else None
             )
             if choice:
                 mapping = choice[1].model_copy(
