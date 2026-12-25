@@ -7,6 +7,7 @@ the order in which blocks complete must not change a bit, including for a book w
 sums are deliberately sensitive to the order of addition.
 """
 
+import json
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -40,6 +41,7 @@ from avk.runs.valuation import Valuation
 
 POLICIES = 2049
 PATHS = 3
+YEARS = 5
 
 
 @dataclass
@@ -74,6 +76,9 @@ def _label(kernel: Kernel, column: str, basis: str | None) -> str:
 def book(tmp_path_factory):
     folder = tmp_path_factory.mktemp("ordered")
     config = generate(folder, "TERM", POLICIES, 209)
+    # The order in which blocks are added does not depend on how far they are projected.
+    settings = json.loads(config.read_text())
+    config.write_text(json.dumps(settings | {"Projection_Term": YEARS}))
     policies = folder / "policies.csv"
     frame = pl.read_csv(policies)
     # Alternate logical blocks differ by 2**40 in size, so adding block sums in another

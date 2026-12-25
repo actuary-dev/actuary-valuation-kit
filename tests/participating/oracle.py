@@ -15,6 +15,7 @@ when reproducing a snapshot that holds those outputs fixed between runs.
 
 from __future__ import annotations
 
+import pickle
 from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
@@ -209,7 +210,7 @@ def _check(condition):
 
 
 def _add_basis(row, basis_name, **values):
-    row.update((f"{basis_name}_{name}", value) for name, value in values.items())
+    row.update({f"{basis_name}_{name}": value for name, value in values.items()})
 
 
 def _stress(basis, selector):
@@ -609,6 +610,7 @@ def _asset_shares(
     )
     expense_level, inflation_shock, equity_shock = shocks[4:7]
     central_return = monthly_rate(basis.expected_return)
+    unmoved = [key for key in (static_assets or [{}])[0] if key.startswith(("central_", "mc_"))]
     rows = []
     for step, clock in enumerate(clocks):
         month = clock["policy_month"]
@@ -806,9 +808,7 @@ def _asset_shares(
         )
         if static_assets is not None:
             static = static_assets[step]
-            rows[-1].update(
-                (key, value) for key, value in static.items() if key.startswith(("central_", "mc_"))
-            )
+            rows[-1].update({key: static[key] for key in unmoved})
     return rows
 
 
@@ -1816,7 +1816,20 @@ def _risk_capital(policy, basis, options, horizon, be_base):
     )
 
 
+_SCENARIO_RESULTS: dict[bytes, list[Row]] = {}
+
+
 def _scenario_results(policy, basis, options, horizon, maturity):
+    """The eight standard paths' results. They replace the caller's path and stress, so
+    projections that differ only in those have the same ones, calculated once per process."""
+    options = replace(options, fund_returns=None, inflation_additions=None, stress=0)
+    key = pickle.dumps((policy, basis, options, horizon, maturity))
+    if key not in _SCENARIO_RESULTS:
+        _SCENARIO_RESULTS[key] = _standard_paths(policy, basis, options, horizon, maturity)
+    return [dict(row) for row in _SCENARIO_RESULTS[key]]
+
+
+def _standard_paths(policy, basis, options, horizon, maturity):
     scenarios = []
     for scenario in range(1, 9):
         run = scenario_options(basis, horizon, scenario, options)
@@ -1905,6 +1918,15 @@ def _headlines(policy, basis, core, book, bonus, declared, capital):
         reserve_movement_closing=closing,
         reserve_movement_check=_check(abs(closing - opening - interest - outgo - floor) < 0.01),
     )
+
+
+def payout_ratio(policy: Policy, basis: Basis, options: RunOptions) -> float:
+    """`project(...).bonus["payout_ratio"]` alone, without the stresses and scenarios."""
+    maturity = 12 * policy.term_years - policy.duration
+    horizon = maturity if options.observation_months is None else options.observation_months
+    core, *_ = _core(policy, basis, options, horizon)
+    clock, asset = core["bonus"][maturity], core["asset_share"][maturity]
+    return _bonus_position(policy, basis, options, clock, asset)["payout_ratio"]
 
 
 def project(policy: Policy, basis: Basis, options: RunOptions = DEFAULT_OPTIONS) -> Result:
