@@ -104,8 +104,8 @@ can also write the formulas yourself: [eight finished examples](tutorials/extend
   that was misread is wrong in both, so read the list in step 2.
 - **For a whole product, the same model may play both authors.** Both can misread a sentence in the
   same way. That route has been tested with prepared answers, not yet with a live model.
-- **A described basis** works for term assurance and the savings endowment. It is before reinsurance, is
-  not the reserve held, and does not move when a run has shocks.
+- **A basis described in the chat** works for term assurance and the savings endowment. It is before
+  reinsurance, is not the reserve held, and does not move when a run has shocks.
 - **A new product** runs in valuations and cases. Stress capital, technical provisions and the IFRS 17
   roll-forward do not offer it. Only products made from term assurance, without an added basis, run
   the IFRS 17 measurement.
