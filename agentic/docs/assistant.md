@@ -37,6 +37,8 @@ documentation from the Console does need one, because the pages come from it.
 - What does each parameter do?
 - How is the liability calculated?
 - Make an Excel workbook for 3 policies
+- Impact of 10% more deaths and 10% more lapses on reserves
+- Explain the change in reserves to my CFO
 
 You can ask for two things in one message, and lean on the one before: "make it 20%", "same for
 lapses", "open it". If a run has to be approved first, the second thing follows once it is done.
@@ -84,6 +86,34 @@ What the steps do not reach is a bar of its own, "Unexplained", and the text nam
 that no step can switch, such as the projection term. If a policy file repeats the valuation date,
 each step writes its own date there in a copy. Books of more than 100,000 policies cannot be split
 with a run for each step.
+
+### What assumption changes do
+
+`Impact of 10% more deaths, 10% more lapses and 10% higher expenses on reserves` gives one table:
+each change alone, the sum of those, all changes together, and the difference between the two. The
+difference is there because the changes act on each other. Name several products, or say "for all
+products", to get a column for each. Your files are not changed. Unit-linked is left out, because
+the engine does not value it with changed assumptions in one run.
+
+### A report for somebody else
+
+`Write this up`, `Explain the change in reserves to my CFO` and `What should I tell the auditor
+about this run?` propose a report. It is written after you approve it, in this order: the answer,
+the change in steps with a chart, the main results, the policies, the assumptions and their
+changes, what is still open, and how to check it.
+
+- The report is one HTML file for one or two printed pages. It opens in any browser without the
+  Studio. To send it as a PDF, print it to one. There is no Word file.
+- It holds no policy numbers unless you ask, as in "write this up with policy numbers". The
+  proposal lists the numbers it would name, up to 25.
+- Every main result and every step that has its own run or case is read again from its result file
+  when the report is written. If one differs, no report is written.
+- The report names each run and result file. A review pack of the same results is made with it, so
+  that others can check them.
+
+With a model, the model words the opening. It gets the facts of the report without policy numbers,
+and a sentence with a figure that is not among them is dropped. Without a model, the report is
+complete in plain sentences.
 
 ## Use your own tools
 
@@ -154,7 +184,7 @@ which page is open, the names of your books and runs, and the results the assist
 you. That can include policy numbers and values by policy. Check the provider's terms before you
 use real data. Some free plans allow the provider to use what you send.
 
-Conversations and proposals are kept in the `assistant` folder of the Studio's home.
+Conversations, proposals and reports are kept in the `assistant` folder of the Studio's home.
 
 ## API
 
@@ -167,6 +197,7 @@ Send JSON to `/api/assistant`. Messages and decisions are answered with server-s
 | `POST /threads`, `GET /threads`, `GET /threads/{id}` | Conversations |
 | `POST /threads/{id}/messages` `{text, context}` | Ask |
 | `POST /proposals/{id}` `{decision, changes?}` | `approve`, `edit` or `decline` |
+| `GET /reports/{id}` | A written report; `?download=1` saves it |
 
 The events are `text`, `tool`, `card`, `proposal`, `run`, `open`, `suggestions`, `error` and `done`.
 Every stream ends with `done`.

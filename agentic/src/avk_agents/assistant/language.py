@@ -59,6 +59,11 @@ ONE_YEAR = re.compile(r"\b(?:policy\s+)?year\s+(\d{1,2})\b")
 COUNTS = {"two": 2, "three": 3, "four": 4, "five": 5, "ten": 10}
 SEX = re.compile(r"\b(female|male|transgender|women|men)s?\b")
 RUN_ID = re.compile(r"\b\d{8}-\d{6}-[0-9a-f]{4}\b")
+READER = re.compile(
+    r"\b(?:to|for|tell|show|brief|send) (?:(?:my|our|the|an?) )?"
+    r"(cfo|ceo|cro|board|auditors?|regulator|management|boss|manager|chief actuary|committee"
+    r"|colleagues?|team|client|reviewers?|finance team|directors?)\b"
+)
 SCREENS = {
     "home": "home", "workspace": "workspace", "books": "workspace", "setup": "setup",
     "product": "product", "assumptions": "assumptions", "policies": "policies",
@@ -174,6 +179,18 @@ def _product(text: str, products: Mapping[str, Json]) -> str | None:
     return None
 
 
+def _products(text: str, products: Mapping[str, Json]) -> list[str]:
+    """Every product a sentence names, or `all`."""
+    if re.search(r"\b(?:all|every|each)(?: (?:my|our|the|of))*(?: \w+)? products?\b", text):
+        return ["all"]
+    found: list[str] = []
+    for part in re.split(r",|;|\band\b|\bfor\b|\bon\b|\bof\b", text):
+        code = _product(part, products)
+        if code and code not in found:
+            found.append(code)
+    return found
+
+
 def _measure(text: str) -> str | None:
     for pattern, _ in WORDS:
         match = re.search(pattern, text)
@@ -211,6 +228,36 @@ def _with(tool: str, **given: Any) -> Ask:
     return tool, {key: value for key, value in given.items() if value not in (None, [], {})}
 
 
+def _report(said: str, measure: str | None) -> Ask | None:
+    """Something to send to a person who was not there."""
+
+    def has(pattern: str) -> bool:
+        return re.search(pattern, said) is not None
+
+    reader = READER.search(said)
+    if not has(
+        r"\bwrit\w+ (?:\w+ )?up\b|\bwrite[- ]?up\b|\breport\b|\bmemo\b|\bone[- ]pager\b"
+    ) and not (reader and has(r"\b(?:explain|tell|write|say|show|summar\w+|send|brief|prepare)\b")):
+        return None
+    who = reader[1] if reader else ""
+    if who != "management":
+        who = who and f"the {who.upper() if len(who) == 3 else who}"
+    named = has(r"\bpolicy (?:numbers?|ids?)\b|\bname the policies\b|\bwith .*\bpolicies\b")
+    size = re.search(r"\b(\d{1,2}) (?:\w+ )?policies\b", said)
+    if has(r"\b(?:without|no) (?:any )?polic"):
+        named = False
+    runs = _runs(said)
+    moved = has(r"\bchang|\bmove|differ|increas|decreas|\bfell\b|\brose\b|\bris(?:e|en)\b|\bfall")
+    return _with(
+        "propose_report",
+        about="change" if moved or runs else None,
+        audience=who or None,
+        measure=measure,
+        policies=(int(size[1]) if size else 10) if named else None,
+        **runs,
+    )
+
+
 def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
     """The tool a request means, or None."""
     said = re.sub(r"\s+", " ", text.lower().replace("’", "'")).strip(" ?!.")
@@ -236,6 +283,10 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
         ids = re.findall(r"[a-z]*[-_]?\d+", named[1]) if named else []
         first = int(size[1]) if size and not ids else None
         return _with("propose_workbook", policies=ids, first=first, product=product)
+    asked = parse_changes(said)
+    report = None if asked else _report(said, measure)
+    if report:
+        return report
     match = re.search(
         r"^(?:open|go to|take me to|show me)(?: the)? ([a-z ]+?)(?: page| screen)?$", said
     )
@@ -244,6 +295,20 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
     if match and match[1] in SCREENS:
         return "open_screen", {"screen": SCREENS[match[1]]}
     asked = parse_changes(said)
+    combined = has(r"\btogether\b|\bcombined\b|\binteract|\bat once\b|\bjoint")
+    if (
+        (len(asked) > 1 and has(r"\b(?:impacts?|effects?)\b|\btable\b"))
+        or (len(asked) > 1 and combined and has(r"\beach\b|\balone\b|\bown\b|separate|interact"))
+        or (
+            not asked
+            and has(
+                r"\b(?:impacts?|effects?)\b.*\bassumptions?\b|\bassumptions?\b.*\b(?:impacts?|effects?)\b"
+            )
+        )
+    ):
+        return _with(
+            "propose_impacts", changes=asked, products=_products(said, products), measure=measure
+        )
     if has(r"\bsensi|tornado|stress test|what if .*\beach\b|one at a time|separately"):
         return _with("propose_sensitivities", changes=asked, product=product, measure=measure)
     if asked:

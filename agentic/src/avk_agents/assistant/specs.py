@@ -116,6 +116,21 @@ class SensitivityArgs(Args):
     measure: str | None = Field(None, description=MEASURE)
 
 
+class ImpactArgs(Args):
+    changes: list[Change] = Field(
+        default_factory=list,
+        max_length=8,
+        description="The assumption changes to try, each alone and all together. "
+        "Empty uses a standard set",
+    )
+    products: list[str] = Field(
+        default_factory=list,
+        max_length=6,
+        description='Product codes or names; `["all"]` for every one that has a book',
+    )
+    measure: str | None = Field(None, description=MEASURE)
+
+
 class PairArgs(Args):
     run_a: str | None = Field(None, description="The earlier run. " + RUN)
     run_b: str | None = Field(None, description="The later run. " + RUN)
@@ -137,6 +152,19 @@ class WorkbookArgs(Args):
     policies: list[str] = Field(default_factory=list, max_length=50)
     first: int = Field(5, ge=1, le=50, description="Used when no policy ids are given")
     product: str | None = None
+
+
+class ReportArgs(Args):
+    run_a: str | None = Field(None, description="The earlier run, for a report on a change. " + RUN)
+    run_b: str | None = Field(None, description="The run the report is about. " + RUN)
+    about: Literal["change", "run"] = Field(
+        "run", description="`change` explains what moved since the run before; `run` is one run"
+    )
+    measure: str | None = Field(None, description=MEASURE)
+    audience: str = Field("", max_length=60, description="Who reads it, such as `the CFO`")
+    policies: int = Field(
+        0, ge=0, le=25, description="How many policies to name. 0 unless the person asks for them"
+    )
 
 
 class DemoArgs(Args):
@@ -202,6 +230,13 @@ SPECS: dict[str, tuple[type[Args], str, str]] = {
         "Prepare one run that tries several changes, each on its own. Nothing runs until "
         "the person approves.",
     ),
+    "propose_impacts": (
+        ImpactArgs,
+        "Checking the changes",
+        "Prepare one table of what assumption changes do to one figure: each alone, all together, "
+        "and the difference between them, for one or several products. Nothing runs until the "
+        "person approves.",
+    ),
     "compare_runs": (
         PairArgs,
         "Comparing the runs",
@@ -231,6 +266,13 @@ SPECS: dict[str, tuple[type[Args], str, str]] = {
         WorkbookArgs,
         "Preparing the workbook",
         "Prepare an Excel workbook with live formulas for some policies of a run. Needs approval.",
+    ),
+    "propose_report": (
+        ReportArgs,
+        "Preparing the report",
+        "Prepare a report of one to two pages from finished runs, for somebody who was not there: "
+        "the answer, the change in steps, policies, assumptions and how to check it. Needs "
+        "approval.",
     ),
     "propose_demo": (
         DemoArgs,

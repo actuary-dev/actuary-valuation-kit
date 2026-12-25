@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from .cards import Json, NotFound
@@ -16,6 +16,11 @@ from .loop import Assistant, Busy, Event, encode
 from .providers import ProviderError
 from .specs import Context
 
+PAGE = {
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+}
 STILL_ANSWERING = "The last message is still being answered. Wait for it to finish."
 
 
@@ -119,6 +124,16 @@ def router(assistant: Assistant) -> APIRouter:
         except ProviderError as error:
             raise HTTPException(404, str(error)) from error
         return assistant.status()
+
+    # Reports: written pages, for this person's browser or to send on ------------------------------
+
+    @routes.get("/reports/{report_id}")
+    async def report(report_id: str, download: bool = False) -> FileResponse:
+        path = assistant.tools.reports / f"{report_id}.html"
+        if not report_id.isalnum() or not path.is_file():
+            raise HTTPException(404, "That report is no longer here. Ask for it again.")
+        name = assistant.tools.file_name(report_id) if download else None
+        return FileResponse(path, media_type="text/html", filename=name, headers=PAGE)
 
     # Conversations -----------------------------------------------------------------------------
 

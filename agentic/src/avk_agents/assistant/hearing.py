@@ -28,9 +28,9 @@ KNOWN = sorted(
         "expense expenses fewer figures first for from higher inflation instead interest lapse "
         "lapses largest last latest less liability linked lives more mortality morbidity moved "
         "movement moves over page parameter parameters percent points policies policy premium "
-        "previous product profit rates reserve reserves result results runs sample sensitivities "
-        "sensitivity separately show standard table term than the these this through under unit "
-        "what which with workbook year years your".split()
+        "previous product profit rates report reserve reserves result results runs sample "
+        "sensitivities sensitivity separately show standard table term than the these this "
+        "through under unit what which with workbook year years your".split()
     )
 )
 FIRST = r"(?:what|which|why|how|is|are|can|could|please|" + VERBS.replace(" ", "|") + r")\b"
@@ -70,6 +70,7 @@ NARROWER = re.compile(
     r"|policies (?:over|above|under|below) \S+)"
 )
 RUNS = ("propose_run", "propose_sensitivities")
+LOOKED = ("compare_runs", "explain_movement", "largest_policies")
 
 
 @dataclass
@@ -174,7 +175,14 @@ def _ignored(text: str, asks: list[Ask]) -> str:
 
 
 def _one(text: str, products: Mapping[str, Json], last: Ask | None) -> Ask | None:
-    return _follow(text, last) or understand(text, products)
+    found = _follow(text, last) or understand(text, products)
+    if found and found[0] == "propose_report" and last:
+        # "Write this up" means the figure just asked about, and the runs just compared.
+        looked = last[0] in LOOKED
+        names = ("run_a", "run_b", "measure") if looked else ("measure",)
+        kept = {name: last[1][name] for name in names if name in last[1]}
+        return found[0], ({"about": "change"} if looked else {}) | kept | found[1]
+    return found
 
 
 def _asks(text: str, products: Mapping[str, Json], last: Ask | None) -> list[Ask]:
