@@ -133,7 +133,7 @@ class Checker(Reporter):
         with tempfile.TemporaryDirectory(prefix="avk-check-") as folder:
             target = Path(folder) / f"policies{Path(path).suffix}"
             await self.studio.download(point.run, path, target)
-            held = results._scan(target).collect()
+            held = results.scan(target).collect()
         if "Scenario" in held.columns:
             held = held.filter(pl.col("Scenario") == held["Scenario"][0]).drop("Scenario")
         return held
