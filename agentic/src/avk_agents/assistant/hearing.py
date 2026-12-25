@@ -110,6 +110,9 @@ HELP = re.compile(
 COURTESY = re.compile(
     r"^(?:(?:pls|please|hi|hey|hello|ok|so|well|now(?= (?:run|show|compare|open)\b))[, ]+)+"
     r"(?=\w+ \w)"
+    # "Why don't we try more deaths" and "don't worry, just value term" ask for it.
+    r"|^(?:why not|(?:why don't|couldn't|can't) (?:we|you)|(?:don't worry|no worries|never mind),?)"
+    r" (?:just )?(?=(?:run|try|value|do|show|compare|raise|increase|lower|reduce|cut|set|write)\b)"
 )
 RUNS = ("propose_run", "propose_sensitivities")
 SHORT = 4  # words in an answer to a question

@@ -1,0 +1,232 @@
+# A sentence for each reading rule that no other set needs, most of them words that limit a
+# request ("for older customers"), which must be asked about and not dropped in silence. Written with
+# the answers in view, so this set guards the rules and says nothing about how good the reading is.
+# Form as in traps.yaml and conversations.yaml.
+
+- name: take that back
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: lapses up 10% too, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 1.1}]}}
+    - {say: take that back, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- name: go back one step
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: lapses up 10% too, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 1.1}]}}
+    - {say: go back one step, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- name: roll that back
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: lapses up 10% too, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 1.1}]}}
+    - {say: roll that back, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- name: also reinsurance up 5%
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: also reinsurance up 5%, ask: true}
+- name: make it 20%
+  turns:
+    - {say: run term, tool: propose_run, with: {product: TERM}}
+    - {say: make it 20%, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.2}]}}
+- name: lapses down 20% instead
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: lapses down 20% instead, tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 0.8}]}}
+- {say: 'value term, and once that is done compare the two', tool: propose_run, with: {product: TERM}, then: [compare_runs]}
+- name: same again
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: same again, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- name: do it again
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: do it again, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: how do I start, ask: true}
+- {say: where should I start, ask: true}
+- {say: good morning, ask: true}
+- {say: what is avk, ask: true}
+- {say: how does this work, ask: true}
+- {say: what if persistency gets worse, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.1}]}}
+- {say: what if persistency improves by 10%, ask: true}
+- {say: what if equity falls, ask: true, wrong: {changes: [{assumption: equity, multiply_by: 0.8}]}}
+- {say: what if deaths change, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: 2 times more deaths, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 2.0}]}}
+- {say: deaths plus or minus 10%, tool: propose_sensitivities, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: mortality, multiply_by: 0.9}]}}
+- {say: lapses up 10% an increase deaths by 5%, ask: true}
+- {say: deaths up 10% an lapses down 5%, ask: true}
+- {say: a third more deaths, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.333333}]}}
+- {say: lapses by a third, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.333333}]}}
+- {say: lapses down a quarter, tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 0.75}]}}
+- {say: deaths plus or minus 150%, ask: true}
+- {say: interest plus and minus 1 point, tool: propose_sensitivities, with: {changes: [{assumption: interest, add: 0.01}, {assumption: interest, add: -0.01}]}}
+- {say: compare this with the previous, tool: compare_runs, with: {run_a: previous, run_b: latest}}
+- {say: compare the latest with the one before, tool: compare_runs, with: {run_a: previous, run_b: latest}}
+- {say: compare the last with it, tool: compare_runs, with: {run_a: previous, run_b: latest}}
+- {say: build a new annuity product, ask: true}
+- {say: design our own savings product, ask: true}
+- {say: create a product, tool: open_screen, with: {screen: builds}}
+- {say: redo the last valuation, tool: propose_repeat}
+- {say: repeat the previous run, tool: propose_repeat}
+- {say: rolled-forward valuation please, tool: propose_repeat}
+- {say: value it as we did in March, tool: propose_repeat}
+- {say: value the book as we did last quarter, tool: propose_repeat}
+- {say: recalculate the policies myself in excel, tool: propose_workbook}
+- {say: recalculate a policy, tool: propose_workbook}
+- {say: test data, tool: propose_demo, with: {product: TERM}}
+- {say: sample portfolio, tool: propose_demo, with: {product: TERM}}
+- {say: put something together for the board, tool: propose_report, with: {audience: the board}}
+- {say: put this together, tool: propose_report}
+- {say: I need a board paper, tool: propose_report}
+- {say: a briefing for my boss, tool: propose_report, with: {audience: the boss}}
+- {say: a handout, tool: propose_report}
+- {say: for the board meeting, tool: propose_report, with: {audience: the board}}
+- {say: committee paper on this, tool: propose_report}
+- {say: what are our main risks, tool: propose_sensitivities}
+- {say: where is the biggest risk, tool: propose_sensitivities}
+- {say: risks that hurt most, tool: propose_sensitivities}
+- {say: which assumptions matter, tool: propose_sensitivities}
+- {say: show individual policies, tool: largest_policies}
+- {say: how did the reserve change, tool: explain_movement, with: {measure: reserve}}
+- {say: how has profit changed, tool: explain_movement, with: {measure: profit}}
+- {say: the reason for the move, tool: explain_movement}
+- {say: causes of the change, tool: explain_movement}
+- {say: tell me about this product, tool: describe_product}
+- {say: what is this product, tool: describe_product}
+- {say: what does it pay the customer, tool: describe_product}
+- {say: does this cover illness, tool: describe_product}
+- {say: what does it cover, tool: describe_product}
+- {say: explain the reserve in plain English, tool: explain_term, with: {term: reserve}}
+- {say: the difference between these runs, tool: compare_runs}
+- {say: differences between the two runs, tool: compare_runs, with: {run_a: previous, run_b: latest}}
+- {say: deaths by age, tool: show_table, with: {table: mortality}}
+- {say: I want to value term, tool: propose_run, with: {product: TERM}}
+- {say: I need to run credit life, tool: propose_run, with: {product: CREDIT_LIFE}}
+- {say: do a valuation, tool: propose_run}
+- {say: do a run, tool: propose_run}
+- {say: my books, tool: list_books}
+- {say: portfolios, tool: list_books}
+- {say: our workspaces, tool: list_books}
+- {say: write this up and name the policies, tool: propose_report, with: {policies: 10}}
+- {say: write this up with the policies, tool: propose_report, with: {policies: 10}}
+- {say: write a report with all the policies, tool: propose_report, with: {policies: 10}}
+- {say: show me profit over time, tool: show_series, with: {measure: profit}}
+- {say: how does the reserve change over the years, tool: show_series, with: {measure: reserve}}
+- {say: profit over the term, tool: show_series, with: {measure: profit}}
+- {say: 'value term, afterwards compare the two', tool: propose_run, with: {product: TERM}, then: [compare_runs]}
+- {say: value term and finally compare the last 2, tool: propose_run, with: {product: TERM}, then: [compare_runs]}
+- {say: compare both 2 runs, tool: compare_runs, with: {run_a: previous, run_b: latest}}
+- {say: value the book tomorrow, ask: true, wrong: {}}
+- {say: value the book for 2027, ask: true, wrong: {}}
+- {say: deaths up 10% in 2027, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: half as many lapses again, tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.5}]}}
+- {say: 'deaths up 10%, tell me more', tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: 'deaths up 10%, more details please', tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: 'which is better, deaths up 10% or lapses up 10%', tool: propose_sensitivities, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 1.1}]}}
+- {say: 'deaths up 10%, and break it down', ask: true}
+- {say: 'deaths up 10%, no other changes', tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: 'deaths up 10%, no other change to anything', tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: 'don''t worry, just value term', tool: propose_run, with: {product: TERM}}
+- {say: 'deaths up 10%, no rush', tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: why don't we try deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: why not run deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: couldn't we try deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: leave expenses as they are and raise deaths 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: value the book without changing anything, tool: propose_run}
+- {say: value the book with no changes, tool: propose_run}
+- {say: deaths up 10% with no changes to lapses, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: deaths up 10% for agency business, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: deaths up 10% on online sales, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: raise per-policy expenses by 10%, ask: true, wrong: {changes: [{assumption: expense, multiply_by: 1.1}]}}
+- {say: lapses up 10% in the short term, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.1}]}}
+- {say: lapses up 10% in the long run, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.1}]}}
+- {say: raise deaths back up 10%, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: deaths up 10% for policies over 1 million, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1, from_age: 2, to_age: 120}]}}
+- {say: deaths up 10% for older customers, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: deaths up 20% for pensioners, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.2}]}}
+- {say: lapses up 10% gradually, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.1}]}}
+- {say: a temporary 10% rise in lapses, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.1}]}}
+- {say: a one-off 10% rise in expenses, ask: true, wrong: {changes: [{assumption: expense, multiply_by: 0.9}]}}
+- {say: deaths up 10 to 20%, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.2}]}}
+- {say: deaths up 10% for new business, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: lapses up 10% for existing customers, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.1}]}}
+- {say: raise renewal expenses by 10%, ask: true, wrong: {changes: [{assumption: expense, multiply_by: 1.1}]}}
+- {say: claims costs up 10%, ask: true, wrong: {changes: [{assumption: expense, multiply_by: 1.1}]}}
+- {say: lapses up 10% in the early years, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.1}]}}
+- {say: deaths up at least 10%, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: deaths up at most 10%, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: deaths up 10% for whole life, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: deaths up 10% for whole of life, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: deaths go up 2 times more, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 2.0}]}}
+- {say: deaths from 100 to 120, ask: true}
+- {say: deaths up 10% twice, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 2.0}]}}
+- {say: interest rates from 4% to 5%, ask: true, wrong: {changes: [{assumption: interest, add: 0.01}]}}
+- {say: 'write this up, but not the policies', tool: propose_report}
+- {say: value it under solvency ii, tool: propose_run, with: {measure: solvency}}
+- {say: value it for solvency 2, tool: propose_run, with: {measure: solvency}}
+- {say: 'no, make it lapses up 10%', tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.1}]}}
+- {say: 'no, try deaths up 10%', tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: a 10% change in lapses, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.1}]}}
+- {say: change deaths by 10%, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: lapses by a half, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.5}]}}
+- {say: expenses a tenth lower, tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 0.9}]}}
+- {say: a quarter fewer lapses, tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 0.75}]}}
+- {say: 'write a report with policy numbers, not without the policies', ask: true}
+- {say: drop lapses from the run, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 0.9}]}}
+- {say: 'no, that is wrong, deaths up 10%', ask: true}
+- {say: 'deaths up 10%, show me more about it', tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: 'deaths up 10%, set it up', tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: 'deaths up 10%, it adds up to more claims', ask: true}
+- {say: 'deaths up 10%, all other rates as they were', tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- name: make it 8%
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: lapses up 5% for women, tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.05, column: female}]}}
+    - {say: make it 8%, tool: propose_run, with: {changes: [{assumption: lapse, column: female, multiply_by: 1.08}]}}
+- name: make it 8%
+  turns:
+    - {say: deaths up 10% for women, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1, column: female}]}}
+    - {say: make it 8%, tool: propose_run, with: {changes: [{assumption: mortality, column: female, multiply_by: 1.08}]}}
+- {say: 'lapses down 10%, tell me more', tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 0.9}]}}
+- {say: 'lapses down 10%, more details please', tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 0.9}]}}
+- {say: deaths up 10% and write it down, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}, then: [propose_report]}
+- {say: deaths up 10% and break it down by policy, ask: true}
+- {say: 'lapses down 10%, set it up', tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 0.9}]}}
+- {say: 'lapses down 10%, it all adds up', tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 0.9}]}}
+- {say: 'deaths down 10%, which is worse', tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 0.9}]}}
+- {say: 'raise deaths 10%, the elderly', ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: 'raise deaths 10%, young people', ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: how can I use this, ask: true}
+- {say: how do we begin, ask: true}
+- {say: as many deaths again, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 2.0}]}}
+- {say: deaths up 10% until 2030, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: run it with deaths up 10% and no changes, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: 'don''t change anything, deaths up 10%', ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: 'deaths up 10%, unchanged', ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: what are the biggest risks here, tool: propose_sensitivities}
+- {say: biggest risk, tool: propose_sensitivities}
+- {say: write a new product, tool: open_screen, with: {screen: builds}}
+- {say: add a product, tool: open_screen, with: {screen: builds}}
+- {say: make me a new product, tool: open_screen, with: {screen: builds}}
+- {say: explain this product in plain words, tool: describe_product}
+- {say: in simple words what is this product, tool: describe_product}
+- {say: lapses are plus or minus 200%, ask: true}
+- name: yes
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: 'yes', ask: true}
+- name: repeat that
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: repeat that, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- name: lapses instead
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: lapses instead, tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.1}]}}
+- name: also lapses
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: also lapses, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}, {assumption: lapse, multiply_by: 1.1}]}}
+- name: make lapses 20%
+  turns:
+    - {say: deaths up 10%, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+    - {say: make lapses 20%, ask: true, wrong: {changes: [{assumption: lapse, multiply_by: 1.2}]}}
+- {say: how does the reserve move over the term, tool: show_series, with: {measure: reserve}}
+- {say: how does the reserve move over time, tool: show_series, with: {measure: reserve}}

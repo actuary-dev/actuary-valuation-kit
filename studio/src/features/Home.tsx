@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, ArrowUp, BarChart3, Download, FileInput, FolderOpen, GitCompare, Loader2, Play, Sparkles, type LucideIcon } from "lucide-react";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useAssistantStatus } from "@/api/assistant";
 import { exportRun, useCatalog, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import type { RunMeta } from "@/api/types";
@@ -58,6 +58,12 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   const online = useConnection((s) => s.state === "online");
   const review = useReview((s) => s.show);
   const [text, setText] = useState("");
+  // A half-typed question is not judged: only what was sent, or what stands after a pause.
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    const pause = setTimeout(() => setSettled(text), 1500);
+    return () => clearTimeout(pause);
+  }, [text]);
   const box = useRef<HTMLTextAreaElement>(null);
   const answers = !!status?.available;
   // The run file in the header answers first, else the one with the latest valuation date.
@@ -68,7 +74,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   // A connected model reads any sentence. Without one, the questions the sentence fits are shown.
   const fits = matching(live ? "" : text, questions);
   const shown = answers && !fits.length ? matching("", questions) : fits;
-  const lost = !answers && !!text.trim() && !shown.length;
+  const lost = !answers && !!text.trim() && settled === text && !shown.length;
 
   const put = (question: string) => {
     if (!question.trim()) return box.current?.focus();
@@ -106,6 +112,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   };
   const excel = useMutation({ mutationFn: ({ run, name }: { run: string; name: string }) => exportRun(run, name) });
   const submit = () => {
+    setSettled(text);
     const asked = questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase() && !(answers && q.talk)) ?? (answers && (live || fits[0]?.talk || !fits[0]?.asked?.test(text)) ? undefined : fits[0]);
     if (asked) void choose(asked);
     else if (answers) put(text);

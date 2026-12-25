@@ -591,7 +591,13 @@ class Toolbox(Checker):
         if a.run != b.run:
             named = f'from "{a.label}" to "{b.label}"'
         else:
-            named = f'from "{b.label}"' + ("" if alone else ", before and after its changes")
+            named = f'from "{b.label}"' + (
+                ""
+                if alone
+                else ", each change on its own"
+                if separate
+                else ", before and after its changes"
+            )
         who = "It holds no policy numbers."
         if args.policies and not alone:
             pair = PoliciesArgs(measure=lead.name, count=args.policies)

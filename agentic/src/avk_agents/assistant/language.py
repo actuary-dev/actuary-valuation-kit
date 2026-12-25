@@ -435,9 +435,8 @@ LOOK = (
     r"|is|are)\b"
 )
 CUES: tuple[tuple[str, int, str, str], ...] = (
-    ("builds", SURE, "", r"\b(?:build|create|design|make|add|write)\b.*\b(?:new|own"
-     r"|a) .*\bproduct\b"
-     r"|\b(?:build|create|design|make|add)\b.*\bproduct\b"),
+    ("builds", SURE, "", r"\b(?:build|create|design|make|add)\b.*\bproduct\b"
+     r"|\bwrite\b.*\b(?:new|own|a) .*\bproduct\b"),
     ("import", SURE, "", r"\b(?:import|upload|load|bring in)\b.*\b(?:policies|data|file|list"
      r"|extract)\b"
      r"|\buse\b.*\b(?:my|our) .*\b(?:policies|data|file|list|extract)\b"),
@@ -512,7 +511,8 @@ CUES: tuple[tuple[str, int, str, str], ...] = (
      r"|\bwhat's different\b"),
     ("explain_parameters", SURE, "", r"\bparameters?\b"),
     ("explain_term", SURE, "", r"\bmean(?:s|ing)?\b|\bdefin(?:e|ition)|\bstands? for\b"),
-    ("describe_product", SURE, "", r"\bwhat is this product\b|\babout this product\b"
+    ("describe_product", SURE, "", r"\bwhat is this product\b"
+     r"|\b(?:about|explain|describe) this product\b"
      r"|\b(?:which|what) (?:\w+ )?(?:assumptions?|inputs?|basis) (?:went|go|goes|are used"
      r"|were used|was used|does|do|did"
      r"|have been|is used|feed)\b|\bhow (?:does|do) (?:this|the|it"
@@ -695,7 +695,8 @@ def _filled(tool: str, said: str, products: Mapping[str, Json]) -> Ask | None:
         match = re.search(
             r"^(?:what (?:is|are|does|do)|what's|define|explain|(?:the )?meaning of|tell me about"
             r"|describe)"
-            r"(?: an?| the)? [\"']?(.+?)[\"']?(?: means?| stands? for| product)?$",
+            r"(?: an?| the)? [\"']?(.+?)[\"']?(?: means?| stands? for| product)?"
+            r"(?: in (?:simple|plain) (?:terms|words|english))?$",
             said,
         )
         # "what does this product promise the customer" is a question, not a term
