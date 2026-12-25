@@ -6,7 +6,7 @@ and writing. For runs with many scenario paths, see [Performance](performance.md
 
 ## Measured
 
-| Run | Before | This version | With the vector kernel |
+| Run | Before | Step 1 | This version |
 |---|---:|---:|---:|
 | TERM, 100,000 policies, valuation | 4.34 s | 2.68 s | 0.57 s |
 | UNIT_LINKED, 1,000 policies, valuation | 4.19 s | 1.80 s | 0.54 s |
@@ -20,13 +20,15 @@ and writing. For runs with many scenario paths, see [Performance](performance.md
 
 The first run on a computer also compiles the product's kernel:
 
-| First run, empty kernel cache | Before | This version | With the vector kernel |
+| First run, empty kernel cache | Before | Step 1 | This version |
 |---|---:|---:|---:|
 | TERM, 1,000 policies, valuation | 12.96 s | 12.36 s | 0.88 s |
 | UNIT_LINKED, 1,000 policies, valuation | 117.34 s | 120.78 s | 5.78 s |
 
-- *Before* is commit `37376d7`. *With the vector kernel* adds a projection that computes eight
-  policies at once. It is not part of this version yet.
+- *Before* is commit `37376d7`. *Step 1* reads, checks, measures and writes faster. *This version* also
+  computes eight policies at once, with the vector instructions of the processor (the vector kernel).
+- The figures were measured on 25 December 2026, just before the vector kernel was merged. They hold for
+  the computer below. The vector kernel has never been run on a Mac.
 - Each figure is the best of six runs: two processes for each version, taken in turn, with four
   runs each, of which the first does not count. The first-run figures are one run each.
 - All versions wrote the same bytes in every file of every run.

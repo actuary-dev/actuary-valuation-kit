@@ -10,7 +10,8 @@ follow [CONTRIBUTING](../CONTRIBUTING.md). Use invented data only.
 
 *For anyone with a Mac that has an Apple chip (M1 or later).*
 
-Nobody has tried AVK on macOS yet, and the checks do not run on it.
+Nobody has tried AVK on macOS yet, and the checks do not run on it. Its engine makes machine code for
+the processor it finds, and has not met an Apple chip yet.
 
 - **Where:** [getting started](getting-started.md), in an empty folder.
 - **What:** note the times, the macOS version, the chip, and every step that is unclear or fails.

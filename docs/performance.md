@@ -158,8 +158,9 @@ projection is timed inside the run:
 | TERM, 100,000 policies | 3.11 s | 0.51 s | 6.1 | 3.74 s | 1.13 s | 3.3 |
 | UNIT_LINKED, 1,000 policies | 1.58 s | 0.24 s | 6.5 | 3.78 s | 2.37 s | 1.6 |
 
-Checking the inputs now takes longer than projecting them in the two smaller runs. It did not
-change: 0.37 s for TERM and 1.6 s for UNIT_LINKED.
+Checking the inputs took longer than projecting them in the two smaller runs: 0.37 s for TERM and
+1.6 s for UNIT_LINKED, before and after. That step has become faster since, so whole runs now take less
+than in this table: see [run times](run-times.md).
 
 The first run, with an empty kernel cache:
 
