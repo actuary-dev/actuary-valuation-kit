@@ -12,6 +12,7 @@ assured once, then has its base premium waived while it lives, until the rider e
 import csv
 from dataclasses import dataclass
 from datetime import date
+from functools import cached_property
 from pathlib import Path
 
 MORBIDITY = {
@@ -26,13 +27,22 @@ def _rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-Rates = dict[tuple[int, str], float]
+class Rates(dict[tuple[int, str], float]):
+    """Rates by age or year and column."""
+
+    @cached_property
+    def ends(self) -> dict[str, tuple[int, int]]:
+        """Each column's first and last row."""
+        rows: dict[str, list[int]] = {}
+        for number, name in self:
+            rows.setdefault(name, []).append(number)
+        return {name: (min(numbers), max(numbers)) for name, numbers in rows.items()}
 
 
 def _lookup(table: Rates, row: int, column: str) -> float:
     """A rate by age or year; the first and last rows also serve what lies outside."""
-    numbers = [number for number, name in table if name == column]
-    return table[(min(max(row, min(numbers)), max(numbers)), column)]
+    first, last = table.ends[column]
+    return table[(min(max(row, first), last), column)]
 
 
 def _monthly(annual: float) -> float:
@@ -57,7 +67,7 @@ class Basis:
     def read(cls, folder: Path, code: str) -> "Basis":
         def table(name: str, row: str, column: str) -> Rates:
             rows = _rows(folder / f"{name}.csv")
-            return {(int(r[row]), r[column]): float(r["value"]) for r in rows}
+            return Rates({(int(r[row]), r[column]): float(r["value"]) for r in rows})
 
         expenses = _rows(folder / "expenses_rider.csv")
         initial: dict[str, list[float]] = {}
