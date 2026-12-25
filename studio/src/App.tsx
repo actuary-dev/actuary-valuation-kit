@@ -1,10 +1,11 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useRef, type ComponentType } from "react";
+import { Suspense, useEffect, useRef, type ComponentType } from "react";
 import { ConfirmHost } from "@/components/confirm";
 import { HomeScreen } from "@/features/Home";
 import { DOCKED, useMedia } from "@/hooks/useMedia";
 import { Guide } from "@/shell/Guide";
+import { Fence, late } from "@/shell/late";
 import { titleOf, useScreen, type ScreenId } from "@/shell/router";
 import { Locked, SessionBar, useDraftSync } from "@/shell/SessionBar";
 import { Sidebar, TopBar } from "@/shell/Shell";
@@ -30,10 +31,10 @@ const LOAD = {
 
 const SCREENS = {
   home: HomeScreen,
-  ...Object.fromEntries(Object.entries(LOAD).map(([id, load]) => [id, lazy(() => load().then((screen) => ({ default: screen })))])),
+  ...Object.fromEntries(Object.entries(LOAD).map(([id, load]) => [id, late<object>(load)])),
 } as unknown as Record<ScreenId, ComponentType>;
-const loadPanel = () => import("@/assistant/Panel").then((m) => ({ default: m.AssistantPanel }));
-const Panel = lazy(loadPanel);
+const loadPanel = () => import("@/assistant/Panel").then((m) => m.AssistantPanel);
+const Panel = late(loadPanel);
 
 function useFetchAhead() {
   useEffect(() => {
@@ -104,16 +105,20 @@ export function App() {
           <main ref={page} tabIndex={-1} aria-label={titleOf(screen)} className="focus:outline-none paper scroll-thin min-h-0 flex-1 overflow-auto p-3 md:p-4 lg:p-6">
             <Guide />
             <div key={screen} className="rise @container/main mx-auto max-w-[1680px]">
-              <Suspense fallback={<div className="h-28 animate-pulse rounded-2xl bg-surface/70" aria-busy="true" />}>
-                <Screen />
-              </Suspense>
+              <Fence what={titleOf(screen)}>
+                <Suspense fallback={<div className="h-28 animate-pulse rounded-2xl bg-surface/70" aria-busy="true" />}>
+                  <Screen />
+                </Suspense>
+              </Fence>
             </div>
           </main>
         </div>
         {asking && (
-          <Suspense fallback={null}>
-            <Panel docked={docked} />
-          </Suspense>
+          <Fence what="The assistant">
+            <Suspense fallback={null}>
+              <Panel docked={docked} />
+            </Suspense>
+          </Fence>
         )}
       </div>
       <ConfirmHost />
