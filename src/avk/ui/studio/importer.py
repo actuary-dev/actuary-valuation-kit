@@ -87,6 +87,7 @@ class Use(Body):
     workspace: str
     run_file: str
     allow_demo_basis: bool = False
+    allow_other_date: bool = False
 
 
 def _inside(folder: Path, name: str) -> Path:
@@ -355,6 +356,8 @@ def router(store: Store) -> APIRouter:
             if choice is None and body.mapping != "":
                 choice = next((entry for entry in entries if _fit(entry[1], source)), None)
             reused = choice[0]["id"] if choice else None
+            books = [w for w in store.workspaces() if w.origin == "import"]
+            follows = next((w.id for w in reversed(books) if choice and w.name == choice[1].name), None)
             if choice:
                 mapping = choice[1].model_copy(
                     update={
@@ -374,6 +377,7 @@ def router(store: Store) -> APIRouter:
                 state,
                 mapping,
                 reused=reused,
+                follows=follows,
                 questions=asdict_questions(questions),
                 source={
                     "rows": source.physical_rows,
@@ -521,9 +525,13 @@ def router(store: Store) -> APIRouter:
             basis_file = base_path(store, Setup(workspace=body.workspace, run_file=body.run_file))
             bundle = _inside(book, "import")
             target = _inside(book, "valuation.json")
-            api.use_import(bundle, basis_file, target, body.allow_demo_basis)
+            api.use_import(
+                bundle, basis_file, target, body.allow_demo_basis, body.allow_other_date
+            )
             try:
-                workspace = store.add_workspace(state["mapping"]["name"], book, origin="import")
+                workspace = store.add_workspace(
+                    state["mapping"]["name"], book, "import", state.get("follows") or ""
+                )
                 result = {"workspace": workspace.id, "run_file": target.name}
                 state.update(linked=result, basis=basis)
                 write_json(_state_path(folder), state)

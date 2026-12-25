@@ -1,7 +1,7 @@
 import { ArrowLeftRight, GitCompare } from "lucide-react";
 import { useState } from "react";
-import { useMovers, useOutput, usePair, useRun, useRuns, useSeries } from "@/api/client";
-import type { Headline, PairCheck, PolicyComparison, RunDetail, RunMeta } from "@/api/types";
+import { useMovers, useOutput, usePair, useRun, useRuns, useSeries, useWorkspaces } from "@/api/client";
+import type { Headline, PairCheck, PolicyComparison, RunDetail, RunMeta, Workspace } from "@/api/types";
 import { LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Empty, InfoTip, NoRun, Notice, Num, PageHeader, Select, Spinner, Unread } from "@/components/ui";
 import { Effects } from "@/components/Movement";
@@ -14,9 +14,10 @@ import { useStudio } from "@/store/studio";
 export function CompareScreen() {
   const { compare, setCompare, workspace } = useStudio();
   const runs = useRuns();
+  const books = useWorkspaces();
   const done = (runs.data?.runs ?? []).filter((r) => r.status === "completed");
   // Nothing chosen yet: the newest run of this book that has one of the same kind before it.
-  const [a, b] = compare[0] || compare[1] ? compare : latestPair(done.filter((r) => !workspace || r.workspace === workspace));
+  const [a, b] = compare[0] || compare[1] ? compare : latestPair(done.filter((r) => !workspace || r.workspace === workspace), done, books.data?.workspaces);
   const options: [string, string][] = [["", runs.isSuccess && !done.length ? "No completed run yet" : "Choose a run"], ...done.map((r): [string, string] => [r.id, `${r.label} · ${runTypeLabel(r.run_type)} · ${fmtTime(r.created)}`])];
   const left = useRun(a);
   const right = useRun(b);
@@ -54,9 +55,9 @@ export function CompareScreen() {
   );
 }
 
-function latestPair(runs: RunMeta[]): [string | null, string | null] {
+function latestPair(runs: RunMeta[], all: RunMeta[], books?: Workspace[]): [string | null, string | null] {
   for (const run of [...runs].sort((x, y) => y.created.localeCompare(x.created))) {
-    const before = runBefore(run, runs);
+    const before = runBefore(run, all, books);
     if (before) return [before.id, run.id];
   }
   return [null, null];

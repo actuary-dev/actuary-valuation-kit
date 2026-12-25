@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImportSession, Preview, Product, Question } from "@/api/onboarding";
 import { useStudio } from "@/store/studio";
-import { checksTie, ImportScreen, totalsRows } from "./Import";
+import { checksTie, ImportScreen, monthAfter, totalsRows } from "./Import";
 import { distinctValues, settled } from "./ImportColumns";
 
 const field = {
@@ -213,7 +213,7 @@ describe("Import policies", () => {
       if (init?.method === "POST" && path.startsWith("/api/import")) {
         sent.push(path.split("/").pop()!);
         if (path.endsWith("/write")) return { ...sound, written: { policy_file: "policies.parquet", fingerprint: "abc" } };
-        expect(JSON.parse(String(init.body))).toEqual({ workspace: "demo", run_file: "basis.json", allow_demo_basis: true });
+        expect(JSON.parse(String(init.body))).toEqual({ workspace: "demo", run_file: "basis.json", allow_demo_basis: true, allow_other_date: false });
         return { workspace: "imported", run_file: "valuation.json" };
       }
       return respond(path, sound);
@@ -240,6 +240,24 @@ describe("Import policies", () => {
     await render();
     await until(() => expect(host.textContent).toContain("These assumptions are for 31 Dec 2025"));
     expect(button("Value these policies").disabled).toBe(true);
+  });
+
+  it("goes on from last month: its assumptions, the next month end and the comparison", async () => {
+    const used: unknown[] = [];
+    fetchMock((path, init) => {
+      if (path === "/api/workspaces") return { workspaces: [{ id: "december", name: "December list", origin: "import", folder: "", created: "", note: "" }] };
+      if (path === "/api/runs") return { runs: [{ id: "r1", workspace: "december", status: "completed", run_type: "Valuation", valuation_date: "2025-12-31", products: ["TERM"], created: "2026-01-05" }] };
+      if (path.endsWith("/use")) { used.push(JSON.parse(String(init?.body))); throw new Error("enough"); }
+      return respond(path, { ...checked, follows: "december", written: { policy_file: "p", fingerprint: "f" }, preview: { ...preview, controls: [] }, check: { valuation_date: "2026-01-31", controls: [] } });
+    });
+    await render();
+    await until(() => expect(host.querySelectorAll("input[type=checkbox]")).toHaveLength(2));
+    expect(button("Value and compare with 31 Dec 2025").disabled).toBe(true);
+    for (const box of host.querySelectorAll<HTMLInputElement>("input[type=checkbox]")) await click(box);
+    await until(() => expect(button("Value and compare with 31 Dec 2025").disabled).toBe(false));
+    await click(button("Value and compare with 31 Dec 2025"));
+    await until(() => expect(used).toMatchObject([{ allow_other_date: true, allow_demo_basis: true }]));
+    expect(["2025-12-31", "2026-01-31", "2026-02-28", "2026-03-15"].map(monthAfter)).toEqual(["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-15"]);
   });
 
   it("starts a new import when the last one is no longer there", async () => {

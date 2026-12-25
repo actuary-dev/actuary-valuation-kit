@@ -216,6 +216,16 @@ def test_import_and_reuse(tmp_path, monkeypatch):
     next_book = ok(
         http.post(url + "/write", json={**next_month, "accept_rejected": "Blank footer"})
     )
+    # The next list goes on from the book before it, and can take over its assumptions.
+    assert reused["follows"] == linked["workspace"]
+    use = {**linked, "allow_demo_basis": True}
+    late = http.post(url + "/use", json=use)
+    assert late.status_code == 422 and "valuation date" in late.text
+    following = ok(http.post(url + "/use", json={**use, "allow_other_date": True}))
+    after = store.workspace(following["workspace"])
+    assert after.follows == linked["workspace"]
+    values = json.loads((after.path() / following["run_file"]).read_text(encoding="utf-8"))
+    assert values["Valuation_Date"] == next_month["valuation_date"]
     assert http.delete(url).is_success
     assert original.read_text(encoding="utf-8") == EXTRACT
     assert Path(next_book["written"]["policy_file"]).is_file()

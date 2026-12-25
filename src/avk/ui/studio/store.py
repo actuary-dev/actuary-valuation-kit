@@ -124,8 +124,9 @@ class Workspace:
     name: str
     folder: str
     created: str
-    origin: str = "linked"  # linked, or demo:<PRODUCT>
+    origin: str = "linked"  # linked, import, or demo:<PRODUCT>
     note: str = ""
+    follows: str = ""  # the book of the import whose columns this one reused, such as last month's
 
     def path(self) -> Path:
         return Path(self.folder)
@@ -196,7 +197,9 @@ class Store:
                 return workspace
         raise KeyError(f"This workspace is no longer linked: {workspace_id}")
 
-    def add_workspace(self, name: str, folder: Path, origin: str = "linked") -> Workspace:
+    def add_workspace(
+        self, name: str, folder: Path, origin: str = "linked", follows: str = ""
+    ) -> Workspace:
         folder = folder.resolve()
         if not folder.is_dir():
             raise ValueError(f"There is no folder at {folder}.")
@@ -217,7 +220,9 @@ class Store:
                 workspace_id, number = base, 2
                 while workspace_id in taken:
                     workspace_id, number = f"{base}-{number}", number + 1
-            workspace = Workspace(workspace_id, name, str(folder), now(), origin)
+            workspace = Workspace(
+                workspace_id, name, str(folder), now(), origin, follows=follows
+            )
             self._save([*items, workspace], removed)
             return workspace
 

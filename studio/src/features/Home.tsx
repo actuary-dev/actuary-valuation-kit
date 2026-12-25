@@ -48,6 +48,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   const { workspace, runFile, openRun, setOpenRun, setCompare, setPart, setAuditRun, setAuditPolicy } = useStudio();
   const catalog = useCatalog();
   const files = useRunFiles(workspace);
+  const books = useWorkspaces();
   const status = useAssistantStatus();
   const assistant = useAssistant();
   const quick = useQuickRun();
@@ -61,7 +62,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   const list = [...(files.data?.run_files ?? [])].sort((a, b) => Number(b.file === runFile) - Number(a.file === runFile) || (b.valuation_date ?? "").localeCompare(a.valuation_date ?? ""));
   const shocks = [...new Set(list.flatMap((f) => f.products).flatMap((code) => catalog.data?.[code]?.supported_shocks ?? []))];
   const live = answers && status.mode !== "offline";
-  const questions = questionsFor(list, runs, workspace, shocks, text, openRun);
+  const questions = questionsFor(list, runs, workspace, shocks, text, openRun, books.data?.workspaces);
   // A connected model reads any sentence. Without one, the questions the sentence fits are shown.
   const fits = matching(live ? "" : text, questions);
   const shown = answers && !fits.length ? matching("", questions) : fits;

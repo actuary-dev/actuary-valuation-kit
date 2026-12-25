@@ -2,27 +2,30 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, TrendingDown, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { useAssistantStatus } from "@/api/assistant";
-import { useCatalog, useOutput, usePair, useRun, useRuns } from "@/api/client";
-import type { Change, Headline, OutputFile, RunDetail, RunMeta } from "@/api/types";
+import { useCatalog, useOutput, usePair, useRun, useRuns, useWorkspaces } from "@/api/client";
+import type { Change, Headline, OutputFile, RunDetail, RunMeta, Workspace } from "@/api/types";
 import { Effects, Waterfall } from "@/components/Movement";
 import { Skeleton, Stat } from "@/components/ui";
 import { useReview } from "@/features/RunReview";
 import { TraceButton } from "@/features/Trace";
 import { cn, exact, fmtCell, fmtCompact, fmtDate, fmtPct, fmtStep, fmtTime } from "@/lib/format";
 import { caseLabel, columnLabel, productLabel, prose, readable, variableHint } from "@/lib/labels";
-import { whatIf } from "@/lib/questions";
+import { monthsOf, whatIf } from "@/lib/questions";
 import { leadMeasure, signText, statisticLabel } from "@/lib/reporting";
 import { navigate } from "@/shell/router";
 import { useAssistant } from "@/store/assistant";
 import { useQuickRun } from "@/store/quickRun";
 import { useStudio } from "@/store/studio";
 
-/** The finished run of the same kind before this one: of the same run file where there is one. */
-export function runBefore(run: RunMeta, runs: RunMeta[]): RunMeta | undefined {
+/** The finished run of the same kind before this one: of the same run file where there is one,
+ *  and for the first run of an imported list the one of the month before. */
+export function runBefore(run: RunMeta, runs: RunMeta[], books: Workspace[] = []): RunMeta | undefined {
   const earlier = runs
-    .filter((r) => r.id !== run.id && r.status === "completed" && r.workspace === run.workspace && r.run_type === run.run_type && r.created < run.created)
+    .filter((r) => r.id !== run.id && r.status === "completed" && r.run_type === run.run_type && r.created < run.created)
     .sort((a, b) => b.created.localeCompare(a.created));
-  return earlier.find((r) => r.run_file === run.run_file) ?? earlier[0];
+  const own = earlier.filter((r) => r.workspace === run.workspace);
+  return own.find((r) => r.run_file === run.run_file) ?? own[0]
+    ?? monthsOf(run.workspace, books).map((id) => earlier.find((r) => r.workspace === id && r.valuation_date <= run.valuation_date)).find(Boolean);
 }
 
 /** A later valuation date moves every figure: policies age, start and end in between. */
@@ -75,7 +78,8 @@ export function Answer({ detail, items: every }: { detail: RunDetail; items: Hea
   const outputs = new Map((catalog.data?.[base.product]?.outputs ?? []).map((o) => [o.name, o]));
   const hint = (name: string) => [columnLabel(name), prose(outputs.get(name)?.definition), variableHint(name)].filter(Boolean).join("\n");
   const target = (measure: string) => ({ run: run.id, product: base.product, case: base.case, paths: base.scenarios, measure, step: base.step });
-  const before = runBefore(run, runs.data?.runs ?? []);
+  const books = useWorkspaces();
+  const before = runBefore(run, runs.data?.runs ?? [], books.data?.workspaces);
   if (!lead) return null;
   const who = run.products.length === 1 && run.policies ? `${run.policies.toLocaleString("en-GB")} ${productLabel(base.product)} policies` : productLabel(base.product);
   const amount = base.values[lead];

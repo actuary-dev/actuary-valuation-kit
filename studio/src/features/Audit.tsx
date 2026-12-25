@@ -92,13 +92,10 @@ function AuditBody({ detail }: { detail: RunDetail }) {
     setPicked(Array.from(next).slice(0, LIMIT));
   };
 
-  // The check of a written workbook needs two policies or more.
-  const beside = mode === "pick" && picked.length === 1 ? Array.from(valued).filter((p) => p !== picked[0]).slice(0, 1) : [];
-
   const generate = useMutation({
     mutationFn: () =>
       post<AuditRecord>(`/api/runs/${detail.run.id}/audit`, {
-        policies: mode === "pick" ? [...picked, ...beside] : [],
+        policies: mode === "pick" ? picked : [],
         first: mode === "first" ? first : null,
         product,
         scenario: scenario || null,
@@ -127,12 +124,11 @@ function AuditBody({ detail }: { detail: RunDetail }) {
               </Field>
             )}
             <p className="type-small text-text-2">
-              {mode === "first" ? `The first ${first ?? "few"} policies of the run. ` : picked.length ? `${picked.slice(0, 3).join(", ")}${picked.length > 3 ? ` and ${picked.length - 3} more` : ""}. ` : "Choose policies in the table. "}
-              {beside.length > 0 && `${beside[0]} is added, because the check needs two policies. `}
+              {mode === "first" ? `The first ${first === 1 ? "policy" : `${first ?? "few"} policies`} of the run. ` : picked.length ? `${picked.slice(0, 3).join(", ")}${picked.length > 3 ? ` and ${picked.length - 3} more` : ""}. ` : "Choose policies in the table. "}
               Every formula is checked against AVK. This can take a minute.
             </p>
             {generate.error && <Notice tone="error">{(generate.error as Error).message}</Notice>}
-            <Button variant="primary" className="self-start" icon={<FileSpreadsheet size={15} />} busy={generate.isPending} disabled={mode === "pick" ? !picked.length || (picked.length === 1 && all.isPending) : !first} onClick={() => generate.mutate()}>
+            <Button variant="primary" className="self-start" icon={<FileSpreadsheet size={15} />} busy={generate.isPending} disabled={mode === "pick" ? !picked.length : !first} onClick={() => generate.mutate()}>
               Make the workbook
             </Button>
             <details>
@@ -175,8 +171,8 @@ function AuditBody({ detail }: { detail: RunDetail }) {
         >
           {mode === "first" ? (
             <div className="flex items-end gap-3 p-4">
-              <Field label="How many, from the start of the run" hint={`2 to ${LIMIT}`}>
-                <NumberInput value={first} step={1} min={2} max={LIMIT} onChange={(v) => setFirst(v === null ? null : Math.min(LIMIT, Math.max(2, Math.round(v))))} />
+              <Field label="How many, from the start of the run" hint={`1 to ${LIMIT}`}>
+                <NumberInput value={first} step={1} min={1} max={LIMIT} onChange={(v) => setFirst(v === null ? null : Math.min(LIMIT, Math.max(1, Math.round(v))))} />
               </Field>
             </div>
           ) : (

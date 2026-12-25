@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check as Tick, FileUp } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError } from "@/api/client";
+import { ApiError, useRuns, useWorkspaces } from "@/api/client";
 import {
   onboarding, ReaderError, type Basis, type BasisItem, type Check, type Finding,
   type ImportSession, type Linked, type Preview, type Product,
@@ -279,6 +279,13 @@ function ReviewDetails({ session, preview }: { session: ImportSession; preview: 
   </>;
 }
 
+/** The same day a month on; the end of a month goes to the end of the next. */
+export function monthAfter(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  const last = (m: number) => new Date(Date.UTC(year, m, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, date === last(month) ? last(month + 1) : Math.min(date, last(month + 1)))).toISOString().slice(0, 10);
+}
+
 /** Values the policies: the date and assumptions, the check of the rows, then the run. */
 function ValueStep({ session, product, run, save, error, busy }: {
   session: ImportSession; product: Product; run: Task; save: (data: ImportSession) => void; error: unknown; busy: boolean;
@@ -300,9 +307,17 @@ function ValueStep({ session, product, run, save, error, busy }: {
   const review = useReview((state) => state.show);
   // The plain valuation of the open book is taken, else the newest one; the list offers the others.
   const plain = sets.filter((item) => item.run_type === "Valuation" && !item.cases);
-  const picked = chosen === undefined ? plain.find((item) => item.workspace === studio.workspace) ?? plain.at(-1) ?? (sets.length === 1 ? sets[0] : undefined) : sets.find((item) => nameOf(item) === chosen);
-  const date = typed ?? picked?.valuation_date ?? "";
+  // Next month's list goes on from last month's book: its assumptions, and its result to compare with.
+  const books = useWorkspaces();
+  const runs = useRuns();
+  const last = books.data?.workspaces.find((book) => book.id === session.follows);
+  const lastRun = last && runs.data?.runs.find((item) => item.workspace === last.id && item.status === "completed" && item.run_type === "Valuation");
+  const picked = chosen === undefined ? plain.find((item) => item.workspace === last?.id) ?? plain.find((item) => item.workspace === studio.workspace) ?? plain.at(-1) ?? (sets.length === 1 ? sets[0] : undefined) : sets.find((item) => nameOf(item) === chosen);
+  const lastDate = lastRun?.valuation_date ?? plain.find((item) => item.workspace === last?.id)?.valuation_date;
+  const date = typed ?? (lastDate ? "" : picked?.valuation_date) ?? "";
   const other = !!picked && !!date && picked.valuation_date !== date;
+  const [carried, carry] = useState(""); // the assumptions and the date they are also used for
+  const asked = picked ? `${nameOf(picked)} ${date}` : "";
   const basis = useQuery({ queryKey: ["import-basis", picked?.workspace, picked?.file, product.product],
     queryFn: () => onboarding.basis(picked!.workspace, picked!.file, product.product), enabled: !!picked, retry: false });
   const items = basis.data?.items ?? [];
@@ -326,7 +341,7 @@ function ValueStep({ session, product, run, save, error, busy }: {
       if (session.linked) return finish(session.linked);
       if (!preview) return save(await onboarding.preview(session.id, check));
       await write();
-      await finish(await onboarding.use(session.id, picked!.workspace, picked!.file, accepted));
+      await finish(await onboarding.use(session.id, picked!.workspace, picked!.file, accepted, other));
     });
   };
   const finish = async (linked: Linked) => {
@@ -358,14 +373,20 @@ function ValueStep({ session, product, run, save, error, busy }: {
         </Field>
         <Field label="Valuation date">
           <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} required disabled={written} />
+          {lastDate && !date && !written && <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <Button type="button" size="sm" onClick={() => setDate(monthAfter(lastDate))}>{fmtDate(monthAfter(lastDate))}</Button>
+            <Button type="button" size="sm" onClick={() => setDate(lastDate)}>{fmtDate(lastDate)} again</Button>
+          </span>}
         </Field>
       </div>
       <div className="mt-3 space-y-3" aria-live="polite">
         {bases.error && <Unread what="The assumptions" error={bases.error} retry={bases.refetch} busy={bases.isFetching} />}
         {bases.data && !sets.length && <Notice>No linked folder has assumptions for {product.label}. Link one from Books, or take invented ones for a first look.
           <Button type="button" size="sm" className="mt-2 block" onClick={() => void invent()}>Use invented assumptions</Button></Notice>}
-        {other && <Notice tone="warn">These assumptions are for {fmtDate(picked!.valuation_date!)}, and a book is valued with assumptions of its own date. {written ? "Choose assumptions for the date of the policies." : <>
-          Choose another set, <button type="button" className="underline" onClick={() => navigate("workspace")}>link the book that holds one</button>, or <button type="button" className="underline" onClick={() => setDate(picked!.valuation_date!)}>value at {fmtDate(picked!.valuation_date!)}</button>.</>}</Notice>}
+        {other && <Notice tone="warn">These assumptions are for {fmtDate(picked!.valuation_date!)}, and your policies are valued on {fmtDate(date)}. {!written && <>
+          Choose another set, <button type="button" className="underline" onClick={() => navigate("workspace")}>link the book that holds one</button>, or <button type="button" className="underline" onClick={() => setDate(picked!.valuation_date!)}>value at {fmtDate(picked!.valuation_date!)}</button>, or keep them.</>}
+          <label className="mt-2 flex items-start gap-2 text-text"><input type="checkbox" className="mt-1 accent-accent" checked={carried === asked} onChange={(event) => carry(event.target.checked ? asked : "")} />
+            Use the assumptions of {fmtDate(picked!.valuation_date!)} unchanged, interest rates included</label></Notice>}
         {basis.error && <Unread what="The assumptions" error={basis.error} retry={basis.refetch} busy={basis.isFetching} />}
         {items.length > 0 && <details><summary>The {items.length} tables these assumptions hold</summary><div className="mt-2"><BasisChecklist items={items} /></div></details>}
       </div>
@@ -399,8 +420,8 @@ function ValueStep({ session, product, run, save, error, busy }: {
     </label>}
     <Problem error={error} />
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="primary" busy={busy} disabled={!session.linked && (!date || (!!preview && (!ready || !picked || other || !items.length || (demonstration && !accepted))))}>
-        {preview && busy ? "Saving, checking and starting" : session.linked || preview ? "Value these policies" : "Check the policies"}
+      <Button variant="primary" busy={busy} disabled={!session.linked && (!date || (!!preview && (!ready || !picked || (other && carried !== asked) || !items.length || (demonstration && !accepted))))}>
+        {preview && busy ? "Saving, checking and starting" : session.linked || preview ? lastRun ? `Value and compare with ${fmtDate(lastRun.valuation_date)}` : "Value these policies" : "Check the policies"}
       </Button>
       {preview && !written && <Button type="button" disabled={!ready || busy} onClick={() => void run(async () => void (await write()))}>Only save the policies</Button>}
       {preview && ready && !picked && <span className="type-small text-text-2">Choose the assumptions first.</span>}
