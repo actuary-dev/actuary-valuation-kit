@@ -317,6 +317,10 @@ starts nothing. The parser was adjusted to the requests in `requests.yaml`, `var
 wrong. The three showed another screen than the one meant, and none proposed a wrong change. Their
 causes are corrected since, so a new score needs new requests.
 
+`guards.yaml` holds a sentence for each reading rule that the other sets do not need, such as "deaths
+up 10% for older customers", which must be asked about. It was written with the answers in view, so
+its score is not a measure of quality.
+
 Conversations are scored turn by turn, and a wrong proposal counts double. The ten in
 `newtalks.yaml` were written after the code was finished and scored once: 23 of 38 turns right, 13
 asked back and 2 wrong, one of them a proposal. Their causes are corrected too. The fifteen in

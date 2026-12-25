@@ -9,6 +9,7 @@ import pytest
 
 from avk_agents.assistant import scoring
 from avk_agents.assistant.hearing import hear
+from avk_agents.assistant.parts import check
 from avk_agents.assistant.unused import untold
 from avk_agents.builder.builds import Builds
 from avk_agents.builder.chat import BuildingToolbox
@@ -188,7 +189,7 @@ def test_a_second_change_that_was_not_read_offers_no_half_reading() -> None:
 
 CARELESS = [
     (case["say"], case["wrong"])
-    for name in ("traps.yaml", "unseen.yaml")
+    for name in ("traps.yaml", "unseen.yaml", "guards.yaml")
     for case in scoring.load(scoring.REQUESTS.with_name(name))
     if "wrong" in case and "after" not in case
 ]
@@ -202,6 +203,21 @@ def test_a_careless_proposal_of_a_model_is_never_shown(
     talk, _ = live(studio, tmp_path, [("", [call]), ("", [call])])
     events = talk.say(text)
     assert not of(events, "proposal") and said(events) and of(events, "suggestions")
+
+
+GUARDS = scoring.load(scoring.REQUESTS.with_name("guards.yaml"))
+
+
+def test_every_guarded_sentence_is_heard_as_written() -> None:
+    wrong = {}
+    for case in GUARDS:
+        if why := scoring.verdict(case, *scoring.offline(case, KNOWN)):
+            wrong[case["say"]] = why
+        if case.get("tool") == "propose_run" and "before" not in case:
+            asks = [("propose_run", case.get("with", {}))]
+            if check(case["say"], asks, KNOWN, {})[0]:
+                wrong[case["say"]] = "a model that reads it right is held back"
+    assert wrong == {}
 
 
 NET = {"product": "TERM", "name": "Net premium reserve", "key": "npr", "method": "net premium"}
