@@ -32,7 +32,7 @@ try {
   const main = page.locator("main");
   await main.getByText("Decreasing term").first().click();
   await main.getByRole("button", { name: "Use this product" }).click();
-  await expect(main.getByText("You can choose this product in Run setup")).toBeVisible(long);
+  await expect(main.getByText("You can run this product")).toBeVisible(long);
 
   await page.goto(`${new URL(link).origin}/#/`);
   await page.reload();
