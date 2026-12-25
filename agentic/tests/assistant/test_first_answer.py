@@ -9,7 +9,7 @@ import pytest
 from avk_agents.assistant import scoring
 from avk_agents.assistant.hearing import hear
 
-from .conftest import FakeStudio, Talk, of, said
+from .conftest import TERM, FakeStudio, Json, Talk, of, said
 from .test_conversation import live
 
 
@@ -79,6 +79,35 @@ def test_a_model_that_runs_nothing_there_is_leads_to_the_same_approval(
     (held,) = of(talk.say("Value my policies"), "proposal")
     assert held["title"] == "Value an invented Term book" and empty.started == []
     assert "Here is the first result." in said(talk.decide(held, "approve"))
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Make a demo book of immediate annuity",
+        "Run immediate annuity with 10% fewer deaths",
+        "Value immediate annuity",
+    ],
+)
+def test_a_product_without_an_invented_book_is_not_offered_one(
+    words: str, talk: Talk, empty: FakeStudio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Studio refuses to make it, so an approval would end in an error."""
+    annuity = TERM | {"code": "IMMEDIATE_ANNUITY", "label": "Immediate Annuity"}
+
+    async def products() -> dict[str, Json]:
+        return {"TERM": TERM, "IMMEDIATE_ANNUITY": annuity}
+
+    monkeypatch.setattr(empty, "products", products)
+    events = talk.say(words)
+    assert not of(events, "proposal") and empty.started == []
+    told = said(events)
+    assert told.count("There is no invented book for Immediate Annuity.") == 1
+    assert "open Import policies" in told and "There is one for Term, " in told
+    (offered,) = of(events, "suggestions")
+    assert offered["items"][:2] == ["Import my own policies", "Make a demo book of Term"]
+    (held,) = of(talk.say(offered["items"][1]), "proposal")
+    assert held["title"] == "Value an invented Term book"
 
 
 def test_an_invented_book_says_what_was_understood(talk: Talk, empty: FakeStudio) -> None:

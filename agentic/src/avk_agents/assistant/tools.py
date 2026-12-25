@@ -22,9 +22,9 @@ from . import cards, changes, repeating, steps, understood
 from .cards import Json, NotFound
 from .changes import Change
 from .checking import Checker
-from .comparing import TOGETHER, Point
+from .comparing import TOGETHER, Point, cases
 from .outside import Outside, called, edited, shown_arguments
-from .reading import NoBook, listed
+from .reading import OWN, NoBook, listed
 from .report import Words
 from .specs import (
     SPECS,
@@ -58,6 +58,7 @@ STANDARD = (
 )
 
 
+IN_RATES = re.compile(r"In rates: (.*?)\.(?= [A-Z]|$)")
 VALUED_ONLY = re.compile(r"(\w+) supports the Valuation run type only")
 
 
@@ -83,6 +84,7 @@ class Toolbox(Checker):
         self._checks: dict[str, list[tuple[Session, Json]]] = {}
         self._built_on: set[str] = set()  # runs whose cases build on each other
         self._before: dict[str, str] = {}  # a run with changed tables, and the one without them
+        self._rates: dict[str, str] = {}  # what a run changed, on the book's own rates
         self._walks: dict[str, Json] = {}  # runs that split a change into steps, with their plans
         for path in self.folder.glob("*.json"):
             self._remember(json.loads(path.read_text(encoding="utf-8")))
@@ -125,6 +127,8 @@ class Toolbox(Checker):
         runs = proposal.get("runs") or []
         if runs and (plan["mode"] == "run" or (plan["mode"] == "steps" and plan["in_one_run"])):
             self._built_on.add(runs[-1])
+        if runs and (rates := IN_RATES.search(proposal["summary"])):
+            self._rates[runs[-1]] = rates[1]
         if len(runs) > 1 and plan["mode"] == "run":
             self._before[runs[-1]] = runs[0]
         if plan["mode"] == "steps":
@@ -134,6 +138,9 @@ class Toolbox(Checker):
 
     def before(self, run_id: str) -> str | None:
         return self._before.get(run_id)
+
+    def in_rates(self, run_id: str) -> str:
+        return self._rates.get(run_id, "")
 
     def in_order(self, run_id: str) -> bool:
         return run_id in self._built_on
@@ -292,7 +299,10 @@ class Toolbox(Checker):
             book, run_file, info = await self._book(args, context)
         except NoBook as none:
             result = await self.propose_demo(DemoArgs(product=none.product or "TERM"), context)
-            if args.changes and result.proposal is not None:
+            if result.proposal is None:
+                result.say = f"{none} {result.say}"
+                return result
+            if args.changes:
                 info = await self._product(result.proposal["plan"]["product"])
                 result.proposal["understood"] = understood.invented(
                     info["label"],
@@ -570,8 +580,14 @@ class Toolbox(Checker):
         lead = self._lead(a, b, product, args.measure)
         label = api.product_label(product)
         alone = (a.run, a.case) == (b.run, b.case)
-        subject = lead.label[:1].lower() + lead.label[1:]
-        title = f"{label}: {lead.label}" if alone else f"{label}: change in {subject}"
+        subject = lead.label
+        if subject[1:2].islower():  # not "IFRS 17"
+            subject = subject[:1].lower() + subject[1:]
+        tried = cases(b.detail) if a.run == b.run else []
+        separate = len(tried) > 1 and tried[-1] != TOGETHER and not self.in_order(b.run)
+        what = "" if alone else "sensitivities of " if separate else "change in "
+        day = understood.on_date(b.detail["run"]["valuation_date"])
+        title = f"{label} at {day}: {what}{subject}"
         if a.run != b.run:
             named = f'from "{a.label}" to "{b.label}"'
         else:
@@ -590,7 +606,7 @@ class Toolbox(Checker):
             "run",
             "Write a report" + (f" for {args.audience}" if args.audience else ""),
             f"One to two pages on {subject}, {named}: the answer, "
-            f"{'' if alone else 'the change in steps, '}the policies and assumptions behind it, "
+            f"{'' if alone else 'what changed it, why, '}the policies and assumptions behind it, "
             f"what is open and how to check it. {who} It also makes a review pack of the same "
             "results, so that others can check them.",
             {"mode": "report", "tool": "propose_report", "report": secrets.token_hex(8),
@@ -751,6 +767,14 @@ class Toolbox(Checker):
 
     async def propose_demo(self, args: DemoArgs, context: Context) -> Result:
         info = await self._product(args.product)
+        if info["code"] not in api.demo_products():
+            books = [api.product_label(code) for code in api.demo_products()]
+            return Result(
+                f"There is no invented book for {info['label']}. To value your own policies, open "
+                "Import policies and choose your Excel or CSV list. To see a result first, take an "
+                f"invented book of another product. There is one for {listed(books)}.",
+                buttons=[OWN, *(f"Make a demo book of {name}" for name in books[:1] + books[-1:])],
+            )
         body = {"product": info["code"], "count": args.policies}
         return self._propose(
             "run",

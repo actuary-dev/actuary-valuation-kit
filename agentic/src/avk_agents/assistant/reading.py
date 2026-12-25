@@ -50,6 +50,9 @@ def _some(names: list[str], most: int = 4) -> str:
     return "; ".join(names[:most]) + (f"; and {more} more" if more > 0 else "")
 
 
+OWN = "Import my own policies"  # a button, and a request like any other
+
+
 class NoBook(NotFound):
     """Nothing here can be valued yet, for this product or at all."""
 

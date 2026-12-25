@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from avk import api
 from pydantic import BaseModel, ConfigDict, Field
 
 from .cards import Card, Json
@@ -322,7 +323,8 @@ SPECS: dict[str, Spec] = {
     "propose_demo": (
         DemoArgs,
         "Preparing a demo book",
-        "Make a book of invented policies and value it, for a person who has none. Needs approval.",
+        "Make a book of invented policies and value it, for a person who has none. Needs approval. "
+        f"Only for {', '.join(api.demo_products())}.",
     ),
     "open_screen": (
         ScreenArgs,

@@ -22,6 +22,7 @@ from .llm import ChatModel, HttpModel, ModelError, Reply, Tool
 from .parts import check, missing, undone
 from .prose import LEFT_OUT, Prose, Shown
 from .providers import Connection, Providers
+from .reading import OWN
 from .report import Words
 from .specs import Context, Result, as_tools
 from .studio import Studio, StudioError
@@ -105,7 +106,6 @@ NEXT = {
 }  # fmt: skip
 
 
-OWN = "Import my own policies"
 EMPTY = ("Value 200 invented term policies", OWN, "How does term insurance work?")
 FIRST = ("Value my policies", "Run it with 15% more deaths", "Try the standard sensitivities")
 PLAIN_RUN: Ask = ("propose_run", {})

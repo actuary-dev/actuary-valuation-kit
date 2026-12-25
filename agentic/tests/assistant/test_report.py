@@ -12,6 +12,7 @@ from avk_agents.assistant.comparing import RUN_AVK
 from avk_agents.assistant.llm import ModelError
 from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site
+from avk_agents.assistant.tools import Toolbox
 
 from .conftest import BASE, PROFIT, WORSE, Events, FakeStudio, Json, Talk, of, said
 from .test_conversation import live
@@ -57,11 +58,14 @@ def test_a_change_is_written_up_for_somebody_else(talk: Talk, studio: FakeStudio
             "Main results",
             "The policies behind it",
             "Assumptions and changes",
-            "What is not explained or still open",
+            "Limits and open points",
             "How to check it",
         )
     ]
     assert places == sorted(places)
+    assert "Term at 31 December 2025: change in present value of future profits" in text
+    assert "INR 640,000 at 31 December 2025." in text and "Main results at 31 December 2025" in text
+    assert "-20.0%" in text and "Whether they are right is not judged" in text
     assert "Look here. Do it." in text and "1 of 1 control totals agree" in text
     assert BASE in text and WORSE in text and PROFIT in text and "abc123" in text
     assert not re.search(r"\bP[1-4]\b", text)
@@ -83,8 +87,52 @@ def test_one_run_is_written_up_on_its_own(talk: Talk, studio: FakeStudio) -> Non
     text = words(page)
     assert "for the auditor" in text and "The change in steps" not in text
     assert "4 policies were valued" in text and "No assumption was changed" in text
+    assert "Why it changes" not in text and "does not say how far the result moves" in text
     assert "reference" not in studio.started[-1] and studio.started[-1]["run"] == BASE
     assert card["data"]["audience"] == "the auditor"
+
+
+def test_an_invented_book_is_called_invented_in_its_report(talk: Talk, studio: FakeStudio) -> None:
+    studio.workspaces[0]["origin"] = "demo:TERM"
+    _, page = written(talk, talk.say("Write a report on this run", run_id=BASE))
+    assert "Its policies and rates are invented." in words(page)
+    assert "no decision about real business can rest on these figures" in words(page)
+
+
+def test_two_dates_stand_beside_their_figures(talk: Talk, studio: FakeStudio) -> None:
+    studio.held[WORSE]["run"]["valuation_date"] = "2026-01-31"
+    _, page = written(talk, talk.say("Explain the change in profit to my CFO"))
+    text = words(page)
+    assert "INR 640,000, between 31 December 2025 and 31 January 2026." in text
+    assert "A is Demo Term, valued at 31 December 2025. B is Demo Term, valued at 31 J" in text
+    assert "A. Base, 31 December 2025" in text and "B. More deaths, 31 January 2026" in text
+
+
+def test_the_largest_cause_comes_first_with_its_reason(
+    talk: Talk, studio: FakeStudio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Of changes tried one at a time, and in a run whose changes build on each other."""
+    names = ["Lapses up 10pct", "Deaths up 10pct", "Expenses down 10pct"]
+    key = "20260301-100000-dddd"
+    studio._add(key, "Sensitivities", names, scale=1)
+    lines = studio.held[key]["headline"]
+    base = dict(lines[0]["values"])
+    for line, scale in zip(lines, (1, 0.98, 0.9, 1.05), strict=True):
+        line["values"] = {name: value * scale for name, value in base.items()}
+    _, page = written(talk, talk.say("Write a report on profit for the board", run_id=key))
+    text = words(page)
+    assert "sensitivities of" in text and "Deaths up 10% matters most: INR -80,000 (10.0%)" in text
+    assert "The largest rise comes from Expenses down 10%: INR 40,000." in text
+    chart = text[text.index("What each change does on its own") :]
+    assert chart.index("Deaths up") < chart.index("Expenses down") < chart.index("Lapses up")
+    assert "Why it changes Deaths up 10%: " in text and "Each change was tried on its own" in text
+    monkeypatch.setattr(Toolbox, "in_order", lambda self, run: run == key)
+    _, page = written(talk, talk.say("Write a report on profit for the board", run_id=key))
+    text = words(page)
+    assert "The causes, largest first: Expenses down 10%, INR 120,000; Deaths up 10%, IN" in text
+    assert "The steps follow the order shown" in text
+    why = text[text.index("Why it changes") :]
+    assert why.index("Expenses down 10%: ") < why.index("Deaths up 10%: ")
 
 
 def test_policies_are_named_only_when_asked_for(talk: Talk) -> None:
@@ -92,7 +140,7 @@ def test_policies_are_named_only_when_asked_for(talk: Talk) -> None:
     (proposal,) = of(events, "proposal")
     assert "It names these policies: P4, P3, P2, P1." in proposal["summary"]
     card, page = written(talk, events)
-    assert card["data"]["policies_named"] == 10 and "P4" in words(page)
+    assert card["data"]["policies_named"] == 4 and "P4" in words(page)
 
 
 def test_a_policy_number_in_the_name_of_a_run_stays_out(talk: Talk, studio: FakeStudio) -> None:
@@ -219,6 +267,11 @@ def test_a_report_of_the_real_engine(tmp_path: Path, monkeypatch: pytest.MonkeyP
             if item["case"] in ("Base", "All together"):
                 assert f"{item['values'][PROFIT]:,.0f}" in text
         assert "The steps add up to the whole change." in text and "DEMO" not in page
+        assert "Its policies and rates are invented." in text
+        assert "Example of a rate in the book Deaths × 1.1" in text
+        why = text[text.index("Why it changes") :]
+        assert "Death benefits (the sum assured on each death) went up" in why
+        assert "IFRS 17 best estimate liability" in why and "what raises one lowers" in why
         assert re.search(r"(\d+) of \1 control totals agree", text)
         packs = http.get("/api/packs/").json()["packs"]
         assert [pack["id"] for pack in packs] == [card["data"]["pack_id"]]
