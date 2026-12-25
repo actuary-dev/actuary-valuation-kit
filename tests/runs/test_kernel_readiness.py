@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import avk.model.kernel as kernels
+import avk.model.native as native
 from avk.api import run
 from avk.demo.generate import generate
 from avk.model.kernel import compile_product, emit_product, is_compiled
@@ -42,8 +43,8 @@ def forget(monkeypatch):
     monkeypatch.setattr(kernels, "_LOADED", {})
 
 
-def saved(folder: Path, pattern: str) -> list[Path]:
-    return sorted((folder / "numba").rglob(pattern))
+def saved(folder: Path) -> list[Path]:
+    return sorted((folder / "kernels").rglob("lanes-one-*.bin"))
 
 
 def test_compiled_means_the_next_process_loads_it(emitted, monkeypatch):
@@ -56,35 +57,32 @@ def test_compiled_means_the_next_process_loads_it(emitted, monkeypatch):
 
 
 def test_an_incomplete_cache_is_not_a_compiled_kernel(tmp_path, emitted, monkeypatch):
-    from numba.core.codegen import JITCPUCodegen
-
     build()
     forget(monkeypatch)
     assert is_compiled(emitted)
-    for pattern in ("*.run_rows-*.nbc", "*.run_rows-*.nbi"):  # the driver, then its index
-        (file,) = saved(tmp_path, pattern)
-        away = file.rename(file.with_suffix(".away"))
-        assert not is_compiled(emitted), pattern
-        away.rename(file)
-        assert is_compiled(emitted)
-    with monkeypatch.context() as processor:
-        processor.setattr(JITCPUCodegen, "magic_tuple", lambda self: ("other", "cpu", "set"))
-        assert not is_compiled(emitted)
-    module = kernels._module_path("TERM", emitted.identity)
-    stamp = module.stat()
-    os.utime(module, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 60 * 10**9))
+    (file,) = saved(tmp_path)
+    away = file.rename(file.with_suffix(".away"))
     assert not is_compiled(emitted)
-    assert not build().cache_hit  # compiling proves it, and stores the driver again
-    forget(monkeypatch)
+    away.rename(file)
+    assert is_compiled(emitted)
+    with monkeypatch.context() as processor:
+        processor.setattr(native.llvm, "get_host_cpu_name", lambda: "other")
+        native._origin.cache_clear()
+        assert not is_compiled(emitted)
+    native._origin.cache_clear()
     assert is_compiled(emitted)
 
 
-@pytest.mark.parametrize("damage", [b"", b"!"])
-def test_damaged_index_is_cold(emitted, damage):
-    path = kernels._module_file("TERM", emitted.identity, emitted.source)
-    rows = kernels._load(emitted.identity, path).run_rows
-    Path(rows._cache._cache_file._index_path).write_bytes(damage)
+@pytest.mark.parametrize("damage", [b"", b"!", b"{}\n", None])
+def test_a_damaged_driver_is_cold(tmp_path, emitted, monkeypatch, damage):
+    build()
+    forget(monkeypatch)
+    (file,) = saved(tmp_path)
+    file.write_bytes(file.read_bytes()[:-1] if damage is None else damage)
     assert not is_compiled(emitted)
+    assert not build().cache_hit  # compiling stores the driver again
+    forget(monkeypatch)
+    assert is_compiled(emitted)
 
 
 def test_a_module_alone_is_an_interrupted_build(emitted):
@@ -136,7 +134,7 @@ def test_technical_provisions_list_their_own_kernel(tmp_path):
 def test_an_unreadable_driver_is_not_ready(tmp_path, emitted, monkeypatch):
     build()
     forget(monkeypatch)
-    (driver,) = saved(tmp_path, "*.run_rows-*.nbc")
+    (driver,) = saved(tmp_path)
     if os.name == "nt":
         import _winapi
 
@@ -148,14 +146,14 @@ def test_an_unreadable_driver_is_not_ready(tmp_path, emitted, monkeypatch):
         finally:
             _winapi.CloseHandle(handle)
     else:
-        open_path = Path.open
+        read_bytes = Path.read_bytes
 
-        def deny(self, *args, **kwargs):
+        def deny(self):
             if self == driver:
                 raise PermissionError
-            return open_path(self, *args, **kwargs)
+            return read_bytes(self)
 
         with monkeypatch.context() as patch:
-            patch.setattr(Path, "open", deny)
+            patch.setattr(Path, "read_bytes", deny)
             assert not is_compiled(emitted)
     assert is_compiled(emitted)

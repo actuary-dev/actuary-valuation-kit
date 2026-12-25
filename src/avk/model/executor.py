@@ -27,8 +27,8 @@ from avk.model.emit.common import BLOCK
 from avk.model.kernel import Kernel
 
 Array = npt.NDArray[np.float64]
-# Scratch per thread that sizes the default scenario tile: the scenario-dependent columns
-# and the work item's aggregate buffer of one tile, small enough to stay in a core's cache.
+# The aggregate buffer of one work item, which sizes the default scenario tile: small enough
+# to stay in a core's cache.
 TILE_BYTES = 2 * 1024 * 1024
 # The earlier default (scenario-dependent columns only), kept by `reference_project`.
 REFERENCE_TILE_BYTES = 4 * 1024 * 1024
@@ -221,6 +221,13 @@ class Projection:
     tile: PathTile | None = None  # the paths projected, when restricted to a tile
 
 
+def _one_nan(*results: Array) -> None:
+    """Give every NaN the same bits. IEEE arithmetic leaves the sign and payload of a NaN
+    open, so two compilations of one formula may differ in them; no other value is touched."""
+    for values in results:
+        np.copyto(values, np.nan, where=np.isnan(values))
+
+
 def _grid_columns(kernel: Kernel, request: OutputRequest) -> tuple[str, ...]:
     if not request.diagnostics:
         return request.grids
@@ -277,18 +284,15 @@ def _pack(kernel: Kernel, inputs: KernelInputs) -> tuple[object, ...]:
 
 
 def default_scenario_tile(kernel: Kernel, paths: int, outputs: int, months: int) -> int:
-    """Scenarios per tile when `project` is given none: as many as `TILE_BYTES` of
-    scenario-dependent scratch and aggregate buffer hold, at least one, at most `paths`.
+    """Scenarios per tile when `project` is given none: as many as `TILE_BYTES` of aggregate
+    buffer hold, at least one, at most `paths`.
 
-    Every scenario of a tile shares one computation of the scenario-independent columns,
-    so a larger tile repeats less work, but past the cache it waits on memory: on the
-    reference laptop a 10,000-policy, 100-path Term projection took 26 s with tiles of 18
-    scenarios (4 MiB of dependent scratch alone) and 12 s with tiles of 4. The tile never
-    changes a number.
+    Every scenario of a tile shares one computation of the scenario-independent columns, so a
+    larger tile repeats less work, but each lane of policies adds to the buffer of every
+    scenario of its tile, so past the cache it waits on memory. The tile never changes a
+    number.
     """
-    dependent = len(kernel.columns) - kernel.layout.independent
-    per_scenario = max(1, (dependent + outputs) * months * 8)
-    return min(paths, max(1, TILE_BYTES // per_scenario))
+    return min(paths, max(1, TILE_BYTES // max(1, outputs * months * 8)))
 
 
 def _check_aggregate(aggregate: Array | None, shape: tuple[int, int, int]) -> None:
@@ -424,12 +428,15 @@ def project(
                 for b in done:
                     on_block(b, part[:, b - first])
             start = stop
+        if not getattr(kernel.run_rows, "one_nan", False):
+            _one_nan(grid_out)
         if whole is not None:
             whole[:, :, lo:hi] = grid_out
         if on_batch is not None and ngrid:
             on_batch(Batch(lo, hi, grid_columns, grid_out, paths))
     if reduction.next != nblocks or carry is not None:
         raise AssertionError("every logical block is reduced exactly once")
+    _one_nan(total, sel_out)
     return Projection(total, sel_out, grid_columns, whole, paths)
 
 
@@ -484,6 +491,7 @@ def reference_project(
         kernel.run_rows(
             lo, hi, *args, st, out_idx, part, grid_idx, grid_out, sel_idx, sel_step, sel_out
         )
+        _one_nan(grid_out)
         if whole is not None:
             whole[:, :, lo:hi] = grid_out
         if on_batch is not None and len(grid_idx):
@@ -492,4 +500,5 @@ def reference_project(
         aggregate = np.zeros((S, len(out_idx), M))
     for block in range(part.shape[1]):  # blocks in order: the fixed summation order
         aggregate += part[:, block]
+    _one_nan(aggregate, sel_out)
     return Projection(aggregate, sel_out, grid_columns, whole)

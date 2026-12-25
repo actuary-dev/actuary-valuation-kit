@@ -24,7 +24,7 @@ and rerun the harness on your own hardware before relying on them.
   aggregate output and the scenario summary. *Standard* also writes the per-policy
   summary (one row per policy and path).
 - Times are seconds from reading the run file to the last written file, measured inside
-  a fresh process. They are the best of three warm runs unless a single run is noted.
+  a fresh process. They are the best of two warm runs unless a single run is noted.
   Memory is the process's own peak working set. Temporary disk is the high-water size of
   the run's temporary folder.
 
@@ -32,21 +32,22 @@ and rerun the harness on your own hardware before relying on them.
 
 | Product | Policies | Paths | Output | Time | Peak memory | Temporary disk | Written |
 |---|---:|---:|---|---:|---:|---:|---:|
-| TERM | 100,000 | 1,000 | aggregate-only | 18.5 min (one run) | 1.08 GiB | 0 | 473 MB |
-| TERM | 10,000 | 1,000 | standard | 104 s (one run) | 1.32 GiB | 0 | 1.38 GB |
-| TERM | 10,000 | 1,000 | aggregate-only | 99 s | 1.00 GiB | 0 | 474 MB |
-| TERM | 100,000 | 10 | standard | 12.1 s | 395 MiB | 0 | 97 MB |
-| UNIT_LINKED | 1,000 | 1,000 | aggregate-only | 9.0 min (one run) | 1.94 GiB | 0 | 1.35 GB |
-| UNIT_LINKED | 1,000 | 100 | standard | 48 s | 592 MiB | 0 | 157 MB |
-| UNIT_LINKED | 10,000 | 10 | standard | 55 s | 483 MiB | 0 | 36 MB |
+| TERM | 100,000 | 1,000 | aggregate-only | 6.7 min (one run) | 1.10 GiB | 0 | 473 MB |
+| TERM | 10,000 | 1,000 | standard | 47 s (one run) | 1.37 GiB | 0 | 1.38 GB |
+| TERM | 10,000 | 1,000 | aggregate-only | 40 s (one run) | 1.04 GiB | 0 | 474 MB |
+| TERM | 100,000 | 10 | standard | 5.9 s | 409 MiB | 0 | 97 MB |
+| UNIT_LINKED | 1,000 | 1,000 | aggregate-only | 92 s (one run) | 1.98 GiB | 0 | 1.35 GB |
+| UNIT_LINKED | 1,000 | 100 | standard | 11.9 s | 587 MiB | 0 | 157 MB |
+| UNIT_LINKED | 10,000 | 10 | standard | 18.8 s (one run) | 431 MiB | 0 | 36 MB |
 
 The first row is the planning target for this release: 100,000 policies, 1,000 paths and
 372 months in aggregate-only mode within 4 GiB of memory. It finished in about a quarter
 of that memory.
 
 A first run on a computer, or after an upgrade, also compiles the product's kernel: about
-26 s in total for TERM and 3.7 min for UNIT_LINKED before the first projection starts. The
-compiled kernel is cached on disk, so later runs start in under half a second.
+0.6 s for TERM, 1.1 s for PARTICIPATING and 3.3 s for UNIT_LINKED. The compiled kernel is
+cached on disk. A product's first run with several paths compiles a second form of its
+kernel, which takes about as long and is not covered by `avk compile`.
 
 An IFRS 17 or capital run reads fewer columns, so it compiles a kernel of its own. Build
 exactly what one run file needs ahead of time:
@@ -87,11 +88,11 @@ above the recorded sizes, above all one that writes policy months, plan with the
 
 ## How cost grows
 
-- **Time** grows with policies times paths. A TERM policy-path costs about 10 to
-  11 microseconds over 372 months on 8 threads (99 s for 10,000 x 1,000, 1,111 s for
-  100,000 x 1,000). A UNIT_LINKED policy-path costs about 470 to 560 microseconds (47 s
-  for 1,000 x 100, 56 s for 10,000 x 10). Projection is 95% or more of a large run;
-  reading, checking and writing take a few seconds.
+- **Time** grows with policies times paths. A TERM policy-path costs about 4
+  microseconds over 372 months on 8 threads (40 s for 10,000 x 1,000, 402 s for
+  100,000 x 1,000). A UNIT_LINKED policy-path costs about 90 to 190 microseconds (92 s
+  for 1,000 x 1,000, 19 s for 10,000 x 10): with few paths, checking the book and the work
+  that all paths share weigh more. Projection is 83% or more of the runs with 1,000 paths.
 - **Memory** depends on the book, the output columns, the months and the paths held
   together. Before projecting, Valuation and Sensitivities check every product and case.
   The plan counts shared inputs once, adds the arrays and output frames held together
@@ -125,8 +126,8 @@ above the recorded sizes, above all one that writes policy months, plan with the
 | TERM | 10,000 | 471 KB | 894 KB | 2.8 MB in all |
 | UNIT_LINKED | 1,000 | 1.34 MB | 134 KB | 9.4 MB in all |
 
-Writing the per-policy summary took 3.3% of a 10,000-policy, 1,000-path TERM run (3.4 s of
-104 s) and less elsewhere, so aggregate-only mainly saves disk and memory, not time.
+Writing the per-policy summary took 6% of a 10,000-policy, 1,000-path TERM run (2.9 s of
+47 s) and less elsewhere, so aggregate-only mainly saves disk and memory, not time.
 
 ## Choosing settings
 
@@ -140,25 +141,53 @@ Writing the per-policy summary took 3.3% of a 10,000-policy, 1,000-path TERM run
 
 ## What changed in this release
 
-Multi-path projection used to spend most of its time adding each policy's values into
-the path totals, because each thread's working set (its scenario scratch and its share of
-the partial sums) was larger than its cache. Each thread now adds into a buffer laid out
-like its scratch, scenario-independent columns are added once per policy for every path,
-and the number of scenarios computed together is chosen so that scratch and buffer stay
-in cache. Every output is bit-for-bit what the earlier code wrote; the tests compare
-against the earlier kernel.
+The projection now computes eight policies at once with the processor's vector
+instructions. It used to compute one policy at a time, so a run with one path used no vector
+instructions at all. The formulas, their order and the order in which policies are added are
+the same, and the earlier scalar kernel stays in the code as the test reference. The
+Valuation, Cases, StressCapital and IFRS 17 runs of all 11 demo products, 1,000 policies
+each, wrote 131 files with the earlier code and the same bytes with this one. NaN values now
+always have the same bits, whichever code produced them.
 
-| Run (aggregate-only) | Before | After |
-|---|---:|---:|
-| TERM, 10,000 policies x 1,000 paths | 250.5 s | 98.9 s |
-| TERM, 10,000 policies x 100 paths | 25.2 s | 11.2 s |
-| TERM, 100,000 policies x 10 paths | 14.5 s | 12.5 s |
-| UNIT_LINKED, 1,000 policies x 100 paths | 46.6 s | 47.2 s |
+One path, 16 threads, best of six warm runs taken in turn with the earlier code. The
+projection is timed inside the run:
 
-UNIT_LINKED gains nothing yet: most of its time goes to computing its 1,643
-scenario-dependent columns, not to adding them up. Two thirds of its projected
-policy-months fall after the policy has ended; skipping them exactly is the next
-candidate.
+| Run | Projection before | Projection after | Factor | Whole run before | Whole run after | Factor |
+|---|---:|---:|---:|---:|---:|---:|
+| TERM, 10,000 policies | 0.40 s | 0.06 s | 6.5 | 0.88 s | 0.55 s | 1.6 |
+| TERM, 100,000 policies | 3.11 s | 0.51 s | 6.1 | 3.74 s | 1.13 s | 3.3 |
+| UNIT_LINKED, 1,000 policies | 1.58 s | 0.24 s | 6.5 | 3.78 s | 2.37 s | 1.6 |
+
+Checking the inputs now takes longer than projecting them in the two smaller runs. It did not
+change: 0.37 s for TERM and 1.6 s for UNIT_LINKED.
+
+The first run, with an empty kernel cache:
+
+| Run | Before | After | Factor |
+|---|---:|---:|---:|
+| TERM, 10,000 policies | 13.9 s | 1.4 s | 9.9 |
+| PARTICIPATING, 1,000 policies | 33.4 s | 2.2 s | 15 |
+| UNIT_LINKED, 1,000 policies | 116.3 s | 5.7 s | 20 |
+
+Many paths, 8 threads, both versions measured on the same day:
+
+| Run | Before | After | Factor |
+|---|---:|---:|---:|
+| TERM, 10,000 policies x 1,000 paths, aggregate-only | 148.5 s | 40.4 s | 3.7 |
+| TERM, 100,000 policies x 10 paths, standard | 17.3 s | 5.9 s | 2.9 |
+| UNIT_LINKED, 1,000 policies x 100 paths, standard | 71.4 s | 11.9 s | 6.0 |
+| UNIT_LINKED, 10,000 policies x 10 paths, standard | 77.5 s | 18.8 s | 4.1 |
+
+Three further ideas were measured and left out:
+
+- **Stopping a policy when its cover has ended.** Eight policies run together, so they stop
+  with the last of them. In input order that leaves 88% of the TERM months and 68% of the
+  UNIT_LINKED months, so the projection could be at most 1.1 and 1.5 times faster.
+- **Sharing work between cases.** A mortality or lapse stress changes 80% to 89% of the
+  columns of the four products examined, so little is left to share.
+- **Computing only the columns a Valuation writes.** Its outputs need almost every column: TERM
+  gained nothing, UNIT_LINKED 8% and PARTICIPATING 20%. Capital, IFRS 17 and
+  technical-provision runs already compute only what they read.
 
 ## Reproduce
 
