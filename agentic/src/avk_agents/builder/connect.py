@@ -6,8 +6,6 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from anthropic import Anthropic, transform_schema
-
 from avk_agents.assistant.llm import ChatModel, HttpModel, Tool
 from avk_agents.assistant.llm import ModelError as ChatError
 from avk_agents.assistant.llm import Reply as ChatReply
@@ -42,6 +40,8 @@ class ConnectedModel:
     def ask[T: Shape](
         self, system: str, messages: list[dict[str, Any]], shape: type[T], dollars: float
     ) -> Reply[T]:
+        from anthropic import transform_schema
+
         tool = Tool(ANSWER, "Give the complete answer.", transform_schema(shape))
         told = f"{system}\nGive your answer once, as the arguments of the tool `{ANSWER}`."
         history: list[dict[str, Any]] = []
@@ -84,6 +84,8 @@ def builder_model(
     if connection is None:
         raise ModelError(NO_MODEL)
     if connection.provider.kind == "anthropic" and chat is HttpModel:
+        from anthropic import Anthropic
+
         root = connection.base_url.removesuffix("/v1")
         client = Anthropic(api_key=connection.key, base_url=root, timeout=MINUTES * 60)
         return AnthropicModel(connection.model, client=client)

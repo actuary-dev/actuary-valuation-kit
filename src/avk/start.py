@@ -8,6 +8,7 @@ through the Studio's own HTTP API, so each step can be seen and repeated on its 
 
 import argparse
 import importlib
+import importlib.metadata
 import importlib.util
 import json
 import os
@@ -26,7 +27,7 @@ from pathlib import Path
 from types import FrameType
 from typing import Any, NoReturn
 
-from avk.api import AvkError, version
+from avk.runtime.errors import AvkError
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -354,7 +355,8 @@ def start_command(args: argparse.Namespace) -> int:
         show(existing, "/")
         return 0
     port = free_port(args.port)
-    say(f"AVK {version()} is starting on port {port}. Your work is kept in {home}")
+    version = importlib.metadata.version("actuary-valuation-kit")
+    say(f"AVK {version} is starting on port {port}. Your work is kept in {home}")
     serving = studio(home, port, assistant=not args.no_assistant, say=say)
     with _ends_as_on_ctrl_c(), serving as (process, client):
         path = "/"

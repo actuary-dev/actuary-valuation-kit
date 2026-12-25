@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -129,3 +131,16 @@ def test_a_real_book_from_nothing_to_what_moved(
         moved = walk["data"]["end"]["value"] - walk["data"]["start"]["value"]
         assert walk["data"]["bars"][0]["value"] == pytest.approx(moved)
         assert "could not" not in said(events)
+
+
+def test_the_site_opens_without_the_packages_of_a_build_or_the_console() -> None:
+    """They take seconds to load, and most starts need neither."""
+    script = (
+        "import sys, avk_agents.assistant.site\n"
+        "slow = ('anthropic', 'langchain_core', 'langgraph', 'fastmcp')\n"
+        "print([name for name in slow if name in sys.modules])\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, check=True
+    )
+    assert done.stdout.strip() == "[]"
