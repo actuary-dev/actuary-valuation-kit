@@ -206,7 +206,7 @@ describe("governed jobs", () => {
     await show(<OperationsScreen />);
     await until(() => expect(button("Another run file")).toBeDefined());
     await press("Another run file");
-    const file = host.querySelector<HTMLInputElement>('input[placeholder^="C:/books"]')!;
+    const file = host.querySelector<HTMLInputElement>('input[placeholder="The full path of the file"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(file, "C:/books/run.json");
       file.dispatchEvent(new Event("input", { bubbles: true }));
@@ -244,7 +244,7 @@ describe("governed jobs", () => {
     await show(<OperationsScreen />);
     await until(() => expect(button("Another run file")).toBeDefined());
     await press("Another run file");
-    const file = host.querySelector<HTMLInputElement>('input[placeholder^="C:/books"]')!;
+    const file = host.querySelector<HTMLInputElement>('input[placeholder="The full path of the file"]')!;
     const type = (value: string) => act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(file, value);
       file.dispatchEvent(new Event("input", { bubbles: true }));

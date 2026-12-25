@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -556,6 +556,8 @@ def left_out(
         said = re.sub(
             r"\b(?:last |latest |previous )?2\b(?: (?:\w+ )?(?:runs|valuations|sets)\b)?", " ", said
         )
+    elif len(given) != 2 and (both := re.search(r"\bboth\b(?! (?:ways|directions)\b)", said)):
+        left.words.append(both[0])
     held = {number for _, args in asks for number in _holds(args)}
     amounts = list(dict.fromkeys(_amounts(said, given, held)))
     asks_for_change = bool(_families(said)) and bool(UP.search(said) or DOWN.search(said))
@@ -600,6 +602,129 @@ def left_out(
     left.words = [_as_typed(words, text) for words in dict.fromkeys(left.words)]
     left.noted = [_as_typed(words, text) for words in left.noted]
     left.noted = [words for words in dict.fromkeys(left.noted) if words not in left.words]
+    return left
+
+
+def added(text: str, asks: Sequence[Ask], earlier: str) -> tuple[list[Json], list[Json]]:
+    """Changes in a model's run that nobody asked for: on an assumption that was not named, and
+    of a size that was not given. `earlier` is what was said in the conversation before."""
+    said, before = plain(text), plain(earlier)
+    named = _families(said)
+    known = named or _families(before)
+    figures = {float(n.replace(",", "")) for n in NUMBER.findall(f"{said} ; {before}")}
+    in_words = SIZE_IN_WORDS.search(said) or SIZE_IN_WORDS.search(before)
+    strange, unsized = [], []
+    for tool, args in asks:
+        for change in args.get("changes") or () if tool == "propose_run" else ():
+            factor, points = change.get("multiply_by"), change.get("add")
+            sizes = (
+                [float(factor), float(factor) * 100, abs(float(factor) - 1) * 100]
+                if factor is not None
+                else [abs(float(points or 0)) * scale for scale in (1, 100, 10_000)]
+            )
+            if known and _meant(change) not in known:  # a model may know words that we do not
+                strange.append(change)
+            elif not in_words and not any(_near(size, n) for size in sizes for n in figures):
+                unsized.append(change)
+    return strange, unsized
+
+
+SIZE_IN_WORDS = re.compile(r"\b(?:doubl\w*|twice|tripl\w*|trebl\w*|hal(?:f|v\w+)|quarter|third)\b")
+LEAVE_IT = re.compile(r"^(?:please )?(?:leave|take) out\b|^(?:drop|omit|ignore|skip)\b")
+ONE_PART = re.compile(
+    r"\b(?:non[- ]?)?smokers?\b|\bage[ds]?\b|\b(?:renewal|initial|claims?) (?=expenses?)"
+)
+METHOD = re.compile(r"\b(?:gross|net)\b")
+WORD = re.compile(r"[a-z0-9.]+")
+
+
+def untold(text: str, asks: Sequence[Ask], products: Mapping[str, Json]) -> Left:
+    """The same look at a tool that takes a brief in words, or settings by name, not changes.
+
+    What the person said must be in the brief, or in the setting of that name: 20 in
+    `mortality_margin` for "20% on deaths"."""
+    said = THE_REST.sub(" ", plain(text))
+    briefs = plain(" ; ".join(str(args["brief"]) for _, args in asks if args.get("brief")))
+    settings = {
+        name: value
+        for _, args in asks
+        for name, value in args.items()
+        if name not in ("brief", "build")
+    }
+    shown = f"{briefs} ; {plain(' ; '.join(v for v in settings.values() if isinstance(v, str)))}"
+    left = Left()
+
+    def of(family: str) -> list[Any]:
+        found = []
+        for name, value in settings.items():
+            about = _families(name.replace("_", " "))
+            if family in (about & {"inflation"} or about):  # expense_inflation is inflation
+                found.append(value)
+        return found
+
+    def sizes(values: Iterable[Any]) -> set[float]:
+        return {
+            abs(float(value))
+            for value in values
+            if isinstance(value, int | float) and not isinstance(value, bool)
+        }
+
+    told = {float(number.replace(",", "")) for number in NUMBER.findall(briefs)}
+    if LEAVE_IT.search(said):  # the answer to the question below
+        for family in _families(said):
+            left.words += [family for value in of(family) if value]
+        return left
+
+    negated = " ".join(match[0] for match in RULED_OUT.finditer(briefs))
+    for match in RULED_OUT.finditer(said):
+        named = _families(match[0])
+        if named and settings and not any(value for family in named for value in of(family)):
+            continue
+        content = {word for word in WORD.findall(BESIDE.sub(" ", match[0])) if len(word) > 1}
+        if "floor" in settings and settings["floor"] != "none":
+            content -= {"below", "negative", "zero"}
+        if not content <= set(WORD.findall(negated)):
+            left.words.append(match[0].strip())
+    said = RULED_OUT.sub(" , ", said)
+
+    for part in CLAUSE.split(NOT_A_WAY.sub(" ", said)):
+        named = _families(part)
+        for family in named:
+            values = of(family)
+            if family not in _families(briefs) and not any(v is not None for v in values):
+                found = re.search(changes.ALIASES[family], part)
+                left.words.append(found[0].strip() if found else family)
+            for words, sign in ((UP, 1), (DOWN, -1)):
+                signed = [value for value in values if isinstance(value, float) and value]
+                if (way := words.search(part)) and signed and all(v * sign < 0 for v in signed):
+                    left.words.append(way[0])
+        # "20% on deaths" must be the margin on deaths, not one on expenses.
+        held = told | sizes(of(*named) if len(named) == 1 else settings.values())
+        for match in NUMBER.finditer(part):
+            value, unit = float(match[0].replace(",", "")), UNIT.match(part, match.end())
+            kind = unit.lastgroup if unit else ""
+            if (
+                value in held
+                or (kind in ("times", "") and any(_near(abs(value - 1) * 100, n) for n in held))
+                or (kind == "bps" and value / 100 in held)
+            ):
+                continue
+            left.words.append((match[0] + (unit[0] if unit else "")).strip())
+    left.words += [match[0] for match in DATE.finditer(said) if match[0] not in briefs]
+    if briefs:
+        for words in (UP, DOWN):
+            way = words.search(NOT_A_WAY.sub(" ", said))
+            if way and not words.search(briefs):
+                left.words.append(way[0])
+    for pattern in (ONE_PART, SEX, METHOD, FRACTION):
+        left.words += [m[0] for m in pattern.finditer(said) if m[0] not in shown]
+    codes = {str(value).upper() for value in settings.values()} | set(_products(briefs, products))
+    left.words += [
+        str(products[code]["label"])
+        for code in _products(said, products)
+        if code != "all" and code not in codes
+    ]
+    left.words = [_as_typed(words, text) for words in dict.fromkeys(left.words)]
     return left
 
 

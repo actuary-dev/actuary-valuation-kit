@@ -85,7 +85,7 @@ def test_after_an_approval_the_model_may_say_that_it_ran(
     studio: FakeStudio, tmp_path: Path
 ) -> None:
     talk, _ = live(studio, tmp_path, [("", [("propose_run", DEATHS)]), "I ran it. Profit fell."])
-    (held,) = of(talk.say("More deaths"), "proposal")
+    (held,) = of(talk.say("15% more deaths"), "proposal")
     assert "I ran it. Profit fell." in said(talk.decide(held, "approve"))
 
 

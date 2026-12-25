@@ -65,7 +65,7 @@ ADDED = """    added_basis = AddedBasis(
         parameters={{
 {parameters}
         }},
-        net_premium={net},{tables}
+        net_premium={net},{more}
     )
 """
 
@@ -148,7 +148,7 @@ def new_package(
         "base_label": definition.LABEL,
         "formula_imports": "\n".join(formula_imports),
         "parts": ", ".join(filter(None, (own_part, definition.__name__))),
-        "held": described.HELD.format(k=added.key) if added is not None and added.held else "",
+        "held": described.held_formulas(added) if added is not None and added.held else "",
         "factory_parts": ("WithAddedBasis, " if added is not None else "") + kind.__name__,
         "added": _added(added, base) if added is not None else "",
         "imports": "\n".join([*imports, own]),
@@ -238,8 +238,10 @@ def _added(basis: described.Basis, base: str) -> str:
         f'            "{name}": {value!r},' for name, value in basis.parameters.items()
     )
     again = described.start_tables(basis, base)
-    tables = f"\n        tables={json.dumps(again)}," if again else ""
-    return ADDED.format(key=basis.key, parameters=rows, net=basis.net, tables=tables)
+    more = f"\n        tables={json.dumps(again)}," if again else ""
+    more += "\n        reinsurance=True," if basis.reinsurance else ""
+    more += "\n        capital=True," if basis.capital else ""
+    return ADDED.format(key=basis.key, parameters=rows, net=basis.net, more=more)
 
 
 def _capabilities(layers: tuple[str, ...], *, measured: bool) -> str:

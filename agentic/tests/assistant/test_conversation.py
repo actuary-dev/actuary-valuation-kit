@@ -17,6 +17,7 @@ from avk_agents.assistant.prose import LEFT_OUT
 from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.routes import router
 from avk_agents.assistant.specs import SPECS, TOOLS
+from avk_agents.assistant.tools import Toolbox
 
 from .conftest import BASE, WORSE, FakeStudio, Json, Talk, of, said
 
@@ -218,12 +219,16 @@ class Scripted:
         yield Reply(text=text, calls=made, by="scripted")
 
 
-def live(studio: FakeStudio, folder: Path, turns: list[Any]) -> tuple[Talk, Scripted]:
+def live(
+    studio: FakeStudio, folder: Path, turns: list[Any], tools: Toolbox | None = None
+) -> tuple[Talk, Scripted]:
     providers = Providers(folder, keys=FileKeys(folder / "k.json"), environment={})
     providers.save("groq", "m", None, SECRET)
     model = Scripted(turns)
     app = FastAPI()
-    held = Assistant(studio, folder, providers=providers, model=lambda connection: model)
+    held = Assistant(
+        studio, folder, providers=providers, model=lambda connection: model, tools=tools
+    )
     app.include_router(router(held))
     return Talk(TestClient(app)), model
 
@@ -253,7 +258,7 @@ def test_a_model_can_only_propose(studio: FakeStudio, tmp_path: Path) -> None:
     talk, model = live(
         studio, tmp_path, [("I will prepare it.", [("propose_run", changes)]), "Profit fell."]
     )
-    held = proposal(talk.say("Kill more people, on paper"))
+    held = proposal(talk.say("Kill 15% more people, on paper"))
     assert studio.started == [] and len(model.sent) == 1  # the turn waits for the person
     events = talk.decide(held, "approve")
     assert len(studio.started) == 1

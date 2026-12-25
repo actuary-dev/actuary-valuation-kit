@@ -42,7 +42,24 @@ FOUND = {
 
 
 def load(path: Path = REQUESTS) -> list[Json]:
-    return list(yaml.safe_load(path.read_text(encoding="utf-8")))
+    """The requests of a file. A turn of a conversation is a request with the turns `before` it."""
+    cases: list[Json] = []
+    for case in yaml.safe_load(path.read_text(encoding="utf-8")):
+        turns = case.get("turns")
+        cases += [turn | {"before": turns[:n]} for n, turn in enumerate(turns)] if turns else [case]
+    return cases
+
+
+def _same_changes(wanted: Json, given: Mapping[str, Any]) -> bool:
+    """In a conversation a change that is kept or dropped by mistake is wrong."""
+    changes = [
+        {key: value for key, value in change.items() if value is not None}
+        for change in given.get("changes") or ()
+    ]
+    asked = wanted.get("changes", [])
+    return _agrees("", asked, changes) and all(
+        any(item.keys() == change.keys() for item in asked) for change in changes
+    )
 
 
 def _figure(words: str) -> int | str:
@@ -97,7 +114,10 @@ def verdict(case: Json, calls: Sequence[Ask], words: str) -> str:
     calls = [(name, whole[name] | dict(held)) for name, held in calls]  # what is left out counts
     for tool, given in wanted[:1]:
         if not any(
-            name in (tool, case.get("or")) and _agrees("", given, held) for name, held in calls
+            name in (tool, case.get("or"))
+            and _agrees("", given, held)
+            and ("before" not in case or name != "propose_run" or _same_changes(given, held))
+            for name, held in calls
         ):
             return f"called {json.dumps(list(calls))[:200]}"
     # A second wish may wait for the approval of the first, if the answer keeps it.
@@ -110,29 +130,41 @@ def products() -> dict[str, Json]:
     return {info.code: {"label": info.label} for info in api.catalog()}
 
 
-def offline(case: Json, known: Mapping[str, Json]) -> tuple[list[Ask], str]:
-    last: Ask | None = None
+def earlier(case: Json, known: Mapping[str, Json]) -> tuple[list[Ask], str]:
+    """The requests before a case, and the message before it if it was answered by a question."""
+    turns = case.get("before", ())
+    past: list[Ask] = [(turn["tool"], turn.get("with", {})) for turn in turns if "tool" in turn]
     for text in case.get("after", ()):
-        last = hear(text, known, last).asks[-1]
-    heard = hear(case["say"], known, last)
+        past.append(hear(text, known, past).asks[-1])
+    return past, turns[-1]["say"] if turns and "ask" in turns[-1] else ""
+
+
+def offline(case: Json, known: Mapping[str, Json]) -> tuple[list[Ask], str]:
+    past, opened = earlier(case, known)
+    heard = hear(case["say"], known, past, opened=opened)
     return heard.asks, heard.question
 
 
 async def live(case: Json, model: Any, known: Mapping[str, Json]) -> tuple[list[Ask], str]:
     history: list[Json] = []
-    last: Ask | None = None
+    past: list[Ask] = []
 
     def answered(call_id: str, tool: str) -> Json:
         done = "It was approved and has finished." if tool.startswith("propose") else "Done."
         content = json.dumps({"result": FOUND.get(tool, done)})
         return {"id": call_id, "name": tool, "content": content, "error": False}
 
-    for place, text in enumerate(case.get("after", ())):
-        # What came before is written down, not asked: every model gets the same conversation.
-        last = hear(text, known, last).asks[-1]
-        note = f"{text}\n\n[The program used {last[0]} {json.dumps(last[1])}. It finished.]"
-        history.append({"role": "user", "text": note})
-        reply = Reply(text=f"Done ({place + 1}).")
+    # What came before is written down, not asked: every model gets the same conversation.
+    turns = [(turn["say"], (turn["tool"], turn.get("with", {})) if "tool" in turn else None)
+             for turn in case.get("before", ())]  # fmt: skip
+    for text in case.get("after", ()):
+        past.append(hear(text, known, past).asks[-1])
+        turns.append((text, past[-1]))
+    for place, (text, used) in enumerate(turns):
+        if used is not None:
+            text += f"\n\n[The program used {used[0]} {json.dumps(used[1])}. It finished.]"
+        history.append({"role": "user", "text": text})
+        reply = Reply(text=f"Done ({place + 1})." if used else "What would you like to do?")
         history.append(reply.record())
     history.append({"role": "user", "text": case["say"]})
     calls: list[Ask] = []
@@ -192,6 +224,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     asked = sum(why == NO_TOOL for why in wrong)
     right = wrong.count("")
     print(f"{right} of {len(cases)} right, {asked} asked back, {len(cases) - right - asked} wrong")
+    if any("before" in case for case in cases):
+        proposed = sum(why.startswith("called propose_") or '[["propose_' in why for why in wrong)
+        lost = len(cases) - right - asked + proposed
+        print(f"{proposed} wrong proposals, which count double: {lost} points lost")
     return 0 if not any(wrong) else 1
 
 

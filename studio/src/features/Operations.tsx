@@ -244,7 +244,7 @@ function LaunchFile({ places, onLaunched }: { places: Places; onLaunched: (id: s
     <Card title="Another run file" subtitle="The file as it is on disk, without changes made in the studio. Validate checks its settings, inputs and tables, as avk check does. A governed job also needs an approved assumption set for its basis.">
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="Run file">
-          <Input value={file} onChange={change(setFile)} placeholder="C:/books/term/run.json" />
+          <Input value={file} onChange={change(setFile)} placeholder="The full path of the file" />
         </Field>
         <Field label="Root folder" hint="Optional: where relative paths start">
           <Input value={root} onChange={change(setRoot)} />

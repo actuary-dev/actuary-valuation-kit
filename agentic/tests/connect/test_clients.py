@@ -23,6 +23,50 @@ FILES = {
 }
 
 
+# Where each tool's own documentation puts the file: one place, or one for each system. Read on
+# 25 December 2026. Cursor's page could not be read that day: its address led to another site.
+DOCUMENTED: dict[str, tuple[str, str | dict[str, str]]] = {
+    "claude-desktop": (
+        "https://modelcontextprotocol.io/docs/develop/connect-local-servers",
+        {
+            "darwin": "Library/Application Support/Claude/claude_desktop_config.json",
+            "linux": ".config/Claude/claude_desktop_config.json",
+            "win32": "AppData/Roaming/Claude/claude_desktop_config.json",
+        },
+    ),
+    "claude-code": ("https://code.claude.com/docs/en/settings", ".claude.json"),
+    "cursor": ("https://cursor.com/docs/mcp", ".cursor/mcp.json"),
+    "vscode": (
+        "https://code.visualstudio.com/docs/agents/reference/mcp-configuration",
+        ".copilot/mcp-config.json",
+    ),
+    "opencode": ("https://opencode.ai/docs/config", ".config/opencode/opencode.json"),
+    "gemini-cli": ("https://geminicli.com/docs/reference/configuration", ".gemini/settings.json"),
+}
+# A variable that moves the file, where the tool documents one, and the file below its folder.
+MOVED = {
+    # https://code.claude.com/docs/en/claude-directory
+    "claude-code": ("CLAUDE_CONFIG_DIR", ".claude.json"),
+    "vscode": ("COPILOT_HOME", "mcp-config.json"),
+    "gemini-cli": ("GEMINI_CLI_HOME", ".gemini/settings.json"),
+}
+
+
+@pytest.mark.parametrize("system", ["darwin", "linux", "win32"])
+@pytest.mark.parametrize("tool", sorted(CLIENTS))
+def test_the_settings_file_is_where_the_tool_documents_it(
+    tool: str, system: str, tmp_path: Path
+) -> None:
+    _, places = DOCUMENTED[tool]
+    place = places if isinstance(places, str) else places[system]
+    assert CLIENTS[tool].file(Machine(tmp_path, {}, system)) == tmp_path / place
+    if tool in MOVED:
+        variable, below = MOVED[tool]
+        elsewhere = tmp_path / "elsewhere"
+        machine = Machine(tmp_path, {variable: str(elsewhere)}, system)
+        assert CLIENTS[tool].file(machine) == elsewhere / below
+
+
 @pytest.fixture
 def machine(tmp_path: Path) -> Machine:
     return Machine(tmp_path, {}, "linux")
