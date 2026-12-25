@@ -165,7 +165,7 @@ function WrittenDialog({ figure, onClose }: { figure: Extract<Figure, { is: "wri
         {table.isLoading && <Spinner label="Reading the contract groups" />}
         {at >= 0 && (table.data?.rows.length ?? 0) > 0 && (
           <Part title="Contract groups that weigh most" note={`${fmtNumber(table.data!.total)} groups in ${file}.`}>
-            <Rows heads={["Group", "Amount"]} rows={table.data!.rows.map((row, i) => ({ key: String(i), label: keys.map((key) => cell(row, key)).join(" · "), values: [amount(row[at] as number | null)] }))} />
+            <Rows heads={["Group", "Amount"]} rows={table.data!.rows.map((row, i) => ({ key: String(i), label: [...new Set(keys.map((key) => cell(row, key)).filter((text) => text !== row[table.data!.columns.indexOf("Product")]))].join(" · "), values: [amount(row[at] as number | null)] }))} />
           </Part>
         )}
         <Button size="sm" className="self-start" onClick={() => { useStudio.getState().setOpenRun(run); useStudio.getState().setOpenTable(file); navigate("results"); onClose(); }}>Open the whole table</Button>

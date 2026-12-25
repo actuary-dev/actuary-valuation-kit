@@ -229,6 +229,17 @@
 }
 
 @layer base {
+  /* A finger needs more room than the words of a small link or chip take. */
+  @media (pointer: coarse) {
+    :where(main, [role="dialog"]) :where(button, a, summary) {
+      position: relative;
+    }
+    :where(main, [role="dialog"]) :where(button, a, summary)::after {
+      content: "";
+      position: absolute;
+      inset: -4px -2px;
+    }
+  }
   html,
   body,
   #root {

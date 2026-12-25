@@ -190,7 +190,8 @@ function RunView({ id }: { id: string }) {
         }
         subtitle={[runTypeLabel(run.run_type), run.products.map(productLabel).join(", "), `valued ${fmtDate(run.valuation_date)}`, recordedCurrency(detail.data), fmtTime(run.created), fmtSeconds(run.seconds)].filter(Boolean).join(" · ")}
         actions={
-          <>
+          // On a phone the buttons are one line that slides, so the answer stays in sight.
+          <div className="scroll-thin -m-1 flex max-w-full items-center gap-2 overflow-x-auto p-1 *:shrink-0 @3xl/main:flex-wrap">
             {busy && (
               <Button variant="danger" icon={<Square size={13} />} onClick={() => stop.mutate()} busy={stop.isPending}>
                 Stop
@@ -199,7 +200,7 @@ function RunView({ id }: { id: string }) {
             <Button variant="ghost" icon={<RotateCw size={14} />} disabled={busy} busy={again.isPending} onClick={() => again.mutate()} title="Run exactly the same scope again. It is refused if an input or the engine has changed.">
               Rerun
             </Button>
-            <Button variant="primary" className="order-last" icon={<Copy size={14} />} busy={edit.isPending} title="Open the setup of this run in the editor, to change it and run again" onClick={() => edit.mutate(detail.data)}>
+            <Button variant="primary" className="@max-3xl/main:order-first @3xl/main:order-last" icon={<Copy size={14} />} busy={edit.isPending} title="Open the setup of this run in the editor, to change it and run again" onClick={() => edit.mutate(detail.data)}>
               Edit and rerun
             </Button>
             <Button icon={<GitCompare size={14} />} disabled={run.status !== "completed"} onClick={() => { setCompare([compare[0] && compare[0] !== id ? compare[0] : null, id]); navigate("compare"); }}>
@@ -209,7 +210,7 @@ function RunView({ id }: { id: string }) {
               Audit workbook
             </Button>
             <Button variant="ghost" icon={<Trash2 size={14} />} disabled={busy} busy={remove.isPending} onClick={() => void askRemove()} aria-label="Delete this run" title="Delete this run" />
-          </>
+          </div>
         }
       />
       {renaming && <Rename run={run} onClose={() => setRenaming(false)} />}
@@ -242,6 +243,7 @@ function RunView({ id }: { id: string }) {
           <div className="scroll-thin overflow-x-auto">
             <Segmented
               label="Results view"
+              className="max-w-none flex-nowrap whitespace-nowrap"
               value={tab}
               onChange={setTab}
               options={[

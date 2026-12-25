@@ -158,13 +158,16 @@ function CaseEffects({ run, base, items, measure }: { run: string; base: Headlin
   );
 }
 
+/** The stress alone: the heading of the list says that it is capital. */
+const stressName = (measure: string) => columnLabel(measure).replace(/^Capital for the (.)(.*) stress$/, (_, first: string, rest: string) => first.toUpperCase() + rest);
+
 /** The capital each stress asks for by itself, before the stresses are combined. */
 function Stresses({ values, why }: { values: [string, number | null][]; why: (measure: string) => void }) {
   return (
     <div>
       <p className="type-subhead">What each stress asks for by itself</p>
       <p className="type-small mt-0.5 mb-2 text-text-2">The total is less than their sum, because the stresses are not expected together.</p>
-      <Effects bars={values.flatMap(([name, value]) => (value ? [{ label: columnLabel(name), value, why: () => why(name) }] : []))} />
+      <Effects bars={values.flatMap(([name, value]) => (value ? [{ label: stressName(name), value, why: () => why(name) }] : []))} />
     </div>
   );
 }
