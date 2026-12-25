@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { axisLabels } from "@/components/LineChart";
-import { columnFormat, exact, fmtCell, fmtCompact, fmtPct, isCode, parseCsv, shown, toCsv } from "./format";
+import { columnFormat, exact, fmtCell, fmtCompact, fmtMonth, fmtPct, fmtStep, isCode, parseCsv, shown, toCsv } from "./format";
 
 describe("number display in editors", () => {
   it("shows 15 significant digits but keeps the exact value", () => {
@@ -57,5 +57,13 @@ describe("numbers on charts and tiles", () => {
   it("leave policy numbers, years and steps without separators", () => {
     for (const column of ["Policy_Number", "Projection_Step", "year", "cohort", "attained_age"]) expect(isCode(column)).toBe(true);
     for (const column of ["Sum_Assured", "Premium", "lives", "stage"]) expect(isCode(column)).toBe(false);
+  });
+});
+
+describe("projection steps as dates", () => {
+  it("say the valuation date for steps 0 and 1 and the month after that", () => {
+    expect([0, 1, 2, 13].map((step) => fmtStep("2025-12-31", step))).toEqual(["31 Dec 2025", "31 Dec 2025", "Feb 2026", "Jan 2027"]);
+    expect(fmtMonth("2025-06-30", 7)).toBe("Jan 2026");
+    expect(fmtMonth("", 7)).toBe("month 7");
   });
 });

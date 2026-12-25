@@ -547,7 +547,7 @@ function Charts({ detail }: { detail: RunDetail }) {
   const ready = !!page && !error && chosen.length > 0;
   const series = useSeries(detail.run.id, file?.path ?? null, ready ? ["Projection_Step", ...chosen] : [], scenario);
   const data = series.data && projection(series.data, chosen);
-  if (!aggregates.length) return <Notice>This run has no totals by projection step, so there is nothing to plot.</Notice>;
+  if (!aggregates.length) return <Notice>This run has no totals by month, so there is nothing to plot.</Notice>;
   const outputs = new Map((product?.outputs ?? []).map((o) => [o.name, o]));
   const toggle = (c: string) => setColumns(chosen.includes(c) ? chosen.filter((x) => x !== c) : [...chosen, c].slice(-8));
   const problem = head.error?.message ?? error ?? series.error?.message ?? (page && !chosen.length ? "This output has no numeric columns to plot." : null);
@@ -555,15 +555,15 @@ function Charts({ detail }: { detail: RunDetail }) {
     <div className="grid grid-cols-1 gap-4 @3xl/main:grid-cols-[minmax(0,1fr)_280px]">
       <Card
         title={outputLabel(file)}
-        subtitle={scenario ? `Path ${scenario} of ${paths.length}` : "By projection step"}
+        subtitle={scenario ? `Path ${scenario} of ${paths.length}` : "Month by month"}
         actions={<div className="flex flex-wrap gap-2">
           {aggregates.length > 1 && <label className="type-small flex items-center gap-2">Output <Select className="h-8 max-w-64" value={file.path} onChange={(v) => { setPath(v); setSelected(""); setColumns([]); setQuery(""); }} options={aggregates.map((f): [string, string] => [f.path, `${f.product ? `${productLabel(f.product)} · ` : ""}${outputLabel(f)}`])} /></label>}
           {paths.length > 0 && <label className="type-small flex items-center gap-2">Path <Select className="h-8 max-w-40" value={scenario} onChange={setSelected} options={paths} /></label>}
         </div>}
       >
         {problem ? <Notice tone="warn">{problem}</Notice> : !series.data ? <Spinner label="Loading the series" /> : !data ? (
-          <Notice tone="warn">Some projection steps are missing or appear twice, so the lines cannot be drawn.</Notice>
-        ) : <LineChart x={data.x} series={chosen.map((c, i) => ({ name: columnLabel(c), values: data.series[i] }))} height={340} />}
+          <Notice tone="warn">Some months are missing or appear twice, so the lines cannot be drawn.</Notice>
+        ) : <LineChart x={data.x} from={detail.run.valuation_date} series={chosen.map((c, i) => ({ name: columnLabel(c), values: data.series[i] }))} height={340} />}
       </Card>
       <Card title="Lines to draw" subtitle="Up to 8 at a time" padded={false}>
         <div className="border-b border-border p-2">

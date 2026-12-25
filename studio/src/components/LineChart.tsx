@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cn, fmtCell, fmtNumber } from "@/lib/format";
+import { cn, fmtCell, fmtMonth, fmtNumber, monthZero } from "@/lib/format";
 
 export interface Series {
   name: string;
@@ -45,7 +45,8 @@ function useWidth(fallback: number) {
 }
 
 /** Lines over a shared x axis (projection step, year…), with a hover read-out. */
-export function LineChart({ x, series, height = 260, xLabel = "Projection step", colors }: { x: (number | string)[]; series: Series[]; height?: number; xLabel?: string; colors?: string[] }) {
+/** With `from`, the valuation date, x counts months after it and the axis shows them as dates. */
+export function LineChart({ x, series, height = 260, xLabel = "Month of the projection", from, colors }: { x: (number | string)[]; series: Series[]; height?: number; xLabel?: string; from?: string | null; colors?: string[] }) {
   const box = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [frame, width] = useWidth(900);
@@ -71,7 +72,11 @@ export function LineChart({ x, series, height = 260, xLabel = "Projection step",
   const sy = (v: number) => pad.top + (1 - (v - low) / (high - low)) * (height - pad.top - pad.bottom);
   const yTicks = ticks(low, high);
   const yLabels = axisLabels(yTicks);
-  const xTicks = ticks(xMin, xMax, width < 560 ? 5 : 8).filter((v) => Number.isInteger(v));
+  // Over more than two years the axis marks Januaries, else months.
+  const zero = from && xMax - xMin > 24 ? monthZero(from) : null;
+  const most = width < 560 ? 5 : 8;
+  const xTicks = zero === null ? ticks(xMin, xMax, most).filter((v) => Number.isInteger(v)) : ticks((zero + xMin) / 12, (zero + xMax) / 12, most).filter((v) => Number.isInteger(v)).map((year) => year * 12 - zero);
+  const xText = (v: number) => (zero !== null ? (zero + v) / 12 : from ? fmtMonth(from, v) : v);
 
   const paths = series.map((s) => {
     let d = "";
@@ -122,11 +127,11 @@ export function LineChart({ x, series, height = 260, xLabel = "Projection step",
         ))}
         {xTicks.map((t) => (
           <text key={t} x={sx(t)} y={height - pad.bottom + 18} textAnchor="middle" fontSize="11.5" fill="var(--text-2)">
-            {t}
+            {xText(t)}
           </text>
         ))}
         <text x={(pad.left + width - pad.right) / 2} y={height - 4} textAnchor="middle" fontSize="11.5" fill="var(--text-2)">
-          {xLabel}
+          {zero !== null ? "Year" : from ? "Month" : xLabel}
         </text>
         {paths.map((d, i) => (
           <path key={series[i].name} d={d} fill="none" stroke={colors?.[i] ?? slot(i)} strokeWidth={2} strokeLinejoin="round" strokeDasharray={series[i].dashed ? "5 4" : undefined} />
@@ -141,7 +146,7 @@ export function LineChart({ x, series, height = 260, xLabel = "Projection step",
       {hover !== null && (
         <div className={cn("type-small pointer-events-none absolute top-9 max-w-[60%] rounded-md border border-border bg-surface/95 px-3 py-2 shadow-[var(--shadow-2)]", sx(xs[hover]) > width / 2 ? "left-20" : "right-4")}>
           <div className="type-caption mb-1 text-text-2">
-            {xLabel} {x[hover]}
+            {from ? `${fmtMonth(from, xs[hover])}, month ${x[hover]}` : `${xLabel} ${x[hover]}`}
           </div>
           {series.map((s, i) => (
             <div key={s.name} className="flex items-center gap-2">

@@ -1,8 +1,10 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
+import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useRef, type ComponentType } from "react";
 import { ConfirmHost } from "@/components/confirm";
 import { HomeScreen } from "@/features/Home";
 import { DOCKED, useMedia } from "@/hooks/useMedia";
+import { Guide } from "@/shell/Guide";
 import { titleOf, useScreen, type ScreenId } from "@/shell/router";
 import { Locked, SessionBar, useDraftSync } from "@/shell/SessionBar";
 import { Sidebar, TopBar } from "@/shell/Shell";
@@ -55,6 +57,15 @@ function useAskKey() {
   }, []);
 }
 
+/** What the assistant made or ran is on every screen at once, also while its panel is closed. */
+function useAssistantNews() {
+  const client = useQueryClient();
+  const news = useAssistant((s) => s.items.map((i) => (i.is === "run" ? i.run.run_id + i.run.status : i.is === "tools" ? i.steps.filter((t) => t.status === "done").length : "")).join() + s.state);
+  useEffect(() => {
+    if (/\d/.test(news)) for (const key of ["workspaces", "runs", "run"]) void client.invalidateQueries({ queryKey: [key] });
+  }, [news, client]);
+}
+
 /** Focus follows to a page that was just opened, so the keyboard and a screen reader start there. */
 function usePageFocus(screen: ScreenId) {
   const page = useRef<HTMLElement>(null);
@@ -80,6 +91,7 @@ export function App() {
   useDraftSync();
   useFetchAhead();
   useAskKey();
+  useAssistantNews();
   if (locked) return <Locked />;
   return (
     <Tooltip.Provider>
@@ -90,6 +102,7 @@ export function App() {
           <TopBar />
           <SessionBar />
           <main ref={page} tabIndex={-1} aria-label={titleOf(screen)} className="focus:outline-none paper scroll-thin min-h-0 flex-1 overflow-auto p-3 md:p-4 lg:p-6">
+            <Guide />
             <div key={screen} className="rise @container/main mx-auto max-w-[1680px]">
               <Suspense fallback={<div className="h-28 animate-pulse rounded-2xl bg-surface/70" aria-busy="true" />}>
                 <Screen />

@@ -4,7 +4,7 @@ import type { AnswerCard, Bar, Source } from "@/api/assistant";
 import { useRuns } from "@/api/client";
 import { LineChart } from "@/components/LineChart";
 import { Effects, Waterfall } from "@/components/Movement";
-import { cn, columnFormat, exact, fmtCell, fmtCompact, fmtPct, NONE } from "@/lib/format";
+import { cn, columnFormat, exact, fmtCell, fmtCompact, fmtMonth, fmtPct, fmtStep, NONE } from "@/lib/format";
 import { columnLabel, variableHint } from "@/lib/labels";
 import { show } from "@/store/assistant";
 import { useStudio } from "@/store/studio";
@@ -18,19 +18,21 @@ const end = (bar: Bar | number | null | undefined, label: string): Total | null 
 
 /** One finding with its figures, and the way to the run they come from. */
 export function AnswerCardView({ card }: { card: AnswerCard }) {
+  const runs = useRuns().data?.runs;
+  const from = runs?.find((r) => r.id === card.sources?.[0]?.run_id)?.valuation_date;
   return (
     <figure className="overflow-hidden rounded-xl border border-border bg-surface shadow-[var(--shadow-1)]">
       <figcaption className="flex items-baseline gap-2 px-4 pt-3">
         <span className="min-w-0 flex-1 font-semibold">{card.title}</span>
         {card.unit && <span className="type-caption shrink-0 font-normal text-text-3">{card.unit}</span>}
       </figcaption>
-      <div className="px-4 pt-1.5 pb-3">{body(card)}</div>
+      <div className="px-4 pt-1.5 pb-3">{body(card, from)}</div>
       {card.sources?.length > 0 && <Origin sources={card.sources} />}
     </figure>
   );
 }
 
-function body(card: AnswerCard): ReactNode {
+function body(card: AnswerCard, from?: string): ReactNode {
   switch (card.kind) {
     case "metric":
       return (
@@ -48,10 +50,10 @@ function body(card: AnswerCard): ReactNode {
     case "series":
       return (
         <>
-          <LineChart x={card.data.x} height={210} series={card.data.lines.map((l) => ({ name: l.label, values: l.values }))} />
+          <LineChart x={card.data.x} from={from} height={210} series={card.data.lines.map((l) => ({ name: l.label, values: l.values }))} />
           <details className="type-small mt-1">
             <summary>Show the figures</summary>
-            <Figures columns={[{ key: "0", label: "Step", format: "text" }, ...card.data.lines.map((l, i) => ({ key: String(i + 1), label: l.label, format: "number" }))]} rows={card.data.x.map((x, i) => [x, ...card.data.lines.map((l) => l.values[i] ?? null)])} />
+            <Figures columns={[{ key: "0", label: from ? "Month" : "", format: "text" }, ...card.data.lines.map((l, i) => ({ key: String(i + 1), label: l.label, format: "number" }))]} rows={card.data.x.map((x, i) => [from ? fmtMonth(from, Number(x)) : x, ...card.data.lines.map((l) => l.values[i] ?? null)])} />
           </details>
         </>
       );
@@ -139,7 +141,8 @@ function Origin({ sources }: { sources: Source[] }) {
   const ids = [...new Set(sources.map((s) => s.run_id))];
   const name = (id: string) => runs.find((r) => r.id === id)?.label ?? "a run";
   const first = sources[0];
-  const what = ids.length > 1 ? `${name(ids[0])} and ${name(ids[1])}` : [name(ids[0]), first.column && columnLabel(first.column), typeof first.step === "number" && `step ${first.step}`].filter(Boolean).join(" · ");
+  const dated = runs.find((r) => r.id === first.run_id)?.valuation_date;
+  const what = ids.length > 1 ? `${name(ids[0])} and ${name(ids[1])}` : [name(ids[0]), first.column && columnLabel(first.column), dated && typeof first.step === "number" && fmtStep(dated, first.step)].filter(Boolean).join(" · ");
   return (
     <button
       className="type-caption flex w-full items-center gap-1.5 border-t border-border bg-surface-2/50 px-4 py-2 text-left font-normal text-text-2 hover:bg-accent-soft hover:text-accent-text"
