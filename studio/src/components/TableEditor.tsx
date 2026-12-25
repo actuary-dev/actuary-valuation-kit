@@ -28,7 +28,6 @@ export function TableEditor({
   onChange,
   onReset,
   height = "62vh",
-  allowRows = true,
 }: {
   name: string;
   columns: string[];
@@ -38,7 +37,6 @@ export function TableEditor({
   onChange: (rows: Cell[][], columns?: string[]) => void;
   onReset?: () => void;
   height?: string;
-  allowRows?: boolean;
 }) {
   const [bulk, setBulk] = useState(false);
   // The dialog holds what was pasted and why it was refused; closed, it holds nothing.
@@ -74,11 +72,9 @@ export function TableEditor({
         <Button size="sm" icon={<Wand2 size={13} />} onClick={() => setBulk(true)}>
           Adjust a column
         </Button>
-        {allowRows && (
-          <Button size="sm" icon={<Plus size={13} />} onClick={() => onChange([...rows, columns.map(() => null)])}>
-            Add a row
-          </Button>
-        )}
+        <Button size="sm" icon={<Plus size={13} />} onClick={() => onChange([...rows, columns.map(() => null)])}>
+          Add a row
+        </Button>
         <Button size="sm" icon={<Upload size={13} />} onClick={() => setPaste({ text: "" })}>
           Paste or upload CSV
         </Button>
@@ -104,7 +100,7 @@ export function TableEditor({
                   {readable(c)}
                 </th>
               ))}
-              {allowRows && <th className="w-8" aria-label="Delete" />}
+              <th className="w-8" aria-label="Delete" />
             </tr>
           </thead>
           <tbody>
@@ -116,13 +112,11 @@ export function TableEditor({
                     <input className={cn("cell-input", !numeric(dtypes[columns[c]]) && "text-left")} defaultValue={shown(value)} title={exact(value)} aria-label={`${readable(columns[c])}, row ${r + 1}`} key={`${r}-${c}-${exact(value)}`} onBlur={(e) => e.target.value !== shown(value) && setCell(r, c, e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
                   </td>
                 ))}
-                {allowRows && (
-                  <td>
-                    <button className="rounded p-1 text-text-3 hover:bg-neg-soft hover:text-neg" onClick={() => onChange(rows.filter((_, i) => i !== r))} aria-label={`Delete row ${r + 1}`} title="Delete this row">
-                      <Trash2 size={13} />
-                    </button>
-                  </td>
-                )}
+                <td>
+                  <button className="rounded p-1 text-text-3 hover:bg-neg-soft hover:text-neg" onClick={() => onChange(rows.filter((_, i) => i !== r))} aria-label={`Delete row ${r + 1}`} title="Delete this row">
+                    <Trash2 size={13} />
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

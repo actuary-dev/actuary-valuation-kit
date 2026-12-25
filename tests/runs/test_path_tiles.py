@@ -23,8 +23,8 @@ import avk.runs.valuation as valuation
 from avk.api import ConfigError, InputError, check, load_run_config, run
 from avk.demo.generate import generate
 from avk.esg import supplied
-from avk.esg.library import write_parquet
 from avk.runs.resources import MIB, ValuationShape, plan_resources
+from tests.helpers import supply_rate_paths
 
 SUMMARY = {"Percentiles": [0.9, 0.5], "CTE_Levels": [0.75], "Tail": "upper"}
 
@@ -34,25 +34,7 @@ def supplied_run(folder: Path, policies: int, paths: int, *, term: int = 2) -> t
     config = json.loads(file.read_text())
     config["Projection_Term"] = term
     file.write_text(json.dumps(config))
-    base = check(file).scenarios
-    assert base is not None
-    variables = {name: np.repeat(values, paths, axis=0) for name, values in base.variables.items()}
-    for path in range(1, paths):
-        variables["roi"][path, 1:] *= 1 + 0.25 * path
-    path_set = replace(
-        base,
-        variables=variables,
-        ids=tuple(str(10 + path) for path in range(paths)),
-        weights=np.full(paths, 1 / paths),
-        measure="real_world",
-        seeds=tuple(range(paths)),
-    )
-    source = write_parquet(path_set, folder / "paths.parquet")
-    config["Inputs"]["Scenarios"] = {
-        "Source": "parquet",
-        "Path": str(source),
-        "Settings": {"Measure": "real_world"},
-    }
+    supply_rate_paths(file, config, paths)
     config["Output_seriatim_cf_flag"] = 1
     return file, config
 

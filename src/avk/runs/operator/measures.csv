@@ -1,0 +1,58 @@
+products,table,columns,kind,units,sign,note
+TERM CREDIT_LIFE ACCIDENTAL_DEATH_RIDER CRITICAL_ILLNESS_RIDER DISABILITY_RIDER NONPAR_SAVINGS UNIVERSAL_LIFE,seriatim,MCEV_PVFP_BE MCEV_PV_PREMIUM_BE MCEV_BEL_BE MCEV_FCC_BE,present value,$,,"nxt(pv_..., 0): the policy's value at step 0 of its later cashflows"
+TERM CREDIT_LIFE ACCIDENTAL_DEATH_RIDER CRITICAL_ILLNESS_RIDER DISABILITY_RIDER NONPAR_SAVINGS UNIVERSAL_LIFE,seriatim,ANNUALISED_PREMIUM,opening stock,$ a year,,premiums@be / modal_factor at step 1: annual premium of the opening expected lives
+NONPAR_SAVINGS UNIVERSAL_LIFE DEFERRED_ANNUITY,seriatim,LEDGER_OPENING_ACCOUNT,contract amount,$,,"prev(account_end, opening_account): the account of one contract, not weighted by lives"
+NONPAR_SAVINGS UNIVERSAL_LIFE,seriatim,CASHFLOWS_OPENING_RESERVE_PP_RESERVING CASHFLOWS_OPENING_RESERVE_PP_BE,per-policy value,$,never negative,"max(nxt(pv_net_cashflows, 0) / reserve_lives, 0): a reserve per reserving life"
+DEFERRED_ANNUITY,seriatim,CASHFLOWS_RESERVE_RESERVING CASHFLOWS_RESERVE_BE,closing stock,$,,deferral_reserve + reserve: the deferral and payout reserves at the end of the month
+DEFERRED_ANNUITY,seriatim,VESTING_MONTH,policy attribute,policy month,,policy.Deferral_Months: the policy month at whose end the account vests
+DEFERRED_ANNUITY,seriatim,ANNUITY_FACTOR,policy attribute,factor (price of an income of 1 a month),,a table lookup by vesting age and guarantee period
+IMMEDIATE_ANNUITY,seriatim,CASHFLOWS_RESERVE_RESERVING CASHFLOWS_RESERVE_BE,present value,$,,"nxt(pv_net_cashflows, 0): the value at the end of the month of what is still to be paid"
+IMMEDIATE_ANNUITY,seriatim,MONTHLY_INCOME,contract amount,$ a month,,policy.Monthly_Income: the level income of one contract
+PARTICIPATING,seriatim,POLICY_MONTH,policy attribute,policy month,,policy.Duration_in_Months + t: whole months since issue
+PARTICIPATING,seriatim,SSV_FIRST_SPECIAL_STEP,policy attribute,projection step,,"the next step at which the special surrender value binds, or zero"
+PARTICIPATING,seriatim,RESERVE_FLOOR_CODE SV_BINDING IFRS17_PROFITABILITY_CODE,policy attribute,code,,if_(...) returning a small integer that names the binding component or group
+PARTICIPATING,seriatim,TIME_IN_PROJECTION TIME_PREMIUM_DUE TIME_BONUS_VESTS TIME_MATURITY,policy attribute,indicator (0 or 1),,1 * (condition): a timing indicator
+PARTICIPATING,seriatim,PAYOUT_RATIO,policy attribute,ratio,,payout_at_maturity / as_claim_at_maturity: a ratio of two per-policy amounts
+PARTICIPATING,seriatim,RESERVE RAW_GPV REQUIRED_MARGIN CAPITAL_HELD,per-policy value,$,,"the formula is stated per policy (`_pp`), not weighted by lives in force"
+PARTICIPATING,seriatim,BEL MC_LIABILITY,per-policy value,$,,liability_if / in_force_end: a liability per surviving policy
+PARTICIPATING,seriatim,SUM_AT_RISK,per-policy value,$,never negative,"max(0, sar_raw_pp): a sum at risk per policy"
+PARTICIPATING,seriatim,SURRENDER_VALUE,per-policy value,$,,"max(gsv_pp, ssv_pp): the cash surrender payment per active contract"
+PARTICIPATING,seriatim,ASSET_SHARE,per-policy value,$,,as_close: the closing asset share held per policy in force
+PARTICIPATING,seriatim,COST_OF_GUARANTEE COST_OF_SMOOTHING,per-policy value,$,,guarantee or payout less the maturity asset share: amounts per maturing policy
+PARTICIPATING,seriatim,SUM_ASSURED ANNUALISED_PREMIUM,contract amount,$,,policy.Sum_Assured or policy.Annualised_Premium: contract data
+PARTICIPATING,seriatim,VESTED_BONUS,contract amount,$,,rb_open + rb_vesting: the reversionary bonus attaching to one contract
+PARTICIPATING,seriatim,TRADITIONAL_VIF PVFP FRICTIONAL_COST CRNHR,present value,$,,"nxt(..._from, 0) rescaled to the month end: the value of later amounts"
+PARTICIPATING,seriatim,VIF_BEFORE_TVOG MCEV_BEFORE_TVOG VNB_BEFORE_TVOG,present value,$,may be negative,sums and differences of present values and held capital at the month end
+PARTICIPATING,seriatim,IFRS17_FCF IFRS17_RISK_ADJUSTMENT,present value,$,,a recursive present value of later IFRS 17 cashflows or capital charges
+PARTICIPATING,seriatim,IFRS17_RECOGNITION_MARGIN,present value,$,may be negative,-(i17_fcf + risk_adjustment): the margin of the present values
+PARTICIPATING,seriatim,IFRS17_CSM IFRS17_LOSS_COMPONENT,closing stock,$,,a balance carried to the next month after this month's release
+UNIT_LINKED,seriatim,CASHFLOWS_UNIT_RESERVE_RESERVING CASHFLOWS_GF_RESERVE_HELD_RESERVING CASHFLOWS_TOTAL_RESERVE_RESERVING,closing stock,$,,unit funds and general fund reserves at the end of the month
+UNIT_LINKED,seriatim,CASHFLOWS_SUM_AT_RISK_BE,closing stock,$,,the expected sum at risk of the lives in force at the end of the month
+UNIT_LINKED,seriatim,MCEV_BEL_MC MCEV_PVFP_MC,present value,$,,"the unit reserve plus the non-unit BEL, or nxt(pv_net_profit, 0)"
+UNIT_LINKED,seriatim,MCEV_VIF_MC,present value,$,may be negative,pvfp - fcc - crnhr
+UNIT_LINKED,seriatim,ANNUALISED_PREMIUM,contract amount,$ a year,,policy.Annualised_Premium: contract data (the single premium when single premium)
+ACCIDENTAL_DEATH_RIDER,aggregate,DECREMENTS_ADB_RESERVING DECREMENTS_ADB_BE,flow,lives,,lives_begin * morbidity_monthly: accidental deaths in the month
+CRITICAL_ILLNESS_RIDER,aggregate,DECREMENTS_CRITICAL_ILLNESS_RESERVING DECREMENTS_CRITICAL_ILLNESS_BE,flow,lives,,(lives_begin - deaths) * incidence_rate: incidence in the month
+DISABILITY_RIDER,aggregate,DECREMENTS_DISABILITY_RESERVING DECREMENTS_DISABILITY_BE,flow,lives,,(lives_begin - deaths) * incidence_rate: incidence in the month
+TERM ACCIDENTAL_DEATH_RIDER CRITICAL_ILLNESS_RIDER DISABILITY_RIDER,aggregate,CASHFLOWS_NET_CF_WITH_REINSURANCE_RESERVING CASHFLOWS_NET_CF_WITH_REINSURANCE_BE,flow,$,may be negative,net_cashflows + reins_premiums - reins_recoveries in the month
+CREDIT_LIFE,aggregate,CASHFLOWS_NET_CF_WITH_REINSURANCE_RESERVING,flow,$,may be negative,net_cashflows + reins_premiums - reins_recoveries in the month
+CREDIT_LIFE,aggregate,CASHFLOWS_SV_RESERVING,per-policy value,$,,"half the premium times the remaining-term and cover proportions, not weighted by lives"
+TERM CREDIT_LIFE ACCIDENTAL_DEATH_RIDER CRITICAL_ILLNESS_RIDER DISABILITY_RIDER NONPAR_SAVINGS UNIVERSAL_LIFE,aggregate,MCEV_COC_BE,flow,$,may be negative,"increase in capital less interest, plus tax and transfer on the interest, in the month"
+DEFERRED_ANNUITY IMMEDIATE_ANNUITY,aggregate,DECREMENTS_PAID_LIVES_RESERVING DECREMENTS_PAID_LIVES_BE,flow,lives,,contracts paid the month's payment: summed over steps it counts payments
+DEFERRED_ANNUITY NONPAR_SAVINGS UNIVERSAL_LIFE,aggregate,LEDGER_ACCOUNT_BEGIN_IN_FORCE_RESERVING LEDGER_ACCOUNT_BEGIN_IN_FORCE_BE,opening stock,$,,account_begin * lives_begin: the opening account of the lives in force
+DEFERRED_ANNUITY NONPAR_SAVINGS UNIVERSAL_LIFE,aggregate,LEDGER_ACCOUNT_CREDIT_IN_FORCE_RESERVING LEDGER_ACCOUNT_CREDIT_IN_FORCE_BE LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_RESERVING LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_BE,flow,$,,a monthly account movement times the opening lives
+UNIVERSAL_LIFE,aggregate,LEDGER_FLOOR_CREDIT_IN_FORCE_RESERVING LEDGER_FLOOR_CREDIT_IN_FORCE_BE,flow,$,,floor_credit * lives_begin: interest the floor adds in the month
+PARTICIPATING,aggregate,CASHFLOWS_END_NET_RESERVING CASHFLOWS_END_NET_BE CASHFLOWS_END_NET_MC CASHFLOWS_START_NET_RESERVING CASHFLOWS_START_NET_BE CASHFLOWS_START_NET_MC,flow,$,may be negative,outgo net of premiums at the start or end of the month
+PARTICIPATING,aggregate,CASHFLOWS_DISTRIBUTABLE_DISCOUNTED_BE,flow,$,may be negative,distributable profit discounted to valuation: summed over steps it is a present value
+PARTICIPATING,aggregate,MCEV_CRNHR_DISC_MC MCEV_DIRECT_DISC_MC MCEV_FRICTIONAL_DISC_MC,flow,$,,a monthly flow times mc_v: summed over steps it is a present value at valuation
+PARTICIPATING,aggregate,CASHFLOWS_RES_FLOOR_ADJUSTMENT_RESERVING,closing stock,$,,res_held_if - res_raw_if: the extra reserve the floors set for the lives in force
+PARTICIPATING,aggregate,CASHFLOWS_SAR_IF_RESERVING CASHFLOWS_RSM_IF_BE,closing stock,$,,a per-policy amount times the lives in force
+PARTICIPATING,aggregate,MCEV_ANW_MC MCEV_MCEV_CAPITAL_MC MCEV_NH_DRIVER_MC MCEV_NH_REQUIREMENT_MC,closing stock,$,,held capital or a capital driver of the market-consistent lives in force
+PARTICIPATING,aggregate,CASHFLOWS_VIF_TRADITIONAL_BE,present value,$,,"nxt(vif_trad_from, 0) rescaled to the month end"
+PARTICIPATING,aggregate,MCEV_MCEV_BEFORE_TVOG_MC MCEV_VIF_BEFORE_TVOG_MC MCEV_VNB_BEFORE_TVOG_MC,present value,$,may be negative,sums and differences of present values and held capital at the month end
+PARTICIPATING,aggregate,TIME_IN_PROJECTION TIME_PREMIUM_DUE TIME_BONUS_VESTS TIME_MATURITY,policy attribute,indicator (0 or 1),,1 * (condition): the aggregate file holds the number of policies with it set
+UNIT_LINKED,aggregate,DECREMENTS_CESSATIONS_ACTIVE_RESERVING DECREMENTS_CESSATIONS_ACTIVE_BE DECREMENTS_CESSATIONS_ACTIVE_MC DECREMENTS_EXITS_ACTIVE_PAID_RESERVING DECREMENTS_EXITS_ACTIVE_PAID_BE DECREMENTS_EXITS_ACTIVE_PAID_MC DECREMENTS_EXPIRIES_PAID_UP_RESERVING DECREMENTS_EXPIRIES_PAID_UP_BE DECREMENTS_EXPIRIES_PAID_UP_MC DECREMENTS_MATURITIES_SETTLEMENT_RESERVING DECREMENTS_MATURITIES_SETTLEMENT_BE DECREMENTS_MATURITIES_SETTLEMENT_MC,flow,lives,,lives leaving a state in the month
+UNIT_LINKED,aggregate,CASHFLOWS_BENEFITS_NON_UNIT_PFB_LUMP_SUM_RESERVING CASHFLOWS_BENEFITS_NON_UNIT_PFB_LUMP_SUM_BE CASHFLOWS_BENEFITS_NON_UNIT_PFB_LUMP_SUM_MC CASHFLOWS_BENEFITS_UNIT_DPF_RELEASE_RESERVING CASHFLOWS_BENEFITS_UNIT_DPF_RELEASE_BE CASHFLOWS_BENEFITS_UNIT_PAID_UP_EXPIRY_RESERVING CASHFLOWS_BENEFITS_UNIT_PAID_UP_EXPIRY_BE CASHFLOWS_CHARGES_FMC_DPF_RESERVING CASHFLOWS_CHARGES_FMC_DPF_BE,flow,$,,a benefit or charge in the month
+UNIT_LINKED,aggregate,CASHFLOWS_CHARGES_FMC_PAID_UP_RESERVING CASHFLOWS_CHARGES_FMC_PAID_UP_BE,flow,$,,the sum of the five paid-up fund management charges (its description says funds)
+UNIT_LINKED,aggregate,CASHFLOWS_PFB_REMAINING_PREMIUM_ANNUITY_PP_RESERVING CASHFLOWS_PFB_REMAINING_PREMIUM_ANNUITY_PP_BE CASHFLOWS_PFB_REMAINING_PREMIUM_ANNUITY_PP_MC,per-policy value,$,,an annuity-due value of the remaining premiums for one eligible life
+UNIT_LINKED,aggregate,MCEV_BEL_MC,present value,$,,unit_reserve + gf_bel: the best-estimate liability at the month end

@@ -58,15 +58,15 @@ def _resolve(argument: Any) -> Any:
     return argument
 
 
-def _describe(argument: Any) -> Any:
+def describe_argument(argument: Any) -> Any:
     """Arguments as canonical JSON: evidence by id, sequences as lists, named amounts as maps
     (the two sides of `crossbasis.bridge`)."""
     if isinstance(argument, EvidenceItem):
         return {"evidence_id": argument.evidence_id}
     if isinstance(argument, (list, tuple)):
-        return [_describe(a) for a in argument]
+        return [describe_argument(a) for a in argument]
     if isinstance(argument, Mapping):
-        return {str(key): _describe(value) for key, value in argument.items()}
+        return {str(key): describe_argument(value) for key, value in argument.items()}
     return argument
 
 
@@ -120,7 +120,7 @@ def derive(
     for item in inputs:
         for digest in item.provenance.source_files:
             files[(digest.path, digest.sha256)] = digest
-    arguments_json = {key: _describe(arguments[key]) for key in sorted(arguments)}
+    arguments_json = {key: describe_argument(arguments[key]) for key in sorted(arguments)}
     item = EvidenceItem(
         evidence_id=unsealed_id(),
         label=label,

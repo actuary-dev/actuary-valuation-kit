@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Cell, TablePage } from "@/api/types";
+import type { TablePage } from "@/api/types";
 import { cn, columnFormat, fmtNumber, isCode } from "@/lib/format";
 import { columnLabel, variableHint } from "@/lib/labels";
 import { Input, Num, Spinner } from "./ui";
@@ -29,7 +29,6 @@ export function DataGrid({
   toolbar,
   what = "rows",
   columnTitle,
-  rowClass,
 }: {
   page: TablePage | undefined;
   state: GridState;
@@ -44,7 +43,6 @@ export function DataGrid({
   /** What a row is, for the count and the empty state. */
   what?: string;
   columnTitle?: (column: string) => string | undefined;
-  rowClass?: (row: Cell[]) => string | undefined;
 }) {
   const columns = page?.columns ?? [];
   const keyIndex = keyColumn ? columns.indexOf(keyColumn) : -1;
@@ -111,7 +109,7 @@ export function DataGrid({
               const key = keyIndex >= 0 ? String(row[keyIndex]) : String(index);
               const on = selected?.has(key);
               return (
-                <tr key={`${key}-${index}`} className={cn(on && "bg-accent-soft", rowClass?.(row))}>
+                <tr key={`${key}-${index}`} className={on ? "bg-accent-soft" : undefined}>
                   {selectable && (
                     <td>
                       <input type="checkbox" checked={!!on} onChange={() => onToggle?.(key)} aria-label={`Select ${key}`} />

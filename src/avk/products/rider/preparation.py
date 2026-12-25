@@ -1,12 +1,11 @@
 """Vectorized rider preparation; dates and Rider_Option resolve before the kernel."""
 
-import numpy as np
 import polars as pl
 
 from avk.inputs.policies import PreparationConfig, dates, numeric
 from avk.model.data import ModelPoints
+from avk.products.authoring import initial_expense_rates, renewal_expense_rates
 from avk.products.rider.validation import OPTIONS
-from avk.products.term.bindings import RENEWAL
 from avk.products.term.preparation import TermModelPointAdapter
 from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
 
@@ -57,20 +56,8 @@ class RiderModelPointAdapter(TermModelPointAdapter):
             ("expenses_rider", "initial"),
             ("ifrs17_initial_expenses_rider", "ifrs_initial"),
         ):
-            values = self.tables[name].values
-            for index, field in ((1, "percent_prem"), (2, "fixed"), (3, "percent_sa")):
-                additions.append(
-                    pl.Series(
-                        f"{prefix}_{field}_expense_rate",
-                        np.interp(sa, values[:, 0], values[:, index]),
-                    )
-                )
+            additions += initial_expense_rates(self.tables[name].values, sa, prefix)
         renewal = self.tables["expenses_rider/renewal"].values
-        for category, field in (
-            ("Fixed expenses", "renewal_fixed_expense"),
-            ("% of Prem", "renewal_percent_prem_expense_rate"),
-            ("Claim expenses", "claim_expense_percent"),
-        ):
-            additions.append(pl.lit(float(renewal[RENEWAL.index(category)])).alias(field))
+        additions += renewal_expense_rates(renewal, "claim_expense_percent")
         self.refuse(faults + self.age_faults(frame, prepared, ("mortality",)))
         return ModelPoints(prepared.with_columns(additions), self.fields)

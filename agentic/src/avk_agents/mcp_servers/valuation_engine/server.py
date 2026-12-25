@@ -13,24 +13,25 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Sequence
-from typing import Any, get_type_hints
+from typing import Any
 
 from fastmcp import FastMCP
 from fastmcp.server.http import StarletteWithLifespan
 from mcp.types import ToolAnnotations
-from pydantic import TypeAdapter
 
 from avk_agents.config import Settings
 from avk_agents.jobs.worker import EngineWorker
-from avk_agents.mcp_servers.http import http_app, run_http, scoped_tools, server_args
+from avk_agents.mcp_servers.http import (
+    http_app,
+    register_tools,
+    run_http,
+    scoped_tools,
+    server_args,
+)
 from avk_agents.schemas.tools import Principal
 
 from .service import ValuationEngineService
 
-VERSION = "1.0.0"
-READ = ToolAnnotations(
-    readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
-)
 WRITE = ToolAnnotations(
     readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
 )
@@ -40,30 +41,6 @@ CANCEL = ToolAnnotations(
 APPROVE = ToolAnnotations(
     readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False
 )
-SANDBOX = ToolAnnotations(
-    readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
-)
-
-
-def _register(
-    server: FastMCP,
-    tool: Callable[..., Any],
-    annotations: ToolAnnotations,
-    *,
-    union: bool,
-    bind: Callable[[Callable[..., Any]], Callable[..., Any]] | None,
-) -> None:
-    registered = bind(tool) if bind else tool
-    if union:
-        # Each member of the result union is an object; say so at the root, so a result or a
-        # ToolError passes through without a transport envelope.
-        schema = TypeAdapter(get_type_hints(tool)["return"]).json_schema(mode="serialization")
-        schema["type"] = "object"
-        server.tool(
-            registered, annotations=annotations, output_schema=schema, meta={"version": VERSION}
-        )
-    else:
-        server.tool(registered, annotations=annotations, meta={"version": VERSION})
 
 
 def build_server(
@@ -83,7 +60,7 @@ def build_server(
             "approval token for its spec_sha256 is passed back to the same submit tool."
         ),
     )
-    plain: tuple[Callable[..., Any], ...] = (
+    read_lists = (
         service.describe_capabilities,
         service.validate_run_spec,
         service.list_templates,
@@ -91,9 +68,7 @@ def build_server(
         service.get_cashflow_vectors,
         service.get_run_standing,
     )
-    for tool in plain:
-        _register(server, tool, READ, union=False, bind=bind)
-    reads: tuple[Callable[..., Any], ...] = (
+    reads = (
         service.estimate_cost,
         service.get_job,
         service.wait_job,
@@ -102,20 +77,19 @@ def build_server(
         service.get_ladder_result,
         service.get_decision,
     )
-    for tool in reads:
-        _register(server, tool, READ, union=True, bind=bind)
-    submits: tuple[Callable[..., Any], ...] = (
+    submits = (
         service.submit_run,
         service.submit_shock_ladder,
         service.submit_aoc,
         service.submit_cohort_rerun,
     )
-    for tool in submits:
-        _register(server, tool, WRITE, union=True, bind=bind)
-    _register(server, service.cancel_job, CANCEL, union=True, bind=bind)
-    _register(server, service.issue_approval, APPROVE, union=True, bind=bind)
-    _register(server, service.revoke_decision, APPROVE, union=True, bind=bind)
-    _register(server, service.run_sandboxed_script, SANDBOX, union=True, bind=bind)
+    decisions = (service.issue_approval, service.revoke_decision)
+    register_tools(server, read_lists, union=False, bind=bind)
+    register_tools(server, reads, union=True, bind=bind)
+    register_tools(server, submits, union=True, bind=bind, annotations=WRITE)
+    register_tools(server, [service.cancel_job], union=True, bind=bind, annotations=CANCEL)
+    register_tools(server, decisions, union=True, bind=bind, annotations=APPROVE)
+    register_tools(server, [service.run_sandboxed_script], union=True, bind=bind)
     return server
 
 

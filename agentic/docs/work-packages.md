@@ -503,7 +503,7 @@ service or DuckDB.
   - A typed client for every endpoint, plus SSE with reconnect and an `after` cursor.
   - A mock backend, used with `VITE_MOCK=1` or automatically when the API is unreachable, and labelled
     "demo data".
-  - Fixtures in `web/src/mocks/fixtures/*.json` follow the schemas exactly and are internally
+  - Fixtures in `web/src/mocks/recordings/*.json.gz` follow the schemas exactly and are internally
     consistent: waterfalls telescope, and deltas equal b − a. They cover:
     - the three walkthroughs;
     - one thread awaiting approval;

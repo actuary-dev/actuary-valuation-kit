@@ -26,6 +26,7 @@ from calendar import monthrange
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import cached_property
 from pathlib import Path
 from typing import Any, Literal
 
@@ -34,6 +35,7 @@ import numpy.typing as npt
 import polars as pl
 
 from avk.model.compiler.explain import render
+from avk.model.data import Axis
 from avk.model.emit.excel import ExcelEmitter, Part, Row, TableRef, table_grid
 from avk.model.ir import Col, Quantity, walk
 from avk.outputs.schema import CALENDAR, POLICY, STEP
@@ -59,6 +61,18 @@ FIRST_COL = 2  # first AVK column of those sheets, after the month and its date
 TESTBED_HEAD = 5
 RESULTS_HEAD = 4
 SCALES = "AVK scales"
+FIRST_SHEETS = (
+    "ReadMe",
+    "Control",
+    "Annual",
+    "Checks",
+    "Policy",
+    "Testbed",
+    "AVK results",
+    "Parameters",
+    "Monthly",
+)
+LAST_SHEETS = (SCALES, "Definitions", "Constants")
 SCALES_HEAD = 5  # first policy row (0-based) of AVK scales
 MONTHLY_HEAD = 5
 # Reference values (AVK's grids for every testbed policy) the workbook stores by default.
@@ -254,20 +268,7 @@ def plan_workbook(
     plan = Plan(capture)
     names = plan.names
     used: set[str] = set()
-    for fixed in (
-        "ReadMe",
-        "Control",
-        "Annual",
-        "Checks",
-        "Policy",
-        "Testbed",
-        "AVK results",
-        "Parameters",
-        "Monthly",
-        SCALES,
-        "Definitions",
-        "Constants",
-    ):
+    for fixed in (*FIRST_SHEETS, *LAST_SHEETS):
         _sheet_name(fixed, used)
     layout = capture.kernel.layout
     groups = tuple(dict.fromkeys(key[1] for key in capture.columns))
@@ -426,40 +427,26 @@ class _Ordered:
     """A worksheet that refuses a write above its current row.
 
     In constant-memory mode XlsxWriter flushes a row once a later row is written and then
-    silently ignores anything written to it; this turns that loss into an error.
+    silently ignores anything written to it; this turns that loss into an error. It also
+    counts the formulas written.
     """
-
-    ROW_METHODS = frozenset(
-        {
-            "write",
-            "write_string",
-            "write_number",
-            "write_formula",
-            "write_blank",
-            "write_boolean",
-            "write_url",
-            "write_datetime",
-            "merge_range",
-            "write_row",
-            "write_array_formula",
-            "set_row",
-        }
-    )
 
     def __init__(self, sheet: Any) -> None:
         self._sheet = sheet
         self._row = 0
         self.name = sheet.name
+        self.formulas = 0
 
     def __getattr__(self, name: str) -> Any:
         method = getattr(self._sheet, name)
-        if name not in self.ROW_METHODS:
+        if not name.startswith("write") and name not in ("merge_range", "set_row"):
             return method
 
         def ordered(row: int, *args: Any, **kwargs: Any) -> Any:
             if row < self._row:
                 raise WorkbookError(f"{self.name}: row {row + 1} written after row {self._row + 1}")
             self._row = row
+            self.formulas += name in ("write_formula", "write_array_formula")
             return method(row, *args, **kwargs)
 
         return ordered
@@ -545,22 +532,12 @@ def write_workbook(
     book.set_calc_mode("auto")
     styles = Styles(book)
     order = [
-        "ReadMe",
-        "Control",
-        "Annual",
-        "Checks",
-        "Policy",
-        "Testbed",
-        "AVK results",
-        "Parameters",
-        "Monthly",
+        *FIRST_SHEETS,
         *(table.sheet for table in plan.tables.values()),
         *(plan.proj[g] for g in plan.groups),
         *(plan.mirror[g] for g in plan.groups),
         *(plan.ref[g] for g in plan.groups),
-        SCALES,
-        "Definitions",
-        "Constants",
+        *LAST_SHEETS,
     ]
     exact = _exact_worksheet()
     sheets = {name: _Ordered(book.add_worksheet(name, exact)) for name in order}
@@ -572,7 +549,7 @@ def write_workbook(
         policies=len(capture.policies),
         columns=len(capture.columns),
         months=capture.months,
-        formulas=writer.formulas,
+        formulas=sum(sheet.formulas for sheet in sheets.values()),
         reference_mode=plan.reference_mode,
         reference_columns=len(plan.referenced),
         plan=plan,
@@ -619,7 +596,6 @@ class _Writer:
         self.styles = styles
         self.templates = templates
         self.command = command
-        self.formulas = 0
         self.quantities = {q.key: q for q in capture.ir.quantities}
         self.n = len(capture.policies)
         self.m = capture.months
@@ -693,6 +669,12 @@ class _Writer:
             sheet.set_print_scale(60)
         else:
             sheet.fit_to_pages(1, 0)
+
+    def heading(self, sheet: Any, row: int, text: str, last: int = 4) -> None:
+        """A section's heading, ruled across to column `last`."""
+        sheet.write_string(row, 0, text, self.styles.heading)
+        for j in range(1, last + 1):
+            sheet.write_blank(row, j, None, self.styles.heading)
 
     def kind(self, key: Key) -> NumberKind:
         """How AVK's values say a column's numbers should be shown."""
@@ -799,9 +781,7 @@ class _Writer:
     def table(self, table: TablePlan) -> None:
         sheet = self.sheets[table.sheet]
         data = self.capture.inputs.tables[table.name]
-        rules = self.capture.kernel.layout.tables[
-            [name for name, _ in self.capture.kernel.layout.tables].index(table.name)
-        ][1]
+        rules = dict(self.capture.kernel.layout.tables)[table.name]
         source = self.capture.table_sources.get(table.name, {})
         described = ", ".join(f"{k}: {v}" for k, v in source.items()) or (
             "the prepared policy schedules of the testbed" if table.schedule else "-"
@@ -840,6 +820,12 @@ class _Writer:
         rows, cols = table_grid(table.sizes)
         lead = max(k - 1, 1)
         axes = data.axes
+
+        def label(axis: Axis, position: int) -> object:
+            if axis.kind == "int":
+                return (axis.start or 0) + position
+            return self.capture.policies[position] if table.schedule else axis.keys[position]
+
         if k == 1:
             sheet.write_string(top, 0, axes[0].name, self.styles.label)
             sheet.write_string(top, 1, "value", self.styles.label)
@@ -848,14 +834,7 @@ class _Writer:
                 sheet.write_string(top, j, axes[j].name, self.styles.label)
             last = axes[-1]
             for i in range(last.size):
-                label: object = (
-                    (last.start or 0) + i
-                    if last.kind == "int"
-                    else self.capture.policies[i]
-                    if table.schedule
-                    else last.keys[i]
-                )
-                _write_value(sheet, top, lead + i, label, self.styles.label)
+                _write_value(sheet, top, lead + i, label(last, i), self.styles.label)
         values = np.asarray(data.values, dtype=np.float64).reshape(rows, cols)
         sizes = table.sizes
         for r in range(rows):
@@ -863,19 +842,10 @@ class _Writer:
             # The leading axes' keys of this row (row-major, the first axis outermost).
             rest, labels = r, []
             for j in range(len(sizes) - 2, -1, -1) if k > 1 else [0]:
-                size = sizes[j]
-                position = rest % size
-                rest //= size
-                axis = axes[j]
-                labels.append(
-                    (axis.start or 0) + position
-                    if axis.kind == "int"
-                    else self.capture.policies[position]
-                    if table.schedule
-                    else axis.keys[position]
-                )
-            for j, value in enumerate(reversed(labels)):
-                _write_value(sheet, row, j, value, self.styles.month)
+                rest, position = divmod(rest, sizes[j])
+                labels.append(label(axes[j], position))
+            for j, key in enumerate(reversed(labels)):
+                _write_value(sheet, row, j, key, self.styles.month)
             for c in range(cols):
                 _write_value(sheet, row, lead + c, values[r, c], self.styles.input)
         self.define(table.defined, area(table.sheet, top + 1, lead, top + rows, lead + cols - 1))
@@ -982,7 +952,6 @@ class _Writer:
                     )
                     formula = f"=IFERROR(MATCH({value},{keys},0)-1,{fallback})"
                     sheet.write_formula(row, c, formula, self.styles.calc)
-                    self.formulas += 1
                 _write_value(
                     sheet, row, avk, int(capture.inputs.keys[(table, axis)][p]), self.styles.avk
                 )
@@ -1022,7 +991,6 @@ class _Writer:
         row = 4
         sheet.write_string(row, 0, "Policy number", self.styles.plain)
         sheet.write_formula(row, 1, "=Selected_Policy", self.styles.link)
-        self.formulas += 1
         row += 1
         for j, name in enumerate(layout.fields, 1):
             sheet.write_string(row, 0, readable(name), self.styles.plain)
@@ -1030,7 +998,6 @@ class _Writer:
             big = bool(np.all(values % 1 == 0)) and float(np.max(np.abs(values))) >= 1000
             style = self.styles.link_big if big else self.styles.link
             sheet.write_formula(row, 1, f"=INDEX({self.testbed_range(j)},Sel_Row)", style)
-            self.formulas += 1
             sheet.write_string(row, 2, self.plan.fields[name], self.styles.code)
             sheet.write_string(row, 3, f"Testbed column {col_name(j)}", self.styles.code)
             self.define(self.plan.fields[name], cell("Policy", row, 1))
@@ -1042,7 +1009,6 @@ class _Writer:
             sheet.write_formula(
                 row, 1, f"=INDEX({self.testbed_range(c)},Sel_Row)", self.styles.link
             )
-            self.formulas += 1
             sheet.write_string(row, 2, self.plan.keys[(table, axis)], self.styles.code)
             sheet.write_string(row, 3, f"Testbed column {col_name(c)}", self.styles.code)
             self.define(self.plan.keys[(table, axis)], cell("Policy", row, 1))
@@ -1092,7 +1058,6 @@ class _Writer:
             styles.note,
             "",
         )
-        self.formulas += 3
         _status_formats(sheet, styles, "B6")
         row = self.control_results(sheet, 8)
         row = self.control_facts(sheet, row + 1)
@@ -1113,7 +1078,6 @@ class _Writer:
                 sheet.write_number(row, 1, value, styles.input)
             else:
                 sheet.write_formula(row, 1, value, styles.calc, 1 if name == "Sel_Row" else 0)
-                self.formulas += 1
             sheet.write_string(row, 2, name, styles.code)
             self.define(name, cell("Control", row, 1))
         for j, width in enumerate((38, 24, 22, 18, 11, 3)):
@@ -1127,9 +1091,7 @@ class _Writer:
         if not entries:
             return row
         styles = self.styles
-        sheet.write_string(row, 0, "Headline results", styles.heading)
-        for j in range(1, 5):
-            sheet.write_blank(row, j, None, styles.heading)
+        self.heading(sheet, row, "Headline results")
         row += 1
         sheet.write_string(row, 0, "Result", styles.label)
         for j, head in enumerate(("Excel", "AVK", "Difference", "Check"), 1):
@@ -1151,7 +1113,6 @@ class _Writer:
                 row, 3, f'=IFERROR(B{r}-C{r},"-")', styles.number(kind, "result_avk"), 0
             )
             sheet.write_formula(row, 4, f"={cell('Checks', source, STATUS_COL)}", styles.status, "")
-            self.formulas += 4
         _status_formats(sheet, styles, area(None, first, 4, row, 4))
         if len(entries) > len(shown):
             row += 1
@@ -1182,9 +1143,7 @@ class _Writer:
             ("Testbed", f"{self.n} policies, {self.m} months"),
             ("Kernel identity", capture.kernel.identity[:16] + "… (in full on ReadMe)"),
         ]
-        sheet.write_string(row, 0, "This workbook", styles.heading)
-        for j in range(1, 5):
-            sheet.write_blank(row, j, None, styles.heading)
+        self.heading(sheet, row, "This workbook")
         for label, value in facts:
             row += 1
             sheet.write_string(row, 0, label, styles.muted)
@@ -1204,9 +1163,7 @@ class _Writer:
             ("Policy", "The selected policy's inputs"),
             ("Definitions", "What each column means, with both formulas"),
         ]
-        sheet.write_string(row, 0, "Go to", styles.heading)
-        for j in range(1, 5):
-            sheet.write_blank(row, j, None, styles.heading)
+        self.heading(sheet, row, "Go to")
         for target, about in targets:
             row += 1
             sheet.write_url(row, 0, f"internal:{quote(target)}!A1", styles.nav, target)
@@ -1280,13 +1237,11 @@ class _Writer:
         """Projection years after the valuation date, the last one possibly short."""
         return math.ceil((self.m - 1) / 12)
 
-    @property
-    def measures(self) -> list["Measure"]:
+    @cached_property
+    def measures(self) -> list[Measure]:
         """The Annual sheet's columns: whichever usual cash flows, survivors and liabilities
         this product projects, on the best estimate basis where it has one."""
-        if not hasattr(self, "_measures"):
-            self._measures = annual_measures(self.capture)
-        return self._measures
+        return annual_measures(self.capture)
 
     def annual(self) -> None:
         sheet = self.sheets["Annual"]
@@ -1339,7 +1294,6 @@ class _Writer:
                 kind = self.kind(measure.key)
                 kind = "money" if measure.group == "flow" and kind != "factor" else kind
                 sheet.write_formula(row, j, formula, styles.number(kind, "link"), 0)
-                self.formulas += 1
         sheet.set_column(0, 0, 11)
         sheet.set_column(1, 1, 12)
         sheet.set_column(2, max(2, len(measures) + 1), 18)
@@ -1478,7 +1432,6 @@ class _Writer:
         for key in keys:
             _, c = self.plan.location[key]
             sheet.write_formula(HEAD - 1, c, f"={self.check_status_cell(key)}", styles.status, "")
-            self.formulas += 1
         last = FIRST_COL + max(1, len(keys)) - 1
         _status_formats(sheet, styles, area(None, HEAD - 1, FIRST_COL, HEAD - 1, last))
         rendered = [
@@ -1498,7 +1451,6 @@ class _Writer:
             for c, templates, plain, ruled in rendered:
                 formula = "=" + templates[which].render(excel_row)
                 sheet.write_formula(row, c, formula, ruled if anniversary else plain, 0)
-            self.formulas += len(rendered)
         self.month_columns(sheet, keys)
 
     def month_cells(self, sheet: Any, row: int, t: int) -> bool:
@@ -1647,7 +1599,6 @@ class _Writer:
                 letter = col_name(c)
                 source = f"{quote(ref)}!{letter}${HEAD + 1}:{letter}${last + 1}"
                 sheet.write_formula(row, c, f"=INDEX({source},Sel_Offset+$A{row + 1}+1)", style, 0)
-                self.formulas += 1
         self.month_columns(sheet, keys)
 
     # -- checks ---------------------------------------------------------------------
@@ -1670,9 +1621,8 @@ class _Writer:
         sheet.write_number(3, 1, SCALE_TOL, styles.input_sci)
         self.define("ScaleTol", cell("Checks", 3, 1))
         entries = seriatim_entries(capture)
-        first_result = CHECK_HEAD
         last_column = self.check_first + len(capture.columns) - 1
-        status = area(None, first_result, STATUS_COL, last_column, STATUS_COL)
+        status = area(None, CHECK_HEAD, STATUS_COL, last_column, STATUS_COL)
         sheet.set_row(4, 26)
         sheet.write_string(4, 0, "All checks", styles.selector_label)
         sheet.write_formula(
@@ -1690,25 +1640,22 @@ class _Writer:
             styles.note,
             "",
         )
-        errors = area(None, first_result, ERROR_COL, last_column, ERROR_COL)
+        errors = area(None, CHECK_HEAD, ERROR_COL, last_column, ERROR_COL)
         sheet.write_formula(4, ERROR_COL, f"=MAX({errors})", styles.error, 0)
         self.define("Checks_Largest", cell("Checks", 4, ERROR_COL))
         self.define("Checks_Overall", cell("Checks", 4, STATUS_COL))
         self.define("Checks_Count", cell("Checks", 4, 1))
-        self.formulas += 3
         sheet.set_row(CHECK_HEAD - 1, 32)
         for j, head in enumerate(CHECK_HEADINGS):
             right = head in ("Own scale", "Scale", "Error ÷ tolerance", "Excel", "AVK")
             middle = head in ("Status", "First failing month")
             style = styles.label_right if right else styles.label_centre if middle else styles.label
             sheet.write_string(CHECK_HEAD - 1, j, head, style)
-        row = first_result
-        result_cols = {entry: j for j, entry in enumerate(entries, 1)}
-        for output, key, step in entries:
+        row = CHECK_HEAD
+        for j, (output, key, step) in enumerate(entries, 1):
             group, c = self.plan.location[key]
             proj = self.plan.proj[group]
             excel = cell(proj, HEAD + step, c)
-            j = result_cols[(output, key, step)]
             results = area("AVK results", RESULTS_HEAD, j, RESULTS_HEAD + self.n - 1, j)
             r = row + 1
             kind = self.kind(key)
@@ -1734,7 +1681,6 @@ class _Writer:
             sheet.write_formula(
                 row, AVK_COL, f"=INDEX({results},Sel_Row)", styles.number(kind, "avk"), 0
             )
-            self.formulas += 7
             row += 1
         row += 1
         # Key indices: Excel's MATCH against AVK's dense index, over the whole testbed.
@@ -1793,7 +1739,6 @@ class _Writer:
             sheet.write_formula(
                 row, SCALE_COL, f"=MAX({','.join([f'E{r}', *operands])})", styles.scale, 0
             )
-            self.formulas += 2
             if key in referenced:
                 excel = area(proj, HEAD, c, HEAD + self.m - 1, c)
                 avk = area(mirror, HEAD, c, HEAD + self.m - 1, c)
@@ -1811,7 +1756,6 @@ class _Writer:
                     styles.centre,
                     "",
                 )
-                self.formulas += 3
             else:
                 sheet.write_string(row, STATUS_COL, "NO REF", self.styles.status)
             row += 1
@@ -1822,21 +1766,19 @@ class _Writer:
         sheet.repeat_rows(CHECK_HEAD - 1)
         sheet.freeze_panes(CHECK_HEAD, 1)
 
-    @property
+    @cached_property
     def operands(self) -> dict[Key, tuple[Key, ...]]:
         """The other columns each column's formula reads, at any month."""
-        if not hasattr(self, "_operands"):
-            self._operands = {
-                key: tuple(
-                    dict.fromkeys(
-                        (node.name, node.basis)
-                        for node in walk(self.quantities[key].expr)
-                        if isinstance(node, Col) and (node.name, node.basis) != key
-                    )
+        return {
+            key: tuple(
+                dict.fromkeys(
+                    (node.name, node.basis)
+                    for node in walk(self.quantities[key].expr)
+                    if isinstance(node, Col) and (node.name, node.basis) != key
                 )
-                for key in self.capture.columns
-            }
-        return self._operands
+            )
+            for key in self.capture.columns
+        }
 
     def count_check(
         self, sheet: Any, row: int, title: str, where: str, count: str, unit: str
@@ -1852,7 +1794,6 @@ class _Writer:
         sheet.write_formula(
             row, FIRST_MONTH_COL, f'=IFERROR({count},"error")&" {unit}"', styles.plain, ""
         )
-        self.formulas += 3
 
     @staticmethod
     def status(row: int) -> str:
@@ -1968,9 +1909,7 @@ class _Writer:
             if kind == "heading":
                 row += 1
                 sheet.set_row(row, 22)
-                sheet.write_string(row, 0, content[0], styles.heading)
-                for j in (1, 2):
-                    sheet.write_blank(row, j, None, styles.heading)
+                self.heading(sheet, row, content[0], last=2)
             elif kind == "text":
                 # A merged cell never sizes its own row, so the height comes from the length.
                 sheet.set_row(row, 14.0 * lines_needed(content[0], sum(widths)) + 4)

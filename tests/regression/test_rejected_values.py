@@ -13,6 +13,7 @@ import pytest
 
 from avk.api import ConfigError, check, run
 from avk.demo.generate import generate
+from tests.helpers import error_chain
 
 MARKER = "AVK-INVENTED-SECRET-7731"
 REJECTED = {
@@ -32,15 +33,6 @@ COORDINATES = {
 }
 
 
-def _chain(error: BaseException) -> str:
-    texts = []
-    seen: BaseException | None = error
-    while seen is not None:
-        texts.append(f"{type(seen).__name__}: {seen}")
-        seen = seen.__cause__ or seen.__context__
-    return "\n".join(texts)
-
-
 @pytest.fixture(params=sorted(REJECTED))
 def rejected(request, tmp_path):
     path = generate(tmp_path, "TERM", 8, 209)
@@ -56,7 +48,7 @@ def test_rejected_value_is_absent_from_errors_and_audit(rejected):
     for entry in (check, run):
         with pytest.raises(ConfigError) as caught:
             entry(path)
-        text = _chain(caught.value)
+        text = error_chain(caught.value)
         assert MARKER not in text
         assert location in text and reason in text
     for name in ("error.log", "run_record.json", "run_status.json", "main.log"):

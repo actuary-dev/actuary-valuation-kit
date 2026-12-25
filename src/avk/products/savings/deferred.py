@@ -39,7 +39,6 @@ from avk.model.lang import (
     PayoutProduct,
     by_basis,
     clip,
-    curve,
     if_,
     int_axis,
     keymap,
@@ -47,12 +46,11 @@ from avk.model.lang import (
     override,
     param,
     prev,
-    scen,
     table,
 )
 from avk.products.common.case_shocks import ExpenseInflation, RateShocks
 from avk.products.common.ledger import AccountLedger
-from avk.products.common.payout import PayoutCashflows, PayoutLives, PayoutReserves
+from avk.products.common.payout import PaymentBasis, PayoutCashflows, PayoutLives, PayoutReserves
 from avk.products.common.premiums import Instalments
 from avk.products.common.sharing import shares
 from avk.products.immediate_annuity.formulas import AnnuitantMortality
@@ -230,6 +228,7 @@ class DeferralBenefits(Component):
         return self.account_end(t) * self.vestings(t)
 
 
+@shares(PaymentBasis)
 class ConversionIncome(RateShocks, ExpenseInflation):
     """The income bought at vesting and the payout contract's ports."""
 
@@ -241,11 +240,6 @@ class ConversionIncome(RateShocks, ExpenseInflation):
             keymap("Guarantee_Months", unknown="error", above="error"),
         ),
     )
-    expense_amount = param("expense_per_payment")
-    mad_expense = by_basis(reserving=param("prudent_margin_expense"), be=0.0)
-    valuation_rate = by_basis(reserving=scen("vroi"), be=scen("reference_forward"))
-    # The curve the scenario generator reads for `vroi` and `reference_forward`.
-    interest_curve = curve("interest_rates")
 
     def vesting_age(self, t):
         """The age at vesting: entry age plus the deferral years."""
@@ -278,10 +272,6 @@ class ConversionIncome(RateShocks, ExpenseInflation):
         """The guarantee covers the payments of the months after vesting, to its length."""
         return self.vesting_month(t) + self.policy.Guarantee_Months
 
-    def in_advance(self, t):
-        """1 for payment at the start of each month, 0 for payment at its end."""
-        return self.policy.Payment_Advance
-
     def payment_due(self, t):
         """A payment falls due in every projected month after the vesting month."""
         return (self.policy_month(t) > self.vesting_month(t)) * (t > 0)
@@ -289,20 +279,6 @@ class ConversionIncome(RateShocks, ExpenseInflation):
     def payment_amount(self, t):
         """The income per contract in payment."""
         return self.monthly_income(t)
-
-    def expense_per_payment(self, t):
-        """The maintenance expense of one payment, with the case shock, inflated from the
-        valuation date and loaded by the expense margin on the reserving basis."""
-        return (
-            (self.expense_amount + self.expense_add[t])
-            * self.expense_mult[t]
-            * self.inflation_factor(t)
-            * (1 + self.mad_expense)
-        )
-
-    def discount_rate(self, t):
-        """The basis's monthly discount rate: VROI on reserving, reference forward on BE."""
-        return self.valuation_rate[t]
 
 
 class DeferralCashflows(RateShocks, ExpenseInflation):

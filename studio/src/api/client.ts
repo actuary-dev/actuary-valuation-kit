@@ -39,7 +39,7 @@ function detail(body: unknown): string {
         })
         .join("; ");
   }
-  return "Request failed";
+  return "The studio gave no reason. Try again. If it fails again, close the studio and start it again: your work is kept.";
 }
 
 /** No answer at all, as opposed to a refusal: the request may be repeated later. */
@@ -243,10 +243,10 @@ export const useSeries = (run: string | null, path: string | null, columns: stri
   });
 
 /** `pair` is the digest the comparison was opened with: the studio refuses another pair of runs. */
-export const useMovers = (run: string, other: string, path: string | undefined, column: string, scenario?: string, pair?: string | null) =>
+export const useMovers = (run: string, other: string, path: string | undefined, column: string, scenario?: string, pair?: string | null, other_path?: string) =>
   useQuery({
-    queryKey: ["movers", run, other, path, column, scenario, pair],
-    queryFn: () => request<PolicyComparison>(`/api/runs/${run}/movers${qs({ other, path, column, scenario, pair })}`),
+    queryKey: ["movers", run, other, path, column, scenario, pair, other_path],
+    queryFn: () => request<PolicyComparison>(`/api/runs/${run}/movers${qs({ other, path, column, scenario, pair, other_path })}`),
     enabled: !!path && !!column,
     retry: false,
     staleTime: Infinity,

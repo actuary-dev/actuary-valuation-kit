@@ -28,7 +28,8 @@ Ports the product supplies:
 - the family ports `payment_outgo` and `expense_outgo` (`lang.PayoutProduct`).
 """
 
-from avk.model.lang import Component, if_, nxt, prev
+from avk.model.lang import Component, by_basis, curve, if_, nxt, param, prev, scen
+from avk.products.common.case_shocks import ExpenseInflation, RateShocks
 
 
 class PayoutLives(Component):
@@ -152,3 +153,31 @@ class PayoutReserves(Component):
     def reserve_pp(self, t):
         """The reserve per contract in force at the end of the month (zero once none is)."""
         return self.reserve(t) / max(self.in_force_end(t), 1e-6)
+
+
+class PaymentBasis(RateShocks, ExpenseInflation):
+    """When a payment is made, what it costs to make and the rate that discounts it."""
+
+    expense_amount = param("expense_per_payment")
+    mad_expense = by_basis(reserving=param("prudent_margin_expense"), be=0.0)
+    valuation_rate = by_basis(reserving=scen("vroi"), be=scen("reference_forward"))
+    # The curve the scenario generator reads for `vroi` and `reference_forward`.
+    interest_curve = curve("interest_rates")
+
+    def in_advance(self, t):
+        """1 for payment at the start of each month, 0 for payment at its end."""
+        return self.policy.Payment_Advance
+
+    def expense_per_payment(self, t):
+        """The maintenance expense of one payment, with the case shock, inflated from the
+        valuation date and loaded by the expense margin on the reserving basis."""
+        return (
+            (self.expense_amount + self.expense_add[t])
+            * self.expense_mult[t]
+            * self.inflation_factor(t)
+            * (1 + self.mad_expense)
+        )
+
+    def discount_rate(self, t):
+        """The basis's monthly discount rate: VROI on reserving, reference forward on BE."""
+        return self.valuation_rate[t]

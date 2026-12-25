@@ -9,11 +9,11 @@ import numpy as np
 import polars as pl
 import pytest
 
-from avk.api import ConfigError, InputError, check, run
+from avk.api import InputError, check, run
 from avk.demo.generate import generate
-from avk.testing.demo import column_class
-from avk.testing.parity import compare
+from tests.helpers import write_pair
 
+from .helpers import assert_run_type_is_refused, book_run, copy_run_folder
 from .oracle import Basis, Policy, project
 
 CODE = "NONPAR_SAVINGS"
@@ -65,20 +65,6 @@ def start_for(duration: int) -> str:
     return f"{month // 12:04d}-{month % 12 + 1:02d}-01"
 
 
-def book_run(
-    folder: Path, rows: list[dict[str, object]], *, detail: bool = True, **settings: object
-) -> Path:
-    """Write the rows as the book of a demo-basis run file; return the run file."""
-    config = folder / "valuation.json"
-    cfg = json.loads(config.read_text())
-    pl.DataFrame(rows).write_csv(folder / "policies.csv")
-    cfg["Output_seriatim_cf_flag"] = 1 if detail else 0
-    cfg.update(settings)
-    path = folder / f"run-{len(list(folder.glob('run-*.json')))}.json"
-    path.write_text(json.dumps(cfg))
-    return path
-
-
 def output(path: Path, kind: str = "output") -> pl.DataFrame:
     cfg = json.loads(path.read_text())
     return pl.read_csv(Path(cfg["Output_path"]) / f"{CODE}_Base_{kind}.csv")
@@ -93,19 +79,7 @@ def basis_folder(tmp_path_factory):
 
 @pytest.fixture
 def folder(basis_folder, tmp_path):
-    """A fresh run folder sharing the demo basis (copied so a test may change it)."""
-    import shutil
-
-    shutil.copytree(basis_folder / "basis", tmp_path / "basis")
-    cfg = json.loads((basis_folder / "valuation.json").read_text())
-    replace = cfg["Inputs"]["Replace"]
-    for location in replace.values():
-        if "Path" in location:
-            location["Path"] = str(tmp_path / "basis" / Path(location["Path"]).name)
-    replace["policies_nonpar_savings"] = {"Path": str(tmp_path / "policies.csv")}
-    cfg["Output_path"] = str(tmp_path / "output")
-    (tmp_path / "valuation.json").write_text(json.dumps(cfg))
-    return tmp_path
+    return copy_run_folder(basis_folder, tmp_path, "policies_nonpar_savings")
 
 
 def zero_decrements(folder: Path) -> None:
@@ -303,27 +277,7 @@ def test_premiums_paid_above_the_schedule_are_rejected(folder):
 
 @pytest.mark.parametrize("run_type", ["StressCapital", "IFRS17"])
 def test_unsupported_run_types_fail_preflight(folder, run_type):
-    from avk.api import preflight
-    from avk.demo.generate import stress
-
-    # Complete run files of each type, so the product's own rejection is what fails.
-    settings: dict[str, object] = {"Run_Type": run_type}
-    if run_type == "StressCapital":
-        settings["Stress_Set"] = stress(folder, "TERM")
-    else:
-        settings["IFRS17"] = {
-            "Reporting_Months": 6,
-            "Locked_In_Curves": "locked",
-            "Current_Curve": "ifrs_current",
-            "RA_Method": "ratio",
-            "RA_Ratio": 0.08,
-            "RI_RA_Ratio": -0.05,
-        }
-    path = book_run(folder, [policy_row("ONE", start_for(13))], **settings)
-    with pytest.raises(ConfigError, match=f"does not support {run_type}"):
-        check(path)
-    checks = preflight(path)
-    assert not checks[0].ok and "does not support" in checks[0].message
+    assert_run_type_is_refused(folder, run_type, policy_row("ONE", start_for(13)))
 
 
 def oracle_frame(folder: Path, policies: list[Policy]) -> dict[str, pl.DataFrame]:
@@ -362,13 +316,6 @@ def oracle_frame(folder: Path, policies: list[Policy]) -> dict[str, pl.DataFrame
                 data[f"LEDGER_ACCOUNT_{name}_PP".upper()] = values[f"account_{name}"]
         frames.append(pl.DataFrame(data))
     return {"months": pl.concat(frames)}
-
-
-def write_pair(tmp: Path, candidate: pl.DataFrame, golden: pl.DataFrame, stem: str):
-    candidate.write_csv(tmp / f"{stem}_engine.csv")
-    golden.write_csv(tmp / f"{stem}_oracle.csv")
-    classes = {name: column_class(name, dtype) for name, dtype in golden.schema.items()}
-    return compare(tmp / f"{stem}_engine.csv", tmp / f"{stem}_oracle.csv", classes=classes)
 
 
 def test_independent_calculator_agrees_on_policy_and_book(basis_folder, folder):

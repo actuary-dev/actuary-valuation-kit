@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ArrowUp, BarChart3, FileInput, FolderOpen, GitCompare, Loader2, MessageSquareText, Play, Sparkles, type LucideIcon } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { ArrowRight, ArrowUp, BarChart3, FileInput, FolderOpen, GitCompare, Loader2, Play, Sparkles, type LucideIcon } from "lucide-react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useAssistantStatus } from "@/api/assistant";
-import { useRunFiles, useRuns, useWorkspaces } from "@/api/client";
+import { useCatalog, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import type { RunMeta } from "@/api/types";
-import { Button, Dialog, Notice, RunOff, StatusChip, Unread } from "@/components/ui";
+import { Button, Notice, RunOff, StatusChip, Unread } from "@/components/ui";
 import { useReview } from "@/features/RunReview";
 import { cn, fmtTime, runTypeLabel } from "@/lib/format";
 import { productLabel } from "@/lib/labels";
@@ -16,23 +16,17 @@ import { makeDemo, useQuickRun } from "@/store/quickRun";
 import { useStudio } from "@/store/studio";
 
 const LinkDialog = lazy(() => import("@/features/BookDialogs").then((m) => ({ default: m.LinkDialog })));
-const ICONS: Record<Question["deed"]["is"], LucideIcon> = { run: Play, read: BarChart3, compare: GitCompare, ask: MessageSquareText };
+const ICONS: Record<Question["deed"]["is"], LucideIcon> = { run: Play, read: BarChart3, compare: GitCompare, page: ArrowRight };
 
 /** The first page: one question, answered by a run, a comparison or the assistant. */
 export function HomeScreen() {
-  const { workspace, setWorkspace } = useStudio();
+  const { workspace } = useStudio();
   const workspaces = useWorkspaces();
   const runs = useRuns();
   const list = workspaces.data?.workspaces ?? [];
   const [another, setAnother] = useState(false);
   const newcomer = workspaces.isSuccess && (!list.length || another);
   const book = list.find((w) => w.id === workspace);
-
-  // Someone who comes back continues with the book of the latest run, or with their only book.
-  const latest = runs.data?.runs.find((r) => list.some((w) => w.id === r.workspace))?.workspace ?? list[0]?.id;
-  useEffect(() => {
-    if (!workspace && latest && runs.isSuccess) setWorkspace(latest);
-  }, [workspace, latest, runs.isSuccess, setWorkspace]);
 
   if (workspaces.error && !workspaces.data) return <Unread what="Your books" error={workspaces.error} retry={workspaces.refetch} busy={workspaces.isFetching} />;
   return (
@@ -41,7 +35,7 @@ export function HomeScreen() {
       <div className="relative grid grid-cols-1 gap-x-10 gap-y-8 pt-4 @3xl/main:pt-12 @5xl/main:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0">
           <h1 className="font-[family-name:var(--font-display)] text-[32px] leading-[1.12] font-semibold tracking-[-0.02em] text-balance @3xl/main:text-[44px]">What do you want to find out?</h1>
-          {newcomer ? <Newcomer /> : <Asking book={book?.name} runs={(runs.data?.runs ?? []).filter((r) => r.workspace === workspace)} />}
+          {newcomer ? <Newcomer /> : <Asking book={book?.name} runs={runs.data?.runs ?? []} />}
         </div>
         {newcomer && list.length > 0 && <div><Button variant="ghost" onClick={() => setAnother(false)}>Back to {book?.name ?? "my book"}</Button></div>}
         {!newcomer && <Recent another={() => setAnother(true)} runs={runs.data?.runs ?? []} loading={runs.isPending} name={(id) => list.find((w) => w.id === id)?.name} />}
@@ -51,7 +45,8 @@ export function HomeScreen() {
 }
 
 function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
-  const { workspace, setOpenRun, setCompare } = useStudio();
+  const { workspace, runFile, openRun, setOpenRun, setCompare, setPart, setAuditRun, setAuditPolicy } = useStudio();
+  const catalog = useCatalog();
   const files = useRunFiles(workspace);
   const status = useAssistantStatus();
   const assistant = useAssistant();
@@ -62,8 +57,14 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   const answers = !!status?.available;
-  const questions = questionsFor(files.data?.run_files ?? [], runs, answers);
-  const shown = answers ? questions : matching(text, questions);
+  // The run file in the header answers first, else the one with the latest valuation date.
+  const list = [...(files.data?.run_files ?? [])].sort((a, b) => Number(b.file === runFile) - Number(a.file === runFile) || (b.valuation_date ?? "").localeCompare(a.valuation_date ?? ""));
+  const shocks = [...new Set(list.flatMap((f) => f.products).flatMap((code) => catalog.data?.[code]?.supported_shocks ?? []))];
+  const live = answers && status.mode !== "offline";
+  const questions = questionsFor(list, runs, workspace, shocks, text, openRun);
+  // A connected model reads any sentence. Without one, the questions the sentence fits are shown.
+  const fits = matching(live ? "" : text, questions);
+  const shown = answers && !fits.length ? matching("", questions) : fits;
   const lost = !answers && !!text.trim() && !shown.length;
 
   const put = (question: string) => {
@@ -75,15 +76,22 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   };
   const choose = async (q: Question) => {
     // What the book itself can answer needs no assistant: the run or the page is the answer.
-    if (q.deed.is === "ask") return put(q.text);
     if (q.deed.is === "read") {
       setOpenRun(q.deed.run);
+      setPart(q.deed.part ?? null);
+      setAuditPolicy(q.deed.policy ?? null);
       navigate("results");
+    } else if (q.deed.is === "page") {
+      if (q.deed.run) setOpenRun(q.deed.run);
+      setAuditRun(q.deed.run ?? null);
+      setAuditPolicy(null);
+      navigate(q.deed.screen);
     } else if (q.deed.is === "compare") {
       setCompare([q.deed.a, q.deed.b]);
       navigate("compare");
     } else if (q.deed.is === "run" && workspace) {
-      const outcome = await quick.start(workspace, q.deed.file, q.id);
+      const { cases, label = "" } = q.deed;
+      const outcome = await quick.start(workspace, q.deed.file, q.id, cases && { label, settings: { Cases: cases } });
       if (outcome?.is === "review") review();
       if (outcome?.is !== "started") return;
       void client.invalidateQueries({ queryKey: ["runs"] });
@@ -92,7 +100,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
     }
   };
   const submit = () => {
-    const asked = answers ? questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase()) : shown[0];
+    const asked = questions.find((q) => q.text.toLowerCase() === text.trim().toLowerCase()) ?? (live || !fits[0]?.asked?.test(text) && answers ? undefined : fits[0]);
     if (asked) void choose(asked);
     else if (answers) put(text);
   };
@@ -111,7 +119,8 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
           rows={2}
           value={text}
           aria-label="Your question"
-          placeholder={answers ? "Ask in your own words, for example: what happens to profit if deaths are 15% higher?" : "Type a word or two, for example: capital, lapse, compare"}
+          autoFocus
+          placeholder="Say it in your own words, for example: what if deaths go up by 10%?"
           className="block w-full resize-none bg-transparent px-3 pt-2.5 text-[17px] leading-7 placeholder:text-text-3 focus:outline-none"
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -130,7 +139,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
 
       <div aria-live="polite">
         {quick.problem && <Notice tone="error" className="mt-3">{quick.problem}</Notice>}
-        {lost && <Notice className="mt-3">Nothing here matches those words. Try “capital”, “lapse” or “compare”, or connect the assistant to ask in your own words.</Notice>}
+        {lost && <Notice className="mt-3">That was not understood. Try “what if interest falls by 1%”, “show one policy” or “send it to a colleague”.</Notice>}
       </div>
 
       <ul className="mt-5 grid min-h-[13.5rem] grid-cols-1 content-start gap-2.5 @2xl/main:grid-cols-2" aria-label="Questions this book can answer">
@@ -191,7 +200,6 @@ function Newcomer() {
   const review = useReview((s) => s.show);
   const online = useConnection((s) => s.state === "online");
   const [making, setMaking] = useState<{ is: "idle" } | { is: "book" } | { is: "failed"; why: string }>({ is: "idle" });
-  const [own, setOwn] = useState(false);
   const [linking, setLinking] = useState(false);
   const busy = making.is === "book" || !!quick.busy;
   const start = async () => {
@@ -226,17 +234,12 @@ function Newcomer() {
         >
           200 invented term policies with every assumption filled in. One press makes the book, values it and opens the result.
         </Choice>
-        <Choice icon={FolderOpen} title="Use my own data" action="Choose what I have" disabled={busy || !online} onClick={() => setOwn(true)}>
-          A policy list from Excel or CSV, or a folder that already holds AVK run files. Your files are only read, never changed.
+        <Choice icon={FileInput} title="Value my own policies" action="Choose my list" disabled={busy || !online} onClick={() => navigate("import")}>
+          A list from Excel or CSV. Name the columns as you like: you see how each one is read, then the result.
         </Choice>
       </div>
+      <p className="type-small mt-4 text-text-2">Already have a folder with AVK run files? <button className="text-accent-text underline" disabled={!online} onClick={() => setLinking(true)}>Link it</button>.</p>
       <div aria-live="polite">{making.is === "failed" && <Notice tone="error" className="mt-4 max-w-4xl">{making.why}</Notice>}</div>
-      <Dialog open={own} onOpenChange={setOwn} title="What do you have?">
-        <div className="flex flex-col gap-2.5">
-          <Way icon={FileInput} title="A list of policies" detail="Excel or CSV. The columns are matched with you, one question at a time." onClick={() => { setOwn(false); navigate("import"); }} />
-          <Way icon={FolderOpen} title="A folder with run files" detail="It already holds policies, assumption tables and a run file." onClick={() => { setOwn(false); setLinking(true); }} />
-        </div>
-      </Dialog>
       {linking && <Suspense fallback={null}><LinkDialog open onClose={() => setLinking(false)} /></Suspense>}
     </>
   );
@@ -250,19 +253,6 @@ function Choice({ icon: Icon, title, children, action, strong, busy, disabled, o
       <p className="mt-1 mb-5 flex-1 text-text-2">{children}</p>
       <Button variant={strong ? "primary" : "secondary"} className="h-10 px-4" busy={busy} disabled={disabled} onClick={onClick}>{action}</Button>
     </section>
-  );
-}
-
-function Way({ icon: Icon, title, detail, onClick }: { icon: LucideIcon; title: string; detail: string; onClick: () => void }) {
-  return (
-    <button onClick={onClick} className="flex items-center gap-3 rounded-xl border border-border p-3.5 text-left hover:border-accent/60 hover:bg-accent-soft/40">
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent"><Icon size={18} aria-hidden="true" /></span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{title}</span>
-        <span className="type-small block text-text-2">{detail}</span>
-      </span>
-      <ArrowRight size={16} className="text-text-3" aria-hidden="true" />
-    </button>
   );
 }
 
@@ -294,7 +284,7 @@ function Recent({ runs, loading, name, another }: { another: () => void; runs: R
         ))}
       </ul>
       {runs.length > 6 && <button className="type-small mt-2 font-medium text-accent-text hover:underline" onClick={() => navigate("results")}>All {runs.length} runs</button>}
-      <Button className="mt-4 w-full" icon={<FolderOpen size={15} aria-hidden="true" />} onClick={another}>Use my own data, or a demo</Button>
+      <Button className="mt-4 w-full" icon={<FolderOpen size={15} aria-hidden="true" />} onClick={another}>Add another book: my own list, or a demo</Button>
     </section>
   );
 }

@@ -30,7 +30,7 @@ export function Waterfall({ start, end, bars }: { start?: MovementBar | null; en
   const total = (bar: MovementBar) => (
     <li className="flex items-baseline justify-between gap-3 py-1.5 font-semibold">
       <span className="min-w-0">{bar.label}</span>
-      <span className="type-figure text-[17px]" title={exact(bar.value)}>{fmtCompact(bar.value)}</span>
+      <span className="type-figure text-[17px]" title={exact(bar.value)}>{bar.value ? fmtCompact(bar.value) : "–"}</span>
     </li>
   );
   return (

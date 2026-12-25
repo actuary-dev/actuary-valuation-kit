@@ -128,10 +128,10 @@ export function Locked() {
         <h1 className="type-display mt-3">Open the studio from its link</h1>
         <p className="mt-2 text-text-2">Other accounts on this computer can reach this address, so the studio answers only a browser that opened the link it printed when it started.</p>
         <ol className="mt-4 list-decimal space-y-1 pl-5">
-          <li>Go to the window where you started avk-studio.</li>
+          <li>Go to the window where you started the studio.</li>
           <li>Open the link it shows. It ends with #key= and a long code.</li>
         </ol>
-        <p className="type-small mt-4 text-text-2">This page opens by itself once you have. If that window is closed, start avk-studio again. Your runs and unsaved changes are kept.</p>
+        <p className="type-small mt-4 text-text-2">This page opens by itself once you have. If that window is closed, start the studio again the same way. Your runs and unsaved changes are kept.</p>
       </div>
     </main>
   );

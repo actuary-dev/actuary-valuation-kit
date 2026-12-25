@@ -32,6 +32,8 @@ from fastmcp import FastMCP
 from fastmcp.server.auth.providers.jwt import JWTVerifier
 from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.http import StarletteWithLifespan
+from mcp.types import ToolAnnotations
+from pydantic import TypeAdapter
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -249,6 +251,34 @@ def scoped_tools(
         return wrapper
 
     return bind
+
+
+Tool = Callable[..., Any]
+READ_ONLY = ToolAnnotations(
+    readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
+)
+
+
+def register_tools(
+    server: FastMCP,
+    tools: Sequence[Tool],
+    *,
+    union: bool,
+    bind: Callable[[Tool], Tool] | None,
+    annotations: ToolAnnotations = READ_ONLY,
+) -> None:
+    """Publish tools; `union` when each result is one object or a ToolError."""
+    meta = {"version": "1.0.0"}
+    for tool in tools:
+        published = bind(tool) if bind else tool
+        if not union:
+            server.tool(published, annotations=annotations, meta=meta)
+            continue
+        # Each member of the result union is an object; say so at the root, so a result or a
+        # ToolError passes through without a transport envelope.
+        schema = TypeAdapter(get_type_hints(tool)["return"]).json_schema(mode="serialization")
+        schema["type"] = "object"
+        server.tool(published, annotations=annotations, output_schema=schema, meta=meta)
 
 
 def http_app(

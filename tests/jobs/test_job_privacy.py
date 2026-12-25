@@ -9,19 +9,11 @@ import pytest
 from avk.api import JobError, job_manifest, job_result, submit_job
 from avk.cli import main
 from avk.runs.jobs.manifest import Scrubber
+from tests.helpers import error_chain
 
 from .checks import scan
 
 MARKER = "AVK-INVENTED-SECRET-7731"
-
-
-def _chain(error: BaseException) -> str:
-    texts = []
-    seen: BaseException | None = error
-    while seen is not None:
-        texts.append(f"{type(seen).__name__}: {seen}")
-        seen = seen.__cause__ or seen.__context__
-    return "\n".join(texts)
 
 
 def test_rejected_configuration_leaves_no_trace_of_its_password(book, tmp_path):
@@ -43,7 +35,7 @@ def test_rejected_configuration_leaves_no_trace_of_its_password(book, tmp_path):
     assert MARKER not in status.error and str(tmp_path) not in status.error
     with pytest.raises(JobError) as caught:
         job_result(status.job_id, store=store)
-    assert MARKER not in _chain(caught.value)
+    assert MARKER not in error_chain(caught.value)
 
     command = [sys.executable, "-c", "from avk.cli import main; raise SystemExit(main())"]
     cli = subprocess.run(

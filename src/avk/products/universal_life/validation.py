@@ -9,13 +9,13 @@ from datetime import date
 import polars as pl
 
 from avk.inputs.policies import numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
+from avk.inputs.validation import Issue, MaturityRule, Stage
 from avk.model.data import Table
 from avk.products.authoring import (
-    DUPLICATE_ID,
     ROW_COUNT,
     Number,
     PolicyChecks,
+    ProductPolicyValidator,
     ignored_policy_status,
     months_in_force,
     product_labels,
@@ -62,7 +62,7 @@ NUMBERS = {
 MAXIMUM_FLOOR = 0.25
 
 
-class UniversalLifePolicyValidator(PolicyValidator):
+class UniversalLifePolicyValidator(ProductPolicyValidator):
     def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
         # in_term includes the account payment at maturity.
         return maturity(points)
@@ -70,11 +70,7 @@ class UniversalLifePolicyValidator(PolicyValidator):
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)")
 
     def __init__(self, code: str = CODE) -> None:
-        self.code = code
-        self.prefix = f"[{code}] policy data"
-
-    def duplicate_template(self) -> str:
-        return f"{self.prefix}: {DUPLICATE_ID.format(column=self.identifier)}"
+        super().__init__(code)
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)

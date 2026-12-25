@@ -148,6 +148,8 @@ def test_import_and_reuse(tmp_path, monkeypatch):
     assert ok(http.get(url))["mapping"] == proposal["mapping"]  # one bad answer applies none
     proposal = ok(http.post(url + "/answers", json={"answers": answers}))
     assert proposal["questions"] == []
+    samples = proposal["source"]["samples"]
+    assert samples["POL_NO"] == ["PRI…", "PRI…"] and samples["SUM_INS"] == ["12.35"]
     confirmed = ok(http.post(url + "/confirm", json={"by": "Reviewer", "name": "Legacy term"}))
     assert confirmed["mapping"]["version"] == 1
     http = client(Store(store.home))
@@ -185,6 +187,9 @@ def test_import_and_reuse(tmp_path, monkeypatch):
 
         patch.setattr(Store, "add_workspace", full)
         assert http.post(url + "/use", json=use).status_code == 422
+    bases = ok(http.get(BASE + "/bases", params={"product": "TERM"}))["bases"]
+    assert use["run_file"] in {item["file"] for item in bases}
+    assert ok(http.get(BASE + "/bases", params={"product": "WHOLE_LIFE"}))["bases"] == []
     linked = ok(http.post(url + "/use", json=use))  # the failed attempt left nothing behind
     assert ok(http.post(url + "/use", json=use)) == linked
     write_json(demo.with_name("other.json"), data)
