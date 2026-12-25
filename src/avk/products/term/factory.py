@@ -14,6 +14,8 @@ from avk.assumptions.models import (
 from avk.inputs.validation import Issue
 from avk.outputs.schema import OutputSchema
 from avk.products.authoring import (
+    IFRS_REFERENCE_CURVE,
+    MARKET_SCENARIOS,
     MODAL_FACTOR,
     SERIATIM_PREMIUM,
     SERIATIM_RESERVES,
@@ -36,11 +38,7 @@ from avk.products.term.preparation import TermModelPointAdapter
 from avk.products.term.validation import TermPolicyValidator, decrement_domain, runoff
 
 SCENARIOS = (
-    ScenarioVariable("roi", "interest_rates", "ROI", "lag", months=1),
-    ScenarioVariable("vroi", "interest_rates", "VROI", "lag", months=1),
-    ScenarioVariable(
-        "reference_forward", "interest_rates", "Reference Forward Rates", "lag", months=1
-    ),
+    *MARKET_SCENARIOS,
     ScenarioVariable(
         "ifrs_current",
         "ifrs17_interest_rates",
@@ -56,10 +54,7 @@ SCENARIOS = (
         "fiscal_lead",
         fiscal_start_month="fiscal_start_month",
     ),
-    # Unshifted: policy start offsets are applied by the later kernel.
-    ScenarioVariable(
-        "ifrs_reference_forward", "ifrs17_interest_rates", "if17_Reference Forward Rates", "lag"
-    ),
+    IFRS_REFERENCE_CURVE,
 )
 
 

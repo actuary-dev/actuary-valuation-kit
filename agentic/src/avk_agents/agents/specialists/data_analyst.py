@@ -147,21 +147,7 @@ async def _headline(
     evidence: list[EvidenceItem],
     neutral: float,
 ) -> None:
-    directional: AnalyticResult = await work.data(
-        "run_analytic", function="sensitivity.directional", evidence_ids=ids, params={}
-    )
-    ratio: AnalyticResult = await work.data(
-        "run_analytic", function="sensitivity.asymmetry_ratio", evidence_ids=ids, params={}
-    )
-    describe_asymmetry(
-        work,
-        measure,
-        shock,
-        analytic_one(directional, stress="down"),
-        analytic_one(directional, stress="up"),
-        scalar(analytic_one(ratio)),
-        source="the ladder",
-    )
+    await describe_asymmetry(work, measure, shock, ids, source="the ladder")
     convexity: AnalyticResult = await work.data(
         "run_analytic", function="sensitivity.convexity", evidence_ids=ids, params={"h": h}
     )

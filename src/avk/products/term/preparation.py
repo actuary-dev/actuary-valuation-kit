@@ -1,5 +1,7 @@
 """Term model points: vectorized preparation from the run's validated tables."""
 
+from datetime import date
+
 import numpy as np
 import polars as pl
 
@@ -11,6 +13,7 @@ from avk.products.authoring import (
     age_faults,
     initial_expense_rates,
     key_faults,
+    months_in_force,
     renewal_expense_rates,
 )
 from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
@@ -70,23 +73,19 @@ class TermModelPointAdapter(ProductModelPointAdapter):
             action="Correct the entry age or start date, or extend the age table",
         )
 
-    def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
-        faults = self.key_faults(frame)
+    def policy_columns(
+        self, frame: pl.DataFrame, config: PreparationConfig, premium: str, *also: pl.Expr
+    ) -> pl.DataFrame:
+        """The rows with the fields that the protection products read alike."""
         codes = self.dispatched_codes(frame, config)
         start = dates("Policy Start Date", frame.schema["Policy Start Date"])
-        duration = (
-            (config.valuation_date.year - start.dt.year()) * 12
-            + config.valuation_date.month
-            - start.dt.month()
-            + 1
-        )
         prepared = frame.with_columns(
             start.alias("Policy Start Date"),
             numeric("Policy Term (Years)").alias("Policy_Term"),
             numeric("Premium Payment Term").cast(pl.Int64).alias("Premium_Payment_Term"),
             numeric("Age at Policy Start").cast(pl.Int64).alias("Age_at_Entry"),
             numeric("Sum Assured").alias("Sum_Assured"),
-            numeric("Premium Amount").alias("Premium_Amount"),
+            numeric(premium).alias("Premium_Amount"),
             numeric("Premium Frequency").cast(pl.Int64).alias("Premium_Frequency"),
             numeric("Distribution Channel").cast(pl.Int64).alias("Distribution_Channel"),
             pl.col("Gender").replace_strict(GENDER_CODES).cast(pl.Int64).alias("Gender_Code"),
@@ -94,11 +93,20 @@ class TermModelPointAdapter(ProductModelPointAdapter):
             .replace_strict(SMOKING_CODES)
             .cast(pl.Int64)
             .alias("Smoking_Status_Code"),
-            duration.cast(pl.Int64).alias("Duration_in_Months"),
+            self.duration(start, config.valuation_date).cast(pl.Int64).alias("Duration_in_Months"),
             pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             codes,
+            *also,
         )
-        prepared = self.prepare_status(prepared)
+        return self.prepare_status(prepared)
+
+    def duration(self, start: pl.Expr, valuation_date: date) -> pl.Expr:
+        """The policy month at the valuation date."""
+        return months_in_force(start, valuation_date)
+
+    def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
+        faults = self.key_faults(frame)
+        prepared = self.policy_columns(frame, config, "Premium Amount")
         additions: list[pl.Series | pl.Expr] = []
         sa = prepared["Sum_Assured"].to_numpy()
         smoker = prepared["Smoking_Status_Code"].to_numpy()

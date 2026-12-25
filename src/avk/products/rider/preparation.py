@@ -1,13 +1,14 @@
 """Vectorized rider preparation; dates and Rider_Option resolve before the kernel."""
 
+from datetime import date
+
 import polars as pl
 
-from avk.inputs.policies import PreparationConfig, dates, numeric
+from avk.inputs.policies import PreparationConfig, numeric
 from avk.model.data import ModelPoints
 from avk.products.authoring import initial_expense_rates, renewal_expense_rates
 from avk.products.rider.validation import OPTIONS
 from avk.products.term.preparation import TermModelPointAdapter
-from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
 
 
 class RiderModelPointAdapter(TermModelPointAdapter):
@@ -18,38 +19,20 @@ class RiderModelPointAdapter(TermModelPointAdapter):
             .alias("Product_Code")
         ).to_series()
 
+    def duration(self, start: pl.Expr, valuation_date: date) -> pl.Expr:
+        """A month counts only from its day in the start date."""
+        early = (valuation_date.day < start.dt.day()).cast(pl.Int64)
+        return super().duration(start, valuation_date) - early
+
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
         faults = self.key_faults(frame)
-        codes = self.dispatched_codes(frame, config)
-        start = dates("Policy Start Date", frame.schema["Policy Start Date"])
-        duration = (
-            (config.valuation_date.year - start.dt.year()) * 12
-            + config.valuation_date.month
-            - start.dt.month()
-            - (config.valuation_date.day < start.dt.day()).cast(pl.Int64)
-            + 1
-        )
-        prepared = frame.with_columns(
-            start.alias("Policy Start Date"),
-            numeric("Policy Term (Years)").alias("Policy_Term"),
-            numeric("Premium Payment Term").cast(pl.Int64).alias("Premium_Payment_Term"),
-            numeric("Age at Policy Start").cast(pl.Int64).alias("Age_at_Entry"),
-            numeric("Sum Assured").alias("Sum_Assured"),
-            numeric("Rider Premium").alias("Premium_Amount"),
+        prepared = self.policy_columns(
+            frame,
+            config,
+            "Rider Premium",
             numeric("Base Premium").alias("Base_Premium"),
             numeric("Rider Option").cast(pl.Int64).alias("Rider_Option"),
-            numeric("Premium Frequency").cast(pl.Int64).alias("Premium_Frequency"),
-            numeric("Distribution Channel").cast(pl.Int64).alias("Distribution_Channel"),
-            pl.col("Gender").replace_strict(GENDER_CODES).cast(pl.Int64).alias("Gender_Code"),
-            pl.col("Smoking Status")
-            .replace_strict(SMOKING_CODES)
-            .cast(pl.Int64)
-            .alias("Smoking_Status_Code"),
-            duration.cast(pl.Int64).alias("Duration_in_Months"),
-            pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
-            codes,
         )
-        prepared = self.prepare_status(prepared)
         sa = prepared["Sum_Assured"].to_numpy()
         additions: list[pl.Series | pl.Expr] = []
         for name, prefix in (

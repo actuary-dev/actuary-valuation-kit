@@ -13,6 +13,7 @@ from avk.products.authoring import (
     age_faults,
     initial_expense_rates,
     key_faults,
+    months_in_force,
     parameter,
     renewal_expense_rates,
 )
@@ -79,12 +80,7 @@ def duration_in_months(frame: pl.DataFrame, config: PreparationConfig) -> pl.Exp
     """Policy months elapsed at the valuation date, counting the valuation month (the
     family-wide convention): a policy issued in the valuation month has duration 1."""
     start = dates("Policy Start Date", frame.schema["Policy Start Date"])
-    return (
-        (config.valuation_date.year - start.dt.year()) * 12
-        + config.valuation_date.month
-        - start.dt.month()
-        + 1
-    )
+    return months_in_force(start, config.valuation_date)
 
 
 def instalments_due(

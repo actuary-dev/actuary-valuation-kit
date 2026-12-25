@@ -16,7 +16,13 @@ from avk.inputs.policies import ModelPointAdapter
 from avk.model.data import Table
 from avk.outputs.names import output_name
 from avk.outputs.schema import OutputSchema
-from avk.products.authoring import AssumptionTables, DefinedProductFactory, layered, monthly_schema
+from avk.products.authoring import (
+    MARKET_SCENARIOS,
+    AssumptionTables,
+    DefinedProductFactory,
+    layered,
+    monthly_schema,
+)
 from avk.products.registry import ProductFactory
 from avk.products.term.bindings import SEX
 from avk.products.unit_linked import features
@@ -62,11 +68,7 @@ from avk.products.unit_linked.preparation import (
 from avk.products.unit_linked.validation import UnitLinkedPolicyValidator
 
 SCENARIOS = (
-    ScenarioVariable("roi", "interest_rates", "ROI", "lag", months=1),
-    ScenarioVariable("vroi", "interest_rates", "VROI", "lag", months=1),
-    ScenarioVariable(
-        "reference_forward", "interest_rates", "Reference Forward Rates", "lag", months=1
-    ),
+    *MARKET_SCENARIOS,
     *(ScenarioVariable(f"ret_{a}", ASSET_RETURNS_TABLE, a, "lag", months=1) for a in ASSET_CLASSES),
 )
 
