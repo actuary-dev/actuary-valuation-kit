@@ -123,7 +123,9 @@ def test_the_basis_stands_beside_the_others_on_the_persons_own_book(tmp_path: Pa
         assert len({row["m12"] for row in rows.values()}) == 3
         assert all(line["values"] for line in chart["data"]["lines"])
         assert _files(client, own) == before
-        [run] = client.get("/api/runs").json()["runs"]
+        # The newest first: the book was valued once when it was made, and once on the bases.
+        [run, first] = client.get("/api/runs").json()["runs"]
+        assert first["products"] == ["TERM"]
         assert (run["workspace"], run["products"]) == (own["id"], ["TERM_GPR"])
         again = app.say("Show them again")  # the finished run is read, nothing new is proposed
         assert not of(again, "proposal") and of(again, "card")[0]["data"] == table["data"]
