@@ -10,7 +10,6 @@ import anthropic
 import pytest
 from anthropic import transform_schema
 
-from avk_agents.builder import models
 from avk_agents.builder.hand import HandError, work_out
 from avk_agents.builder.models import AnthropicModel, CommandModel, ModelError, find_model
 from avk_agents.builder.shapes import Code, Hand, Second, Spec
@@ -196,7 +195,7 @@ def test_the_person_chooses_the_model(
 
 def test_without_a_key_the_builder_says_what_to_do(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AVK_BUILDER", raising=False)
-    monkeypatch.setattr(models, "Anthropic", lambda **_: Client())
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **_: Client())
     with pytest.raises(ModelError, match="Add an Anthropic key"):
         find_model()
 

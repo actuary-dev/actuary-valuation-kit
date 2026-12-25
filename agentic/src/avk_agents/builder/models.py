@@ -11,20 +11,14 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
-from anthropic import (
-    Anthropic,
-    APIConnectionError,
-    APIStatusError,
-    AuthenticationError,
-    NotFoundError,
-    RateLimitError,
-    transform_schema,
-)
 from pydantic import ValidationError
 
 from avk_agents.builder.shapes import Shape
+
+if TYPE_CHECKING:  # the package takes seconds to load, so it waits for the first build
+    from anthropic import Anthropic
 
 DEFAULT_MODEL = "claude-opus-5-6"
 CHOICE = "AVK_BUILDER"  # anthropic, claude or opencode
@@ -91,8 +85,10 @@ class AnthropicModel:
         model: str = DEFAULT_MODEL,
         *,
         api_key: str | None = None,
-        client: Anthropic | None = None,
+        client: "Anthropic | None" = None,
     ) -> None:
+        from anthropic import Anthropic
+
         self.model = self.label = model
         self._client = client or Anthropic(api_key=api_key, timeout=MINUTES * 60)
 
@@ -118,6 +114,8 @@ class AnthropicModel:
         longest = min(LONGEST, int(left * 1e6 / price[1]))
         if longest < SHORTEST:
             raise ModelError("The money limit of this build is reached.")
+        import anthropic
+
         try:
             with self._client.beta.messages.stream(
                 model=self.model,
@@ -127,22 +125,22 @@ class AnthropicModel:
                 cache_control={"type": "ephemeral"},
                 output_config={
                     "effort": "high",
-                    "format": {"type": "json_schema", "schema": transform_schema(shape)},
+                    "format": {"type": "json_schema", "schema": anthropic.transform_schema(shape)},
                 },
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
             ) as stream:
                 response = stream.get_final_message()
-        except AuthenticationError as error:
+        except anthropic.AuthenticationError as error:
             raise ModelError("Anthropic did not accept the key. Check it and try again.") from error
-        except NotFoundError as error:
+        except anthropic.NotFoundError as error:
             raise ModelError(f"Your account cannot use the model {self.model}.") from error
-        except RateLimitError as error:
+        except anthropic.RateLimitError as error:
             raise ModelError("Anthropic's rate limit is reached. Try again later.") from error
-        except APIStatusError as error:
+        except anthropic.APIStatusError as error:
             told = f"Anthropic answered with error {error.status_code}: {error.message}"
             raise ModelError(told[:400]) from error
-        except APIConnectionError as error:
+        except anthropic.APIConnectionError as error:
             raise ModelError("Anthropic cannot be reached. Check your connection.") from error
         cost = self._cost(response)
         if response.stop_reason == "refusal":
