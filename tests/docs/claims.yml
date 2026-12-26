@@ -1,5 +1,14 @@
 # What a page says AVK does, and a file with the text in it that shows it (test_claims.py).
 README.md:
+  - says: 'AVK computes eight policies at once'
+    proof: tests/model/test_lane_products.py
+    shows: 'def test_columns_equal_the_scalar_formulas'
+  - says: 'A valuation of 100,000 term policies took 0.57 seconds'
+    proof: docs/run-times.md
+    shows: '| TERM, 100,000 policies, valuation | 4.34 s | 2.68 s | 0.57 s |'
+  - says: 'stress capital 2.15 seconds'
+    proof: docs/run-times.md
+    shows: '| TERM, 100,000 policies, stress capital | 19.42 s | 9.42 s | 2.15 s |'
   - says: 'down to the formula and the policy'
     proof: tests/ui/test_studio_trace.py
     shows: 'def test_the_policies_that_weigh_most'

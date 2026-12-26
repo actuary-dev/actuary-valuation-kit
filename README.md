@@ -19,7 +19,8 @@ It fetches AVK, writes an invented book of 1,000 term policies, values it and op
 your browser. The first start takes a minute or two. It runs on your computer only: no account, no
 cloud service.
 
-It is tested on Windows and Linux. A Mac needs an Apple chip (M1 or later) and nobody has tested one yet:
+It is tested on Windows and Linux. A Mac needs an Apple chip (M1 or later). AVK, with its new
+faster engine, has never been run on one:
 [tell us how it went](docs/good-first-issues.md#1-try-the-first-five-minutes-on-a-mac). On Windows you can double-click
 [`Start AVK.cmd`](packaging/Start%20AVK.cmd) instead, which adds the assistant.
 [Getting started](docs/getting-started.md) helps if a step fails and shows how to add the assistant.
@@ -38,6 +39,10 @@ Or spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
 
 **A product or basis of your own.** [Describe it](docs/describe-a-product.md), and AVK holds the formulas
 back until a second calculation gives the same figures.
+
+**Fast on a laptop.** AVK computes eight policies at once. A valuation of 100,000 term policies took
+0.57 seconds, files included, and stress capital 2.15 seconds, on an Intel Core i7-13620H with
+Windows 11 (the best of six runs). [All run times](docs/run-times.md).
 
 An IFRS 17 run shows each step from the opening to the closing balance:
 

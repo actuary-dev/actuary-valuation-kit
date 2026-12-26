@@ -26,7 +26,13 @@
 - A page for people who do not program: [ten minutes](docs/tutorials/ten-minutes.md) from a
   double-click to an Excel file. `Start AVK.cmd` now brings the assistant too.
 - An illness shock works for every product that reads illness rates, not only for riders.
-- IFRS 17, stress capital and large valuations run faster: see [run times](docs/run-times.md).
+- Runs are faster: AVK now computes eight policies at once, and reads, checks and measures faster. On one
+  laptop (Intel Core i7-13620H, Windows 11), a valuation of 100,000 term policies went from 4.34 to
+  0.57 seconds, stress capital for them from 19.42 to 2.15, and an IFRS 17 measurement of 1,000
+  unit-linked policies from 8.43 to 0.80. The first unit-linked run on a computer went from 117 to 6
+  seconds. Each figure is the best of six runs, that first run excepted. "From" is the development
+  version of 24 December 2026, and the compared runs wrote the same bytes. The new engine has never been run on a Mac. See
+  [run times](docs/run-times.md).
 - A policy without a `Currency` stops the run, and the message names it. Every invented book is now
   in INR.
 - `avk connect` finds the settings of each tool on Windows, macOS and Linux as its maker documents.
