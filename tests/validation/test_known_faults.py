@@ -1,13 +1,15 @@
-"""Faults the independent calculator found in IFRS 17 measurement, each in its smallest case.
+"""Faults the independent calculator found, each in its smallest case.
 
-Every test states the right behaviour and is expected to fail until the fault is mended. The
-marks are strict, so a repair turns them into failures that ask for the mark to be removed.
+Every test states the right behaviour. A test of an open fault is expected to fail until the
+fault is mended. Those marks are strict, so a repair turns them into failures that ask for the
+mark to be removed.
 """
 
 import polars as pl
 import pytest
 
 from avk.api import check, run
+from avk.products.term.validation import UNREAD
 
 from . import term
 from .book import MONTHS, OPENING, Book, agree
@@ -67,32 +69,29 @@ def test_current_curve_discounts_from_the_first_month(tmp_path, code):
     assert engine[:25].tolist() == pytest.approx(expected, rel=1e-12)
 
 
-UNUSED = pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Term asks for the setting, then neither uses it nor says that it does not.",
-)
-
-
 @pytest.mark.parametrize(
     "setting",
-    [
-        "Inflation",
-        pytest.param("Use Male Mortality for Female", marks=UNUSED),
-        pytest.param("Setback in years", marks=UNUSED),
-        pytest.param("Reinsurance Retention Limit proportion", marks=UNUSED),
-    ],
+    ["Inflation", *UNREAD],
 )
 def test_a_setting_moves_a_figure_or_is_reported(tmp_path, setting):
+    """Move one setting away from the value that asks for nothing."""
     path = Book(tmp_path, "TERM", 6).folder / "valuation.json"
     before = [f.read_bytes() for f in run(path, output=tmp_path / "before").files]
     table = tmp_path / "basis" / "product_parameters.csv"
     chosen = (pl.col("product") == "TERM") & (pl.col("parameter") == setting)
-    moved = pl.when(chosen).then(pl.col("value") * 0.5 + 1).otherwise(pl.col("value"))
-    if "proportion" in setting:
-        moved = pl.when(chosen).then(0.25).otherwise(pl.col("value"))
+    moved = pl.when(chosen).then(0.25).otherwise(pl.col("value"))
     pl.read_csv(table).with_columns(moved.alias("value")).write_csv(table)
-    report = check(path)
-    told = [str(item) for item in (*report.findings, *report.notes)]
+    told = [item for item in check(path).findings if item.code == "basis.unread_parameter"]
     after = [f.read_bytes() for f in run(path, output=tmp_path / "after").files]
-    assert before != after or any(setting in text for text in told)
+    reported = any(setting in item.message.split(": ")[-1].split(", ") for item in told)
+    assert (before != after) is not reported
+
+
+def test_settings_that_ask_for_nothing_are_not_reported(tmp_path):
+    path = Book(tmp_path, "TERM", 2).folder / "valuation.json"
+    table = tmp_path / "basis" / "product_parameters.csv"
+    rows = pl.read_csv(table)
+    neutral = pl.col("parameter").replace_strict(UNREAD, default=None, return_dtype=pl.Float64)
+    changed = pl.when(pl.col("product") == "TERM").then(neutral).fill_null(pl.col("value"))
+    rows.with_columns(changed.alias("value")).write_csv(table)
+    assert not [f for f in check(path).findings if f.code == "basis.unread_parameter"]

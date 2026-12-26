@@ -38,7 +38,7 @@ from avk.products.term.output_columns import (
     PRESENT_VALUES,
 )
 from avk.products.term.preparation import TermModelPointAdapter
-from avk.products.term.validation import TermPolicyValidator, decrement_domain, runoff
+from avk.products.term.validation import UNREAD, TermPolicyValidator, decrement_domain, runoff
 
 SCENARIOS = (
     *MARKET_SCENARIOS,
@@ -89,6 +89,7 @@ class TermFactory(DefinedProductFactory):
     adapter_class = TermModelPointAdapter
     validator_class = TermPolicyValidator
     parameter_column = "TERM"
+    unread_settings = UNREAD
 
     def assumption_spec(self) -> AssumptionSpec:
         tables = AssumptionTables(self.definition_class)

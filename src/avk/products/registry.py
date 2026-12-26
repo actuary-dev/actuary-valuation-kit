@@ -57,6 +57,8 @@ class ProductFactory(ABC):
     capital_step = 1
     capital_bel_sign = 1.0
     policy_capital_output: str | None = None
+    # Settings the formulas declare and may never read, with the value that asks for nothing.
+    unread_settings: Mapping[str, float] = MappingProxyType({})
     # Supported run modes and bases (`products/capabilities.py`); None keeps the product's
     # own run-type checks.
     capabilities: Capabilities | None = None
