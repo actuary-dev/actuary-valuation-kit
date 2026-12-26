@@ -7,7 +7,9 @@ At the valuation date, 31 December 2025, 24 months have run. Step 1 is month 25.
 
 1. The cover falls by 120,000 / 5 = 24,000 at each anniversary.
 2. Month 25 is in year 3, after two anniversaries: 120,000 - 2 x 24,000 = **72,000**.
-3. The company keeps 60,000 of it, so the reinsurer covers **12,000**.
+3. The company keeps 60,000 of it. That leaves 72,000 - 60,000 = 12,000 above the retention.
+4. The basis cedes a share of 0.75 of what is above: 12,000 x 0.75 = **9,000**. No reserve is taken
+   off in step 1, because the projection starts without one.
 
 ## Reserve at step 35, one month before the end
 
