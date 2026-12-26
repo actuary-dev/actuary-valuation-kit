@@ -52,6 +52,7 @@ from avk.outputs.writers import (
 from avk.products.registry import ProductFactory
 from avk.runs import machine
 from avk.runs.batching import batch_size, compute_chunk
+from avk.runs.blocks import side_by_side
 from avk.runs.cases import (
     Case,
     case_parameters,
@@ -888,16 +889,19 @@ class Valuation(RunType):
             if (summary := cfg.scenario_summary) is not None:
                 assert retained is not None
                 with stage("measurement"):
-                    columns = {
-                        output: summarize(
+                    weights = report.scenarios.weights
+                    results = side_by_side(
+                        lambda values: summarize(
                             values,
-                            report.scenarios.weights,
+                            weights,
                             summary.percentiles,
                             summary.cte_levels,
                             summary.tail,
-                        )
-                        for output, values in retained.items()
-                    }
+                        ),
+                        list(retained.values()),
+                        int(get_num_threads()),  # type: ignore[no-untyped-call]
+                    )
+                    columns = dict(zip(retained, results, strict=True))
                 statistics = (
                     "Mean",
                     *(f"P_{level}" for level in summary.percentiles),

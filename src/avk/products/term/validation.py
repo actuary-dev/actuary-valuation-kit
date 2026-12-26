@@ -52,6 +52,7 @@ SMOKING = list(SMOKING_CODES)
 # instalments, so a frequency must divide the year. A single premium is one annual
 # instalment: Premium Frequency 1 with Premium Payment Term 1.
 FREQUENCIES = (1, 2, 3, 4, 6, 12)
+RANGE_PART = 100_000  # policies whose table ranges are taken together
 # The formulas read no status: every policy is projected as in force and premium-paying.
 # The demo writes 1 and a blank is accepted. Any other code needs a model-owner decision.
 STATUS_COLUMNS = ("Policy_Status", "Policy Status")
@@ -263,23 +264,28 @@ def _reachable_rows(
         ends.append((pl.col("Policy_Term") * 12).cast(pl.Int64))
     if gated:
         ends.append((pl.col("Premium_Payment_Term") * 12).cast(pl.Int64))
-    # Distinct ranges are few; no policy array is copied out of a streamed book.
-    ranges = (
-        points.select(
-            pl.col("Distribution_Channel").cast(pl.Int64).alias("channel"),
-            pl.max_horizontal(
-                duration + (0 if every_step else 1), pl.lit(first_lapse, pl.Int64)
-            ).alias("first"),  # a null is ignored
-            pl.min_horizontal(*ends).alias("last"),
+
+    def distinct(part: pl.DataFrame) -> pl.DataFrame:
+        return (
+            part.select(
+                pl.col("Distribution_Channel").cast(pl.Int64).alias("channel"),
+                pl.max_horizontal(
+                    duration + (0 if every_step else 1), pl.lit(first_lapse, pl.Int64)
+                ).alias("first"),  # a null is ignored
+                pl.min_horizontal(*ends).alias("last"),
+            )
+            .filter(pl.col("last") >= pl.col("first"))
+            .select(
+                "channel",
+                (((pl.col("first") - 1) // 12 + 1 - start).clip(0, size - 1)).alias("low"),
+                (((pl.col("last") - 1) // 12 + 1 - start).clip(0, size - 1)).alias("high"),
+            )
+            .unique()
         )
-        .filter(pl.col("last") >= pl.col("first"))
-        .select(
-            "channel",
-            (((pl.col("first") - 1) // 12 + 1 - start).clip(0, size - 1)).alias("low"),
-            (((pl.col("last") - 1) // 12 + 1 - start).clip(0, size - 1)).alias("high"),
-        )
-        .unique()
-    )
+
+    # Distinct ranges are few: taken part by part, a large book needs no more memory.
+    parts = range(0, max(1, points.height), RANGE_PART)
+    ranges = pl.concat([distinct(points.slice(first, RANGE_PART)) for first in parts]).unique()
     return rows_by_key(ranges, "channel", size)
 
 

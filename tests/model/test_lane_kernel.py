@@ -8,6 +8,7 @@ import pytest
 from numba import _helperlib, get_num_threads, set_num_threads
 
 from avk.model.data import Axis, Table
+from avk.model.emit import lanes
 from avk.model.executor import KernelInputs, OutputRequest, PathTile, project
 from avk.model.kernel import compile_product
 from avk.model.lang import (
@@ -30,6 +31,7 @@ from avk.model.lang import (
     sqrt,
     table,
 )
+from avk.model.native import LaneRows
 from tests.model.plain import assert_same_bits, plain_rows
 
 MONTHS = 30
@@ -235,6 +237,19 @@ def test_no_tile_batch_window_or_thread_count_changes_a_bit(kernel, paths):
         set_num_threads(before)
     last = project(kernel, inputs, request, paths=PathTile(0, paths - 1, paths))
     assert_same_bits(last.aggregate, whole.aggregate[-1:])
+
+
+@pytest.mark.parametrize("paths", [1, 3])
+def test_values_no_later_month_reads_can_share_a_small_buffer(kernel, monkeypatch, tmp_path, paths):
+    inputs = _inputs(paths, 419)
+    request = OutputRequest(kernel.columns, (("reserve", 0), ("shared", 4)), diagnostics=True)
+    whole = project(kernel, inputs, request)
+    monkeypatch.setattr(lanes, "BRIEF", 3)
+    rows = LaneRows(kernel.run_rows.ir, kernel.layout, tmp_path)
+    shared = project(replace(kernel, run_rows=rows), inputs, request)
+    assert len(rows._forms[paths == 1].groups) > len(rows._forms[paths == 1].plan.stages)
+    for name in ("aggregate", "slices", "grids"):
+        assert_same_bits(getattr(shared, name), getattr(whole, name), name)
 
 
 def test_powers_come_from_the_scalar_kernels_library(kernel):
