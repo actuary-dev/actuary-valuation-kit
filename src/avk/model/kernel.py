@@ -32,7 +32,7 @@ import numba
 from numba import types
 from numba.core.errors import NumbaError
 
-from avk.model.cache import cache_root, numba_cache_dir
+from avk.model.cache import cache_root
 from avk.model.compiler import build_ir, restrict
 from avk.model.emit import numba_cpu
 from avk.model.emit.common import Layout
@@ -195,12 +195,6 @@ def _lanes(emitted: Emitted, folder: Path) -> LaneRows | None:
     return LaneRows(emitted.ir, emitted.layout, folder)
 
 
-def _use_cache() -> None:
-    config: Any = numba.config
-    if not config.CACHE_DIR:  # Numba was imported before Actuary Valuation Kit set its default
-        config.CACHE_DIR = str(numba_cache_dir())
-
-
 def is_compiled(emitted: Emitted) -> bool:
     """Whether `compile_product` would load this kernel's driver rather than compile it.
 
@@ -218,7 +212,6 @@ def is_compiled(emitted: Emitted) -> bool:
     lanes = _lanes(emitted, path.parent)
     if lanes is not None:
         return lanes.saved()
-    _use_cache()
     rows = _load(emitted.identity, path).run_rows
     if not hasattr(rows, "compile"):  # NUMBA_DISABLE_JIT=1: there is nothing to compile
         return True
@@ -258,7 +251,6 @@ def compile_product(
                 hit = lanes.build()
                 _LOADED[identity] = lanes
             else:
-                _use_cache()
                 rows = _load(identity, path).run_rows
                 if hasattr(rows, "compile"):  # absent under NUMBA_DISABLE_JIT=1
                     rows.compile(_signature(_tables(layout)))
