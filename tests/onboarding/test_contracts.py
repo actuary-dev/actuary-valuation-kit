@@ -111,8 +111,6 @@ def test_contract_and_proposal_follow_the_validator(code, tmp_path):
 def test_companion_books_need_their_guide(code):
     with pytest.raises(
         ConfigError,
-        match="companion tables.*policy history.*docs/products/"
-        + code.lower().replace("_", "-")
-        + r"\.md",
+        match="several tables.*docs/products/" + code.lower().replace("_", "-") + r"\.md",
     ):
         policy_contract(code)

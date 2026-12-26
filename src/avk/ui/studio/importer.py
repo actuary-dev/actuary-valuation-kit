@@ -1,5 +1,10 @@
-"""Persist Studio policy imports and publish reviewed books."""
+"""Persist Studio policy imports and publish reviewed books.
 
+A book of several tables is one import for each table. The import of the policies holds the
+others under `parts`, by table, and checks and writes all of them together.
+"""
+
+import hashlib
 import re
 import shutil
 from dataclasses import asdict, replace
@@ -18,6 +23,9 @@ from starlette.concurrency import run_in_threadpool
 
 from avk import api
 from avk.extend.packages import enabled_packages, in_use
+from avk.onboarding.book import BookPreview, BookTable, preview_book, rejected_rows, write_book
+from avk.onboarding.proposal import propose as propose_table
+from avk.onboarding.tables import book_tables, contract_for, has_tables, table_name
 from avk.runtime.progress import replace_file
 from avk.ui.studio.compose import Setup, base_path
 from avk.ui.studio.store import Store, new_id, read_json, write_json
@@ -43,9 +51,13 @@ class ReadOptions(Body):
 
 
 class Proposal(Body):
+    """How to read the file. `table` and `book` name a further table of another import."""
+
     product: str
     options: ReadOptions = Field(default_factory=ReadOptions)
     mapping: str | None = None
+    table: str | None = None
+    book: str | None = None
 
 
 class Answer(Body):
@@ -67,6 +79,7 @@ class ControlBody(Body):
     name: str
     expected: FiniteFloat
     tolerance: FiniteFloat = Field(default=0, ge=0)
+    table: str = ""  # a further table of the book, else the policies
 
     def control(self) -> api.Control:
         return api.Control(self.name, self.expected, self.tolerance)
@@ -76,8 +89,8 @@ class Check(Body):
     valuation_date: date
     controls: list[ControlBody] = Field(default_factory=list)
 
-    def figures(self) -> list[api.Control]:
-        return [control.control() for control in self.controls]
+    def figures(self, table: str = "") -> list[api.Control]:
+        return [control.control() for control in self.controls if control.table == table]
 
 
 class Write(Check):
@@ -122,8 +135,16 @@ def _draft_path(folder: Path) -> Path:
     return _inside(folder, "mapping-draft.json")
 
 
-def _public(state: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in state.items() if key not in {"original", "book", "basis"}}
+def _joined(book: BookPreview, main: str) -> dict[str, Any]:
+    """The check of the policies, with those of the further tables under `parts`."""
+    seen = {name: asdict(found) for name, found in book.tables.items()}
+    policies = seen.pop(main)
+    found = [*policies["validation"], *(asdict(issue) for issue in book.validation)]
+    return policies | {"validation": found, "parts": seen}
+
+
+def _rejected_path(folder: Path, table: str) -> Path:
+    return _inside(folder, f"rejected-{table}.csv" if table else "rejected.csv")
 
 
 def _source_path(folder: Path, state: dict[str, Any]) -> Path:
@@ -135,10 +156,10 @@ def _source_path(folder: Path, state: dict[str, Any]) -> Path:
 def _reader_error(error: api.InputError) -> HTTPException | None:
     message = str(error)
     for pattern, field in (
-        (r"more than one sheet has data \((.*)\)\. Set sheet\.$", "sheet"),
+        (r"more than one sheet has data \((.*)\)\. Choose the sheet to read\.$", "sheet"),
         (r"choose a sheet from (.*)\.$", "sheet"),
         (r"Set header_row to (\d+)\.$", "header_row"),
-        (r"Set delimiter\.$", "delimiter"),
+        (r"or set delimiter\.$", "delimiter"),
     ):
         match = re.search(pattern, message)
         if match:
@@ -163,7 +184,14 @@ def _read(path: Path, options: api.SourceOptions) -> api.SourceTable:
         raise
 
 
-def _versions(root: Path, product: str) -> list[tuple[dict[str, Any], api.Mapping]]:
+def _main_table(product: str) -> str | None:
+    """The policy table of a book of several tables, or None where it is the only one."""
+    return next(iter(book_tables(product))) if has_tables(product) else None
+
+
+def _versions(
+    root: Path, product: str, table: str | None
+) -> list[tuple[dict[str, Any], api.Mapping]]:
     entries = []
     for directory in root.iterdir():
         if directory.is_symlink() or not directory.is_dir():
@@ -176,7 +204,7 @@ def _versions(root: Path, product: str) -> list[tuple[dict[str, Any], api.Mappin
                 mapping = api.load_mapping(safe)
             except api.InputError:
                 continue  # one damaged file must not hide the other saved matchings
-            if mapping.product == product and mapping.confirmed_by:
+            if (mapping.product, mapping.table) == (product, table) and mapping.confirmed_by:
                 entries.append(
                     (
                         {
@@ -204,7 +232,7 @@ def _fit(mapping: api.Mapping, source: api.SourceTable) -> bool:
 def _samples(source: api.SourceTable, mapping: api.Mapping) -> dict[str, list[str]]:
     """The first three different values of each column. Policy numbers stay masked, and so does
     any unmatched column whose values are all different, since it can name a person."""
-    kinds = {f.name: f.kind for f in api.import_fields(mapping.product).fields}
+    kinds = {f.name: f.kind for f in contract_for(mapping.product, mapping.table).fields}
     shown = {f.source for name, f in mapping.fields.items() if kinds[name] != "identifier"}
     used = {f.source for f in mapping.fields.values()}
     found = {}
@@ -215,21 +243,6 @@ def _samples(source: api.SourceTable, mapping: api.Mapping) -> dict[str, list[st
         first = values.unique(maintain_order=True).head(3).to_list()
         found[column] = [v[:3] + "…" if masked else v[:40] for v in first]
     return found
-
-
-def _updated(
-    folder: Path,
-    state: dict[str, Any],
-    mapping: api.Mapping,
-    *,
-    confirmed: bool = False,
-    **changes: Any,
-) -> dict[str, Any]:
-    data = mapping.model_dump(mode="json")
-    state.update(mapping=data, preview=None, check=None, confirmed=confirmed, **changes)
-    write_json(_draft_path(folder), data)
-    write_json(_state_path(folder), state)
-    return _public(state)
 
 
 def _book(store: Store, state: dict[str, Any]) -> Path:
@@ -298,24 +311,128 @@ def router(store: Store) -> APIRouter:
         folder.mkdir()
         return folder, {"id": session_id, "name": name}
 
+    def shown(state: dict[str, Any]) -> dict[str, Any]:
+        """What the page may see of an import, with the imports of its further tables."""
+        hidden = {"original", "book", "basis", "of"}
+        seen = {key: value for key, value in state.items() if key not in hidden}
+        if state.get("parts"):
+            seen["parts"] = {n: shown(session(part)[1]) for n, part in state["parts"].items()}
+        return seen
+
+    def updated(
+        folder: Path,
+        state: dict[str, Any],
+        mapping: api.Mapping,
+        *,
+        confirmed: bool = False,
+        **changes: Any,
+    ) -> dict[str, Any]:
+        data = mapping.model_dump(mode="json")
+        state.update(mapping=data, preview=None, check=None, confirmed=confirmed, **changes)
+        write_json(_draft_path(folder), data)
+        write_json(_state_path(folder), state)
+        if state.get("of"):  # the policies were checked together with what this table was
+            above, policies = open_session(state["of"])
+            policies.update(preview=None, check=None)
+            write_json(_state_path(above), policies)
+        return shown(state)
+
+    def remove(session_id: str) -> None:
+        folder, state = session(session_id)
+        for part in state.get("parts", {}).values():
+            shutil.rmtree(_inside(imports, part), ignore_errors=True)
+        shutil.rmtree(folder)
+        if state.get("of") and _inside(imports, state["of"]).is_dir():
+            above, policies = open_session(state["of"])
+            policies["parts"] = {k: v for k, v in policies["parts"].items() if v != session_id}
+            policies.update(preview=None, check=None)
+            write_json(_state_path(above), policies)
+
+    def join(book: str, table: str, part: str, product: str) -> None:
+        """Make an import the one for a further table of the book `book`."""
+        above, policies = open_session(book)
+        mapped = policies.get("mapping") or {}
+        if mapped.get("product") != product or table == mapped.get("table") or book == part:
+            raise api.InputError("This table does not belong to these policies. Press Start again.")
+        before = policies.setdefault("parts", {}).get(table)
+        policies["parts"][table] = part
+        policies.update(preview=None, check=None)
+        write_json(_state_path(above), policies)
+        if before and before != part:
+            shutil.rmtree(_inside(imports, before), ignore_errors=True)
+
+    def parts(product: str) -> list[dict[str, Any]]:
+        """The further tables of a product's book, in plain words."""
+        if not has_tables(product):
+            return []
+        listed = []
+        for table, required in list(book_tables(product).items())[1:]:
+            label, meaning = table_name(table)
+            contract = asdict(contract_for(product, table))
+            listed.append(
+                {
+                    "table": table,
+                    "label": label,
+                    "meaning": meaning,
+                    "required": required,
+                    "fields": contract["fields"],
+                }
+            )
+        return listed
+
+    def tables_of(state: dict[str, Any], body: Check) -> dict[str, BookTable]:
+        """Every table of a book as its file and confirmed columns, or what is still missing."""
+        mapping = api.Mapping.model_validate(state["mapping"])
+        given = {n: session(part) for n, part in state.get("parts", {}).items()}
+        for part in parts(mapping.product):
+            _, held = given.get(part["table"], (None, None))
+            if part["required"] if held is None else not held.get("confirmed"):
+                what = "a file of its own" if held is None else "its columns confirmed"
+                raise api.InputError(
+                    f"{part['label']} still needs {what}. {part['meaning']} Open that step first."
+                )
+        found = {}
+        for name, (folder, held) in {
+            str(mapping.table): (_inside(imports, state["id"]), state),
+            **given,
+        }.items():
+            path = _source_path(folder, held)
+            with path.open("rb") as stream:
+                same = (
+                    hashlib.file_digest(stream, "sha256").hexdigest()
+                    == held["source"]["fingerprint"]
+                )
+            if not same:
+                raise api.InputError(
+                    f"{held['name']} changed after it was read. Press Start again and choose it "
+                    "again."
+                )
+            figures = body.figures("" if name == mapping.table else name)
+            columns = api.Mapping.model_validate(held["mapping"])
+            found[name] = BookTable(path, columns, tuple(figures))
+        return found
+
     @routes.get("/products")
     def products() -> dict[str, Any]:
         supported, unavailable = [], []
         for info in catalog():
             try:
-                contract = api.import_fields(info.code)
+                contract = contract_for(info.code, _main_table(info.code))
             except api.ConfigError as error:
                 unavailable.append(
                     {"product": info.code, "label": info.label, "reason": str(error)}
                 )
             else:
-                supported.append({"label": info.label, **asdict(contract)})
+                supported.append(
+                    {"label": info.label, **asdict(contract), "parts": parts(info.code)}
+                )
         return {"products": supported, "unavailable": unavailable}
 
     @routes.get("/mappings")
-    def versions(product: str) -> dict[str, Any]:
-        api.import_fields(product)
-        return {"mappings": [entry for entry, _ in _versions(mappings, product)]}
+    def versions(product: str, table: str | None = None) -> dict[str, Any]:
+        table = table or _main_table(product)
+        contract_for(product, table)
+        return {"mappings": [entry for entry, _ in _versions(mappings, product, table)]}
 
     @routes.post("/sessions", status_code=201)
     async def upload(name: str, request: Request) -> dict[str, Any]:
@@ -344,7 +461,7 @@ def router(store: Store) -> APIRouter:
                 await run_in_threadpool(stream.close)
             await run_in_threadpool(write_json, _state_path(folder), state)
             complete = True
-            return _public(state)
+            return shown(state)
         except OSError:
             raise api.InputError(
                 "The file could not be saved in the Studio's folder. Check that the disk is not "
@@ -367,19 +484,30 @@ def router(store: Store) -> APIRouter:
         folder, state = create(path.name)
         state["original"] = str(path)
         write_json(_state_path(folder), state)
-        return _public(state)
+        return shown(state)
+
+    @routes.post("/sessions/{session_id}/again", status_code=201)
+    def again(session_id: str) -> dict[str, Any]:
+        """The same file for a further table, which stands on another sheet of the workbook."""
+        with store.lock:
+            above, policies = open_session(session_id)
+            folder, state = create(policies["name"])
+            state["original"] = str(_source_path(above, policies))
+            write_json(_state_path(folder), state)
+            return shown(state)
 
     @routes.get("/sessions/{session_id}")
     def get(session_id: str) -> dict[str, Any]:
         with store.lock:
-            return _public(session(session_id)[1])
+            return shown(session(session_id)[1])
 
     @routes.post("/sessions/{session_id}/propose")
     def propose(session_id: str, body: Proposal) -> dict[str, Any]:
         with store.lock:
             folder, state = open_session(session_id)
-            api.import_fields(body.product)
-            entries = _versions(mappings, body.product)
+            table = body.table or _main_table(body.product)
+            contract_for(body.product, table)
+            entries = _versions(mappings, body.product, table)
             choice = None
             if body.mapping:
                 choice = next((entry for entry in entries if entry[0]["id"] == body.mapping), None)
@@ -426,8 +554,14 @@ def router(store: Store) -> APIRouter:
                 )
                 questions = api.mapping_questions(source, mapping)
             else:
-                mapping, questions = api.propose_mapping(source, body.product)
-            return _updated(
+                mapping, questions = propose_table(source, body.product, table=table)
+            if body.book:
+                join(body.book, str(table), session_id, body.product)
+                state["of"] = body.book
+            elif mapping.product != (state.get("mapping") or {}).get("product"):
+                for part in state.pop("parts", {}).values():
+                    shutil.rmtree(_inside(imports, part), ignore_errors=True)
+            return updated(
                 folder,
                 state,
                 mapping,
@@ -460,7 +594,7 @@ def router(store: Store) -> APIRouter:
                     )
                 mapping = api.answer_mapping(mapping, item.field, **item.changes)
             questions = asdict_questions(api.mapping_questions(source, mapping))
-            return _updated(folder, state, mapping, questions=questions)
+            return updated(folder, state, mapping, questions=questions)
 
     @routes.post("/sessions/{session_id}/confirm")
     def confirm(session_id: str, body: Confirmation) -> dict[str, Any]:
@@ -490,7 +624,7 @@ def router(store: Store) -> APIRouter:
             reviewed = reviewed.model_copy(
                 update={"version": current.version, "previous": current.previous}
             )
-            return _updated(folder, state, reviewed, confirmed=True, questions=[])
+            return updated(folder, state, reviewed, confirmed=True, questions=[])
 
     @routes.post("/sessions/{session_id}/preview")
     def preview(session_id: str, body: Check) -> dict[str, Any]:
@@ -500,59 +634,84 @@ def router(store: Store) -> APIRouter:
                 raise api.InputError(
                     "The columns are not confirmed yet. Press Use these columns first."
                 )
-            mapping, source = _load_review(folder, state)
-            result = api.preview_import(source, mapping, body.valuation_date, body.figures())
-            if result.rows.rejected:
-                csv = api.rejected_policy_rows(source, mapping, body.valuation_date)
-                _inside(folder, "rejected.csv").write_text(csv, encoding="utf-8", newline="")
-            state.update(preview=asdict(result), check=body.model_dump(mode="json"))
+            main = state["mapping"].get("table")
+            if main:
+                tables = tables_of(state, body)
+                book = preview_book(tables, body.valuation_date)
+                preview, refused = _joined(book, main), {}
+                if any(found.rows.rejected for found in book.tables.values()):
+                    refused = rejected_rows(tables, body.valuation_date)
+            else:
+                mapping, source = _load_review(folder, state)
+                result = api.preview_import(source, mapping, body.valuation_date, body.figures())
+                preview, refused = asdict(result), {}
+                if result.rows.rejected:
+                    csv = api.rejected_policy_rows(source, mapping, body.valuation_date)
+                    refused = {"": csv}
+            for table, csv in refused.items():
+                _rejected_path(folder, "" if table == main else table).write_text(
+                    csv, encoding="utf-8", newline=""
+                )
+            state.update(preview=preview, check=body.model_dump(mode="json"))
             write_json(_state_path(folder), state)
-            return _public(state)
+            return shown(state)
 
     @routes.post("/sessions/{session_id}/write")
     def write(session_id: str, body: Write) -> dict[str, Any]:
         with store.lock:
             folder, state = session(session_id)
             if state.get("written"):
-                return _public(state)
+                return shown(state)
             checked = body.model_dump(mode="json", exclude={"accept_rejected"})
             if not state.get("confirmed") or checked != state.get("check"):
                 raise api.InputError(
                     "The date or the totals changed after the check. Press Check the policies "
                     "again."
                 )
-            mapping, source = _load_review(folder, state)
+            name, main = state["mapping"]["name"], state["mapping"].get("table")
             books = _inside(store.home, "books")
-            book = _inside(books, store.book_folder(mapping.name).name)
+            book = _inside(books, store.book_folder(name).name)
             destination = _inside(book, "import")
             with TemporaryDirectory(dir=books, prefix=".studio-import-") as stage:
-                result = api.write_import(
-                    source.path,
-                    mapping,
-                    Path(stage) / "import",
-                    body.valuation_date,
-                    body.figures(),
-                    body.accept_rejected,
-                )
-                manifest = read_json(_inside(result.folder, "import.json"))
-                if manifest["source"]["sha256"] != source.sha256:
+                out = Path(stage) / "import"
+                read = {main or "": state["source"]["fingerprint"]}
+                if main:
+                    tables = tables_of(state, body)
+                    read |= {n: session(p)[1]["source"]["fingerprint"]
+                             for n, p in state.get("parts", {}).items()}  # fmt: skip
+                    written = write_book(tables, out, body.valuation_date, body.accept_rejected)
+                    preview, file = _joined(written.preview, main), written.files[main]
+                else:
+                    mapping, source = _load_review(folder, state)
+                    result = api.write_import(
+                        source.path,
+                        mapping,
+                        out,
+                        body.valuation_date,
+                        body.figures(),
+                        body.accept_rejected,
+                    )
+                    preview, file = asdict(result.preview), result.policy_file
+                place = file.relative_to(out)
+                records = {n: read_json(_inside(out, f"{n}/import.json".lstrip("/"))) for n in read}
+                if any(record["source"]["sha256"] != read[n] for n, record in records.items()):
                     raise api.InputError(
                         "The file changed while the book was written. Press Start again and "
                         "choose it "
                         "again."
                     )
                 book.mkdir()
-                replace_file(result.folder, destination)
+                replace_file(out, destination)
             state.update(
                 book=book.name,
-                preview=asdict(result.preview),
+                preview=preview,
                 written={
-                    "policy_file": str(_inside(destination, result.policy_file.name)),
-                    "fingerprint": manifest["output"]["sha256"],
+                    "policy_file": str(_inside(destination, place.as_posix())),
+                    "fingerprint": records[main or ""]["output"]["sha256"],
                 },
             )
             write_json(_state_path(folder), state)
-            return _public(state)
+            return shown(state)
 
     @routes.get("/bases")
     def bases(product: str) -> dict[str, Any]:
@@ -604,19 +763,17 @@ def router(store: Store) -> APIRouter:
     @routes.delete("/sessions/{session_id}", status_code=204)
     def delete(session_id: str) -> Response:
         with store.lock:
-            folder, _ = session(session_id)
-            shutil.rmtree(folder)
+            remove(session_id)
         return Response(status_code=204)
 
     @routes.get("/sessions/{session_id}/rejected")
-    def rejected(session_id: str) -> FileResponse:
+    def rejected(session_id: str, table: str = "") -> FileResponse:
         with store.lock:
             folder, state = session(session_id)
-            report = _inside(folder, "rejected.csv")
-            if (
-                not (state.get("preview") or {}).get("rows", {}).get("rejected")
-                or not report.is_file()
-            ):
+            report = _rejected_path(folder, table)
+            preview = state.get("preview") or {}
+            found = preview.get("parts", {}).get(table, {}) if table else preview
+            if not found.get("rows", {}).get("rejected") or not report.is_file():
                 raise KeyError(
                     "There are no rejected rows to download. Press Check the policies to look "
                     "again."

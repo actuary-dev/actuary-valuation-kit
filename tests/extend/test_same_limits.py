@@ -9,7 +9,9 @@ import pytest
 
 from avk import api
 from avk.extend.create import BASES, new_package
+from avk.onboarding.basis import basis_checklist
 from avk.onboarding.contracts import policy_contract
+from avk.onboarding.tables import book_tables, table_contract
 from avk.runs.capabilities import RUN_TYPES, support
 from avk.runs.config import load_run_config
 from avk.runtime.errors import ConfigError, InputError
@@ -80,10 +82,19 @@ def test_the_settings_of_a_unit_linked_run_are_open_to_products_made_from_it(tmp
 def test_policies_of_a_new_product_are_imported_like_the_starting_products(
     base: str, tmp_path: Path, trial
 ) -> None:
-    trial(new_package(tmp_path, "made", base))
+    folder = new_package(tmp_path, "made", base)
+    trial(folder)
+    # Its assumptions can be reviewed before the import is valued with them.
+    items = basis_checklist(folder / "example" / "run.json", "MADE")
+    assert any(item.present for item in items if item.file)
     if base in ("UNIT_LINKED", "PARTICIPATING"):
-        with pytest.raises(ConfigError, match="does not import MADE because the book also needs"):
+        with pytest.raises(ConfigError, match="MADE has a book of several tables"):
             policy_contract("MADE")
+        assert book_tables("MADE") == book_tables(base)
+        for table in book_tables(base):
+            mine, usual = (table_contract(code, table) for code in ("MADE", base))
+            assert mine.product == "MADE"
+            assert [f.name for f in mine.fields] == [f.name for f in usual.fields]
         return
     mine, usual = policy_contract("MADE"), policy_contract(base)
     assert (mine.product, mine.made_from) == ("MADE", base)

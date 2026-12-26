@@ -375,7 +375,7 @@ def _read_sheet(book: _Workbook, sheet: str | None, header_row: int) -> SheetRow
         if len(populated) > 1:
             raise InputError(
                 f"{book.name}: more than one sheet has data ({', '.join(populated)}). Choose "
-                "the sheet with the policies."
+                "the sheet to read."
             )
         sheet = populated[0] if populated else sheets[0]
 
