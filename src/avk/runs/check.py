@@ -28,7 +28,7 @@ from avk.assumptions.models import InterestCurveAssumption, ProductParameters, T
 from avk.esg import registry as generators
 from avk.inputs.book import BookFindings, DayMonthRule, UniqueIdentifierRule, near_names
 from avk.inputs.registry import InputSpec
-from avk.inputs.sources import ResolvedInputs, Sources, map_spool, policy_spool
+from avk.inputs.sources import ResolvedInputs, Sources, map_spool, policy_spool, release_pages
 from avk.inputs.validation import Issue, Stage, batch_scope, book_issues, row_finding
 from avk.model.compiler import bound
 from avk.model.data import ModelPoints, ScenarioSet, Table
@@ -105,14 +105,9 @@ class CheckReport:
     )
 
     def release_prepared_pages(self) -> None:
-        """Release clean prepared pages on platforms supporting mmap advice."""
-        advice = getattr(mmap, "MADV_DONTNEED", None)
-        if (
-            self.prepared_mapping is not None
-            and advice is not None
-            and hasattr(self.prepared_mapping, "madvise")
-        ):
-            self.prepared_mapping.madvise(advice)
+        """Give the memory of the prepared book back; its file is read again when needed."""
+        if self.prepared_mapping is not None:
+            release_pages(self.prepared_mapping)
 
     @property
     def product_summaries(self) -> tuple[str, ...]:

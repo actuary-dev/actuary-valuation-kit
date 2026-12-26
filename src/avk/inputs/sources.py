@@ -1,11 +1,13 @@
 """Resolve names once; load only requested tables and fingerprint their contents."""
 
 import csv
+import ctypes
 import hashlib
 import io
 import logging
 import mmap
 import os
+import sys
 import tempfile
 import warnings
 from collections import deque
@@ -14,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO, cast
 
+import numpy as np
 import polars as pl
 
 from avk.inputs.registry import BUILTIN_FORMATS, InputSpec, Location
@@ -127,6 +130,16 @@ def map_spool(spool: BinaryIO) -> mmap.mmap:
     with spool:
         spool.flush()
         return mmap.mmap(spool.fileno(), 0, access=mmap.ACCESS_READ)
+
+
+def release_pages(mapping: mmap.mmap) -> None:
+    """Take the pages of a mapped file out of memory; the next read brings them back."""
+    if sys.platform == "win32":
+        # Unlocking pages that are not locked takes them out of the process's working set.
+        start = np.frombuffer(mapping, dtype=np.uint8).ctypes.data
+        ctypes.windll.kernel32.VirtualUnlock(ctypes.c_void_p(start), ctypes.c_size_t(len(mapping)))
+    else:
+        mapping.madvise(mmap.MADV_DONTNEED)
 
 
 @dataclass

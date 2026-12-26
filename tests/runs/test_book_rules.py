@@ -4,15 +4,18 @@ Every comparison is of the whole diagnosis: rule, place, count, sample and messa
 """
 
 import json
+import sys
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 import pytest
 
 from avk.api import InputError, check, diagnose, run
 from avk.demo.generate import generate
 from avk.inputs.book import DayMonthRule, UniqueIdentifierRule, near_names
+from avk.inputs.sources import map_spool, policy_spool, release_pages
 from avk.inputs.validation import SingleValueRule
 from avk.products.term.validation import TermPolicyValidator
 from avk.products.universal_life.validation import UniversalLifePolicyValidator
@@ -374,3 +377,19 @@ def test_every_shard_checks_the_whole_book(tmp_path, policy_book):
     path = policy_book(tmp_path, "TERM", 4).set({"Premium Amount": {3: "-5"}}).write("parquet", 1)
     with partitioned(Untouched()), pytest.raises(InputError, match="'Premium Amount'"):
         run(path)
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS keeps clean pages until it needs them")
+def test_a_mapped_book_gives_its_memory_back():
+    psutil = pytest.importorskip("psutil")
+    size = 32 * 2**20
+    spool = policy_spool()
+    spool.write(bytes(range(256)) * (size // 256))
+    mapping = map_spool(spool)
+    values = np.frombuffer(mapping, dtype=np.uint8)
+    total = int(values.sum(dtype=np.int64))
+    memory = psutil.Process().memory_info
+    held = memory().rss
+    release_pages(mapping)
+    assert held - memory().rss > size // 2
+    assert int(values.sum(dtype=np.int64)) == total
