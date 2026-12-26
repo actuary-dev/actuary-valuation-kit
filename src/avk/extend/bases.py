@@ -498,14 +498,19 @@ GROSS = '''
 
 CEDED = '''
     def ${k}_ceded(self, t):
-        """The sum assured ceded in the month, by the product's own rule: what is above the
-        retention and the reserve of this basis before reinsurance at the end of last month."""
-        return max(
-            self.sum_assured(t)
-            - self.[Reinsurance Retention Limit abs]
-            - max(prev(self.${k}_$before, 0.0), 0.0),
-            0.0,
-        ) * (t > 0)
+        """The sum assured ceded in the month, by the product's own rule: the ceded share of what
+        is above the retention and the reserve of this basis before reinsurance at the end of last
+        month."""
+        return (
+            max(
+                self.sum_assured(t)
+                - self.[Reinsurance Retention Limit abs]
+                - max(prev(self.${k}_$before, 0.0), 0.0),
+                0.0,
+            )
+            * self.[Reinsurance Retention Limit proportion]
+            * (t > 0)
+        )
 '''
 
 REINSURED = '''

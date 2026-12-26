@@ -237,11 +237,12 @@ def reserves(policy: Policy, steps: int, level: float) -> tuple[list[float], lis
 
 
 def ceded(policy: Policy, gross: list[float], step: int) -> float:
-    """The cover above the retention and last month's reserve."""
+    """The reinsurer's share of the cover above the retention and last month's reserve."""
     if policy.savings:
         return 0.0
     retention = float(policy.settings["Reinsurance Retention Limit abs"])
-    return max(float(policy.amount) - retention - max(gross[step - 1], 0.0), 0.0)
+    above = max(float(policy.amount) - retention - max(gross[step - 1], 0.0), 0.0)
+    return above * float(policy.settings["Reinsurance Retention Limit proportion"])
 
 
 def capital(

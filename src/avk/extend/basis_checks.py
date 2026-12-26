@@ -180,13 +180,18 @@ def by_hand(
     figures: dict[str, float] = {}
     reserve = gross = floored(before, " before reinsurance" if basis.reinsurance else "")
     cede = not savings and (basis.reinsurance or basis.capital)
-    limit = value("product_parameters", parameter="Reinsurance Retention Limit abs") if cede else 0
+    limit = share = 0.0
+    if cede:
+        limit = value("product_parameters", parameter="Reinsurance Retention Limit abs")
+        share = value("product_parameters", parameter="Reinsurance Retention Limit proportion")
     if basis.reinsurance:
         figures["GROSS_RESERVE_PP"] = gross
-        ceded = max(death - limit - max(gross, 0.0), 0.0)
+        above = max(death - limit - max(gross, 0.0), 0.0)
+        ceded = above * share
         steps.append(
-            f"The cover ceded in the last month is what is above the retention and this reserve: "
-            f"{death:,.0f} - {limit:,.0f} - {gross:.4f} = {ceded:.4f}."
+            f"The cover ceded in the last month is a share of {share:g} of what is above the "
+            f"retention and this reserve: ({death:,.0f} - {limit:,.0f} - {gross:.4f}) x {share:g} "
+            f"= {ceded:.4f}."
         )
         own = value("reinsurance_mortality", age="45", field="male")
         premium = 1 - (1 - own) ** (1 / 12)
@@ -213,11 +218,12 @@ def by_hand(
         ceded = 0.0
         if cede:
             first = max((q * death * settle + (1 - q) * before) / back, 0.0)
-            ceded = max(death - limit - first, 0.0)
+            ceded = max(death - limit - first, 0.0) * share
             steps.append(
                 f"The cover ceded in the first month uses the reserve at the valuation date: "
                 f"({q:.10f} x {death:,.2f} x {settle:.6g} + {1 - q:.10f} x {before:.6f}) / "
-                f"(1 + {annual:.6g})^(1/12) = {first:.6f}. So {ceded:.4f} is ceded."
+                f"(1 + {annual:.6g})^(1/12) = {first:.6f}. So ({death:,.0f} - {limit:,.0f} - "
+                f"{first:.6f}) x {share:g} = {ceded:.4f} is ceded."
             )
         held = max(reserve * lives, 0.0)
         risk = max(death * lives - held, 0.0)
