@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImportSession, Preview, Product, Question } from "@/api/onboarding";
 import { useStudio } from "@/store/studio";
-import { checksTie, ImportScreen, lacking, monthAfter, nextStep, totalsRows } from "./Import";
+import { checksTie, ImportScreen, lacking, monthAfter, nextStep, told, totalsRows } from "./Import";
 import { distinctValues, settled } from "./ImportColumns";
 
 const field = {
@@ -372,6 +372,10 @@ describe("Import policies", () => {
   });
 
   it("reports row and total reconciliation independently", () => {
+    expect(told({ severity: "error", message: "MY_TERM: column 'Waiting Months' must hold a whole number from 0 to 60; 1 row(s), first at data row 3, policies P3", action: "Correct Waiting Months in the policy file." }))
+      .toBe("Waiting Months must hold a whole number from 0 to 60; 1 row, first at data row 3. Correct Waiting Months in the policy file.");
+    expect(told({ severity: "warning", message: "MY_TERM: 0 is used for 12 blank row(s) of column 'Waiting Months'", action: "Correct Waiting Months." })).toBe("0 is used for 12 blank rows of Waiting Months.");
+    expect(told({ severity: "warning", message: "MY_TERM: missing column 'Waiting Months'. 0 is used for every policy" })).toBe("Your file has no Waiting Months. 0 is used for every policy.");
     expect(distinctValues({ NS: "Non-smoker", S: "Smoker", "Non-Smoker": "Non-smoker" }))
       .toEqual([["NS", "Non-smoker"], ["S", "Smoker"]]);
     expect(totalsRows(preview.totals)[0].counts).toEqual([1250.25, 0, 0, 1250.25, 1250.25]);
