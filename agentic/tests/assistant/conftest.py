@@ -71,7 +71,7 @@ class FakeStudio(Studio):
     what was asked for: `started` holds every setup that ran."""
 
     def __init__(self, home: Path) -> None:
-        self.home = home
+        self.home, self.made = home, []
         self.held: dict[str, Json] = {}
         self.started: list[Json] = []
         self.checked: list[Json] = []
@@ -126,6 +126,9 @@ class FakeStudio(Studio):
 
     def session(self) -> Session:
         return self
+
+    async def only_own(self, *_: Any, **__: Any) -> None:
+        """Its books have no folder."""
 
     async def products(self) -> dict[str, Json]:
         return {"TERM": TERM, "UNIT_LINKED": UNIT_LINKED}

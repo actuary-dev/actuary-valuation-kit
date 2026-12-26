@@ -172,9 +172,7 @@ async def in_rates(studio: Studio, book: str, run_file: str, info: Json, change:
     found = None
     if name:
         try:
-            held = await studio.get(
-                f"/api/workspaces/{book}/table", file=run_file, name=name, limit=MAX_ROWS
-            )
+            held = await studio.table(book, run_file, name, MAX_ROWS)
         except StudioError:
             held = {"columns": [], "rows": []}
         rows = [dict(zip(held["columns"], line, strict=True)) for line in held["rows"]]
@@ -306,9 +304,7 @@ async def _edited(
     studio: Studio, book: str, run_file: str, name: str, change: Change, probability: bool
 ) -> Json:
     """The table with the change made to the rows and columns it covers."""
-    held = await studio.get(
-        f"/api/workspaces/{book}/table", file=run_file, name=name, limit=MAX_ROWS
-    )
+    held = await studio.table(book, run_file, name, MAX_ROWS)
     if held["total"] > len(held["rows"]) or not held["editable"]:
         raise NotFound(f"The table {name} cannot be changed here. Open it on the Assumptions page.")
     columns, rows = held["columns"], [list(line) for line in held["rows"]]

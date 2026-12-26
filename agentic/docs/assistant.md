@@ -68,6 +68,17 @@ A change to a whole assumption is a case in one run, so the run holds the result
 after. A change to some ages, some policy years or one column is made in a copy of the table for
 that run. Your own files are not changed.
 
+### Files outside a book
+
+A run file can name any file on the computer. The chat opens the files in the book's folder. If a
+run file names others, such as assumptions that several books share, a card lists them with their
+full paths, and nothing is opened before you allow them. Your request then goes on. The answer is
+kept for that book in `allowed_files.json`, in the `assistant` folder of the Studio's home. Delete
+the file to be asked again. A file whose full path you write in the chat needs no card.
+
+Do not allow a file that you do not know. The Run setup page opens every file that a run file
+names, without asking. Tables that come from a database are not covered by this rule.
+
 ### When a word was not used
 
 The assistant compares every proposal with your own words before you see it. If an amount, a
@@ -120,7 +131,7 @@ A change is shown in two forms, with one of the rates in your own tables: "Lapse
 
 Every figure on a card is read from a result file by code, and names the run and the file. A
 sentence written by a model is dropped if it holds a figure that is not on a card, in a proposal
-or in your own words. The check covers figures. It does not check a model's reasoning, so read
+or in your own words. A number in the name of a run or a book does not count as a result. The check covers figures. It does not check a model's reasoning, so read
 its explanation as a suggestion.
 
 ### What moved
@@ -273,6 +284,12 @@ A model without tool calls also works: it is asked to answer in JSON.
 An API key is kept in the key store of the operating system. If there is none, it is kept in a
 file that only you can read. The assistant never sends it back to the browser. A key is sent only
 to the address it was saved for, and that address must use HTTPS unless it is on this computer.
+Each folder of settings has its own keys, so a folder from somebody else asks for a key.
+
+A key in `AZURE_OPENAI_API_KEY` goes only to Azure's own addresses. If your organisation reaches Azure
+through another address, set `AZURE_OPENAI_ENDPOINT` to it, or paste the key on the AI settings page.
+A key saved by an earlier version goes on to work for the provider's own address. For any other
+address the chat asks for it once more.
 
 ### Claude models
 

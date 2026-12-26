@@ -9,16 +9,18 @@ from __future__ import annotations
 import asyncio
 import re
 import tempfile
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 import polars as pl
+from avk import api
 from avk.ui.studio import results
 
 from .cards import Json
+from .opening import Allowed, NotOpen, outside, strangers
 
 POLL_SECONDS = 0.4
 FINISHED = ("completed", "failed", "stopped", "interrupted")
@@ -110,6 +112,8 @@ class Studio(Session):
     def __init__(self, app: Any, home: Path, access_key: str | None = None) -> None:
         super().__init__(app, access_key)
         self.app, self.home, self.access_key = app, home, access_key
+        self.allowed = Allowed(home / "assistant" / "allowed_files.json")
+        self.made: list[Path] = []  # folders with files that the assistant itself wrote
         self._products: dict[str, Json] = {}
         self._listing = asyncio.Lock()
 
@@ -118,6 +122,35 @@ class Studio(Session):
 
     def run_folder(self, run_id: str) -> Path:
         return self.home / "runs" / run_id
+
+    async def only_own(
+        self, book: str, run_file: str | None = None, *, run: str = "", files: Iterable[str] = ()
+    ) -> None:
+        """Refuse files outside the book. `run_file` is one of the book, `run` is a run of it,
+        and `files` are named in the chat: they may lie in the folder of any book."""
+        books = await self.books()
+        folders = [Path(held["folder"]) for held in books if held["id"] == book]
+        chosen = self.run_folder(run) / "run.json" if run else None
+        if run_file is not None and folders:
+            chosen = folders[0] / run_file
+        found: list[str] = []
+        if chosen is not None and chosen.is_file():
+            own = [*folders, chosen.parent, *self.made]
+            found += await asyncio.to_thread(outside, chosen, own)
+        near = [*(Path(held["folder"]) for held in books), *self.made]
+        found += await asyncio.to_thread(strangers, files, near)
+        if left := self.allowed.left(book, list(dict.fromkeys(found))):
+            name = next((str(held["name"]) for held in books if held["id"] == book), book)
+            raise NotOpen(book, name, left)
+
+    async def table(self, book: str, run_file: str, name: str, limit: int) -> Json:
+        """An input table of a book."""
+        try:
+            await self.only_own(book, run_file)
+        except (api.AvkError, OSError) as error:
+            raise StudioError(str(error)) from error
+        path = f"/api/workspaces/{quote(book)}/table"
+        return dict(await self.get(path, file=run_file, name=name, limit=limit))
 
     async def products(self) -> dict[str, Json]:
         async with self._listing:  # the first list takes seconds, so it is asked for once

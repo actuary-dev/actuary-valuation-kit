@@ -40,6 +40,7 @@ HELD_BACK = (
 )
 ASKED_THEM = "The person was asked about the words you did not use: {words}. Wait for the answer."
 GO_ON = " They also asked for this, so do it now: {rest}"
+NO_TOOL = "Looking for a tool"  # the model wrote a name that nothing here has
 LATER = ("build", "basis")  # the person puts what these make into use before it can be valued
 KEEP_ALIVE_SECONDS = 15.0
 SLOW_SECONDS = 15.0  # after this silence of a model the person is told that they can stop it
@@ -54,7 +55,8 @@ person run books of policies, change assumptions, compare runs and see what move
 How to work:
 - Use the tools. They read the engine's own result files and show cards to the person.
 - Every figure you write must be on a card, in a proposal, or in the person's own words. Do not \
-work out new figures. A sentence with any other figure is removed before the person sees it.
+work out new figures. A sentence with any other figure is removed before the person sees it. Put \
+the name of a run in quotation marks: a number in a name is not a result.
 - The cards already show the numbers, so do not repeat tables. Say what they mean in two or \
 three short sentences, in plain English, and what the person could look at next.
 - To run or change anything, make a proposal. The person approves it on screen. Never say that \
@@ -305,6 +307,8 @@ class Assistant:
     async def _answer(self, thread: Json, text: str, context: Context, emit: Emit) -> None:
         connection = self.providers.connection()
         if connection is None:
+            if len(thread["messages"]) < 3 and (lacks := self.providers.missing_key()):
+                await emit("text", {"delta": f"{lacks}\n\n"})
             await self._offline(thread, text, context, emit)
             return
         page = ", ".join(f"{key}: {value}" for key, value in asdict(context).items() if value)
@@ -351,6 +355,12 @@ class Assistant:
             names[book["name"]] = {"run": newest, "book": book["id"], "named_run": False}
         return names
 
+    async def _labels(self) -> list[str]:
+        """What people called their runs and books. The digits in names are not results."""
+        made = self.tools.named_here
+        runs = [str(run["label"]) for run in await self.studio.runs() if run["id"] not in made]
+        return [*runs, *(str(book["name"]) for book in await self.studio.books())]
+
     async def _offline(self, thread: Json, text: str, context: Context, emit: Emit) -> None:
         heard = hear(
             text, await self.studio.products(), _past(thread), await self._names(),
@@ -373,17 +383,20 @@ class Assistant:
             await emit("text", {"delta": heard.note})
         await self._do(thread, heard.asks, context, emit)
 
-    async def _do(self, thread: Json, asks: list[Ask], context: Context, emit: Emit) -> None:
-        """Requests one after another. What follows a proposal waits until it is approved."""
+    async def _do(self, thread: Json, asks: list[Ask], context: Context, emit: Emit) -> bool:
+        """Requests one after another. What follows a proposal waits until it is approved.
+        Returns whether the last one waits for files that the person has to allow."""
         name, result = "", None
         for place, (name, arguments) in enumerate(asks):
             call_id = f"offline-{name}"
             result, message = await self._use(thread, call_id, name, arguments, context, emit)
             say = message if result is None else _beside(result)
-            if result is not None or name in CHANGING:  # "no, on term" may follow a refusal
+            files = _asks_for_files(result)
+            if not files and (result is not None or name in CHANGING):
+                # "no, on term" may follow a refusal
                 _remember(thread, name, arguments, refused=result is None)
             if result is not None and result.proposal is not None:
-                rest = asks[place + 1 :]
+                rest = asks[place if files else place + 1 :]
                 if result.proposal["plan"]["mode"] == "demo":  # it is valued as it is anyway
                     whole = name == "propose_demo" or (
                         name == "propose_run" and not arguments.get("changes")
@@ -391,7 +404,8 @@ class Assistant:
                     rest = [ask for ask in (rest if whole else asks[place:]) if ask != PLAIN_RUN]
                 thread["next"] = [list(ask) for ask in rest]
                 if thread["next"]:
-                    say += " Once it is approved and done, I go on with the rest of your request."
+                    what = "your request" if files else "the rest of your request"
+                    say += f" Once it is approved and done, I go on with {what}."
             await emit("text", {"delta": ("\n\n" if place else "") + say})
             if result is None or result.proposal is not None:
                 break
@@ -401,6 +415,7 @@ class Assistant:
             await self._suggest(name if result else "", emit)
         elif result.proposal["plan"]["mode"] == "demo" and name != "propose_demo":
             await emit("suggestions", {"items": [OWN]})
+        return _asks_for_files(result)
 
     async def _live(
         self,
@@ -418,7 +433,7 @@ class Assistant:
         system = thread["prompt"]["system"]
         tools = [Tool(**tool) for tool in thread["prompt"]["tools"]]
         model = self._model(connection)
-        prose = Prose(self._shown(thread), approved=approved)
+        prose = Prose(self._shown(thread, await self._labels()), approved=approved)
         last, asked, told, failed = "", set(), "", ""
         held = refused = False
         buttons: list[str] = []
@@ -483,6 +498,10 @@ class Assistant:
                 if result is None:
                     failed = message
                     refused = refused or call.name.startswith("propose_")
+                elif _asks_for_files(result):  # nothing of the request is done yet
+                    request.update(made=[], rest=[request["text"]] if "text" in request else [])
+                    prose.shown.add(_visible(result.proposal))
+                    waiting = True
                 else:
                     request.setdefault("used", []).append(call.name)
                     _remember(thread, call.name, call.arguments or {})
@@ -574,10 +593,10 @@ class Assistant:
                 return
             await emit("text", {"delta": "\n\n"})
             now = thread["now"] or {}
-            await self._do(thread, heard.asks, Context(run_id=now.get("run")), emit)
+            files = await self._do(thread, heard.asks, Context(run_id=now.get("run")), emit)
             self._tell_model(thread, f'The program itself did this part: "{part}".')
             if any(item["event"] == "proposal" for item in events):
-                request["rest"] = rest[place + 1 :]
+                request["rest"] = rest[place if files else place + 1 :]
                 await self._keep_rest(thread, emit)
                 return
 
@@ -632,11 +651,11 @@ class Assistant:
         return tools
 
     @staticmethod
-    def _shown(thread: Json) -> Shown:
-        shown = Shown()
+    def _shown(thread: Json, labels: list[str]) -> Shown:
+        shown = Shown(labels)
         for message in thread["messages"]:
             if message["role"] == "user":
-                shown.add(message["text"])
+                shown.add_said(message["text"])
                 continue
             for item in message["events"]:
                 if item["event"] in ("card", "proposal", "run"):
@@ -661,7 +680,8 @@ class Assistant:
         """Run one tool and show what it made. The message is the reason when it refused."""
         call_id = f"{len(thread['messages'])}-{call_id}"
         known = self.tools.specs.get(name)
-        label = known[1] if known else name.replace("__", ": ")
+        own = {tool["name"] for tool in (thread["prompt"] or {}).get("tools", ())}
+        label = known[1] if known else name.replace("__", ": ") if name in own else NO_TOOL
         about = {"id": call_id, "label": label}
         await emit("tool", about | {"status": "running", "summary": ""})
         shown = thread.get("pair")
@@ -671,7 +691,8 @@ class Assistant:
             if name == "explain_reason" or (name == "largest_policies" and first != second):
                 arguments = given | {"run_a": first, "run_b": second}
         try:
-            result = await self.tools.call(name, arguments, context)
+            wrote = [str(m["text"]) for m in thread["messages"] if m["role"] == "user"]
+            result = await self.tools.call(name, arguments, context, "\n".join(wrote))
         except (NotFound, StudioError) as error:
             await emit("tool", about | {"status": "failed", "summary": str(error)})
             return None, str(error)
@@ -751,6 +772,8 @@ class Assistant:
                     thread, f'The person declined "{proposal["title"]}". It did not run.'
                 )
                 say = "Nothing was run."
+                if plan["mode"] == "files":
+                    say = "I did not open these files."
                 if rest:
                     say += f" I did not start the rest of your request either: {_listed(rest)}."
                 await emit("text", {"delta": say})
@@ -763,7 +786,9 @@ class Assistant:
                 if mine:
                     await self._keep_rest(thread, emit)
             else:
-                if rest:  # what a model proposes next is checked against what is left
+                if rest and plan["mode"] == "files":
+                    request.update(made=[], rest=[])
+                elif rest:  # what a model proposes next is checked against what is left
                     request["earlier"] += f" ; {request['text']}"
                     request.update(text="\n".join(rest), made=[], rest=[])
                 request.update(used=[], open=rest)
@@ -799,7 +824,7 @@ class Assistant:
             return None
 
         async def words(facts: Json, audience: str) -> str | None:
-            shown = Shown()
+            shown = Shown(await self._labels())
             shown.add(facts)
             prose, told = Prose(shown, approved=True), ""
             asked = {"reader": audience or "a colleague", "facts": facts}
@@ -874,7 +899,7 @@ class Assistant:
             waiting = [(name, arguments) for name, arguments in thread.pop("next", None) or []]
             if waiting:
                 await emit("text", {"delta": "\n\n"})
-                made = Context(run_id=(result.now or {}).get("run"), product=plan.get("product"))
+                made = _context_after(plan, result)
                 await self._do(thread, waiting, made, emit)
             else:
                 await self._suggest(plan["tool"], emit)
@@ -884,13 +909,24 @@ class Assistant:
         self._tell_model(
             thread, f'The person approved "{proposal["title"]}". {result.content()}{more}'
         )
-        context = Context(run_id=(result.now or {}).get("run"), product=plan.get("product"))
+        context = _context_after(plan, result)
         try:
             await self._live(thread, connection, context, emit, approved=True)
         except ModelError as error:  # the results are on screen; say them without the model
             why = f"{error.message} What you approved is done, and this is its result.\n\n"
             await emit("text", {"delta": f"\n\n{why}{result.say}"})
             await self._suggest(plan["tool"], emit)
+
+
+def _asks_for_files(result: Result | None) -> bool:
+    return bool(result and result.proposal and result.proposal["plan"]["mode"] == "files")
+
+
+def _context_after(plan: Json, result: Result) -> Context:
+    """What a request goes on with once a proposal is carried out."""
+    if plan["mode"] == "files":
+        return Context(**plan["context"])
+    return Context(run_id=(result.now or {}).get("run"), product=plan.get("product"))
 
 
 def _visible(proposal: Json | None) -> Json:

@@ -3,7 +3,8 @@
 The catalogue holds only what a person needs to choose: an address, a few models and where to
 get a key. A provider that lists its models is asked for them, so the lists here are a start.
 Keys go to the operating system's key store, else to a file only this person can read. They are
-never returned, logged or written with the settings.
+never returned, logged or written with the settings. Each is kept for one address and one folder of
+settings, so settings from elsewhere cannot send it to another address.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import json
 import os
 import re
 import ssl
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, replace
@@ -277,6 +279,25 @@ def checked_url(text: str) -> str:
     return url
 
 
+def _origin(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc.lower()}"
+
+
+# Azure has an address for each customer. The one in this variable is trusted as well.
+AZURE_ENDPOINT = "AZURE_OPENAI_ENDPOINT"
+AZURE_HOSTS = tuple(
+    f".{name}"
+    for name in (
+        "openai.azure.com",
+        "services.ai.azure.com",
+        "cognitiveservices.azure.com",
+        "openai.azure.us",
+        "openai.azure.cn",
+    )
+)
+
+
 # Settings ---------------------------------------------------------------------------------
 
 
@@ -322,6 +343,7 @@ class Providers:
         self.transport = transport
         self._listed: dict[str, tuple[float, tuple[ModelInfo, ...]]] = {}
         self._looking: dict[str, asyncio.Task[tuple[ModelInfo, ...]]] = {}
+        self._claiming = threading.Lock()
 
     # What is saved
 
@@ -345,13 +367,56 @@ class Providers:
         target.write_text(json.dumps(data, indent=2), encoding="utf-8")
         target.replace(self.path)
 
-    def _key(self, provider: Provider, url: str = "") -> str | None:
-        """The key to send to `url`: one from the environment goes to the provider's own host."""
-        own = not url or not provider.base_url
-        own = own or urlsplit(url).netloc == urlsplit(provider.base_url).netloc
-        given = self.environment.get(provider.key_variable) if own else None
-        held = self.keys.get(provider.id) if provider.id in self._read()[1] else None
-        return held or given or None
+    def _place(self, provider: Provider, url: str) -> str:
+        """The name a key is kept under: it holds the address and the folder of the settings."""
+        folder = os.path.normcase(self.path.parent.resolve())
+        return f"{provider.id} at {_origin(url)} for {folder}"
+
+    def _own(self, provider: Provider, url: str) -> bool:
+        """Whether `url` is the provider's own service."""
+        if provider.id != "azure":
+            return _origin(url) == _origin(provider.base_url)
+        named = self.environment.get(AZURE_ENDPOINT)
+        host = urlsplit(url).hostname or ""
+        return host.endswith(AZURE_HOSTS) or bool(named and _origin(url) == _origin(named))
+
+    def _key(self, provider: Provider, url: str) -> str | None:
+        """The key to send to `url`: the one saved for it, else the environment's for the
+        provider's own service."""
+        own = self._own(provider, url)
+        held = None
+        if provider.id in self._read()[1]:
+            place = self._place(provider, url)
+            with self._claiming:
+                held = self.keys.get(place)
+                # A key of an earlier version names no address, so only the provider gets it.
+                if not held and own and (held := self.keys.get(provider.id)):
+                    self.keys.set(place, held)
+                    self.keys.delete(provider.id)
+        return held or (self.environment.get(provider.key_variable) if own else None) or None
+
+    def missing_key(self) -> str:
+        """What to say when the chosen provider has settings and no key for its address."""
+        chosen, choices = self._read()
+        if chosen is None or self.connection() is not None:
+            return ""
+        provider = self.provider(chosen)
+        url = choices[chosen].base_url or provider.base_url
+        if provider.kind == "local" or not url:
+            return ""
+        return (
+            f"{provider.label} needs its key: there is none for "
+            f"{urlsplit(url).netloc} with these settings. A saved key is used only for the address "
+            f"and the folder it was saved for.{self._elsewhere(provider, url)} Paste the key on "
+            "the AI settings page. Until then I answer without a model."
+        )
+
+    def _elsewhere(self, provider: Provider, url: str) -> str:
+        """Why the key of the environment is not used, where there is one."""
+        if self._own(provider, url) or not self.environment.get(provider.key_variable):
+            return ""
+        also = f", or to the address in {AZURE_ENDPOINT}" if provider.id == "azure" else ""
+        return f" The key in {provider.key_variable} goes only to {provider.label} itself{also}."
 
     def provider(self, provider_id: str) -> Provider:
         if provider_id not in BY_ID:
@@ -371,6 +436,8 @@ class Providers:
         key = None if provider.kind == "local" else self._key(provider, url)
         if not url or not model or (provider.needs_key and not key):
             return None
+        if provider.id == "custom" and not key and self.keys.get(provider.id):
+            return None  # the key of an earlier version is not known to be for this address
         return Connection(provider, url, model, model not in choice.no_tools, key)
 
     def save(
@@ -388,24 +455,31 @@ class Providers:
         if not model.strip():
             raise ProviderError("Choose a model.")
         old, new = before.base_url or provider.base_url, url or provider.base_url
-        moved = urlsplit(old).netloc != urlsplit(new).netloc
         given = (key or "").strip()
         if given and (not given.isascii() or any(c.isspace() for c in given)):
             raise ProviderError("The key has a space or an unusual character. Copy it again.")
-        if given:
-            self.keys.set(provider_id, given)
-        elif moved and self.keys.get(provider_id):
-            self.keys.delete(provider_id)
-        if provider.needs_key and not given and not self._key(provider, new):
-            raise ProviderError(f"Paste a key for {provider.label}.")
+        if provider.kind != "local":
+            if given:
+                self.keys.set(self._place(provider, new), given)
+            elif not self._key(provider, new) and provider.needs_key:
+                why = self._elsewhere(provider, new)
+                raise ProviderError(f"Paste a key for {provider.label}.{why}")
+            if old and _origin(old) != _origin(new):
+                self.keys.delete(self._place(provider, old))
+            if provider_id in choices:
+                self.keys.delete(provider_id)
         choices[provider_id] = replace(before, model=model.strip(), base_url=url)
         self._again(provider_id)
         self._write(provider_id, choices)
 
     def forget(self, provider_id: str) -> None:
         provider = self.provider(provider_id)
-        self.keys.delete(provider.id)
         chosen, choices = self._read()
+        url = choices.get(provider_id, Choice()).base_url or provider.base_url
+        if provider_id in choices:
+            self.keys.delete(provider_id)
+        if url:
+            self.keys.delete(self._place(provider, url))
         choices.pop(provider_id, None)
         self._again(provider_id)
         self._write(None if chosen == provider_id else chosen, choices)

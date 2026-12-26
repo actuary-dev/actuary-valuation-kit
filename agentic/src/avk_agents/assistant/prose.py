@@ -112,21 +112,37 @@ def numbers(text: str) -> list[float]:
 
 
 class Shown:
-    """Everything a person can see figures in: cards, proposals and their own messages."""
+    """Everything a person can see figures in: cards, proposals and their own messages. The
+    digits in `labels`, which people gave their runs, do not count."""
 
-    def __init__(self) -> None:
+    def __init__(self, labels: Iterable[str] = ()) -> None:
         self.values: set[float] = set()
         self.texts: list[str] = []
+        held = sorted({one for one in labels if re.search(r"\d", one)}, key=len, reverse=True)
+        self._in_text, self._in_speech = None, None
+        if held:
+            whole = "|".join(map(re.escape, held))
+            worded = "|".join(re.escape(one) for one in held if re.search(r"[^\W\d_]", one))
+            quoted = rf"[\"“'‘*`]+(?:{whole})[\"”'’*`.,]+"
+            free = rf"|(?<!\w)(?:{worded})(?!\w)" if worded else ""
+            self._in_text = re.compile(rf"{quoted}|\A(?:{whole})\Z{free}")
+            after = rf"|(?<=\brun )(?:{worded})(?!\w)" if worded else ""
+            self._in_speech = re.compile(quoted + after)
 
     def add(self, *items: Any) -> None:
         for item in items:
             self.values.update(abs(value) for value in figures(item))
             self._read(item)
 
+    def add_said(self, text: str) -> None:
+        """What the person wrote counts as they wrote it."""
+        self.texts.append(text)
+        self.values.update(numbers(text))
+
     def _read(self, item: Any) -> None:
         if isinstance(item, str):
             self.texts.append(item)
-            self.values.update(numbers(item))
+            self.values.update(numbers(self._in_text.sub(" ", item) if self._in_text else item))
         elif isinstance(item, dict):
             for key, part in item.items():
                 if key != "sources":
@@ -153,6 +169,8 @@ class Shown:
         for date in DATE.findall(sentence):
             if not any(date in text for text in self.texts):
                 return False
+        if self._in_speech:
+            sentence = self._in_speech.sub(" ", sentence)
         rest = NAMES.sub(" ", DATE.sub(" ", sentence))
         # A name must be on screen as it is written. Any other one is read as the figure in it.
         rest = GLUED.sub(

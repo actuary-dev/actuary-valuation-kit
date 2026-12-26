@@ -11,6 +11,7 @@ import json
 import re
 import secrets
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from .cards import Json, NotFound
 from .changes import Change
 from .checking import Checker
 from .comparing import TOGETHER, Point, cases
+from .opening import NotOpen, same
 from .outside import Outside, called, edited, shown_arguments
 from .reading import OWN, NoBook, listed
 from .report import Words
@@ -59,6 +61,7 @@ STANDARD = (
 
 
 IN_RATES = re.compile(r"In rates: (.*?)\.(?= [A-Z]|$)")
+PLAIN_ID = re.compile(r"[^\s,;\"]{1,40}")  # one word, so not a sentence about a policy
 VALUED_ONLY = re.compile(r"(\w+) supports the Valuation run type only")
 
 
@@ -81,16 +84,22 @@ class Toolbox(Checker):
         self.outside = Outside(folder)
         self.folder = folder / "proposals"
         self.folder.mkdir(parents=True, exist_ok=True)
+        self.steps_folder = folder / "steps"
+        studio.made.append(self.steps_folder)
         self._checks: dict[str, list[tuple[Session, Json]]] = {}
         self._built_on: set[str] = set()  # runs whose cases build on each other
         self._before: dict[str, str] = {}  # a run with changed tables, and the one without them
+        self.named_here: set[str] = set()  # runs whose label the assistant wrote from the changes
         self._rates: dict[str, str] = {}  # what a run changed, on the book's own rates
         self._walks: dict[str, Json] = {}  # runs that split a change into steps, with their plans
         for path in self.folder.glob("*.json"):
             self._remember(json.loads(path.read_text(encoding="utf-8")))
 
-    async def call(self, name: str, arguments: Json | None, context: Context) -> Result:
-        """Run one tool. A refusal is raised as NotFound or StudioError, in plain English."""
+    async def call(
+        self, name: str, arguments: Json | None, context: Context, said: str = ""
+    ) -> Result:
+        """Run one tool. A refusal is raised as NotFound or StudioError, in plain English.
+        `said` is what the person wrote: a file whose full path they gave is theirs to open."""
         spec = self.specs.get(name)
         if arguments is None:
             raise NotFound("The arguments could not be read. Send them as one JSON object.")
@@ -102,8 +111,34 @@ class Toolbox(Checker):
             first = error.errors()[0]
             place = ".".join(str(part) for part in first["loc"])
             raise NotFound(f"{place}: {first['msg']}") from error
-        result: Result = await getattr(self, name)(given, context)
+        try:
+            result: Result = await getattr(self, name)(given, context)
+        except NotOpen as held:
+            words = said.replace("/", "\\").lower()
+            named = [p for p in held.files if same(p).replace("/", "\\").lower() in words]
+            if not named:
+                return self._ask_to_open(held, name, arguments, context)
+            self.studio.allowed.add(held.book, named)
+            return await self.call(name, arguments, context)
         return result
+
+    def _ask_to_open(self, held: NotOpen, tool: str, arguments: Json, context: Context) -> Result:
+        """A proposal to open files outside a book, after which the request goes on."""
+        one = len(held.files) == 1
+        return self._propose(
+            "change",
+            f"Open {'a file' if one else f'{len(held.files)} files'} outside the book",
+            f"To do this I need {'a file' if one else 'files'} outside the folder of "
+            f'"{held.name}": '
+            f"{', '.join(held.files)}. If you allow {'it' if one else 'them'}, the chat can show "
+            f"what is in {'it' if one else 'them'}, and an AI model you have connected can read "
+            "it. If you do not know a file listed here, do not allow it. Or copy the files into "
+            "the book's folder and write the new paths in the run file, or run the book on the "
+            "Run setup page.",
+            {"mode": "files", "tool": tool, "args": arguments, "book": held.book,
+             "files": held.files, "context": asdict(context)},
+            confirm="Allow and go on",
+        )  # fmt: skip
 
     async def _own_tool(self, name: str, arguments: Json) -> Result:
         """A tool of the person's own servers: at once if it only reads, else a proposal."""
@@ -125,6 +160,8 @@ class Toolbox(Checker):
     def _remember(self, proposal: Json) -> None:
         plan = proposal["plan"]
         runs = proposal.get("runs") or []
+        if plan["mode"] in ("run", "impacts"):
+            self.named_here.update(run for run in runs if run != plan["base"])
         if runs and (plan["mode"] == "run" or (plan["mode"] == "steps" and plan["in_one_run"])):
             self._built_on.add(runs[-1])
         if runs and (rates := IN_RATES.search(proposal["summary"])):
@@ -160,6 +197,8 @@ class Toolbox(Checker):
         """Propose the runs that lead from `a` to `b`: one with cases, or one for each step."""
         info = (await self.studio.products())[product]
         first = a.detail["setup"]
+        for point in (a, b):
+            await self.studio.only_own(point.detail["run"]["workspace"], run=point.run)
         label = f"Steps from {a.label} to {b.label}"
         # Some products are valued without cases, and some refuse a policy that starts after the
         # valuation date: then each step is a run of its own, or the date is the first step.
@@ -168,7 +207,7 @@ class Toolbox(Checker):
             ways = ways[2:]
         refused: Exception | None = None
         for in_one_run, date_first in ways:
-            folder = self.folder.parent / "steps" / f"{a.run}-{b.run}-{product}-{date_first:d}"
+            folder = self.steps_folder / f"{a.run}-{b.run}-{product}-{date_first:d}"
             try:
                 found = await asyncio.to_thread(
                     steps.between,
@@ -260,6 +299,12 @@ class Toolbox(Checker):
 
     async def _check(self, setups: list[Json]) -> list[tuple[Session, Json]]:
         """Have the engine check each setup, each in a session of its own."""
+        for setup in setups:
+            await self.studio.only_own(
+                setup["workspace"],
+                setup["run_file"],
+                files=(setup.get(steps.FROM_FILES) or {}).values(),
+            )
         setups = [await asyncio.to_thread(steps.filled, setup) for setup in setups]
         sessions = [self.studio.session() for _ in setups]
         try:
@@ -275,6 +320,13 @@ class Toolbox(Checker):
                 "Change its tables on the Assumptions page, or name another product."
             ) from error
         return list(zip(sessions, seen, strict=True))
+
+    async def _again(self, setups: list[Json]) -> list[tuple[Session, Json]]:
+        """The check of an approved setup, which must not need more than the person saw."""
+        try:
+            return await self._check(setups)
+        except NotOpen as held:
+            raise Changed from held
 
     async def _in_rates(self, book: str, run_file: str, info: Json, wanted: list[Change]) -> str:
         """Every change in its other form, with one of the book's own rates before and after."""
@@ -556,6 +608,9 @@ class Toolbox(Checker):
             product = (
                 context.product if context.product in meta["products"] else meta["products"][0]
             )
+        if args.policies:
+            code = str(product)
+            args.policies = await self._known_policies(args.policies, run_id, meta, code)
         count = len(args.policies)
         who = listed(args.policies) if 0 < count <= 3 else f"{count or args.first} policies"
         body = {"product": product} | (
@@ -571,6 +626,34 @@ class Toolbox(Checker):
             changed=[] if args.policies else [_count("First policies", "first", args.first)],
             confirm="Make it",
         )  # fmt: skip
+
+    async def _known_policies(
+        self, wanted: list[str], run_id: str, meta: Json, product: str
+    ) -> list[str]:
+        """Policy numbers as the run's own policy file writes them. An unknown one is refused."""
+        table = (await self.studio.products())[product]["policy_table"]
+        data = await self._data(run_id, meta["workspace"], table)
+        key = api.identifier_column(data.columns) if data is not None else None
+        if data is None or key is None:
+            raise NotFound(
+                "I cannot look these policy numbers up, because the policy file of that run "
+                "cannot be read or has no policy numbers. Ask for the first 5 policies instead."
+            )
+        held = data[key].cast(pl.String).drop_nulls().str.strip_chars()
+        asked = [name.strip() for name in wanted]
+        kept = held.filter(held.str.to_lowercase().is_in([name.lower() for name in asked]))
+        # Two numbers can differ in capitals only, so the one written exactly comes first.
+        exact, loose = set(kept), {name.lower(): name for name in reversed(kept.to_list())}
+        found = {name: name if name in exact else loose.get(name.lower()) for name in asked}
+        if unknown := [name for name, own in found.items() if own is None]:
+            named = [f'"{name}"' for name in unknown if PLAIN_ID.fullmatch(name)][:5]
+            what = f"no policy {' or '.join(named)}" if named else "no policy of that name"
+            first = " or ".join(held.head(3))
+            raise NotFound(
+                f'There is {what} in "{meta["label"]}". Write the policy numbers as in the policy '
+                f"file, such as {first}, or ask for the first 5 policies."
+            )
+        return list(dict.fromkeys(name for name in found.values() if name is not None))
 
     async def propose_report(self, args: ReportArgs, context: Context) -> Result:
         """What the report would hold. It is written from the runs as they are on approval."""
@@ -677,6 +760,7 @@ class Toolbox(Checker):
             )
         product, run_file = meta["products"][0], self.studio.run_folder(run_id) / "run.json"
         table = (await self.studio.products())[product]["policy_table"]
+        await self.studio.only_own(meta["workspace"], run=run_id)
         old = await asyncio.to_thread(repeating.policy_files, run_file, product)
         if table not in old:
             raise NotFound("I cannot read which policies that run valued. Choose another run.")
@@ -698,6 +782,7 @@ class Toolbox(Checker):
                 f"{api.product_label(product)} also reads {listed(lacking)} for each policy. Link "
                 "a folder that holds all these files on the Books page, then name that book here."
             )
+        await self.studio.only_own(meta["workspace"], files=map(str, new.files.values()))
         seen = await asyncio.to_thread(repeating.compared, run_file, table, new.files[table])
         last = str(meta["valuation_date"])[:10]
         given = repeating.valuation_date(args.date, last)
@@ -828,6 +913,9 @@ class Toolbox(Checker):
         plan = proposal["plan"]
         if plan["mode"] == "report":
             return await self.write_report(plan, words)
+        if plan["mode"] == "files":
+            self.studio.allowed.add(plan["book"], plan["files"])
+            return Result("I can open these files now.")
         if plan["mode"] == "demo":
             await self._finish(await self.studio.post("/api/workspaces/demo", plan["body"]))
             made = max(await self.studio.books(), key=lambda book: str(book["created"]))
@@ -844,7 +932,7 @@ class Toolbox(Checker):
             if self.outside.mark(tool.server) != plan["mark"]:
                 raise Changed(f"The settings of {tool.server} changed after I showed you this. ")
             return await self.outside.use(tool, plan["args"])
-        checks = self._checks.pop(proposal["id"], None) or await self._check(plan["setups"])
+        checks = self._checks.pop(proposal["id"], None) or await self._again(plan["setups"])
         runs = [plan["base"]] if plan["base"] else []
         for at, kept in enumerate(plan["setups"]):
             setup = await asyncio.to_thread(steps.filled, kept)
@@ -857,7 +945,7 @@ class Toolbox(Checker):
                 if error.status not in (404, 409, 410):
                     raise
                 # The Studio let the check go, or saw an input change: look again.
-                session, seen = (await self._check([setup]))[0]
+                session, seen = (await self._again([setup]))[0]
                 if seen["digest"] != plan["digests"][at]:
                     raise Changed from error
                 run = await session.start(seen["id"], seen["digest"], setup)

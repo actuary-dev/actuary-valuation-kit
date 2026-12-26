@@ -322,9 +322,7 @@ class Reader:
         if table is None:
             names = ", ".join(item["name"] for item in info["tables"])
             raise NotFound(f'{info["label"]} has no table called "{args.table}". It has: {names}.')
-        held = await self.studio.get(
-            f"/api/workspaces/{book}/table", file=run_file, name=table, limit=2000
-        )
+        held = await self.studio.table(book, run_file, table, 2000)
         columns, rows = held["columns"], held["rows"]
         where = f"{table} in {book}, {run_file}"
         axis = next((name for name in ("age", "year") if name in columns), None)

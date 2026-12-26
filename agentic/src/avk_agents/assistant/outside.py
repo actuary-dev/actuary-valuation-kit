@@ -117,7 +117,7 @@ class Outside:
         for tool in own.tools if own else ():
             if tool.name == name:
                 return tool
-        raise NotFound(f"There is no tool called {name}, or it is switched off.")
+        raise NotFound("There is no such tool here, or it is switched off. Ask me what I can do.")
 
     def mark(self, server: str) -> str:
         return self._marks.get(server, "")

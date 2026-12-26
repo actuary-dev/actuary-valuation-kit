@@ -105,7 +105,8 @@ def router(assistant: Assistant) -> APIRouter:
         try:
             connection = providers.connection(provider_id)
             if connection is None:
-                raise ProviderError("Choose a model for this provider first.")
+                missing = providers.missing_key()
+                raise ProviderError(missing or "Choose a model for this provider first.")
             await test_connection(HttpModel(connection, providers.transport))
         except (ProviderError, ModelError) as error:
             action = getattr(error, "action", "")

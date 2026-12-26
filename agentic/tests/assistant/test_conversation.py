@@ -233,6 +233,16 @@ def live(
     return Talk(TestClient(app)), model
 
 
+def test_a_key_that_is_missing_is_said_once_and_the_chat_goes_on(
+    studio: FakeStudio, tmp_path: Path
+) -> None:
+    talk, model = live(studio, tmp_path, [])
+    (tmp_path / "k.json").unlink()
+    events = talk.say("deaths up 10%")
+    assert "Groq needs its key" in said(events) and of(events, "proposal")
+    assert "needs its key" not in said(talk.say("lapses up 10%"))
+
+
 def test_a_model_uses_tools_and_its_invented_figure_is_removed(
     studio: FakeStudio, tmp_path: Path
 ) -> None:
