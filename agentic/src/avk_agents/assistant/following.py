@@ -57,7 +57,10 @@ SAME_BOOK = re.compile(
     r"(?:very |exact )?same (?:\w+ )?(?:policies|book|portfolio|data|file|list)\b"
 )
 SAME = re.compile(r"\b(?:same|all of them|those|that|them|it)\b")
-RUN_IT = re.compile(r"^(?:run|do|value|start|try) (?:it|that|this|them)(?: now| then)?$")
+RUN_IT = re.compile(
+    r"^(?:(?:run|do|value|start|try|repeat) (?:it|that|this|them)(?: now| then)?"
+    r"|(?:the )?same(?: again)?)$"
+)
 FLIPPED = re.compile(r"\b(?:the )?(?:other way(?: round| around)?|opposite|reverse|inverse)\b")
 SCALED = re.compile(
     r"\b(?:(double|twice)|(half|halve)|(triple|treble))\b(?: (?:of )?(?:it|that|this))?"

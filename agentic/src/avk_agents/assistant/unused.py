@@ -112,7 +112,7 @@ LIMIT = re.compile(
     r"|\b(?:renewal|acquisition|initial|maintenance|fixed|variable|claims?) (?=expenses?|costs?)"
     r"|\bper[- ]policy (?=expenses?|costs?)|\b(?:elderly|older|younger|old|young|pensioners?)\b"
     r"|\b(?:early|later|final) years?\b|\b(?:short|long)[- ](?:term|run)\b|\b(?:gradual\w*"
-    r"|temporar\w*|permanent\w*|(?<!at )once|one[- ]off)\b"
+    r"|temporar\w*|permanent\w*|(?<!at )once(?! (?:that|it|this) is)|one[- ]off)\b"
     # Not a share of the rates: money, a yearly drift, or the other kind of percentage.
     r"|[$£€₹]|\b(?:per|a|each) policy\b|\b\d+(?:k|m|mn|bn)\b"
     r"|\b(?:each|every|per|a) year\b|\bannually\b|\byear on year\b"
@@ -147,6 +147,7 @@ SMALL = set(
     "most move moved much my myself near need new next no normal not nothing now number "
     "numbers of off ok okay on once one only open or order other our out outcome over "
     "overall own parallel part parts pct people per percent percentage perform perhaps place plan "
+    "plain simple risk english finally lastly "
     "please pls point policies policy policyholders portfolio possible prepare present previous "
     "produce product products project purposes put quarter quick quickly rate rates rather re "
     "really reason relative required rerun respect respectively result results return returns "
@@ -177,6 +178,7 @@ TOOL_WORDS = {
     }
     for tool in {cue[0] for cue in CUES}
 }
+TOOL_WORDS["propose_report"].add("name")  # "and name the policies"
 TOOL_WORDS["explain_reason"] = TOOL_WORDS["explain_movement"]
 
 

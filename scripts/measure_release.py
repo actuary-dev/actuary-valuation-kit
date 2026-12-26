@@ -22,7 +22,7 @@ of writing spent formatting the per-policy summary. `--cold` adds one run agains
 kernel cache before the warm runs. `--split` projects the lowered book again in the child
 to divide projection time into its scenario-independent part, its scenario-dependent part
 and the reduction into path totals (see `SPLIT`). `--driver reference` runs the children
-with the earlier driver, and `--source` runs them against another checkout's `src` folder
+with the scalar driver, and `--source` runs them against another checkout's `src` folder
 (for example the code before a change), for a before-and-after comparison of the same
 workload.
 """
@@ -60,7 +60,7 @@ import json, sys, time
 from pathlib import Path
 
 driver = sys.argv[2]
-if driver != "local":
+if driver != "lanes":
     import avk.model.kernel as kernel_module
     original = kernel_module.compile_product
     def compile_product(*args, **kwargs):
@@ -382,7 +382,7 @@ def main() -> None:
     parser.add_argument("--repeats", type=int, default=3, help="warm runs per case")
     parser.add_argument("--cold", action="store_true", help="first run on an empty cache")
     parser.add_argument("--split", action="store_true", help="split projection time")
-    parser.add_argument("--driver", choices=("local", "reference"), default="local")
+    parser.add_argument("--driver", choices=("lanes", "reference"), default="lanes")
     parser.add_argument("--source", help="a checkout's src folder for the children")
     parser.add_argument("--work", type=Path, help="keep books here (default: temporary)")
     args = parser.parse_args()

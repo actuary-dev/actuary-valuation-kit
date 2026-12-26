@@ -1,12 +1,11 @@
 """The default CPU driver reproduces the reference driver bit for bit.
 
-The default (`local`) driver adds each policy into a buffer of its work item laid out like
-the scenario-dependent scratch, and adds a scenario-independent output column once per
-policy for all paths. The `reference` driver, the earlier one, adds into the partials
-directly. Both must make the same additions in the same order, so every aggregate, slice
-and grid agrees in every bit: across threads, physical batches, scenario tiles, path tiles,
-NaN (skipped) and negative zero, for a book with pre-issue policies, maturity benefits,
-backward reserves and months after maturity.
+The default (`lanes`) driver projects eight policies at once as vector code, computes shared
+columns once and adds each policy into the block's partial month by month. The `reference`
+driver projects one policy at a time with the formulas as scalar code. Both must make the same
+additions in the same order, so every aggregate, slice and grid agrees in every bit: across
+threads, physical batches, scenario tiles, path tiles, NaN (skipped) and negative zero, for a
+book with pre-issue policies, maturity benefits, backward reserves and months after maturity.
 """
 
 import json
@@ -23,9 +22,8 @@ from avk.api import check, run
 from avk.assumptions.lowering import lower
 from avk.demo.generate import generate
 from avk.model.data import ScenarioSet
-from avk.model.emit import numba_cpu
 from avk.model.executor import KernelInputs, OutputRequest, PathTile, Projection, project
-from avk.model.kernel import Kernel, compile_product, emit_product
+from avk.model.kernel import DRIVERS, Kernel, compile_product, emit_product
 from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, run_factory
 from avk.runs.valuation import Valuation
@@ -85,10 +83,9 @@ def _book(folder, code: str) -> Book:
     definition = factory.definition()
     bases = tuple(getattr(definition, "BASES", ()))
     kernels = {
-        driver: compile_product(definition, bases=bases, driver=driver)
-        for driver in numba_cpu.DRIVERS
+        driver: compile_product(definition, bases=bases, driver=driver) for driver in DRIVERS
     }
-    kernel = kernels["local"]
+    kernel = kernels["lanes"]
     schema = factory.valuation_output_schema(report.config.run_type, report.points.frame)
     labels = [_label(kernel, column, basis) for _, column, basis in schema.entries]
     for num, den, basis, _ in factory.aggregate_ratios(schema).values():
@@ -135,16 +132,14 @@ def _project(book: Book, driver: str, inputs: KernelInputs | None = None, **opti
     return project(book.kernels[driver], inputs or book.inputs, request, **options)
 
 
-def test_reference_driver_is_the_earlier_source(book):
-    # The oracle is the earlier kernel itself: the reference source differs from the
-    # default only in the driver, and the default adds a work-item buffer.
+def test_drivers_share_the_scalar_source(book):
+    # One set of formulas: the drivers differ in how they run it, and so in identity.
     definition = run_factory(book.report.config).definition()
     bases = tuple(getattr(definition, "BASES", ()))
-    reference = emit_product(definition, bases=bases, driver="reference").source
-    local = emit_product(definition, bases=bases).source
-    head = reference.split("\ndef run_rows(")[0]
-    assert local.split("\ndef run_rows(")[0] == head
-    assert "acc = np.empty" in local and "acc = np.empty" not in reference
+    reference = emit_product(definition, bases=bases, driver="reference")
+    lanes = emit_product(definition, bases=bases)
+    assert lanes.source == reference.source
+    assert lanes.identity != reference.identity
     with pytest.raises(ValueError, match="unknown driver"):
         emit_product(definition, bases=bases, driver="fast")
 
@@ -152,7 +147,7 @@ def test_reference_driver_is_the_earlier_source(book):
 def test_book_covers_the_pruning_cases(book):
     # The request reads a backward-pass (reserve) column; the books hold policies before
     # issue (TERM), maturities inside the horizon and the months after them.
-    kernel = book.kernels["local"]
+    kernel = book.kernels["lanes"]
     months = book.inputs.months
     backward = {
         kernel.columns[kernel.layout.keys.index(key)]
@@ -161,7 +156,7 @@ def test_book_covers_the_pruning_cases(book):
         for key in stage.members
     }
     assert backward & set(book.request.aggregate)
-    result = _project(book, "local")
+    result = _project(book, "lanes")
     assert result.aggregate.shape[2] == months
     if book.code == "TERM":
         duration = book.inputs.fields["Duration_in_Months"]
@@ -192,7 +187,7 @@ def test_drivers_agree_across_batches_and_tiles(book, threads):
             {"request": replace(book.request, batch_size=1024)},
             {"request": replace(book.request, batch_size=None), "window": 1},
         ):
-            local = _project(book, "local", **options)
+            local = _project(book, "lanes", **options)
             options.pop("window", None)
             _same(_project(book, "reference", **options), local)
             _same(reference, local)
@@ -216,7 +211,7 @@ def test_a_book_without_grids_is_projected_in_one_call(book):
 def test_drivers_agree_on_path_tiles(book):
     whole = _project(book, "reference")
     for tile in (PathTile(0, 0, 2), PathTile(1, 2, 3)):
-        local = _project(book, "local", paths=tile)
+        local = _project(book, "lanes", paths=tile)
         assert (_bits(local.aggregate) == _bits(whole.aggregate[tile.start : tile.stop])).all()
         _same(_project(book, "reference", paths=tile), local)
 
@@ -225,7 +220,7 @@ def test_a_projection_reuses_the_compiled_signature(book):
     # `compile_product` compiles one signature with writable arrays. The packed inputs
     # must match it: a read-only array (such as a frozen curve) makes Numba compile the
     # whole kernel again on the first call, which doubled the first-run compile time.
-    assert book.kernels["local"].layout.curves
+    assert book.kernels["lanes"].layout.curves
     for driver, kernel in book.kernels.items():
         _project(book, driver)
         signatures = getattr(kernel.run_rows, "signatures", None)
@@ -245,7 +240,7 @@ def test_drivers_agree_with_nan_and_negative_zero(book):
     inputs = replace(book.inputs, fields={**fields, name: values})
     reference = _project(book, "reference", inputs)
     assert np.isnan(reference.slices).any()
-    local = _project(book, "local", inputs)
+    local = _project(book, "lanes", inputs)
     _same(reference, local)
     _same(_project(book, "reference", inputs, scenario_tile=1), local)
 
@@ -268,7 +263,7 @@ def test_valuation_files_are_byte_identical(tmp_path, monkeypatch):
     used: list[dict[str, str]] = []
     settings["Scenario_Summary"] = {"Percentiles": [0.5], "CTE_Levels": [0.9], "Tail": "upper"}
     outputs = {}
-    for driver in ("reference", "local"):
+    for driver in ("reference", "lanes"):
         monkeypatch.setattr(
             compile_module, "compile_product", partial(compile_product, driver=driver)
         )
@@ -280,5 +275,5 @@ def test_valuation_files_are_byte_identical(tmp_path, monkeypatch):
         assert dict(result.kernels) not in used
         used.append(dict(result.kernels))
         outputs[driver] = {path.name: path.read_bytes() for path in result.files}
-    assert outputs["reference"] == outputs["local"]
-    assert len(outputs["local"]) >= 3
+    assert outputs["reference"] == outputs["lanes"]
+    assert len(outputs["lanes"]) >= 3
