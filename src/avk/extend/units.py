@@ -5,7 +5,7 @@ an indicator. The powers follow from the policy fields and assumptions a formula
 cannot be told stays unknown and is never reported. Only the package's own formulas are judged.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 
 from avk.model.ir import (
     BinOp,
@@ -48,9 +48,13 @@ class _Mixed(Exception):
         self.told = told
 
 
-def unit_faults(ir: ProductIR, base: ProductIR, module: str) -> Iterator[tuple[Quantity, str]]:
-    """The package's formulas (their source lies in `module`'s folder) that mix units."""
-    known = {node.name for quantity in base.quantities for node in _leaves(quantity.expr)}
+def unit_faults(
+    ir: ProductIR, base: ProductIR, module: str, own: Mapping[str, int] | None = None
+) -> Iterator[tuple[Quantity, str]]:
+    """The package's formulas (their source lies in `module`'s folder) that mix units. `own` is
+    the power of money of the policy columns that the package declares."""
+    names = {node.name for quantity in base.quantities for node in _leaves(quantity.expr)}
+    known = {**dict.fromkeys(names, 0), **dict.fromkeys(MONEY, 1), **(own or {})}
     units: dict[tuple[str, str | None], Unit] = {}
     formulas = [quantity for quantity in ir.quantities if quantity.kind != "binding"]
     for _ in range(len(formulas)):  # a column may read a later one, or itself last month
@@ -82,7 +86,9 @@ def _leaves(node: Node) -> Iterator["Field | Param | RunParam | Lookup | Bound"]
             yield item
 
 
-def _unit(node: Node, units: dict[tuple[str, str | None], Unit], known: set[str]) -> object:
+def _unit(
+    node: Node, units: dict[tuple[str, str | None], Unit], known: Mapping[str, int]
+) -> object:
     """An int, None (unknown) or `_ANY` (zero); raises `_Mixed` where units do not fit."""
 
     def of(item: Node) -> object:
@@ -103,11 +109,11 @@ def _unit(node: Node, units: dict[tuple[str, str | None], Unit], known: set[str]
         case Time() | Bound():
             return 0
         case Field(name) | Param(name) | RunParam(name):
-            return 1 if name in MONEY else 0 if name in known else None
+            return known.get(name)
         case Lookup(name=name, index=index):
             for item in index:
                 of(item)
-            return 1 if name in MONEY else 0 if name in known else None
+            return known.get(name)
         case Col(name=name, basis=basis, default=default):
             if default is not None:
                 of(default)

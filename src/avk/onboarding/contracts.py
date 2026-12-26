@@ -7,10 +7,11 @@ from functools import cache
 from importlib.resources import files
 from typing import Literal, cast
 
+from avk.extend.own_columns import PolicyColumn, WithOwnColumns
 from avk.products.credit_life import validation as credit
 from avk.products.immediate_annuity.bindings import CODE as ANNUITY
 from avk.products.immediate_annuity.validation import REQUIRED as IMMEDIATE
-from avk.products.registry import ProductRegistry, made_from
+from avk.products.registry import ProductFactory, ProductRegistry, made_from
 from avk.products.rider.validation import OPTIONS
 from avk.products.savings.bindings import DEFERRED, ENDOWMENT
 from avk.products.savings.validation import DEFERRED_REQUIRED, ENDOWMENT_REQUIRED
@@ -50,7 +51,8 @@ class PolicyField:
 
     An identifier that `repeats` may name one policy on several rows. With `ask`, a person must
     say that an optional column is absent. A `nullable` cell may stay empty. `lookup` names the
-    basis table that must hold each value."""
+    basis table that must hold each value. A column that the product declares itself is `own`:
+    its declaration, not the kind, says which values are allowed."""
 
     name: str
     kind: Kind
@@ -66,6 +68,7 @@ class PolicyField:
     ask: bool = False
     nullable: bool = False
     lookup: str = ""
+    own: bool = False
 
 
 @dataclass(frozen=True)
@@ -194,6 +197,47 @@ def product_field(product: str, *labels: str) -> PolicyField:
     )
 
 
+_OWN: dict[str, tuple[Kind, str]] = {  # type of a declared column -> kind and units
+    "amount": ("amount", ""),
+    "number": ("quantity", ""),
+    "whole number": ("count", ""),
+    "fraction": ("rate", "rate"),
+    "years": ("years", "years"),
+    "months": ("months", "months"),
+    "choice": ("code", ""),
+}
+
+
+def _own_field(column: PolicyColumn) -> PolicyField:
+    kind, units = _OWN[column.type]
+    optional = column.default is not None
+    note = "" if column.values else f"It holds {column.allowed}."
+    if column.default is not None:
+        note = f"{note} Where it is missing, {column.default:g} is used.".strip()
+    return PolicyField(
+        column.name,
+        kind,
+        not optional,
+        column.description,
+        (normalise(column.name),),
+        UNITS[units],
+        dict(column.values),
+        {told: key for key, told in column.values.items()},
+        kind in ("years", "months", "code", "count"),
+        note,
+        ask=optional,
+        nullable=optional,
+        own=True,
+    )
+
+
+def own_fields(factory: ProductFactory) -> tuple[PolicyField, ...]:
+    """The columns that a product declares beside those of its starting product."""
+    if not isinstance(factory, WithOwnColumns):
+        return ()
+    return tuple(_own_field(column) for column in factory.own_columns)
+
+
 _RIDER = tuple(c for c in term.REQUIRED if c != "Premium Amount") + (
     "Rider Premium",
     "Base Premium",
@@ -250,7 +294,7 @@ def policy_contract(code: str) -> PolicyContract:
             )
     fields["Product Code"] = replace(product_field(code, *labels), required=False)
     names = tuple(dict.fromkeys((*_REQUIRED[base], "Policy Status", "Currency", "Product Code")))
-    ordered = tuple(fields[k] for k in names)
+    ordered = tuple(fields[k] for k in names) + own_fields(factory)
     premiums = tuple(f.name for f in ordered if f.units in (ANNUAL, SINGLE))
     return PolicyContract(
         code, factory.policy_table, ordered, premiums, factory.companion_tables, made_from=base
