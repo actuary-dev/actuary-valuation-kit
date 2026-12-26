@@ -25,7 +25,7 @@ table, the calculator reads the changed table, and AVK applies the shock while i
 - That a method meets a regulation or a company's own rules. Nobody has signed these cases.
 - Anything marked **open**. Do not rely on an open figure before it has a case.
 - Products and runs that are not on this page. The [validation report](validation-report.md) shows
-  every product, run and basis with the checks behind it, and the faults that are open.
+  every product, run and basis with the checks behind it, and the faults found.
 
 ## Points to know
 
