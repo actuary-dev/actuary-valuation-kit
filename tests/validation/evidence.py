@@ -189,9 +189,10 @@ def tables() -> str:
                 counts = " | ".join(str(kinds.get(kind, "-")) for kind in CHECKS)
                 lines.append(f"| {mode} | {basis} | {counts} |")
         lines.append("")
-    lines += ["### No second calculation yet", ""]
-    lines += [f"- {' '.join(cell)}" for cell, kinds in cells.items() if "calculator" not in kinds]
-    lines += ["", "### The tests", "", "| Check | Test |", "| --- | --- |"]
+    open_cells = [f"- {' '.join(cell)}" for cell, held in cells.items() if "calculator" not in held]
+    if open_cells:
+        lines += ["### No second calculation yet", "", *open_cells, ""]
+    lines += ["### The tests", "", "| Check | Test |", "| --- | --- |"]
     named = dict.fromkeys((kind, test) for test, kind, *_ in EVIDENCE)
     lines += [f"| {CHECKS[kind]} | `{test.replace('::', '` `')}` |" for kind, test in named]
     return "\n".join(lines)

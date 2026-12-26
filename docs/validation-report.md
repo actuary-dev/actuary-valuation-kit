@@ -207,9 +207,6 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | Cases | reserving | 1 | - | - | - | - | 1 |
 | Cases | be | 1 | - | - | - | - | 1 |
 
-### No second calculation yet
-
-
 ### The tests
 
 | Check | Test |
