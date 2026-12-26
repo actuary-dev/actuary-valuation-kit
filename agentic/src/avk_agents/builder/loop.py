@@ -201,7 +201,9 @@ class Loop(Build):
         if state.slug and state.spec is not None:
             folder = engine.package_folder(self.workspace, state.slug)
             held = Spec.model_validate(state.spec)
-            if folder.is_dir() and (held.base, held.basis) == (spec.base, spec.basis):
+            if folder.is_dir() and (
+                (held.base, held.basis, held.columns) == (spec.base, spec.basis, spec.columns)
+            ):
                 return folder
             if folder.is_dir():
                 past = f"before-{int(time.time())}"
@@ -216,7 +218,13 @@ class Loop(Build):
             description.parent.mkdir(parents=True, exist_ok=True)
             description.write_text(spec.basis, encoding="utf-8")
         folder = engine.new_package(
-            self.workspace, slug, spec.base, name=spec.name, basis=description, policies=6
+            self.workspace,
+            slug,
+            spec.base,
+            name=spec.name,
+            basis=description,
+            columns=prompts.columns_of(spec),
+            policies=6,
         )
         state.slug = slug
         shutil.rmtree(self.original, ignore_errors=True)

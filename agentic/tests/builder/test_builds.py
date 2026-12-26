@@ -97,6 +97,35 @@ def test_a_brief_becomes_a_package_with_a_report(
     assert "+# product" in builds.diff(made)
 
 
+WAITING = {
+    "name": "Waiting Months",
+    "type": "months",
+    "description": "Months from the policy start in which a death is not paid.",
+    "values": [],
+    "minimum": None,
+    "maximum": 60,
+    "default": None,
+}
+
+
+def test_a_column_of_the_specification_is_declared_in_the_package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    faulty = spec(columns=[WAITING | {"name": "waiting"}])
+    model = Scripted(faulty, spec(columns=[WAITING]), *answers()[1:])
+    builds, made = build(tmp_path, monkeypatch, model)
+    shown = builds.shown(made)
+    assert shown["status"] == "ready"
+    assert "words that start with a capital" in str(model.asked[1])
+    # Both authors read what the column is.
+    for asked in (model.asked[2], model.asked[3]):
+        assert "- Waiting Months (self.policy.Waiting_Months): Months from the policy" in str(asked)
+        assert "It holds a whole number from 0 to 60. Unit: whole months." in str(asked)
+    assert "Every policy needs it." in shown["report_md"]
+    factory = tmp_path / "work/extensions/decreasing-term/src/avk_ext_decreasing_term/factory.py"
+    assert 'PolicyColumn(\n            "Waiting Months"' in factory.read_text("utf-8")
+
+
 def test_the_second_author_never_sees_the_code(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

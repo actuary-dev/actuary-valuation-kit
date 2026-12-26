@@ -445,6 +445,8 @@ LOOK = (
     r"|is|are)\b"
 )
 CUES: tuple[tuple[str, int, str, str], ...] = (
+    ("policy_columns", SURE, "", r"\b(?:which|what|list|show)\b.*\bcolumns?\b.*\b(?:needs?|needed"
+     r"|requires?|required|policy|policies|product|import|file)\b|\bpolicy(?: file)? columns\b"),
     ("builds", SURE, "", r"\b(?:build|create|design|make|add)\b.*\bproduct\b"
      r"|\bwrite\b.*\b(?:new|own|a) .*\bproduct\b"),
     ("import", SURE, "", r"\b(?:import|upload|load|bring in)\b.*\b(?:policies|data|file|list"
@@ -725,7 +727,7 @@ def _filled(tool: str, said: str, products: Mapping[str, Json]) -> Ask | None:
         return _with(tool, measure=measure)
     if tool in CHANGING:
         return _with(tool, product=product, measure=measure)
-    if tool == "describe_product":
+    if tool in ("describe_product", "policy_columns"):
         return _with(tool, product=product)
     return tool, {}
 

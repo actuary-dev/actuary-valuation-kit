@@ -16,6 +16,7 @@ from avk.extend.checks import Report, check_package, last_report
 from avk.extend.commands import require_proof
 from avk.extend.create import base_factory, for_product, new_package, run_types
 from avk.extend.held import moves_in_other_runs, results_that_move
+from avk.extend.own_columns import PolicyColumn
 from avk.extend.packages import (
     disable,
     enable,
@@ -33,6 +34,7 @@ __all__ = [
     "SECOND",
     "AvkError",
     "Basis",
+    "PolicyColumn",
     "Report",
     "check_package",
     "disable",

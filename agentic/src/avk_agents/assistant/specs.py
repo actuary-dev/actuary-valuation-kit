@@ -237,6 +237,12 @@ SPECS: dict[str, Spec] = {
         "Reading the product",
         "What a product is, how it works, which assumptions it uses and what it produces.",
     ),
+    "policy_columns": (
+        ProductArgs,
+        "Reading the policy columns",
+        "Which columns the policy file of a product needs: meaning, unit or allowed values, and "
+        "what is used when one is missing. Marks the columns that a new product adds.",
+    ),
     "explain_parameters": (
         ParameterArgs,
         "Reading the formulas",

@@ -2,6 +2,8 @@
 and the formulas."""
 
 import json
+import re
+import tomllib
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -10,6 +12,7 @@ import polars as pl
 import pytest
 
 from avk import api
+from avk.extend.checks import check_package
 from avk.extend.column_file import parse_columns, read_columns
 from avk.extend.create import BASES, new_package
 from avk.extend.own_columns import PolicyColumn, column_issues
@@ -72,6 +75,12 @@ def test_a_description_is_read_from_its_file_and_written_as_code(tmp_path: Path,
         "Second_Life_Gender",
         "Second_Life_Share",
     )
+
+
+def test_the_example_of_the_guide_is_a_good_description() -> None:
+    guide = Path(__file__).parents[2] / "docs" / "extending.md"
+    (shown,) = re.findall(r"```toml\n(\[\[column\]\].*?)```", guide.read_text("utf-8"), re.DOTALL)
+    assert parse_columns(tomllib.loads(shown)) == (WAITING, GENDER)
 
 
 def test_a_name_of_the_starting_product_is_refused(tmp_path: Path, trial) -> None:
@@ -172,6 +181,10 @@ def test_an_extract_in_its_own_words_and_units_is_imported(tmp_path: Path, trial
     source = read_source(extract)
     mapping, questions = propose(source, "MADE")
     assert {"Waiting Months", "Second Life Share"} <= {q.field for q in questions}
+    words = next(q for q in questions if (q.field, q.kind) == ("Second Life Gender", "codes"))
+    suggested = {option.value: option.suggested for option in words.options}
+    assert suggested == {"Female": 2, "Male": 1, "male": 1}
+    mapping = answer(mapping, "Second Life Gender", codes=suggested)
     mapping = answer(mapping, "Waiting Months", unit="years")
     mapping = answer(mapping, "Second Life Share", unit="percent")
     contract = policy_contract("MADE")
@@ -190,3 +203,79 @@ def test_an_extract_in_its_own_words_and_units_is_imported(tmp_path: Path, trial
         ("Waiting Months", "warning", "P2"),
         ("Second Life Share", "error", "P3"),
     ]
+
+
+FORMULAS = """
+
+class Waiting(Term):
+    \"\"\"Term assurance that pays nothing for a death in the first months.\"\"\"
+
+    CODE = "WAITING"
+    LABEL = "Waiting"
+    FIELDS = (*Term.FIELDS, "Waiting_Months")
+
+    @override
+    def death_benefits(self, t):
+        \"\"\"The sum assured on each death after the waiting period.\"\"\"
+        return (
+            self.policy.Sum_Assured
+            * self.deaths(t)
+            * (t > 0)
+            * (self.policy_month(t) > self.policy.Waiting_Months)
+        )
+"""
+
+SECOND = """
+\"\"\"The expected death benefits, worked out again from the tables.\"\"\"
+
+
+def calculate(policies, tables, run):
+    year, month = (int(part) for part in run["Valuation_Date"].split("-")[:2])
+    rates = {(r["age"], r["field"]): r["value"] for r in tables["mortality"]}
+    found = []
+    for p in policies:
+        start_year, start_month = (int(part) for part in p["Policy Start Date"].split("-")[:2])
+        first = (year - start_year) * 12 + month - start_month + 1
+        age = int(p["Age at Policy Start"]) + (first - 1) // 12
+        rate = rates[age, "male" if p["Gender"] == "M" else "female"]
+        deaths = 1 - (1 - rate) ** (1 / 12)
+        paid = p["Sum Assured"] * deaths * (first > p["Waiting Months"])
+        found.append({"Policy": p["Policy Number"], "Column": COLUMN, "Step": 1, "Value": paid})
+    return found
+
+
+COLUMN = "CASHFLOWS_BE_DEATH_BENEFITS_BE"
+"""
+
+
+@pytest.mark.slow
+def test_a_waiting_period_is_built_checked_and_proven(tmp_path: Path) -> None:
+    """The whole way: declare the column, read it in a formula, prove two policies."""
+    folder = new_package(tmp_path, "waiting", "TERM", columns=[WAITING], policies=2)
+    report = check_package(folder, compare=False)
+    assert report.ok
+    assert "No formula reads Waiting Months yet." in report.text()
+
+    file = next(folder.glob("src/*/formulas.py"))
+    lead = "from avk.model.lang import override\nfrom avk.products.term.formulas import Term\n"
+    file.write_text(f'"""Waiting."""\n\n{lead}{FORMULAS}', encoding="utf-8")
+    example = folder / "example"
+    rates = example / "basis" / "mortality.csv"
+    pl.read_csv(rates).with_columns(value=pl.lit(0.1)).write_csv(rates)
+    book = pl.read_csv(example / "policies.csv", infer_schema=False)
+    # Both policies are more than a month and less than five years old at the valuation date.
+    book = book.with_columns(pl.Series("Waiting Months", ["60", "0"]))
+    book = book.with_columns(pl.lit("NS").alias("Smoking Status"))
+    book.write_csv(example / "policies.csv")
+    (folder / "checks" / "independent.py").write_text(SECOND.lstrip(), encoding="utf-8")
+    # A month's part of a yearly 10% is 1 - 0.9 ** (1 / 12) = 0.00874161.
+    amount = float(book["Sum Assured"][1]) * 0.00874161
+    column = "CASHFLOWS_BE_DEATH_BENEFITS_BE"
+    (folder / "checks" / "hand.csv").write_text(
+        "Column,Step,Value,Tolerance,Policy\n"
+        f"{column},1,0,0.01,DEMO0\n{column},1,{amount:.2f},0.01,DEMO1\n",
+        encoding="utf-8",
+    )
+    report = check_package(folder, compare=True)
+    assert report.proven, report.text()
+    assert "The policy file needs Waiting Months." in report.text()

@@ -27,6 +27,23 @@ class Result(Shape):
     new: bool = Field(description="False when the starting product already writes it")
 
 
+class Choice(Shape):
+    value: int
+    meaning: str
+
+
+class Column(Shape):
+    name: str = Field(description="Capitalised words, such as Waiting Months")
+    type: Literal["amount", "number", "whole number", "fraction", "years", "months", "choice"]
+    description: str = Field(description="One plain sentence for the person who fills it in")
+    values: list[Choice] = Field(description="The values of a choice, or empty")
+    minimum: float | None = Field(description="Smallest value, or null for the usual one")
+    maximum: float | None = Field(description="Largest value, or null")
+    default: float | None = Field(
+        description="Used where a policy has none; null when every policy must state it"
+    )
+
+
 class Spec(Shape):
     questions: list[Question] = Field(description="Empty unless an answer changes the model")
     cannot: str = Field(description="Why this cannot be built from a starting product, or empty")
@@ -37,6 +54,9 @@ class Spec(Shape):
     assumptions: list[str] = Field(description="What was decided without asking")
     results: list[Result] = Field(description="New results, and moved results to prove")
     basis: str = Field(description="TOML description of an added reserving basis, or empty")
+    columns: list[Column] = Field(
+        default_factory=list, description="New columns of the policy file, or empty"
+    )
 
 
 class File(Shape):
