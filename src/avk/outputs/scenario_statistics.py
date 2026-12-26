@@ -35,9 +35,10 @@ TOLERANCE = 1e-12
 def _cumulative_mass(weights: FloatArray) -> FloatArray:
     """Compensated prefix sums keep roundoff from moving a quantile across a path."""
     cumulative = np.empty_like(weights)
-    total = np.zeros(weights.shape[1])
-    correction = np.zeros_like(total)
-    for index, weight in enumerate(weights):
+    one = weights.shape[1] == 1  # plain numbers add the same and much faster
+    total = 0.0 if one else np.zeros(weights.shape[1])
+    correction = 0.0 if one else np.zeros(weights.shape[1])
+    for index, weight in enumerate(weights[:, 0].tolist() if one else weights):
         adjusted = weight - correction
         updated = total + adjusted
         correction = (updated - total) - adjusted
@@ -100,11 +101,15 @@ def summarize(
     mean = np.add.reduce(values * weights[:, None], axis=0)
     results = [mean]
     if percentiles or cte_levels:
-        # Order ties by weight too, so the input order of paths cannot change any sum.
-        ties = np.broadcast_to(weights[:, None], values.shape)
-        order = np.lexsort((ties, values), axis=0)
-        sorted_values = np.take_along_axis(values, order, axis=0)
-        sorted_weights = weights[order]
+        if (weights == weights[0]).all():
+            sorted_values = np.sort(values, axis=0, kind="stable")
+            sorted_weights = weights[:, None]  # the same at every step
+        else:
+            # Order ties by weight too, so the input order of paths cannot change any sum.
+            ties = np.broadcast_to(weights[:, None], values.shape)
+            order = np.lexsort((ties, values), axis=0)
+            sorted_values = np.take_along_axis(values, order, axis=0)
+            sorted_weights = weights[order]
         if percentiles:
             cumulative = _cumulative_mass(sorted_weights)
             cumulative[-1] = 1.0
