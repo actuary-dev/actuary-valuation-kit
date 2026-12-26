@@ -1,4 +1,4 @@
-"""Term cash flows, cessions and reserves on both bases against the independent calculator."""
+"""Term cash flows, reserves, tax, capital and value against the independent calculator."""
 
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import pytest
 
 from avk.api import run
 
-from . import term
+from . import shareholder, term
 from .book import MONTHS, OPENING, Book, agree
 
 LIVES = {
@@ -31,6 +31,41 @@ CEDED = {
     "REINS_RECOVERIES": "ri_recoveries",
 }
 
+# Profit and capital at the expected return, then the value on the market curve.
+BOOK = {
+    "BE_RESERVES": "reserve",
+    "GROSS_SAR": "gross_risk",
+    "NET_SAR": "net_risk",
+    "PART1_SM": "reserve_part",
+    "PART2_SM": "risk_part",
+    "REQUIRED_SOLVENCY_CAPITAL": "capital",
+    "BE_INTEREST_ON_CASHFLOWS": "interest",
+    "BE_NET_CF": "income",
+    "INCREASE_IN_RESERVES": "reserve_up",
+    "INTEREST_ON_RESERVES": "reserve_interest",
+    "PROFIT_BEFORE_TAX": "gross_profit",
+    "PROFIT_TRANSFER": "transfer",
+    "TAX": "tax",
+    "NET_PROFIT_BEFORE_SM": "profit",
+    "INCREASE_IN_SOLVENCY_CAPITAL": "capital_up",
+    "INTEREST_ON_SOLVENCY_CAPITAL": "capital_interest",
+    "COST_OF_CAPITAL": "capital_cost",
+}
+MARKET = {
+    "INTEREST_ON_CASHFLOWS": "interest",
+    "NET_CF": "income",
+    "INTEREST_ON_RESERVE": "reserve_interest",
+    "PROFIT_BEFORE_TAX": "gross_profit",
+    "PROFIT_TRANSFER": "transfer",
+    "TAX": "tax",
+    "NET_PROFIT": "profit",
+    "INTEREST_ON_SM": "capital_interest",
+    "COC": "capital_cost",
+    "PVFP": "future_profit",
+    "PV_PREMIUM": "future_premium",
+    "BEL": "best_estimate",
+    "FCC": "friction",
+}
 
 SHOCKS: dict[str, tuple[dict[str, dict[str, float]], term.Shocks]] = {
     "deaths up": (
@@ -70,6 +105,9 @@ def monthly_figures(folder: Path, tables: term.Tables, shocks: term.Shocks) -> p
         data["CASHFLOWS_GROSS_RESERVE_PP_RESERVING"] = [0.0, *prudent["gross_reserve"][1:]]
         data["CASHFLOWS_NET_RESERVE_PP_RESERVING"] = prudent["net_reserve"]
         data["CASHFLOWS_NET_CASHFLOWS_RESERVING"] = prudent["net_outgo"]
+        book, market = shareholder.value(p, tables, MONTHS, shocks)
+        data |= {f"CASHFLOWS_{n}_BE": book[name] for n, name in BOOK.items()}
+        data |= {f"MCEV_{n}_BE": market[name] for n, name in MARKET.items()}
         rows.append(pl.DataFrame(data))
     return pl.concat(rows)
 

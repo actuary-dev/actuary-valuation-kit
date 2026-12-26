@@ -41,20 +41,28 @@ test repeats them.
 | The current IFRS 17 curve `ifrs_current` gives no interest in its first months: one month at a 31 December valuation, seven at 30 June. | 1,000 due after 12 months at 3.7% is worth 964.32. AVK gives 967.24 at 31 December and 984.98 at 30 June. | Term best estimate at the current rate: 128,144 of 42,388,617 (0.30%) at 31 December, and 1,011,734 of 51,391,121 (1.97%) at 30 June. Credit life and the riders move by similar shares. |
 | The premium share of the IFRS 17 renewal expense misses the first projected month, and later follows years counted from the valuation date. Yearly premiums are not affected. | A premium of 40 due in month 1, with a share of 1.5%, costs 0.60. AVK charges nothing. | None, because the demo book pays yearly. With monthly premiums, 15,383 (0.03%) for Term and 10,407 (0.07%) for the critical illness rider. |
 | Term reads `Reinsurance Retention Limit proportion` and does not use it. Credit life and the riders do. | Cover of 100,000, a retention of 60,000 and a proportion of 0.75 cede 30,000. AVK cedes 40,000. | Cover ceded in month 1 is 928,222,360 and would be a quarter lower. The value of in-force business moves by 6,674 (0.02%), and capital by 2,464 (0.01%). |
-| Term asks for `Setback in years` and `Use Male Mortality for Female`, does not use them, and does not say so. | Change either setting: every result stays the same and the check is silent. | None. Do not rely on these settings. |
 
-Two more points are choices, not faults, and you should know them. The IFRS 17 claim expense of the
+Term also asks for 18 settings that no formula reads, among them `Setback in years`,
+`Use Male Mortality for Female`, `IFRS 17 RA Ratio` and the operational risk charges. No figure
+depends on them. `avk check` warns by name about each one that is set, and
+`test_a_setting_moves_a_figure_or_is_reported` holds the engine to that.
+
+Three more points are choices, not faults, and you should know them. The IFRS 17 claim expense of the
 five protection products is an amount per death and does not depend on the sum assured. A named case
 moves the reserving basis of every product except participating, where it moves the best estimate and
-leaves the reserving basis alone.
+leaves the reserving basis alone. For a Term book in force, the value of future profits charges the
+whole opening reserve to the first month, as if it were set up then. Savings and universal life hold
+it from the valuation date. On an invented book of 2,000 term policies, holding it raises the value
+by 5.3%.
 
 ## What is not proven
 
 - **Participating named cases.** They equal a run on the changed table, but have no second
   calculation of their own.
 - **Tax, solvency capital and shareholder value** for the products listed in
-  [Reference cases](reference-cases.md), and for Term. Their calculators stop at the reserve, the
-  cash flows and the best estimate.
+  [Reference cases](reference-cases.md). Their calculators stop at the reserve, the cash flows and
+  the best estimate. For Term these figures have a second calculation, in the base run and in four
+  named cases.
 - **Your method and basis.** The checks show that AVK does the arithmetic it describes. They do not
   show that a method meets a regulation or suits a company. Nobody has signed them.
 - **Real data.** Every policy and rate used here is invented.
