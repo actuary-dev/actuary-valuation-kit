@@ -4,6 +4,8 @@ agrees with them."""
 import csv
 import json
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
@@ -14,6 +16,7 @@ from avk.extend.child import rows_of
 from avk.extend.code_rules import breaches
 from avk.extend.create import new_package
 from avk.extend.held import results_that_move
+from avk.extend.second_basis import Policy, ceded
 from avk.runtime.errors import ConfigError
 
 GROSS = 'name = "Gross premium reserve"\nkey = "gpr"\nmethod = "gross premium"\n'
@@ -76,6 +79,18 @@ def test_the_second_calculation_gives_the_hand_figure(name: str, tmp_path: Path)
         second = found[HAND, hand["Column"], int(hand["Step"])]
         assert second == pytest.approx(float(hand["Value"]), abs=1e-6) and second > 0
         assert f"**{second:.4f}**" in told
+
+
+def test_an_added_basis_cedes_the_share_that_the_product_names() -> None:
+    """By hand: a cover of 100,000 and a retention of 60,000 leave 40,000, of which 0.75 is
+    30,000. A reserve of 2,000 at the end of last month leaves 38,000, of which 0.75 is 28,500."""
+    rule = {
+        "Reinsurance Retention Limit abs": 60_000.0,
+        "Reinsurance Retention Limit proportion": 0.75,
+    }
+    policy = cast(Policy, SimpleNamespace(savings=False, amount=100_000.0, settings=rule))
+    assert ceded(policy, [0.0, 2_000.0], 1) == 30_000
+    assert ceded(policy, [0.0, 2_000.0], 2) == 28_500
 
 
 @pytest.mark.slow

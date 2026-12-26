@@ -74,9 +74,11 @@ uv run avk extend new my-term --from TERM --basis net-premium.toml
 `[lapse]`, `[expenses]` and `[benefits]` are optional. The product then has two more results per
 basis, the reserve per policy and in total, and for a net premium also the premium itself.
 
-- **After reinsurance.** The cover above the product's retention and above this basis's own reserve
-  is ceded, at the reinsurer's own death rates. The reserve before reinsurance stays a result, `..._GROSS_RESERVE_...`.
-  The savings endowment has no reinsurance and refuses the setting.
+- **After reinsurance.** The product's ceded share of the cover above its retention and above this
+  basis's own reserve is ceded, at the reinsurer's own death rates. With a share of 0.75, a cover of
+  100,000 and a retention of 60,000 cede 30,000 before the reserve is taken off. The reserve before
+  reinsurance stays a result, `..._GROSS_RESERVE_...`. The savings endowment has no reinsurance and
+  refuses the setting.
 - **Capital.** `CASHFLOWS_REQUIRED_CAPITAL_<KEY>` is the product's own capital rule with this basis
   in the place of the reserve held. It is a figure to compare: the capital in the other results
   changes only when the basis is held.

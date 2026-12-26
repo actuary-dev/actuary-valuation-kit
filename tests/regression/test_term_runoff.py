@@ -2,8 +2,8 @@
 
 Reserves and present values accumulate backwards from the last projected step with zero
 continuation. A 20-year policy issued in December 2025 (age 45, male non-smoker, channel 0,
-sum assured 100,000, annual premium 50) held 75.83 at step 1 on a 1-year projection and
-1,742.63 on a 21-year one. Term pays deaths in the month of death and holds no claim stock,
+sum assured 100,000, annual premium 50) held 76.67 at step 1 on a 1-year projection and
+1,763.11 on a 21-year one. Term pays deaths in the month of death and holds no claim stock,
 so its runoff ends at the maturity month: step Policy_Term x 12 - Duration_in_Months. Here
 that is step 239, so 20 years suffice.
 
@@ -88,7 +88,10 @@ def test_full_runoff_reserve_matches_the_long_projection(tmp_path):
         table = pl.read_csv(folder / "output/valuation/TERM_Base_aggregate_output.csv")
         held[years] = table["CASHFLOWS_NET_RESERVE_PP_RESERVING"][1]
     assert held[20] == pytest.approx(held[21], rel=1e-12)
-    assert held[20] == pytest.approx(1742.63, abs=0.01)
+    # 1,763.1054 by the independent calculator in tests/validation/term.py (`reserves`, net reserve
+    # of month 1). It cedes 0.75 of the cover above the retention and the reserve: 28,629.28 of
+    # 100,000 in month 1. With a share of 1 the same calculator gives 1,742.63.
+    assert held[20] == pytest.approx(1763.1054, abs=0.01)
 
 
 def test_governed_check_refuses_truncation(tmp_path):

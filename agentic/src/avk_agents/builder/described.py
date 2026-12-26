@@ -181,8 +181,8 @@ def in_words(basis: engine.Basis, base: str) -> str:
     )
     if basis.reinsurance:
         said.append(
-            "It is after reinsurance: the cover above the product's retention is ceded, at the "
-            "reinsurer's own death rates."
+            "It is after reinsurance: the product's ceded share of the cover above its retention "
+            "is ceded, at the reinsurer's own death rates."
         )
     elif base == "TERM":
         said.append("It is before reinsurance.")

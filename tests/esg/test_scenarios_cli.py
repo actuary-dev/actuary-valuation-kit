@@ -95,7 +95,8 @@ def test_cli_library_writes_each_entry_with_placement_and_order(book, tmp_path):
     illustration = pl.read_parquet(folder / "illustration_8.parquet")
     gross = 1.08 ** (1 / 12)
     np.testing.assert_allclose(illustration["roi"].head(3), [0.0, gross - 1, gross * 0.7 - 1])
-    np.testing.assert_array_equal(illustration["ifrs_current"].head(2), [0.0, 0.0])
+    # The current rate starts in month 1, the first month after the valuation date: 8% a year.
+    np.testing.assert_allclose(illustration["ifrs_current"].head(3), [0.0, gross - 1, gross - 1])
     assert illustration["Seed"].unique().to_list() == [0]
     custom = pl.read_parquet(folder / "override.parquet")
     np.testing.assert_array_equal(custom["roi"], np.full(months, 0.01))
