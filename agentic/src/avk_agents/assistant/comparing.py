@@ -79,6 +79,19 @@ def largest_part(bars: list[Json], unit: str) -> str:
     return f" The largest part is: {largest['label']}, {cards.money(largest['value'], unit)}."
 
 
+UNREAD = "basis.unread_parameter"  # the engine's code for settings that no formula reads
+
+
+def unread(detail: Json, product: str | None = None) -> list[Json]:
+    """The engine's notes on settings of the basis that a product does not use. They are the same
+    in every run on that basis, so they are no sign of anything odd in this one."""
+    return [
+        item
+        for item in (detail.get("record") or {}).get("findings") or ()
+        if item.get("code") == UNREAD and product in (None, item.get("product"))
+    ]
+
+
 def plain_case(name: str) -> str:
     """A case's name as the person asked for it."""
     text = name.replace("pct", "%").removeprefix("Plus ")

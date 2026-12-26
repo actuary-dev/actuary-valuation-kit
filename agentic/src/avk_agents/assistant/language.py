@@ -157,9 +157,19 @@ SCREENS = {
 }  # fmt: skip
 
 
+# "Which settings are not used?" asks for a list and rules nothing out.
+UNREAD = (
+    r"\b(?:unused|unread)\b[^,;]*?\bsettings?\b"
+    r"|\bsettings?\b[^,;]*?(?:\bunused|\bunread|(?:\bnot|\bnever|\bnothing|n't) (?:\w+ ){0,3}"
+    r"(?:used?|uses|reads?))\b"
+    r"|(?:\bnot|\bnever|n't) (?:use|read)\b[^,;]*?\bsettings?\b"
+)
+
+
 def plain(text: str) -> str:
     """Lower case, with the numbers people write as words written as figures."""
     said = re.sub(r"\s+", " ", text.lower().replace("’", "'").replace("–", "-")).strip(" ?!.")
+    said = re.sub(UNREAD, "unused settings", said)
     said = re.sub(rf"\b(?:{'|'.join(NUMBERS)})\b", lambda m: NUMBERS[m[0]], said)
     # "Half as many again" is one and a half times as many; "as many again" is twice as many.
     said = re.sub(
@@ -458,6 +468,7 @@ CUES: tuple[tuple[str, int, str, str], ...] = (
      r"|\breasonable\b|\b(?:rely on|trust|believe|confident in) (?:it|this|that|these|those|the)\b"
      r"|\b(?:look|looks|looking|seem|seems) (?:\w+ )?(?:right|ok|okay|off|wrong|sensible|fine"
      r"|good)\b"),
+    ("check_run", SURE, "", r"\bunused settings\b"),
     ("check_run", LIKELY, "", r"\b(?:wrong|mistakes?|errors?|problems?|issues?|warnings?"
      r"|concerns?|worr\w+|trust|reliable"
      r"|missing|data quality|quality check|gone wrong)\b"),
@@ -678,6 +689,8 @@ def _filled(tool: str, said: str, products: Mapping[str, Json]) -> Ask | None:
     if tool == "propose_repeat":
         day = DATE.search(said)
         return _with(tool, date=day[0].strip() if day else None)
+    if tool == "check_run":
+        return _with(tool, unread=True if has(r"\bunused settings\b") else None)
     if tool == "largest_policies":
         return _with(tool, count=_count(said), measure=measure, **_runs(said))
     if tool in ("explain_movement", "compare_runs"):

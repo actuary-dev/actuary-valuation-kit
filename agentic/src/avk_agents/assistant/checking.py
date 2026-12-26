@@ -17,10 +17,10 @@ from avk import api
 
 from . import cards, changes
 from .cards import Json
-from .comparing import Point, plain_case
+from .comparing import Point, plain_case, unread
 from .reading import listed
 from .reasons import Reasoner
-from .specs import Context, OneRun, Result
+from .specs import CheckArgs, Context, Result
 
 FAR = 10.0  # a value this many times above or below the middle one is extreme
 SPREADS = 10.0  # with values on both sides of zero: this many times the middle half's width
@@ -46,6 +46,18 @@ class Odd:
     figure: str
     policies: int | None
     look: str
+
+
+def _aside(notes: list[Json]) -> str:
+    """How many there are, for the end of an answer."""
+    counts: list[str] = []
+    for item in notes:
+        many = item.get("count") or 1
+        what = "" if counts else " setting" if many == 1 else " settings"
+        code = item.get("product")
+        whose = api.product_label(code) if code else "the product"
+        counts.append(f"{many}{what} that {whose} does not use")
+    return f" The basis holds {listed(counts)}." if counts else ""
 
 
 def _extreme(values: pl.Series) -> pl.Series:
@@ -248,10 +260,16 @@ class Checker(Reasoner):
         except (api.AvkError, OSError):
             return None
 
-    async def check_run(self, args: OneRun, context: Context) -> Result:
+    async def check_run(self, args: CheckArgs, context: Context) -> Result:
         run_id = await self._run_id(args.run, context, context.run_id)
         detail = await self.studio.run(run_id)
         meta = detail["run"]
+        notes = unread(detail)
+        if args.unread:
+            named = " ".join(f"{str(item['message']).rstrip('.')}." for item in notes)
+            return Result(
+                named or f'The engine named no setting that "{meta["label"]}" does not use.'
+            )
         point = self._point(detail, "Base")
         found = [
             Odd(
@@ -261,7 +279,7 @@ class Checker(Reasoner):
                 item.get("action") or "Check this input, then value the book again.",
             )
             for item in (detail.get("record") or {}).get("findings") or ()
-            if item.get("severity") in ("warning", "error")
+            if item.get("severity") in ("warning", "error") and item not in notes
         ]
         looked, left, sources = ["the warnings of the engine"], [], []
         for product in meta["products"]:
@@ -300,7 +318,11 @@ class Checker(Reasoner):
                 profit = cards.measures(product, meta["run_type"])[names[0]] if names else lead
                 found += self._directions(detail, product, profit)  # its direction is known
             found += await self._since(detail, product, lead)
-        return self._told(meta["label"], found, looked, left, sources)
+        result = self._told(meta["label"], found, looked, left, sources)
+        if notes:
+            result.say += _aside(notes)
+            result.buttons = ["Which settings are not used?", "What moved?", "Write this up"]
+        return result
 
     @staticmethod
     def _told(
