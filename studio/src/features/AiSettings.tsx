@@ -8,6 +8,8 @@ import { cn } from "@/lib/format";
 import { useAssistant } from "@/store/assistant";
 
 const local = (p: Provider) => p.kind === "local";
+/** The part of an address that a saved key belongs to. */
+const site = (address: string | null) => /^https?:\/\/([^/?#\s]+)/i.exec((address ?? "").trim())?.[0].toLowerCase() ?? "";
 const free = (p: Provider) => local(p) || p.models.some((m) => m.free);
 
 /** Free and local ones first, as nobody should need a card to try it. */
@@ -90,6 +92,11 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
   const [key, setKey] = useState("");
   const [address, setAddress] = useState(p.base_url ?? "");
   const addressed = p.kind !== "anthropic";
+  const own = p.id === "custom" || p.id === "azure"; // no address and no models but the person's own
+  const name = p.id === "custom" ? "another address" : p.label;
+  const moved = !!p.base_url && site(address) !== site(p.base_url);
+  const kept = !moved && (p.key_saved ?? (p.needs_key && p.configured)); // a key is held for this address
+  const keyed = p.needs_key || p.id === "custom";
   const picked = p.models.find((m) => m.id === model);
   const again = () => client.invalidateQueries({ queryKey: ["assistant"] });
   const save = useMutation({
@@ -100,41 +107,55 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
     },
     onSettled: again,
   });
-  const forget = useMutation({ mutationFn: () => forgetProvider(p.id), onSuccess: () => { save.reset(); void again(); } });
+  const forget = useMutation({ mutationFn: () => forgetProvider(p.id), onSuccess: async () => {
+    save.reset();
+    setKey("");
+    await again();
+    const now = client.getQueryData<Provider[]>(["assistant", "providers"])?.find((x) => x.id === p.id);
+    setAddress(now?.base_url ?? ""); // back to its own address and model, or to none
+    setModel(now?.models[0]?.id ?? "");
+  } });
   const askForget = async () => {
-    if (await confirmed({ title: `Remove ${p.label}?`, body: "Its key is deleted from this computer. The key itself stays valid until you delete it on the provider's site.", action: "Remove", danger: true })) forget.mutate();
+    if (await confirmed({ title: `Remove ${name}?`, body: "Its key and address are deleted from this computer. The key itself stays valid until you delete it on the provider's site.", action: "Remove", danger: true })) forget.mutate();
   };
   const problem = save.error ?? forget.error;
-  const ready = !!model.trim() && (!p.needs_key || p.configured || !!key.trim()) && (p.kind !== "openai_compatible" || !!address.trim());
+  const ready = !!model.trim() && (!p.needs_key || kept || !!key.trim()) && (p.kind !== "openai_compatible" || !!address.trim());
   return (
-    <Card title={`Connect ${p.label}`} actions={p.help_url && <a href={p.help_url} target="_blank" rel="noreferrer" className="type-small inline-flex items-center gap-1 font-medium text-accent-text hover:underline">{p.needs_key ? "Get a key" : "Its site"} <ExternalLink size={13} aria-hidden="true" /></a>}>
+    <Card title={`Connect ${name}`} actions={p.help_url && <a href={p.help_url} target="_blank" rel="noreferrer" className="type-small inline-flex items-center gap-1 font-medium text-accent-text hover:underline">{p.needs_key ? "Get a key" : "Its site"} <ExternalLink size={13} aria-hidden="true" /></a>}>
       <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); if (ready && !save.isPending) save.mutate(); }}>
-        {p.needs_key && (
-          <Field label={p.configured ? "New key" : "Key"} hint={p.configured ? "A key is stored. Leave this empty to keep it." : "Paste the key from the provider's site. It is stored on this computer and is never shown again."}>
-            <Input type="password" value={key} autoComplete="off" spellCheck={false} placeholder={p.configured ? "••••••••••••" : ""} onChange={(e) => setKey(e.target.value)} />
+        {addressed && own && (
+          <Field label="Address" hint="It usually ends in /v1"><Input type="url" value={address} spellCheck={false} placeholder="https://example.com/v1" onChange={(e) => setAddress(e.target.value)} /></Field>
+        )}
+        {keyed && (
+          <Field label={kept ? "New key" : "Key"} hint={<span aria-live="polite">{[
+            kept ? "A key is saved for this address. Leave this empty to keep it."
+              : moved ? `This is a new address. Paste its key${p.needs_key ? "" : ", or leave this empty if it needs none"}.`
+              : p.needs_key ? "Paste the key from the provider's site. It is stored on this computer and is never shown again."
+              : "No key is saved. Leave this empty if the service needs none. A key is stored on this computer and is never shown again.",
+            "A key is only used for the address it was saved for.",
+          ].join(" ")}</span>}>
+            <Input type="password" value={key} autoComplete="off" spellCheck={false} placeholder={kept ? "••••••••••••" : ""} onChange={(e) => setKey(e.target.value)} />
           </Field>
         )}
-        {p.models.length ? (
+        {p.models.length > (own ? 1 : 0) && !moved ? (
           <Field label="Model" hint={picked && !picked.tools ? "This model cannot use tools, so its answers are slower and simpler." : undefined}>
             <Select value={model} onChange={setModel} options={[...p.models].sort((a, b) => Number(b.free) - Number(a.free)).map((m): [string, string] => [m.id, `${m.label}${m.free && !local(p) ? " · free" : ""}`])} />
           </Field>
         ) : (
-          <Field label="Model" hint={local(p) ? "Nothing answered on this computer. Start the program, then reload this page, or type the model's name." : "The name the service uses for the model"}>
+          <Field label="Model" hint={local(p) && !moved ? "Nothing answered on this computer. Start the program, then reload this page, or type the model's name." : "The name the service uses for the model"}>
             <Input value={model} spellCheck={false} onChange={(e) => setModel(e.target.value)} />
           </Field>
         )}
-        {addressed && (p.base_url ? (
+        {addressed && !own && (
           <details>
             <summary className="type-small">Another address</summary>
-            <Field label="Address" className="mt-2"><Input type="url" value={address} spellCheck={false} onChange={(e) => setAddress(e.target.value)} /></Field>
+            <Field label="Address" className="mt-2" hint={moved && keyed && !key.trim() ? "Paste the key for this address above." : undefined}><Input type="url" value={address} spellCheck={false} onChange={(e) => setAddress(e.target.value)} /></Field>
           </details>
-        ) : (
-          <Field label="Address" hint="It usually ends in /v1"><Input type="url" value={address} spellCheck={false} placeholder="https://example.com/v1" onChange={(e) => setAddress(e.target.value)} /></Field>
-        ))}
+        )}
         <div className="type-small flex gap-2.5 rounded-lg bg-surface-2 px-3 py-2.5 text-text-2">
           <ShieldCheck size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
           {local(p) ? <p><strong className="font-semibold text-text">Nothing leaves this computer</strong> while the address above is one of its own.</p>
-            : <p><strong className="font-semibold text-text">What leaves this computer:</strong> your questions, and whatever the assistant reads to answer them. That can include results, assumptions and single policies. It goes to {p.label} under your own agreement with them. For data that must stay here, use a model on this computer.</p>}
+            : <p><strong className="font-semibold text-text">What leaves this computer:</strong> your questions, and whatever the assistant reads to answer them. That can include results, assumptions and single policies. It goes to {p.id === "custom" ? "the address above" : p.label} under your own agreement with them. For data that must stay here, use a model on this computer.</p>}
         </div>
         <div aria-live="polite">
           {problem && <Notice tone="error">{problem.message}</Notice>}

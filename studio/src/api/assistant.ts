@@ -22,6 +22,7 @@ export interface Provider {
   models: { id: string; label: string; tools: boolean; free: boolean }[];
   needs_key: boolean;
   configured: boolean;
+  key_saved?: boolean;
   help_url: string | null;
 }
 

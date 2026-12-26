@@ -509,6 +509,7 @@ class Providers:
         rows = []
         for provider, models in zip(PROVIDERS, found, strict=True):
             choice = choices.get(provider.id, Choice())
+            ready = self.connection(provider.id)
             shown = list(models or provider.models)
             if choice.model and all(item.id != choice.model for item in shown):
                 shown.insert(0, ModelInfo(choice.model, choice.model))
@@ -524,9 +525,8 @@ class Providers:
                         for m in shown
                     ],
                     "needs_key": provider.needs_key,
-                    "configured": bool(models)
-                    if provider.kind == "local"
-                    else self.connection(provider.id) is not None,
+                    "configured": bool(models) if provider.kind == "local" else ready is not None,
+                    "key_saved": bool(ready and ready.key),  # whether, never which
                     "help_url": provider.help_url,
                 }
             )
