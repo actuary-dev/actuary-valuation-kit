@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -88,6 +90,53 @@ def test_a_model_sees_nothing_of_the_file_before(tmp_path: Path, book: Path) -> 
     events = chat.decide(held, "approve")
     assert MARK not in model.sent[1]
     assert MARK in json.dumps(of(events, "card")) and "Here it is." in said(events)
+
+
+def from_database(book: Path, connection: Json) -> None:
+    """Let the run file name a table of a database for its mortality."""
+    settings = json.loads(book.read_text())
+    settings["Inputs"]["Connections"] = {"own": connection}
+    table = {"Source": "sql", "Connection": "own", "Table": "mortality"}
+    settings["Inputs"]["Replace"]["mortality"] = table
+    book.write_text(json.dumps(settings))
+
+
+def database(path: Path) -> Json:
+    with closing(sqlite3.connect(path)) as made:
+        made.execute("CREATE TABLE mortality (who, account)")
+        made.execute("INSERT INTO mortality VALUES ('Ada', ?)", (MARK,))
+        made.commit()
+    return {"Kind": "sqlite", "Host": "localhost", "Database": str(path)}
+
+
+# The engine refuses a table of a database, wherever it lies. The day it reads one, the last line of
+# the next two tests fail: a database on a server then needs the question that a file gets.
+
+
+def test_a_database_in_the_book_needs_no_question(tmp_path: Path, book: Path) -> None:
+    from_database(book, database(book.parent / "rates.db"))
+    events = talk(tmp_path, book).say(SHOW)
+    assert not of(events, "proposal")
+    assert "not yet supported" in said(events) and MARK not in json.dumps(events)
+
+
+def test_a_database_on_a_server_is_not_read(tmp_path: Path, book: Path) -> None:
+    from_database(book, {"Kind": "postgresql", "Host": "db.example", "Database": "rates"})
+    events = talk(tmp_path, book).say(SHOW)
+    assert "not yet supported" in said(events) and not of(events, "card")
+
+
+def test_a_database_outside_the_book_is_asked_for_and_a_no_leaves_it_unread(
+    tmp_path: Path, book: Path
+) -> None:
+    from_database(book, database(tmp_path / "shared" / "rates.db"))
+    chat = talk(tmp_path, book)
+    events = chat.say(SHOW)
+    held = proposal(events)
+    assert str(tmp_path / "shared" / "rates.db") in held["summary"]
+    events += chat.decide(held, "decline")
+    assert "did not open" in said(events) and not of(events, "card")
+    assert MARK not in json.dumps(events)
 
 
 def test_a_run_with_shared_assumptions_is_proposed_after_the_yes(
