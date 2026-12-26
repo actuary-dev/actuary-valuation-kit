@@ -200,3 +200,4 @@ tests/validation/test_stress_capital.py::test_capital_of_each_policy_and_of_the_
 tests/extend/test_run_types.py::test_only_the_listed_results_move_in_every_run
 tests/extend/test_run_types.py::test_a_movement_is_explained_on_the_added_basis_too
 tests/extend/test_rider_and_loan_starts.py::test_a_changed_benefit_is_proven
+tests/extend/test_own_columns.py::test_a_waiting_period_is_built_checked_and_proven
