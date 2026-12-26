@@ -41,7 +41,7 @@ from avk.model.lang import Product
 from avk.model.manifest import Manifest
 from avk.model.native import LaneRows
 
-EMITTER = "avk-emitter-4"
+EMITTER = "avk-emitter-5"
 DEVICES = ("cpu",)
 DRIVERS = ("lanes", "reference")
 _LOADED: dict[str, Callable[..., None]] = {}
