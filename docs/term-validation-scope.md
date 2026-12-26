@@ -95,7 +95,7 @@ The three riders follow the same rules, with these additions:
 - Morbidity: `clip((rate + add) x mult, 0, 1) x (1 + MAD)` must lie in [0, 1].
 - Lapses start in policy month 2.
 - `Reinsurance Retention Limit proportion`, the ceded share of the cover above the retention,
-  must lie in [0, 1]. Credit life has the same rule. `Int rate to calculate PV of WOP` must
+  must lie in [0, 1]. Term and credit life have the same rule. `Int rate to calculate PV of WOP` must
   be above -1.
 - Incidence starts in policy month 1, with the premiums; there is no claim before issue, and no
   unearned premium. The present value of the future amounts is still held.

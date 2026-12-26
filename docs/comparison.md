@@ -40,7 +40,7 @@ Found a mistake, or a page that changed?
 
 **Where AVK may suit you:** you want a result before you write a model, an approval step before each
 run, or a workbook a reviewer can follow. [What was checked](validation-report.md) lists each second
-calculation and each open fault.
+calculation and each fault found.
 
 ## Commercial systems
 

@@ -38,7 +38,15 @@ from avk.products.term.output_columns import (
     PRESENT_VALUES,
 )
 from avk.products.term.preparation import TermModelPointAdapter
-from avk.products.term.validation import UNREAD, TermPolicyValidator, decrement_domain, runoff
+from avk.products.term.validation import (
+    CEDED_SHARE,
+    UNREAD,
+    TermPolicyValidator,
+    ceded_share,
+    decrement_domain,
+    parameter_issues,
+    runoff,
+)
 
 SCENARIOS = (
     *MARKET_SCENARIOS,
@@ -46,9 +54,8 @@ SCENARIOS = (
         "ifrs_current",
         "ifrs17_interest_rates",
         "if17_Current_ROI",
-        "fiscal_lag",
-        months=13,
-        fiscal_start_month="fiscal_start_month",
+        "lag",
+        months=1,
     ),
     ScenarioVariable(
         "ifrs_locked_in",
@@ -144,7 +151,10 @@ class TermFactory(DefinedProductFactory):
         parameters: Mapping[str, float | npt.NDArray[np.float64]],
         months: int,
     ) -> list[Issue]:
-        return decrement_domain(
+        issues = parameter_issues(
+            self.code, contexts, {CEDED_SHARE: (ceded_share, "a share between 0 and 1")}
+        )
+        return issues + decrement_domain(
             self.code, self.definition_class, contexts, points, parameters, months
         )
 

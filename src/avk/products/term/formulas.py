@@ -268,7 +268,6 @@ class Term(
     use_male = param("Use Male Mortality for Female")
     setback = param("Setback in years")
     reserving_method = param("Reserving Method")
-    retention_proportion = param("Reinsurance Retention Limit proportion")
     operational_premium = param("Operational Risk Charge - Earned Premium")
     operational_provision = param("Operational risk charge - Technical provisions")
     cost_capital = param("Cost of Capital Charge")

@@ -304,7 +304,8 @@ def _reserving(
     v["gross_reserve"] = held(v["net_outgo"])
     # The month's cession covers what the retention and last month's reserve do not.
     kept = tables.parameter("Reinsurance Retention Limit abs")
-    ceded = [0.0, *(max(p.cover - kept - x, 0.0) for x in v["gross_reserve"][:-1])]
+    share = tables.parameter("Reinsurance Retention Limit proportion")
+    ceded = [0.0, *(share * max(p.cover - kept - x, 0.0) for x in v["gross_reserve"][:-1])]
     _cession(p, tables, v, ceded, shocks)
     v["net_reserve"] = held(
         [

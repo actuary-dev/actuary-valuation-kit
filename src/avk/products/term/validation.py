@@ -493,7 +493,6 @@ UNREAD = {
     "Use Male Mortality for Female": 0.0,
     "Setback in years": 0.0,
     "Reserving Method": 1.0,
-    CEDED_SHARE: 1.0,
     "Operational Risk Charge - Earned Premium": 0.0,
     "Operational risk charge - Technical provisions": 0.0,
     "Cost of Capital Charge": 0.0,

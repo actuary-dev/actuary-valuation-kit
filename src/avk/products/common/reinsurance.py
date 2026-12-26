@@ -22,15 +22,20 @@ class SurplusReinsurance(Component):
         "net_cashflows",
     )
     retention = param("Reinsurance Retention Limit abs")
+    retention_proportion = param("Reinsurance Retention Limit proportion")
 
     def reins_sum_assured(self, t):
-        """Sum assured less the retention and last month's gross reserve, never negative."""
-        return max(
-            self.sum_assured(t)
-            - self.retention
-            - prev(at_basis("reserving", self.ceding_reserve_pp), 0.0),
-            0.0,
-        ) * (t > 0)
+        """The ceded share of the sum assured above the retention and last month's gross reserve."""
+        return (
+            max(
+                self.sum_assured(t)
+                - self.retention
+                - prev(at_basis("reserving", self.ceding_reserve_pp), 0.0),
+                0.0,
+            )
+            * self.retention_proportion
+            * (t > 0)
+        )
 
     def reins_premiums(self, t):
         """Premium to the reinsurer on the opening lives."""
