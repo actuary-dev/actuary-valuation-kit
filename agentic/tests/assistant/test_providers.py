@@ -215,7 +215,8 @@ def test_a_choice_is_kept_and_its_key_is_not_in_the_settings(
     assert SECRET not in (tmp_path / "providers.json").read_text(encoding="utf-8")
     assert SECRET not in json.dumps(asyncio.run(providers.listing()))
     providers.forget("groq")
-    assert providers.connection() is None and make().keys.get("groq") is None
+    assert providers.connection() is None
+    assert SECRET not in (tmp_path / "k.json").read_text(encoding="utf-8")
 
 
 def test_a_key_does_not_follow_to_another_address(make: Callable[..., Providers]) -> None:
@@ -226,6 +227,79 @@ def test_a_key_does_not_follow_to_another_address(make: Callable[..., Providers]
     providers.save("openai", "m", "https://elsewhere.example.com/v1", "another-key")
     held = providers.connection()
     assert held is not None and held.key == "another-key"
+
+
+def test_a_key_of_an_earlier_version_goes_on_to_the_provider_only(
+    make: Callable[..., Providers], tmp_path: Path
+) -> None:
+    providers = make()
+    providers.save("openai", "m", None, SECRET)
+    providers.keys = FileKeys(tmp_path / "old.json")
+    providers.keys.set("openai", SECRET)  # as it was kept before: without an address
+    held = providers.connection()
+    assert held is not None and held.key == SECRET
+    assert providers.keys.get("openai") is None and providers.missing_key() == ""
+
+    settings = json.loads((tmp_path / "providers.json").read_text(encoding="utf-8"))
+    settings["providers"]["openai"]["base_url"] = "https://gateway.example.com/v1"
+    (tmp_path / "providers.json").write_text(json.dumps(settings), encoding="utf-8")
+    providers.keys.set("openai", SECRET)
+    assert providers.connection() is None
+    assert "needs its key" in providers.missing_key()
+    assert "gateway.example.com" in providers.missing_key()
+    providers.save("openai", "m", None, SECRET)
+    held = providers.connection()
+    assert held is not None and held.key == SECRET and providers.missing_key() == ""
+
+
+def test_an_address_without_a_key_does_not_get_the_one_of_an_earlier_version(
+    make: Callable[..., Providers],
+) -> None:
+    providers = make()
+    providers.save("custom", "m", "https://gateway.example.com/v1")
+    assert providers.connection() is not None
+    providers.keys.set("custom", SECRET)
+    assert providers.connection() is None and "needs its key" in providers.missing_key()
+    providers.save("custom", "m", None, SECRET)
+    held = providers.connection()
+    assert held is not None and held.key == SECRET
+
+
+def test_two_folders_of_settings_do_not_share_a_key(tmp_path: Path) -> None:
+    keys = FileKeys(tmp_path / "k.json")
+    one, two = (Providers(tmp_path / name, keys=keys, environment={}) for name in ("one", "two"))
+    one.save("openai", "m", None, SECRET)
+    with pytest.raises(ProviderError, match="Paste a key"):
+        two.save("openai", "m")
+    two.save("openai", "m", None, "another-key")
+    two.forget("openai")
+    held = one.connection()
+    assert held is not None and held.key == SECRET
+
+
+@pytest.mark.parametrize(
+    ("address", "endpoint", "sent"),
+    [
+        ("https://mine.openai.azure.com/openai/v1", "", True),
+        ("https://gateway.example.com/v1", "https://gateway.example.com/", True),
+        ("https://gateway.example.com/v1", "", False),
+        ("https://openai.azure.com.example.com/v1", "", False),
+    ],
+)
+def test_the_azure_key_of_the_environment(
+    address: str, endpoint: str, sent: bool, make: Callable[..., Providers]
+) -> None:
+    providers = make(
+        environment={"AZURE_OPENAI_API_KEY": SECRET, "AZURE_OPENAI_ENDPOINT": endpoint}
+    )
+    if sent:
+        providers.save("azure", "m", address)
+        held = providers.connection()
+        assert held is not None and held.key == SECRET
+        return
+    with pytest.raises(ProviderError, match="AZURE_OPENAI_ENDPOINT"):
+        providers.save("azure", "m", address)
+    assert providers.connection() is None
 
 
 def test_addresses() -> None:

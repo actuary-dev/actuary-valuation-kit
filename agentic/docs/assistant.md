@@ -273,6 +273,12 @@ A model without tool calls also works: it is asked to answer in JSON.
 An API key is kept in the key store of the operating system. If there is none, it is kept in a
 file that only you can read. The assistant never sends it back to the browser. A key is sent only
 to the address it was saved for, and that address must use HTTPS unless it is on this computer.
+Each folder of settings has its own keys, so a folder from somebody else asks for a key.
+
+A key in `AZURE_OPENAI_API_KEY` goes only to Azure's own addresses. If your organisation reaches Azure
+through another address, set `AZURE_OPENAI_ENDPOINT` to it, or paste the key on the AI settings page.
+A key saved by an earlier version goes on to work for the provider's own address. For any other
+address the chat asks for it once more.
 
 ### Claude models
 

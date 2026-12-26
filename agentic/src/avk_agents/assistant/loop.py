@@ -305,6 +305,8 @@ class Assistant:
     async def _answer(self, thread: Json, text: str, context: Context, emit: Emit) -> None:
         connection = self.providers.connection()
         if connection is None:
+            if len(thread["messages"]) < 3 and (lacks := self.providers.missing_key()):
+                await emit("text", {"delta": f"{lacks}\n\n"})
             await self._offline(thread, text, context, emit)
             return
         page = ", ".join(f"{key}: {value}" for key, value in asdict(context).items() if value)

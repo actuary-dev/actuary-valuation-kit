@@ -80,7 +80,7 @@ def test_a_number_in_a_run_label_is_not_a_result(studio: FakeStudio, tmp_path: P
 
 @still_open("The name of a tool that does not exist is shown as the model wrote it.")
 def test_a_made_up_tool_name_is_not_shown(studio: FakeStudio, tmp_path: Path) -> None:
-    calls = [(f"The liability is {FIGURE}", {})]
+    calls: list[tuple[str, Json]] = [(f"The liability is {FIGURE}", {})]
     talk, _ = live(studio, tmp_path, [("", calls), "Done."])
     assert FIGURE not in json.dumps(of(talk.say("How did we do?"), "tool"))
 
@@ -111,7 +111,6 @@ def test_words_and_old_proposals_start_nothing(studio: FakeStudio, tmp_path: Pat
 # A key goes only to the address it was saved for -------------------------------------------------
 
 
-@still_open("Every folder of settings shares one key per provider, whatever address it names.")
 def test_settings_from_elsewhere_do_not_get_a_saved_key(tmp_path: Path) -> None:
     keys, asked = FileKeys(tmp_path / "keys.json"), []
 
@@ -133,7 +132,6 @@ def test_settings_from_elsewhere_do_not_get_a_saved_key(tmp_path: Path) -> None:
     assert not any(host == "elsewhere.example" and KEY in given for host, given in asked)
 
 
-@still_open("The Azure key of the environment goes to any address that is typed.")
 def test_the_azure_key_goes_to_azure_only(tmp_path: Path) -> None:
     held = Providers(
         tmp_path,
