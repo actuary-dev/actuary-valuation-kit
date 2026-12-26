@@ -1037,7 +1037,7 @@ numerator, where one does (compare those, not the ratio alone).
 | Premiums (reserving) | `CASHFLOWS_PREMIUMS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | TermCashflows | name: an amount arising in the month |
 | Reinsurance premiums (reserving) | `CASHFLOWS_REINS_PREMIUMS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | SurplusReinsurance | name: an amount arising in the month |
 | Reinsurance recoveries (reserving) | `CASHFLOWS_REINS_RECOVERIES_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | SurplusReinsurance | name: an amount arising in the month |
-| Reinsured sum assured (reserving) | `CASHFLOWS_REINS_SUM_ASSURED_RESERVING` | aggregate, policy-month | closing stock | $ | never negative | reserving | all | SurplusReinsurance | name: a reserve, capital or sum-at-risk stock |
+| Reinsured sum assured (reserving) | `CASHFLOWS_REINS_SUM_ASSURED_RESERVING` | aggregate, policy-month | closing stock | $ | as computed | reserving | all | SurplusReinsurance | name: a reserve, capital or sum-at-risk stock |
 | Renewal expenses (reserving) | `CASHFLOWS_RENEWAL_EXPENSES_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | TermCashflows | name: an amount arising in the month |
 | Surrender benefits (reserving) | `CASHFLOWS_SURRENDER_BENEFITS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | TermCashflows | name: an amount arising in the month |
 | Deaths (best estimate) | `DECREMENTS_DEATHS_BE` | aggregate, policy-month | flow | lives | never negative | be | all | LivesAndExits | name: an amount arising in the month |
@@ -1073,7 +1073,7 @@ numerator, where one does (compare those, not the ratio alone).
 | Profit transfer (best estimate) | `CASHFLOWS_PROFIT_TRANSFER_BE` | aggregate, policy-month | flow | $ | as computed | be | all | ProfitSignature | name: an amount arising in the month |
 | Reinsurance premiums (best estimate) | `CASHFLOWS_REINS_PREMIUMS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | SurplusReinsurance | name: an amount arising in the month |
 | Reinsurance recoveries (best estimate) | `CASHFLOWS_REINS_RECOVERIES_BE` | aggregate, policy-month | flow | $ | as computed | be | all | SurplusReinsurance | name: an amount arising in the month |
-| Reinsured sum assured (best estimate) | `CASHFLOWS_REINS_SUM_ASSURED_BE` | aggregate, policy-month | closing stock | $ | never negative | be | all | SurplusReinsurance | name: a reserve, capital or sum-at-risk stock |
+| Reinsured sum assured (best estimate) | `CASHFLOWS_REINS_SUM_ASSURED_BE` | aggregate, policy-month | closing stock | $ | as computed | be | all | SurplusReinsurance | name: a reserve, capital or sum-at-risk stock |
 | Required solvency capital (best estimate) | `CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE` | aggregate, policy-month | closing stock | $ | never negative | be | all | SolvencyCapital | name: a reserve, capital or sum-at-risk stock |
 | Tax (best estimate) | `CASHFLOWS_TAX_BE` | aggregate, policy-month | flow | $ | as computed | be | all | ProfitSignature | name: an amount arising in the month |
 | Best estimate liability | `MCEV_BEL_BE` | aggregate, policy-month | present value | $ | as computed | be | all | MarketConsistentValue | structure: next month's prospective value |
