@@ -235,3 +235,23 @@ def test_a_new_product_brings_a_book_of_its_own(
     (book / "policies.csv").write_text("changed by the person")
     assert engine.write_book(folder, tmp_path / "books").name == "my-term-2"
     assert SOURCE.startswith("src/")
+
+
+def test_the_chat_lists_the_columns_that_a_product_needs(tmp_path: Path) -> None:
+    waiting = engine.PolicyColumn("Waiting Months", "months", "Months without cover.", default=0)
+    folder = engine.new_package(tmp_path, "waiting-term", "TERM", columns=[waiting])
+    engine.enable(engine.read_package(folder))
+    ask = ("policy_columns", {"product": "waiting term"})
+    with opened(tmp_path, Chat(ask, "Those are the columns."), None) as client:
+        events = App(client).say("Which columns does my waiting term product need?")
+    (table,) = [c["data"] for c in of(events, "card") if "policy columns" in c["title"]]
+    rows = {row["column"]: row for row in table["rows"]}
+    assert rows["Waiting Months"] == {
+        "column": "Waiting Months",
+        "needed": "No",
+        "meaning": "Months without cover.",
+        "allowed": "Months. It holds a whole number of 0 or more. Where it is missing, 0 is used.",
+        "added": "Added by this product",
+    }
+    assert (rows["Sum Assured"]["needed"], rows["Sum Assured"]["allowed"]) == ("Yes", "Money")
+    assert not rows["Sum Assured"]["added"]

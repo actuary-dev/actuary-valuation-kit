@@ -21,6 +21,8 @@ export interface PolicyField {
   required?: boolean;
   note: string;
   values: Record<string, string>;
+  /** Declared by the product itself, beside the columns of the product it was made from. */
+  own?: boolean;
 }
 /** A further table of the same book, such as the funds each policy holds. */
 export interface Part { table: string; label: string; meaning: string; required: boolean; fields: PolicyField[] }
@@ -53,7 +55,7 @@ export interface Mapping {
   unused: string[];
   reader: SourceOptions;
 }
-export interface Finding { severity: string; message: string; remedy?: string }
+export interface Finding { severity: string; message: string; remedy?: string; action?: string }
 interface Source { rows: number; blank_rows: number; columns: string[]; findings: Finding[]; samples?: Record<string, string[]> }
 export interface Control { name: string; expected: number; tolerance?: number; table?: string }
 export interface Check { valuation_date: string; controls: Control[] }

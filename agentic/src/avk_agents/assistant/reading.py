@@ -34,6 +34,27 @@ def listed(items: list[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
+KINDS = {
+    "amount": "Money",
+    "rate": "Fraction or percent",
+    "years": "Years",
+    "months": "Months",
+    "count": "Whole number",
+    "quantity": "Number",
+    "date": "Date",
+}
+
+
+def _allowed(field: Json) -> str:
+    """The values or the unit of a policy column, and what its note adds."""
+    values = [
+        str(told) if str(key) == str(told) else f"{key} ({told})"
+        for key, told in field["values"].items()
+    ]
+    first = ", ".join(values) or KINDS.get(field["kind"], "Text")
+    return f"{first}. {field['note']}" if field["note"] else first
+
+
 def _plain(words: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", words.lower()).strip()
 
@@ -286,6 +307,40 @@ class Reader:
         )
         columns = (("name", "Input table", "text"), ("about", "Holds", "text"))
         return Result(say, [cards.table(f"{info['label']}: input tables", columns, rows)])
+
+    async def policy_columns(self, args: ProductArgs, context: Context) -> Result:
+        """What the import asks for, so the answer is the same as on the Import policies page."""
+        info = await self._open_product(args.product, context)
+        known = await self.studio.get("/api/import/products")
+        found = next((p for p in known["products"] if p["product"] == info["code"]), None)
+        if found is None:
+            raise NotFound(f"The policy columns of {info['label']} cannot be listed.")
+        rows = [
+            {
+                "column": field["name"],
+                "needed": "Yes" if field["required"] else "No",
+                "meaning": field["meaning"],
+                "allowed": _allowed(field),
+                "added": "Added by this product" if field["own"] else "",
+            }
+            for field in found["fields"]
+        ]
+        needed = sum(row["needed"] == "Yes" for row in rows)
+        own = [str(row["column"]) for row in rows if row["added"]]
+        said = f"The policy file of {info['label']} has {len(rows)} columns. {needed} are needed."
+        if own:
+            said += f" This product adds {listed(own)}."
+        if found["parts"]:
+            said += f" It also reads {listed([part['label'].lower() for part in found['parts']])}."
+        said += " Import policies matches your own column names to these."
+        columns = [
+            ("column", "Column", "text"),
+            ("needed", "Needed", "text"),
+            ("meaning", "Meaning", "text"),
+            ("allowed", "Unit or values", "text"),
+        ]
+        columns += [("added", "From", "text")] if own else []
+        return Result(said, [cards.table(f"{info['label']}: policy columns", columns, rows)])
 
     async def explain_parameters(self, args: ParameterArgs, context: Context) -> Result:
         info = await self._open_product(args.product, context)

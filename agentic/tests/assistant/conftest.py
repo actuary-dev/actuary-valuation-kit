@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import tempfile
 from collections.abc import Iterator
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import pytest
+from avk import api
 from avk.ui.studio import movers
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -162,6 +164,9 @@ class FakeStudio(Studio):
                     }
                 ]
             }
+        if path == "/api/import/products":
+            fields = asdict(api.import_fields("TERM"))["fields"]
+            return {"products": [{"product": "TERM", "fields": fields, "parts": []}]}
         if path == "/api/runs":
             newest = sorted(self.held.values(), key=lambda run: str(run["run"]["id"]), reverse=True)
             return {"runs": [run["run"] for run in newest]}

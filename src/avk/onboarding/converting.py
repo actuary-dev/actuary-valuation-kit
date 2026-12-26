@@ -133,6 +133,8 @@ def _reason(mask: pl.Series, message: str) -> pl.Series:
 
 
 def _domain(product: str, field: PolicyField, value: pl.Series) -> pl.Series:
+    if field.own:  # the check of the book says what the product allows
+        return pl.repeat(False, len(value), dtype=pl.Boolean, eager=True)
     positive = field.name in (
         "Policy Term (Years)",
         "Deferral Period (Years)",
@@ -273,7 +275,7 @@ def convert(
         name = f.name
         m = mapping.fields[name]
         if name not in raw:
-            if f.nullable:
+            if f.nullable and not f.own:  # a declared column that is absent stays out
                 values[name] = pl.repeat(None, size, dtype=pl.Date, eager=True).rename(name)
             continue
         cells = text[name]

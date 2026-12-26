@@ -88,8 +88,11 @@ def _engine(job: dict[str, Any]) -> Work:
 
     from avk import api
     from avk.conformance.checks import check_product
+    from avk.extend.column_file import refuse_taken
+    from avk.extend.own_columns import WithOwnColumns
     from avk.extend.packages import on_trial, read_package
     from avk.extend.units import unit_faults
+    from avk.model.ir import Field, walk
     from avk.products.registry import ProductRegistry
     from avk.runs.compile import product_ir
     from avk.runtime.errors import AvkError
@@ -123,6 +126,24 @@ def _engine(job: dict[str, Any]) -> Work:
             told = f"Its own formulas: {', '.join(own) if own else 'none'}."
             checks.append(check(stage, PASSED, told))
 
+            columns = factory.own_columns if isinstance(factory, WithOwnColumns) else ()
+            if columns:
+                stage = "Its own policy columns are read"
+                refuse_taken(columns, package.base)
+                read = {
+                    node.name
+                    for quantity in after.quantities
+                    for node in walk(quantity.expr)
+                    if isinstance(node, Field)
+                }
+                idle = [column.name for column in columns if column.field not in read]
+                told = f"The policy file needs {', '.join(column.name for column in columns)}."
+                status = PASSED
+                if idle:
+                    told = f"No formula reads {', '.join(idle)} yet."
+                    status = FAILED if job["compare"] else NOT_CHECKED
+                checks.append(check(stage, status, told))
+
             stage = "Amounts and rates are not mixed"
             if any(True for _ in unit_faults(before, before, _place(before))):
                 told = f"{package.base} reads fields whose units are not known to this check."
@@ -130,7 +151,12 @@ def _engine(job: dict[str, Any]) -> Work:
             else:
                 faults = [
                     f"{quantity.source}: {quantity.label}: {told}"
-                    for quantity, told in unit_faults(after, before, package.module)
+                    for quantity, told in unit_faults(
+                        after,
+                        before,
+                        package.module,
+                        {c.field: int(c.type == "amount") for c in columns if c.type != "number"},
+                    )
                 ]
                 told = " ".join(faults[:5]) or "Every amount is added to an amount."
                 checks.append(check(stage, FAILED if faults else PASSED, told))

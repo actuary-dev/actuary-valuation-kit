@@ -44,6 +44,67 @@ defines `calculate(policies, tables, run)` and returns rows with `Policy`, `Colu
 `Value`. Every new result needs both kinds of figure, or `test` does not pass. At least one
 result that moved against the starting product needs a second figure too.
 
+## A policy column of your own
+
+A waiting period or a second life needs a fact that the policy file of the starting product does
+not have. Describe each new column in a file, for example `columns.toml`:
+
+```toml
+[[column]]
+name = "Waiting Months"
+type = "months"
+description = "Months from the policy start in which a death is not paid."
+maximum = 60
+default = 0
+
+[[column]]
+name = "Second Life Gender"
+type = "choice"
+description = "The gender of the second life."
+values = { 1 = "Male", 2 = "Female" }
+```
+
+```sh
+uv run avk extend new my-term --from TERM --columns columns.toml
+```
+
+| Setting | Meaning |
+|---|---|
+| `name` | Words that start with a capital. `Waiting Months` is `self.policy.Waiting_Months` in a formula |
+| `type` | `amount` (money), `number`, `whole number`, `fraction` (0.25 is 25%), `years`, `months` or `choice` |
+| `description` | One sentence for the person who fills it in |
+| `values` | For a choice: each number and what it means |
+| `minimum`, `maximum` | The allowed range. It starts at 0 unless you say otherwise, except for a `number`. A `fraction` ends at 1 |
+| `default` | Used where a policy has no value. Without it, every policy must have one |
+
+`new` writes the columns into `factory.py` and the example book. Then use one in `formulas.py`:
+
+```python
+    @override
+    def death_benefits(self, t):
+        """The sum assured on each death after the waiting period."""
+        return (
+            self.policy.Sum_Assured
+            * self.deaths(t)
+            * (t > 0)
+            * (self.policy_month(t) > self.policy.Waiting_Months)
+        )
+```
+
+Follow the benefit through the starting product: reinsurance, claim expenses, capital and the
+IFRS 17 coverage units may use the sum assured too.
+
+- **A run checks every row first.** It refuses a missing column, a blank without a default, a value
+  that is not a number and a value outside the range. The message names the column, the rows and
+  what is allowed. When a default is used, the run says so and counts the policies.
+- **Import policies asks for the column**, and suggests the number for a word such as `Female`.
+- **The Product page and the chat list it.** Ask "Which columns does my product need?"
+- `avk extend test` does not pass while no formula reads the column.
+
+There are no date or free-text columns. Use months, years or a choice. To add a column to a product
+that you have already, write it in `own_columns` in `factory.py` and in `FIELDS` in `formulas.py`,
+as `new` does.
+
 ## A reserving basis without writing formulas
 
 Describe the basis in a small file and pass it to `new`:
@@ -207,7 +268,8 @@ other people before you enable it.
 - The IFRS 17 files show an added basis beside the reserve held. A stress capital run writes capital
   only, so it shows no reserve on any basis.
 - A new product keeps the limits of the product it was made from: a run that the starting product
-  refuses is refused for the new one too. Its policies are imported with the same columns.
+  refuses is refused for the new one too. Its policies are imported with the same columns
+  and those that it [adds](#a-policy-column-of-your-own).
 - A product made from a rider keeps the `Rider Option` of that rider in its policy file.
 - A roll-forward needs opening balances. Give them the code of the new product, not the code of the
   product it was made from.

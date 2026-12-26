@@ -37,6 +37,7 @@ def spec(**changed: Any) -> Spec:
             {"column": "CASHFLOWS_COVER_IN_FORCE_BE", "meaning": "Cover in force", "new": True}
         ],
         "basis": "",
+        "columns": [],
     }
     return Spec.model_validate(held | changed)
 

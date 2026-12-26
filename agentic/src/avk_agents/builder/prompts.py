@@ -45,7 +45,12 @@ Rules:
    CASHFLOWS_BE_DEATH_BENEFITS_BE. For PARTICIPATING the reserve is CASHFLOWS_RESERVE_PP_RESERVING
    and the benefits are CASHFLOWS_DEATH_OUTGO_BE, CASHFLOWS_SURRENDER_OUTGO_BE and
    CASHFLOWS_MATURITY_OUTGO_BE.
-5. An added reserving basis (TERM and NONPAR_SAVINGS only) goes in `basis` as TOML, else leave it
+5. When the product needs a fact about a policy that the starting product has no field for, such
+   as a waiting period or the age of a second life, declare a column in `columns`; never give
+   another meaning to an existing field. Use a default only when the person's words say what
+   holds for a policy without the value. The formulas read "Waiting Months" as
+   Waiting_Months. There are no date or free-text columns: use months, years or a choice.
+6. An added reserving basis (TERM and NONPAR_SAVINGS only) goes in `basis` as TOML, else leave it
    empty:
    name, key (2 to 12 small letters), method ("net premium" or "gross premium"),
    floor ("zero", "surrender value", "none"), held (true makes it the reserve held);
@@ -70,7 +75,9 @@ How formulas are written:
 - `self.other(t)` reads another column. `prev(self.x, start)` is last month's value and
   `nxt(self.x, 0.0)` next month's. `if_(condition, a, b)` chooses. `min`, `max` and arithmetic
   are allowed. `at_basis("be", self.x)(t)` reads a column on another basis.
-- `self.policy.FIELD` reads a policy field that the starting product already declares.
+- `self.policy.FIELD` reads a policy field that the starting product already declares, or a new
+  column of the specification: "Waiting Months" is self.policy.Waiting_Months. FIELDS and
+  `own_columns` in the package declare the new columns already; keep them as they are.
 - `param("name")` binds a product parameter; a new one gets its value in the factory through
   `parameter_defaults`. A table's integer axis is indexed only by the column named in its axis.
 - New columns go in a `Component` whose `REQUIRES` lists the columns it reads and does not own.
@@ -84,7 +91,8 @@ How formulas are written:
   and pyproject as they are.
 - New results are entries (NAME, column, basis) added in the factory's `output_schema`; basis is
   "be", "reserving", or None for a column that is the same on both.
-- example/policies.csv holds four to six invented policies with the same columns, and the same
+- example/policies.csv holds four to six invented policies with the same columns, each new column
+  filled with values that show what it does, and the same
   Product Code where there is one: one simple
   policy called HAND whose figures can be worked out by hand, and others that reach each limit
   (monthly premiums, limited premium payment, a policy that starts after the valuation date if the
@@ -138,6 +146,33 @@ def spec_request(brief: str, notes: list[str], before: str) -> str:
     return "\n\n".join(parts)
 
 
+def columns_of(spec: Spec) -> tuple[engine.PolicyColumn, ...]:
+    """The specification's new policy columns as the package declares them."""
+    return tuple(
+        engine.PolicyColumn(
+            column.name,
+            column.type,
+            column.description,
+            {item.value: item.meaning for item in column.values},
+            column.minimum,
+            column.maximum,
+            column.default,
+        )
+        for column in spec.columns
+    )
+
+
+def column_text(column: engine.PolicyColumn) -> str:
+    unit = f" Unit: {column.unit}." if column.unit else ""
+    usual = "Every policy needs it."
+    if column.default is not None:
+        usual = f"Where it is missing, {column.default:g} is used."
+    return (
+        f"- {column.name} (self.policy.{column.field}): {column.description.strip()} "
+        f"It holds {column.allowed}.{unit} {usual}"
+    )
+
+
 def spec_text(spec: Spec) -> str:
     """The specification as both authors and the report see it."""
     lines = [f"# {spec.name}", "", f"Made from: {BASES[spec.base]}.", "", spec.text.strip(), ""]
@@ -145,6 +180,9 @@ def spec_text(spec: Spec) -> str:
         lines += ["## Decided without asking", ""] + [f"- {a}" for a in spec.assumptions] + [""]
     lines += ["## Results", ""]
     lines += [f"- {r.column}{' (new)' if r.new else ''}: {r.meaning}" for r in spec.results]
+    if spec.columns:
+        lines += ["", "## New policy columns", ""]
+        lines += [column_text(column) for column in columns_of(spec)]
     if spec.basis.strip():
         lines += ["", "## Added reserving basis", "", "```toml", spec.basis.strip(), "```"]
     return "\n".join(lines) + "\n"

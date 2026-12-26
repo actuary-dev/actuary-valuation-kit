@@ -5,6 +5,7 @@ from avk.onboarding.contracts import (
     PolicyContract,
     _registry,
     described,
+    own_fields,
     policy_contract,
     product_field,
 )
@@ -84,8 +85,9 @@ def table_contract(product: str, table: str) -> PolicyContract:
         raise ConfigError(f"{product} has no table {table}. Choose from {', '.join(tables)}.")
     described_in, columns = _BOOKS[made_from(product)][table]
     known = {**described(*described_in), "Product Code": product_field(product)}
-    fields = tuple(known[name] for name in columns)
     factory = _registry().for_code(product)
+    own = own_fields(factory) if table == factory.policy_table else ()
+    fields = tuple(known[name] for name in columns) + own
     premiums = tuple(f.name for f in fields if f.units == YEARLY)
     return PolicyContract(
         product,

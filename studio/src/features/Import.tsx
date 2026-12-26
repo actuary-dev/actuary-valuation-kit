@@ -51,12 +51,19 @@ function Problem({ error }: { error: unknown }) {
   return error ? <div role="alert"><Notice tone="error">{errorText(error)}</Notice></div> : null;
 }
 
+/** A message of the program without its marks: the product code, quoted columns and policy numbers. */
+export function told({ severity, message, remedy, action }: Finding) {
+  const text = message.replace(/^[A-Z][A-Z_]+: /, "").replace(/, policies [^;]*$/, "").replace(/missing column '([^']+)'/, "Your file has no $1")
+    .replace(/column '([^']+)'/g, "$1").replace(/\b(\d+) (blank )?row\(s\)/g, (_, count: string, blank = "") => `${count} ${blank}${count === "1" ? "row" : "rows"}`);
+  return [text.charAt(0).toUpperCase() + text.slice(1).replace(/([^.!?])$/, "$1."), remedy ?? (severity === "error" ? action : "")].filter(Boolean).join(" ");
+}
+
 function Findings({ items }: { items: Finding[] }) {
   return items.length > 0 && (
     <ul className="space-y-2">
       {items.map((item, i) => <li key={i}>
         <Notice tone={item.severity === "blocker" || item.severity === "error" ? "error" : item.severity === "info" ? "info" : "warn"}>
-          {item.message} {item.remedy}
+          {told(item)}
         </Notice>
       </li>)}
     </ul>
