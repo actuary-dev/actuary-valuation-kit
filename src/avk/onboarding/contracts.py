@@ -191,7 +191,7 @@ def product_field(product: str, *labels: str) -> PolicyField:
         "Product Code",
         "label",
         True,
-        "The product must agree with the chosen factory.",
+        "The product, which must be the one you chose.",
         ("product", "prodcode"),
         values=dict.fromkeys((product, *labels), product),
     )

@@ -19,7 +19,7 @@ afterEach(() => {
 it("the product page shows the columns that the product adds", () => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   const usual = { name: "Sum Assured", meaning: "The cover.", kind: "amount", required: true, note: "", values: {}, own: false };
-  const added = { name: "Second Life Gender", meaning: "The gender of the second life.", kind: "code", required: false, note: "Where it is missing, 1 is used.", values: { 1: "Male", 2: "Female" }, own: true };
+  const added = { name: "Second Life Gender", meaning: "The gender of the second life.", kind: "code", required: false, note: "Where it is missing, 1 is used.", values: { 1: "Male", 2: "Female", Female: "Female" }, own: true };
   client.setQueryData(["import-products"], { products: [{ product: "TWO_LIVES", label: "Two lives", fields: [usual, added] }], unavailable: [] });
   const host = document.createElement("div");
   root = createRoot(host);

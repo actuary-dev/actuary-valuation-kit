@@ -55,7 +55,7 @@ export interface Mapping {
   unused: string[];
   reader: SourceOptions;
 }
-export interface Finding { severity: string; message: string; remedy?: string }
+export interface Finding { severity: string; message: string; remedy?: string; action?: string }
 interface Source { rows: number; blank_rows: number; columns: string[]; findings: Finding[]; samples?: Record<string, string[]> }
 export interface Control { name: string; expected: number; tolerance?: number; table?: string }
 export interface Check { valuation_date: string; controls: Control[] }

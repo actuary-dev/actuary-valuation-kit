@@ -149,8 +149,8 @@ const short = (value: string) => (/^-?\d+\.\d{7,}$|^-?\d+\.0$/.test(value) ? Str
 
 /** How the column was read, once that is settled. */
 function read(item: FieldMapping, field?: PolicyField): string {
-  const codes = Object.entries(item.codes).filter(([code, value]) => code !== String(value) || field?.values[code] !== undefined && field.values[code] !== code)
-    .map(([code, value]) => `${code}: ${field?.values[String(value)] ?? value}`);
+  const codes = Object.entries(item.codes).map(([code, value]) => [code, String(field?.values[String(value)] ?? value)])
+    .filter(([code, label]) => code !== label).map(([code, label]) => `${code}: ${label}`);
   return [...codes, ...Object.entries(item.exclude).map(([code, why]) => `${code}: left out, ${why}`), item.unit && readable(item.unit), item.scale && item.scale !== "1" && readable(item.scale)].filter(Boolean).join(" · ");
 }
 
@@ -207,6 +207,7 @@ function Row({ field, item, questions, picks, put, change, session, open }: {
           onChange={(event) => setTyping(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (typing.trim()) pick(FIXED + typing.trim()); } }} />
         <Button type="button" className="h-9" disabled={!typing.trim()} onClick={() => pick(FIXED + typing.trim())}>Set</Button>
       </div>}
+      {open && absent && typing === undefined && <p className="mt-1.5 type-caption font-normal whitespace-normal text-text-2">{needed ? "No column was matched. Choose the one that holds it, or give one value for every policy." : `If your file has none, choose “Not in my file”. ${field.note}`}</p>}
       {item.match === "likely" && !item.confirmed && <Chip tone="warn" className="mt-1.5" title={item.reason}>A guess: please check</Chip>}
     </td>
     <td className="max-w-40 align-top !whitespace-normal text-text-2">{item.source && !lost ? [...new Set((samples[item.source] ?? []).map(short))].join(", ") : absent ? "" : "The same for every policy"}</td>

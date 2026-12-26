@@ -229,6 +229,25 @@ def _fit(mapping: api.Mapping, source: api.SourceTable) -> bool:
     )
 
 
+def _again(saved: api.Mapping, fresh: api.Mapping) -> api.Mapping:
+    """The saved matching for this file. An input that had no column takes one that is new in the
+    file and has its name, so that last month's fixed value does not hide this month's figures."""
+    new = set(fresh.source_columns) - set(saved.source_columns)
+    fields = {}
+    for name, field in saved.fields.items():
+        found = fresh.fields[name]
+        named = field.source is None and found.source in new and found.match != "likely"
+        fields[name] = found if named else field
+    used = {field.source for field in fields.values()}
+    return saved.model_copy(
+        update={
+            "fields": fields,
+            "unused": tuple(c for c in fresh.source_columns if c not in used),
+            "reader": fresh.reader,
+        }
+    )
+
+
 def _samples(source: api.SourceTable, mapping: api.Mapping) -> dict[str, list[str]]:
     """The first three different values of each column. Policy numbers stay masked, and so does
     any unmatched column whose values are all different, since it can name a person."""
@@ -541,20 +560,10 @@ def router(store: Store) -> APIRouter:
                 if choice
                 else None
             )
+            mapping, questions = propose_table(source, body.product, table=table)
             if choice:
-                mapping = choice[1].model_copy(
-                    update={
-                        "reader": source.options,
-                        "unused": tuple(
-                            c
-                            for c in source.columns
-                            if c not in {f.source for f in choice[1].fields.values()}
-                        ),
-                    }
-                )
+                mapping = _again(choice[1], mapping)
                 questions = api.mapping_questions(source, mapping)
-            else:
-                mapping, questions = propose_table(source, body.product, table=table)
             if body.book:
                 join(body.book, str(table), session_id, body.product)
                 state["of"] = body.book

@@ -9,6 +9,7 @@ import { Card, Chip, Empty, Input, NumberInput, Notice, PageHeader, Segmented, S
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { cn, exact, fmtNumber } from "@/lib/format";
 import { basisLabel, columnLabel, componentLabel, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
+import { distinctValues } from "./ImportColumns";
 import { NeedRunFile } from "@/shell/Shell";
 
 const GROUPS: [string, RegExp][] = [
@@ -237,7 +238,7 @@ function FeatureTable({ name, fields }: { name: string; fields: ProductInfo["tab
 
 /** What a column holds, from the same list that Import policies asks for. */
 function holds(field: PolicyField) {
-  const values = Object.entries(field.values).map(([key, told]) => (key === String(told) ? key : `${key} (${told})`));
+  const values = distinctValues(field.values).map(([key, told]) => (key === told ? key : `${key} (${told})`));
   const kinds: Record<string, string> = { amount: "Money", rate: "Fraction or percent", years: "Years", months: "Months", count: "Whole number", quantity: "Number", date: "Date" };
   return [values.join(", ") || (kinds[field.kind] ?? "Text"), field.note].filter(Boolean).join(". ");
 }
@@ -250,7 +251,7 @@ export function PolicyColumns({ product }: { product: ProductInfo }) {
   if (!found) return <Notice tone="warn">The policy columns of this product cannot be listed.</Notice>;
   return (
     <Card title="Policy columns" subtitle="What each policy needs. Import policies matches the columns of your own file to these." padded={false}>
-      <div className="scroll-thin max-h-[65vh] overflow-auto">
+      <div className="scroll-thin max-h-[65vh] overflow-auto" tabIndex={0} role="region" aria-label="Policy columns">
         <table className="grid-table w-full">
           <thead>
             <tr>
@@ -290,7 +291,7 @@ function Outputs({ product }: { product: ProductInfo }) {
           <Input className="h-8 pl-8" placeholder="Find an output" aria-label="Find an output" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
       </div>
-      <div className="scroll-thin max-h-[65vh] overflow-auto">
+      <div className="scroll-thin max-h-[65vh] overflow-auto" tabIndex={0} role="region" aria-label="Output dictionary">
         <table className="grid-table w-full">
           <thead>
             <tr>
