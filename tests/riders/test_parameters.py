@@ -28,7 +28,7 @@ def findings(folder: Path, product: str, name: str, value: float) -> list:
     return []
 
 
-@pytest.mark.parametrize("product", ["CRITICAL_ILLNESS_RIDER", "CREDIT_LIFE"])
+@pytest.mark.parametrize("product", ["TERM", "CRITICAL_ILLNESS_RIDER", "CREDIT_LIFE"])
 @pytest.mark.parametrize("value, accepted", [(-0.5, False), (0.0, True), (1.0, True), (2.0, False)])
 def test_the_ceded_share_lies_between_nothing_and_everything(product, value, accepted, tmp_path):
     found = findings(tmp_path, product, SHARE, value)
