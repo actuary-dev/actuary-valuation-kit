@@ -265,6 +265,27 @@ def test_an_address_without_a_key_does_not_get_the_one_of_an_earlier_version(
     assert held is not None and held.key == SECRET
 
 
+def test_the_list_says_whether_a_key_is_saved_for_the_address_in_use(
+    make: Callable[..., Providers],
+) -> None:
+    providers = make()
+
+    def saved() -> tuple[bool, bool]:
+        rows = asyncio.run(providers.listing())
+        assert SECRET not in json.dumps(rows)
+        row = next(item for item in rows if item["id"] == "custom")
+        return row["configured"], row["key_saved"]
+
+    assert saved() == (False, False)
+    providers.save("custom", "m", "https://gateway.example.com/v1", SECRET)
+    assert saved() == (True, True)
+    providers.save("custom", "m", "https://other.example.com/v1")
+    assert saved() == (True, False)
+    providers.save("custom", "m", None, SECRET)
+    providers.forget("custom")
+    assert saved() == (False, False)
+
+
 def test_two_folders_of_settings_do_not_share_a_key(tmp_path: Path) -> None:
     keys = FileKeys(tmp_path / "k.json")
     one, two = (Providers(tmp_path / name, keys=keys, environment={}) for name in ("one", "two"))

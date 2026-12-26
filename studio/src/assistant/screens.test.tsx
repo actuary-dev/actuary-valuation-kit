@@ -151,6 +151,60 @@ it("a key is typed hidden, sent once and then forgotten by the page", async () =
   expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("test-key");
 });
 
+describe("a service at another address", () => {
+  const custom = { id: "custom", label: "Another address", kind: "openai_compatible", base_url: "", models: [], needs_key: false, configured: false, key_saved: false, help_url: "" };
+  const saved = { ...custom, base_url: "https://gateway.example/v1", models: [{ id: "m1", label: "m1", tools: true, free: false }], configured: true, key_saved: true };
+  const field = (label: string) => [...document.querySelectorAll("label")].find((l) => l.firstElementChild?.textContent === label)?.querySelector("input") as HTMLInputElement;
+  const open = async (row: unknown) => {
+    routes["/api/assistant/providers"] = [row];
+    routes["POST /api/assistant/providers/custom/test"] = { ok: true, message: "It answers.", latency_ms: 300 };
+    await show(<><ConfirmHost /><AiSettingsScreen /></>);
+    await until(() => expect(button(/^Another address/)).toBeDefined());
+    await press(/^Another address/);
+  };
+  it("saves a key with its address, and then says only that one is saved", async () => {
+    await open(custom);
+    expect(page()).toContain("No key is saved.");
+    expect(page()).toContain("A key is only used for the address it was saved for.");
+    await fill(field("Address"), "https://gateway.example/v1");
+    await fill(field("Model"), "m1");
+    await fill(field("Key"), "test-key-for-this-test");
+    routes["/api/assistant/providers"] = [saved];
+    await press("Save and test");
+    expect(sent[0]).toEqual({ call: "PUT /api/assistant/providers/custom", body: { model: "m1", base_url: "https://gateway.example/v1", api_key: "test-key-for-this-test" } });
+    await until(() => expect(page()).toContain("A key is saved for this address."));
+    expect(field("New key").value).toBe("");
+  });
+  it("asks for the key again when the address changes, and not for another path of it", async () => {
+    await open(saved);
+    await fill(field("Address"), "https://gateway.example/v2");
+    expect(page()).toContain("A key is saved for this address.");
+    await fill(field("Address"), "https://other.example/v1");
+    expect(page()).not.toContain("A key is saved for this address.");
+    expect(page()).toContain("This is a new address. Paste its key");
+    expect(field("Key").placeholder).toBe("");
+  });
+  it("a service that always needs a key is not saved at a new address without one", async () => {
+    await open({ ...saved, needs_key: true });
+    expect(button("Save and test")!.disabled).toBe(false);
+    await fill(field("Address"), "https://other.example/v1");
+    expect(button("Save and test")!.disabled).toBe(true);
+    await fill(field("Key"), "another-test-key");
+    expect(button("Save and test")!.disabled).toBe(false);
+  });
+  it("is removed with its key after a question", async () => {
+    await open(saved);
+    await press("Remove");
+    await until(() => expect(page()).toContain("Its key and address are deleted from this computer."));
+    expect(sent).toEqual([]);
+    routes["/api/assistant/providers"] = [custom];
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="alertdialog"] button:last-of-type, [role="dialog"] button:last-of-type')!.click());
+    await until(() => expect(page()).toContain("No key is saved."));
+    expect(sent.map((s) => s.call)).toEqual(["DELETE /api/assistant/providers/custom"]);
+    expect(field("Address").value).toBe("");
+  });
+});
+
 it("an answer arrives in pieces, with its proposal and the reply to it", async () => {
   const events = (...list: [string, unknown][]) => new Response(list.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("")).body!;
   routes["POST /api/assistant/threads"] = { thread_id: "t1" };

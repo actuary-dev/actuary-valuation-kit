@@ -95,7 +95,9 @@ Without it, everything else in the studio works, and **Home** answers the reques
 
 **AI settings** chooses the model that answers. Models on your own computer come first, then
 services with a free model, then paid ones. **Save and test** stores the key and tries it. The key
-is kept by the assistant on this computer and is never shown again. The page states what leaves
+is kept by the assistant on this computer and is never shown again. It is only used for the address
+it was saved for, so a new address needs its key again. For a gateway of your own choose **Another
+address**, and paste its key if it needs one. The page states what leaves
 the computer with the model you chose.
 
 ## Build a new product
