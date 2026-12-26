@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Figures change: three faults that the second calculation found are mended.** The
+  [validation report](docs/validation-report.md) has the smallest case of each. The amounts are for
+  the invented demo of 10,000 policies.
+  - IFRS 17 at the current rate now earns interest from the first month, for term, credit life and
+    the riders. Term's best estimate moves by 0.30% at 31 December and by 1.97% at 30 June.
+  - The premium share of the IFRS 17 renewal expense is charged on every premium, at the rate of its
+    policy year. Only premiums paid more often than yearly are affected, so the demo does not move.
+  - Term cedes the share of the cover above the retention that its basis names (`Reinsurance
+    Retention Limit proportion`), as credit life and the riders do. In the demo a quarter less is
+    ceded, and the required solvency capital of month 1 rises by 6.0%. A share below 0 or above 1 is
+    refused.
+- `avk check` names each Term setting that is set and that no formula reads.
+
 - Start: the browser opens at once, and less is downloaded and installed. The packages for the
   notebooks and for measuring are no longer installed with AVK.
 - Start: on Linux and macOS a closed terminal or a `kill` also stops AVK, and the next start uses
