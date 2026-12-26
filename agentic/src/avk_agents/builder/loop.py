@@ -172,7 +172,7 @@ class Loop(Build):
     def specify(self) -> tuple[Spec | None, Path | None]:
         state = self.state
         self.stage("specification", "Writing the specification")
-        before = "" if state.spec is None else prompts.spec_text(Spec.model_validate(state.spec))
+        before = "" if state.spec is None else prompts.spec_text(kept(state.spec))
         first = prompts.spec_request(state.brief, state.notes, before)
         talk: list[dict[str, Any]] = [{"role": "user", "content": first}]
         while True:
@@ -200,7 +200,7 @@ class Loop(Build):
         state = self.state
         if state.slug and state.spec is not None:
             folder = engine.package_folder(self.workspace, state.slug)
-            held = Spec.model_validate(state.spec)
+            held = kept(state.spec)
             if folder.is_dir() and (
                 (held.base, held.basis, held.columns) == (spec.base, spec.basis, spec.columns)
             ):
@@ -342,6 +342,11 @@ def second_is_wrong(report: engine.Report) -> bool:
         return True
     agrees = any(i["name"] == engine.SECOND and i["status"] == "passed" for i in report.checks)
     return agrees and all("igure" in item["name"] for item in failed(report))
+
+
+def kept(spec: dict[str, Any]) -> Spec:
+    """A saved specification. One from before policy columns could be declared has none."""
+    return Spec.model_validate({"columns": []} | spec)
 
 
 def missing(spec: Spec, report: engine.Report) -> str:

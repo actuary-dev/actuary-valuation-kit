@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from avk_agents.builder import engine, loop
 from avk_agents.builder.api import router
 from avk_agents.builder.builds import BuildError, Builds
-from avk_agents.builder.loop import Limits
+from avk_agents.builder.loop import Limits, kept
 from avk_agents.builder.models import ModelError
 from avk_agents.builder.shapes import Hand
 
@@ -124,6 +124,12 @@ def test_a_column_of_the_specification_is_declared_in_the_package(
     assert "Every policy needs it." in shown["report_md"]
     factory = tmp_path / "work/extensions/decreasing-term/src/avk_ext_decreasing_term/factory.py"
     assert 'PolicyColumn(\n            "Waiting Months"' in factory.read_text("utf-8")
+
+
+def test_a_build_saved_before_policy_columns_can_still_be_read() -> None:
+    saved = spec().model_dump()
+    del saved["columns"]
+    assert kept(saved) == spec()
 
 
 def test_the_second_author_never_sees_the_code(

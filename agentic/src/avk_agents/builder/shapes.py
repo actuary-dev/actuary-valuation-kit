@@ -54,9 +54,7 @@ class Spec(Shape):
     assumptions: list[str] = Field(description="What was decided without asking")
     results: list[Result] = Field(description="New results, and moved results to prove")
     basis: str = Field(description="TOML description of an added reserving basis, or empty")
-    columns: list[Column] = Field(
-        default_factory=list, description="New columns of the policy file, or empty"
-    )
+    columns: list[Column] = Field(description="New columns of the policy file, or empty")
 
 
 class File(Shape):
