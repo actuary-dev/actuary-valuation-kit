@@ -46,9 +46,8 @@ SCENARIOS = (
         "ifrs_current",
         "ifrs17_interest_rates",
         "if17_Current_ROI",
-        "fiscal_lag",
-        months=13,
-        fiscal_start_month="fiscal_start_month",
+        "lag",
+        months=1,
     ),
     ScenarioVariable(
         "ifrs_locked_in",

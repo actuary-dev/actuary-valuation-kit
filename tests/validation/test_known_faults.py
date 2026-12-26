@@ -54,12 +54,6 @@ def test_premium_share_of_renewal_expense_follows_the_policy_year(tmp_path, freq
 
 
 @pytest.mark.parametrize("code", ["TERM", "CREDIT_LIFE", "CRITICAL_ILLNESS_RIDER"])
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="The current curve is moved by the months left in the financial year plus one, and "
-    "the months before it carry no interest.",
-)
 def test_current_curve_discounts_from_the_first_month(tmp_path, code):
     """Month 1 already earns the first year's rate; the valuation date itself earns nothing."""
     book = Book(tmp_path, code, 2)

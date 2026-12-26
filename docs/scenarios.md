@@ -168,7 +168,7 @@ months `j` to `j + 1` after that date.
 | `reference_forward` | Reference forward rates | yes: the numeraire | one-month lag |
 | `roi` | Expected return on investments | yes, keeping its spread | one-month lag |
 | `vroi` | Valuation rate of interest | yes, keeping its spread | one-month lag |
-| `ifrs_current` | IFRS 17 current rates | yes, keeping its spread | the product's fiscal lag |
+| `ifrs_current` | IFRS 17 current rates | yes, keeping its spread | one-month lag |
 | `ifrs_locked_in` | IFRS 17 locked-in rates | no: fixed at initial recognition | fiscal lead |
 | `ifrs_reference_forward` | IFRS 17 reference forward rates | no: indexed by policy month | unshifted |
 
