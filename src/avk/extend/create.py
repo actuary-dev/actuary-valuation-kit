@@ -8,12 +8,15 @@ import inspect
 import json
 import re
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import polars as pl
 
 from avk.extend import bases as described
+from avk.extend import column_file
+from avk.extend.own_columns import PolicyColumn
 from avk.extend.packages import CODE, module_name, package_folder
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runtime.errors import ConfigError
@@ -45,7 +48,7 @@ class {class_name}({parts}):
 
     CODE = "{code}"
     LABEL = "{name}"
-{held}'''
+{fields}{held}'''
 
 FACTORY = '''"""What a run needs to know about {name}; the rest is inherited."""
 
@@ -55,7 +58,7 @@ FACTORY = '''"""What a run needs to know about {name}; the rest is inherited."""
 class {class_name}Factory({factory_parts}):
     code = "{code}"
     definition_class = {class_name}
-{added}{capabilities}'''
+{own_columns}{added}{capabilities}'''
 
 CAPABILITIES = """    capabilities = Capabilities(
         {{
@@ -110,10 +113,12 @@ def new_package(
     name: str | None = None,
     code: str | None = None,
     basis: str | Path | None = None,
+    columns: Sequence[PolicyColumn] = (),
     policies: int = POLICIES,
 ) -> Path:
     """Write `<workspace>/extensions/<slug>/` and return its folder. `basis` is a file that
-    describes a reserving basis to add (`avk.extend.bases`)."""
+    describes a reserving basis to add (`avk.extend.bases`), and `columns` are columns to add to
+    its policy file (`avk.extend.column_file`)."""
     folder = package_folder(workspace, slug)
     code = code or slug.replace("-", "_").upper()
     name = " ".join((name or slug.replace("-", " ").capitalize()).split())
@@ -124,6 +129,7 @@ def new_package(
         raise ConfigError(f"{code} is already the code of a product. Choose another")
     if '"' in name or "\\" in name or "{" in name:
         raise ConfigError("A product name holds no quotation marks, braces or backslashes")
+    column_file.refuse_taken(columns, base)
     if folder.exists():
         raise ConfigError(f"{folder} exists already. Choose another name")
 
@@ -145,6 +151,8 @@ def new_package(
         formula_imports.append(f"from {module_name(slug)}.{added.key}_basis import {own_part}")
         if added.held:
             formula_imports.insert(0, "from avk.model.lang import override")
+    if columns:
+        imports.append("from avk.extend.own_columns import PolicyColumn, WithOwnColumns")
     imports.sort()
     own = f"from {module_name(slug)}.formulas import {class_name}"
     values = {
@@ -155,7 +163,11 @@ def new_package(
         "formula_imports": "\n".join(formula_imports),
         "parts": ", ".join(filter(None, (own_part, definition.__name__))),
         "held": described.held_formulas(added) if added is not None and added.held else "",
-        "factory_parts": ("WithAddedBasis, " if added is not None else "") + kind.__name__,
+        "fields": _named(definition.__name__, columns),
+        "own_columns": column_file.source(columns) if columns else "",
+        "factory_parts": ("WithOwnColumns, " if columns else "")
+        + ("WithAddedBasis, " if added is not None else "")
+        + kind.__name__,
         "added": _added(added, base) if added is not None else "",
         "imports": "\n".join([*imports, own]),
         "capabilities": _capabilities(layers, base) if declared else "",
@@ -181,12 +193,18 @@ def new_package(
         ),
     )
     _write(folder / ".gitignore", ".build/\n__pycache__/\n")
-    write_example(folder, factory, code, policies)
+    write_example(folder, factory, code, policies, columns)
     (folder / "checks").mkdir()
     return folder
 
 
-def write_example(folder: Path, factory: ProductFactory, code: str, policies: int) -> None:
+def write_example(
+    folder: Path,
+    factory: ProductFactory,
+    code: str,
+    policies: int,
+    columns: Sequence[PolicyColumn] = (),
+) -> None:
     """An invented book of the original product with only the tables that it reads."""
     from avk.demo.generate import generate
 
@@ -209,6 +227,8 @@ def write_example(folder: Path, factory: ProductFactory, code: str, policies: in
                 table = table.filter(pl.col("product") == spec.parameter_column)
             if LABEL in table.columns:
                 table = table.with_columns(pl.lit(code).alias(LABEL))
+            if name == factory.policy_table:
+                table = column_file.fill(table, columns)
             target = "policies.csv" if name == factory.policy_table else f"basis/{source.name}"
             _write(example / target, table.write_csv(line_terminator="\n"))
             kept[name] = {**place, "Path": target}
@@ -235,6 +255,14 @@ def for_product(settings: dict[str, Any], book: Path, code: str, target: Path) -
             path = copy.relative_to(book).as_posix() if within else str(copy.resolve())
             tables[name] = {**place, "Path": path}
     return {**settings, "Products_to_run": [code], "Inputs": {"Replace": tables}}
+
+
+def _named(definition: str, columns: Sequence[PolicyColumn]) -> str:
+    """The line that lets the formulas read the new columns."""
+    if not columns:
+        return ""
+    names = "".join(f"        {json.dumps(column.field)},\n" for column in columns)
+    return f"    FIELDS = (\n        *{definition}.FIELDS,\n{names}    )\n"
 
 
 def _added(basis: described.Basis, base: str) -> str:

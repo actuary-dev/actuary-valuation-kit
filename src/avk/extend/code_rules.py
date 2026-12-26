@@ -23,6 +23,7 @@ FACTORY = (
     "avk.assumptions.context",
     "avk.assumptions.models",
     "avk.extend.added_basis",
+    "avk.extend.own_columns",
     "avk.inputs.policies",
     "avk.inputs.validation",
     "avk.model.data",

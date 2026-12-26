@@ -1,6 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { BookOpen, RotateCcw, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useInputTable } from "@/api/client";
+import { onboarding, type PolicyField } from "@/api/onboarding";
 import type { ProductInfo } from "@/api/types";
 import { PivotEditor } from "@/components/PivotEditor";
 import { Card, Chip, Empty, Input, NumberInput, Notice, PageHeader, Segmented, Spinner, Unread } from "@/components/ui";
@@ -32,7 +34,7 @@ export function ProductScreen() {
 function ProductBody() {
   const s = useRunSetup();
   const [code, setCode] = useState<string | null>(null);
-  const [tab, setTab] = useState<"parameters" | "features" | "outputs">("parameters");
+  const [tab, setTab] = useState<"parameters" | "features" | "columns" | "outputs">("parameters");
   if (!s.catalog) return <Spinner label="Loading the products" />;
   const products = s.productInfo;
   if (!products.length) return <Notice tone="warn">This run file names no product that this version of AVK knows. Choose another run file at the top.</Notice>;
@@ -53,11 +55,13 @@ function ProductBody() {
         options={[
           ["parameters", `Parameters (${product.parameters.length})`],
           ["features", `Features (${features.length})`],
+          ["columns", "Policy columns"],
           ["outputs", `Output dictionary (${product.outputs.length})`],
         ]}
       />
       {tab === "parameters" && <Parameters product={product} />}
       {tab === "features" && <Features product={product} />}
+      {tab === "columns" && <PolicyColumns product={product} />}
       {tab === "outputs" && <Outputs product={product} />}
     </div>
   );
@@ -227,6 +231,50 @@ function FeatureTable({ name, fields }: { name: string; fields: ProductInfo["tab
         onChange={(rows, columns) => s.setTable(name, { columns: columns ?? edit?.columns ?? table.data!.columns, rows })}
         onReset={edit ? () => s.setTable(name, null) : undefined}
       />
+    </Card>
+  );
+}
+
+/** What a column holds, from the same list that Import policies asks for. */
+function holds(field: PolicyField) {
+  const values = Object.entries(field.values).map(([key, told]) => (key === String(told) ? key : `${key} (${told})`));
+  const kinds: Record<string, string> = { amount: "Money", rate: "Fraction or percent", years: "Years", months: "Months", count: "Whole number", quantity: "Number", date: "Date" };
+  return [values.join(", ") || (kinds[field.kind] ?? "Text"), field.note].filter(Boolean).join(". ");
+}
+
+export function PolicyColumns({ product }: { product: ProductInfo }) {
+  const listed = useQuery({ queryKey: ["import-products"], queryFn: onboarding.products, retry: false });
+  if (listed.error) return <Unread what="The policy columns" error={listed.error} retry={listed.refetch} busy={listed.isFetching} />;
+  if (!listed.data) return <Spinner label="Loading the policy columns" />;
+  const found = listed.data.products.find((item) => item.product === product.code);
+  if (!found) return <Notice tone="warn">The policy columns of this product cannot be listed.</Notice>;
+  return (
+    <Card title="Policy columns" subtitle="What each policy needs. Import policies matches the columns of your own file to these." padded={false}>
+      <div className="scroll-thin max-h-[65vh] overflow-auto">
+        <table className="grid-table w-full">
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Needed</th>
+              <th>Meaning</th>
+              <th>Unit or values</th>
+            </tr>
+          </thead>
+          <tbody>
+            {found.fields.map((field) => (
+              <tr key={field.name}>
+                <td className="align-top">
+                  <span className="font-medium">{field.name}</span>
+                  {field.own && <span className="type-caption block text-text-2">Added by this product</span>}
+                </td>
+                <td className="align-top">{field.required ? "Yes" : "No"}</td>
+                <td className="max-w-[34rem] min-w-64 align-top whitespace-normal text-text-2">{field.meaning}</td>
+                <td className="min-w-48 align-top whitespace-normal text-text-2">{holds(field)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }

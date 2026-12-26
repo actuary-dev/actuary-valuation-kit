@@ -125,6 +125,8 @@ ASKED: list[tuple[str, str, dict[str, Any]]] = [
     ("What were the results of the last run?", "describe_run", {}),
     ("Tell me about unit linked", "describe_product", {"product": "UNIT_LINKED"}),
     ("How does this product work?", "describe_product", {}),
+    ("Which columns does my product need?", "policy_columns", {}),
+    ("What columns must the policy file of term have?", "policy_columns", {"product": "TERM"}),
     ("How does unit linked work?", "describe_product", {"product": "UNIT_LINKED"}),
     ("What does each parameter do?", "explain_parameters", {}),
     ("What does the inflation parameter do?", "explain_parameters", {"parameter": "inflation"}),

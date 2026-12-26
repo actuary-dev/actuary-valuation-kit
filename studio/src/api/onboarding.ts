@@ -21,6 +21,8 @@ export interface PolicyField {
   required?: boolean;
   note: string;
   values: Record<string, string>;
+  /** Declared by the product itself, beside the columns of the product it was made from. */
+  own?: boolean;
 }
 /** A further table of the same book, such as the funds each policy holds. */
 export interface Part { table: string; label: string; meaning: string; required: boolean; fields: PolicyField[] }

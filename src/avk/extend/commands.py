@@ -33,6 +33,7 @@ def add_extend_arguments(parser: argparse.ArgumentParser) -> None:
     new.add_argument("--from", dest="base", required=True, metavar="CODE", help="product to copy")
     new.add_argument("--label", help="the product's name in plain words")
     new.add_argument("--code", help="product code (default: the folder name in capitals)")
+    new.add_argument("--columns", type=Path, help="a file that describes added policy columns")
     new.add_argument("--basis", type=Path, help="a file that describes an added reserving basis")
     for name, about in (
         ("check", "Check the code, build the product and run its example"),
@@ -50,7 +51,10 @@ def extend_command(args: argparse.Namespace) -> int:
         return _list(args.workspace)
     folder = package_folder(args.workspace, args.name)
     if args.action == "new":
+        from avk.extend.column_file import read_columns
         from avk.extend.create import new_package
+
+        columns = () if args.columns is None else read_columns(args.columns)
 
         made = new_package(
             args.workspace,
@@ -59,8 +63,11 @@ def extend_command(args: argparse.Namespace) -> int:
             name=args.label,
             code=args.code,
             basis=args.basis,
+            columns=columns,
         )
         print(f"Product package written: {made}")
+        for column in columns:
+            print(f"Policy column {column.name}: the formulas read self.policy.{column.field}")
         if args.basis is not None:
             from avk.extend.basis_checks import write_basis_checks
 
