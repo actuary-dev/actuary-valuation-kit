@@ -11,9 +11,9 @@
     policy year. Only premiums paid more often than yearly are affected, so the demo does not move.
   - Term cedes the share of the cover above the retention that its basis names (`Reinsurance
     Retention Limit proportion`), as credit life and the riders do. In the demo a quarter less is
-    ceded, and the required solvency capital of month 1 rises by 6.0%. A share below 0 or above 1 is
-    refused. A reserving basis that you add to term, after reinsurance or with its own required
-    capital, follows the same share.
+    ceded, and the required solvency capital rises: by 6.0% in months 1 and 12 and by 5.6% in month
+    60. A share below 0 or above 1 is refused. A reserving basis that you add to term, after
+    reinsurance or with its own required capital, follows the same share.
 - `avk check` names each Term setting that is set and that no formula reads.
 
 - Start: the browser opens at once, and less is downloaded and installed. The packages for the
