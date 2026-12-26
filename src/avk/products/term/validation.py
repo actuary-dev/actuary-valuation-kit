@@ -481,6 +481,30 @@ def parameter_issues(
     ]
 
 
+# Settings the basis must hold for Term although no formula reads them, each with the value
+# that asks for nothing. The check warns about any other value.
+UNREAD = {
+    "Use Male Mortality for Female": 0.0,
+    "Setback in years": 0.0,
+    "Reserving Method": 1.0,
+    CEDED_SHARE: 1.0,
+    "Operational Risk Charge - Earned Premium": 0.0,
+    "Operational risk charge - Technical provisions": 0.0,
+    "Cost of Capital Charge": 0.0,
+    "Minimum SA Multiplier": 1.0,
+    "Capital Expense Multiplier": 1.0,
+    "Capital Expense Inflation Addition": 0.0,
+    "Mass Lapse Stress Factor": 0.0,
+    "Catastrophe Risk Factor": 0.0,
+    "Diversification Floor Factor": 0.0,
+    "IFRS17 Multiplier Renewal Expenses": 1.0,
+    "IFRS17 Addition Renewal Expenses": 0.0,
+    "IFRS 17 RA Ratio": 0.0,
+    "IFRS 17 RI RA Ratio": 0.0,
+    "IFRS17 Multiplier Initial Commission": 1.0,
+}
+
+
 def ceded_share(value: float) -> bool:
     """A share of the cover above the retention. Beyond 1 the reinsurer would pay more than
     the policy does; below 0 the insurer would."""

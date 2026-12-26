@@ -26,6 +26,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -418,9 +419,15 @@ def router(store: DraftStore, home: Path, key: str | None = None) -> APIRouter:
 
 
 def allowed(request: Request, home: Path, key: str | None) -> bool:
-    """Whether a request may use the API: it carries the access cookie, or is asking for it."""
+    """Whether a request may use the API: it carries the access cookie, or is asking for it.
+
+    A browser sends the cookie for pages on every port of this computer, so a request that says
+    it comes from a page of another address is refused."""
     if key is None or not request.url.path.startswith("/api/"):
         return True
+    origin = request.headers.get("origin")
+    if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
+        return False
     if request.url.path == "/api/access":
         return True
     given = request.cookies.get(cookie_names(home)[0], "")

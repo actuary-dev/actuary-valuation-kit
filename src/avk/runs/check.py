@@ -278,6 +278,27 @@ def _carry_findings(report: CheckReport, factory: ProductFactory | None = None) 
         raise
 
 
+def _unread_settings(factory: ProductFactory, held: Mapping[str, float]) -> list[Issue]:
+    """One warning about the settings a basis asks for although no formula reads them."""
+    neutral = factory.unread_settings
+    names = [name for name in neutral if name in held and held[name] != neutral[name]]
+    if not names:
+        return []
+    return [
+        Issue(
+            "warning",
+            f"{factory.code} does not use these settings of the basis, so no figure depends on "
+            f"them: {', '.join(names)}",
+            "basis.unread_parameter",
+            table="product_parameters",
+            action="Do not rely on these settings",
+            count=len(names),
+            total=len(neutral),
+            stage=Stage.BASIS,
+        )
+    ]
+
+
 def _raise_errors(issues: list[Issue], report: CheckReport, factory: ProductFactory) -> None:
     findings = [
         _finding_context(report.origin.locate(item, factory.policy_table), factory, report.inputs)
@@ -687,6 +708,9 @@ def _prepare_single(
             and all(old.curves[name] is item for name, item in context.curves.items())
             else context
         )
+    reached = {name for context in report.contexts.values() for name in context.params}
+    held = {name: parameters.require(name) for name in set(declared.params) - reached}
+    _raise_errors(_unread_settings(factory, held), report, factory)
     report.tables.update({name: item.table for name, item in assumptions.items()})
     report.tables["product_parameters"] = (
         shared.tables["product_parameters"]
