@@ -119,16 +119,16 @@ inflation shock. The calculator gives one present value and would have to list e
   `tests/reference_cases/coverage.json`.
 - **Done when:** the case passes at the existing tolerances and is no longer marked **open**.
 
-### 10. Say which Term settings change nothing
+### 10. Say which credit life setting changes nothing
 
 *For a Python developer.*
 
-Term asks for `Setback in years` and `Use Male Mortality for Female` and does not use them. A user
-who changes one sees the same results and no message. This is one of the open faults in the
-[validation report](validation-report.md).
+Credit life asks for `prudent_margin_mortality` and does not use it, because its death rate is
+prescribed. A user who changes it sees the same results and no message. Term already warns about its
+own settings of this kind.
 
-- **Where:** the input check of Term in `src/avk/products/term/`, and
-  `test_a_setting_moves_a_figure_or_is_reported` in `tests/validation/test_known_faults.py`.
-- **What:** when either setting is not zero, `avk check` says that Term does not use it.
-- **Done when:** the test passes for both settings without its "known fault" mark, and no saved
-  result changes.
+- **Where:** `unread_settings` of the factory in `src/avk/products/credit_life/`. The list `UNREAD` in
+  `src/avk/products/term/validation.py` shows how Term does it.
+- **What:** when the margin is not zero, `avk check` says that credit life does not use it.
+- **Done when:** a test like `test_a_setting_moves_a_figure_or_is_reported` in
+  `tests/validation/test_known_faults.py` passes for credit life, and no saved result changes.
