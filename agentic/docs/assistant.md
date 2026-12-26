@@ -77,7 +77,9 @@ kept for that book in `allowed_files.json`, in the `assistant` folder of the Stu
 the file to be asked again. A file whose full path you write in the chat needs no card.
 
 Do not allow a file that you do not know. The Run setup page opens every file that a run file
-names, without asking. Tables that come from a database are not covered by this rule.
+names, without asking. A run file cannot read a database yet. A
+[database snapshot](../../docs/inputs/database-snapshots.md) writes the rows to files, and those follow
+the same rule.
 
 ### When a word was not used
 
