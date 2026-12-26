@@ -13,15 +13,17 @@ Work is shared where the formulas allow it, never by assumption:
 - `pow`, `exp` and `log` are the same library functions the scalar kernel calls. Each call site
   remembers its last arguments, so an annual rate is converted once a year, not every month.
 
-One work item is a tile of paths and a block of policies. Each month's columns go to a small
-frame that holds two months. Requested columns are added from the frame into the block's
-partial, one policy after another in input order, skipping NaN. Only columns that another
-stage reads are kept for every month. The item's inputs, sizes and scratch addresses are the
+One work item is a tile of paths and a block of policies. A month's columns go to a frame that
+holds two months, or in a large stage, when only the same month reads them, to a small buffer
+that is used again and again. Requested columns are added from there, one policy after another
+in input order, skipping NaN: four columns at a time, into sums that lie month by month and
+become the block's partial at the end. Only columns that another stage reads are kept for every
+month. The item's inputs, sizes and scratch addresses are the
 64-bit words of one array, named by `Words`.
 """
 
 import struct
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import NamedTuple
@@ -47,6 +49,10 @@ from avk.model.ir import (
 )
 
 LANES = 8
+# Rows of the buffer for values that no later month and no other stage reads: small enough to
+# stay in the fastest cache.
+BRIEF = 128
+SUMS = 4  # columns whose totals are added together
 Key = tuple[str, str | None]
 _COMPARE = {"<": "olt", "<=": "ole", ">": "ogt", ">=": "oge", "==": "oeq", "!=": "une"}
 _ARITHMETIC = {"+": "fadd", "-": "fsub", "*": "fmul"}
@@ -69,6 +75,9 @@ class StagePlan:
     varying: bool  # one value per policy; otherwise one value for every policy
     dependent: bool  # one value per path; otherwise one value for every path
     members: tuple[Key, ...]
+    # Varying members by where their month is stored: the rows held for the month beside it,
+    # then the rows that share the brief buffer in turn.
+    groups: tuple[tuple[Key, ...], ...]
 
 
 @dataclass(frozen=True)
@@ -81,7 +90,8 @@ class LanePlan:
     common: tuple[Key, ...]  # columns no policy changes: every month is stored
     common_shared: int  # how many of `common` no path changes (they come first)
     sites: tuple[float, ...]  # each call site's first arguments and result, one per lane
-    frame: int  # most members of one varying stage
+    frame: int  # most rows one varying stage holds for the month beside
+    brief: int  # rows of the brief buffer
     words: tuple[str, ...]
 
 
@@ -479,6 +489,12 @@ class LaneEmitter:
         self.table_slot = {name: k for k, (name, _) in enumerate(self.layout.tables)}
         dependent = frozenset[Key]() if single else scenario_dependent(ir)
         varying = self._varying()
+        beside = {
+            (node.name, node.basis)
+            for expr in self.expr_of.values()
+            for node in walk(expr)
+            if isinstance(node, Col) and node.offset
+        }
         stages: list[StagePlan] = []
         for on_policy, on_path in ((False, False), (False, True), (True, False), (True, True)):
             for index, stage in enumerate(ir.passes):
@@ -490,7 +506,14 @@ class LaneEmitter:
                 if members:
                     name = f"stage_{'pv'[on_policy]}{'id'[on_path]}{index}"
                     backward = stage.direction == "backward"
-                    stages.append(StagePlan(name, backward, on_policy, on_path, members))
+                    groups: tuple[tuple[Key, ...], ...] = (members,) if on_policy else ()
+                    if on_policy and len(members) > BRIEF:
+                        rest = [key for key in members if key not in beside]
+                        groups = (
+                            tuple(key for key in members if key in beside),
+                            *(tuple(rest[k : k + BRIEF]) for k in range(0, len(rest), BRIEF)),
+                        )
+                    stages.append(StagePlan(name, backward, on_policy, on_path, members, groups))
         self.stage_of = {key: k for k, stage in enumerate(stages) for key in stage.members}
         reads: dict[tuple[Key, int], set[str]] = {}
         crossing: set[Key] = set()
@@ -516,7 +539,9 @@ class LaneEmitter:
         common = tuple(k for s in stages if not s.varying for k in s.members)
         self.kept = {key: k for k, key in enumerate(kept)}
         self.common = {key: k for k, key in enumerate(common)}
-        self.row = {key: k for stage in stages for k, key in enumerate(stage.members)}
+        self.row = {
+            key: k for stage in stages for group in stage.groups for k, key in enumerate(group)
+        }
         self.stages = tuple(stages)
         self.words: dict[str, int] = {}
         self.sites: list[float] = []
@@ -980,20 +1005,30 @@ class LaneEmitter:
         months = self.input("M")
         self.done: dict[Key, Val] = {}
         if stage.varying:
-            size = len(stage.members) * self.lanes
-            frame = self.input("frame", "ptr")
+            size = len(stage.groups[0]) * self.lanes
+            frame, brief = self.input("frame", "ptr"), self.input("brief", "ptr")
+            first_group = sum(len(before.groups) for before in self.stages[:index])
+            group_of = {key: g for g, group in enumerate(stage.groups) for key in group}
 
             def side(month: Val) -> Val:
                 return f.address(frame, f.integer("mul", f.integer("and", month, 1), size))
 
             self.frames = (side(self.t), side(f.integer("add", self.t, 1)))
+
+        def month_out(rows: Val, group: int) -> None:
+            f.lines.append(
+                f"call void @month_out(ptr %W, ptr {rows.text}, i64 {first_group + group}, i64 %t)"
+            )
+
         self.edges(stage)
         for key in stage.members:
             self.current = key
             val = self.value(self.expr_of[key])
             if stage.varying:
                 val = f.splat(val)
-                f.store(val, f.address(self.frames[0], self.row[key] * self.lanes))
+                group = group_of[key]
+                base = brief if group else self.frames[0]
+                f.store(val, f.address(base, self.row[key] * self.lanes))
                 if key in self.kept:
                     here, self.stage_index = self.stage_index, -1
                     f.store(val, self.place(key, 0))
@@ -1001,10 +1036,10 @@ class LaneEmitter:
             else:
                 f.store(val, self.place(key, 0))
             self.done[key] = val
+            if stage.varying and group and key == stage.groups[group][-1]:
+                month_out(brief, group)
         if stage.varying:
-            f.lines.append(
-                f"call void @month_out(ptr %W, ptr {self.frames[0].text}, i64 {index}, i64 %t)"
-            )
+            month_out(self.frames[0], 0)
         if stage.backward:
             first, step, test = f.integer("sub", months, 1).text, -1, "icmp sge i64 %t.next, 0"
         else:
@@ -1048,7 +1083,7 @@ class LaneEmitter:
                 edge = Val("i64", False, "-1") if offset < 0 else self.input("M")
                 self.t = edge
                 if varying and offset == (1 if stage.backward else -1):
-                    size = len(stage.members) * self.lanes
+                    size = len(stage.groups[0]) * self.lanes
                     side = f.integer("mul", f.integer("and", edge, 1), size)
                     at = f.address(self.input("frame", "ptr"), side)
                     f.store(val, f.address(at, self.row[key] * self.lanes))
@@ -1084,7 +1119,7 @@ class LaneEmitter:
         return f.load(at, kind)
 
     def _range(self, name: str, stage: Val) -> tuple[Val, Val]:
-        """The records of a request list that belong to a stage."""
+        """The records of a request list that belong to a group of rows."""
         f = self.f
         base = self.input(f"{name} ranges", "ptr")
         return (
@@ -1101,24 +1136,50 @@ class LaneEmitter:
         lane_mask = self.early_load(self.input("lane mask", "ptr"), "i64", True)
         used = f.compare("ne", lane_mask, Val("i64", False, "0"), "icmp")
         nothing = Val("double", False, _double(-0.0))  # adding -0.0 changes no value
-        partial = f.address(self.input("partial", "ptr"), t)
         start, stop = self._range("sums", stage)
+        # The group's own sums, month by month.
+        width = f.integer("sub", stop, start)
+        month = f.integer(
+            "add", f.integer("mul", start, self.input("M")), f.integer("mul", t, width)
+        )
+        month = f.address(self.input("month sums", "ptr"), f.integer("sub", month, start))
         sums = self.input("sums", "ptr")
-        with f.loop(stop, start=start) as j:
-            val = f.load(f.address(frame, self._entry(sums, j, 0, 2)), vector=True)
-            use = f.op("and", used, f.compare("ord", val, val))
-            val = f.select(use, val, nothing)
-            at = f.address(partial, self._entry(sums, j, 1, 2))
+        with f.loop(stop, step=SUMS, start=start) as j:
+            vals = []
+            for k in range(SUMS):
+                source = self._entry(sums, f.integer("add", j, k), 0, 4)
+                val = f.load(f.address(frame, source), vector=True)
+                use = f.op("and", used, f.compare("ord", val, val))
+                vals.append(f.select(use, val, nothing))
+            at = f.address(month, j)
             total = f.fresh()
-            old = f.load(at)
-            f.lines.append(
-                f"{total} = call double @llvm.vector.reduce.fadd.v{n}f64("
-                f"double {old.text}, {f.type(val)} {val.text})"
-            )
-            f.store(Val("double", False, total), at)
+            f.lines.append(f"{total} = load <{SUMS} x double>, ptr {at.text}, align 8")
+            for first in range(0, n, SUMS):
+                for policy in self._turned(vals, first):
+                    line = f.fresh()
+                    f.lines.append(f"{line} = fadd <{SUMS} x double> {total}, {policy}")
+                    total = line
+            f.lines.append(f"store <{SUMS} x double> {total}, ptr {at.text}, align 8")
         copies = f.compare("ne", self.input("copies"), Val("i64", False, "0"), "icmp")
         with f.when(copies):
             self._copy(stage, t, frame)
+
+    def _turned(self, vals: Sequence[Val], first: int) -> list[str]:
+        """Lanes `first` to `first + 3` of four columns: for each lane, its four values."""
+        f = self.f
+
+        def shuffle(a: str, b: str, picks: Sequence[int], width: int = 4) -> str:
+            line, kind = f.fresh(), f"<{width} x double>"
+            mask = ", ".join(f"i32 {k}" for k in picks)
+            f.lines.append(f"{line} = shufflevector {kind} {a}, {kind} {b}, <4 x i32> <{mask}>")
+            return line
+
+        part = range(first, first + 4)
+        a, b, c, d = (shuffle(val.text, "poison", part, self.lanes) for val in vals)
+        pairs = [
+            (shuffle(a, b, picks), shuffle(c, d, picks)) for picks in ((0, 4, 2, 6), (1, 5, 3, 7))
+        ]
+        return [shuffle(*pair, picks) for picks in ((0, 1, 4, 5), (2, 3, 6, 7)) for pair in pairs]
 
     def _copy(self, stage: Val, t: Val, frame: Val) -> None:
         f = self.f
@@ -1263,10 +1324,32 @@ class LaneEmitter:
                 "partial", f.address(partial0, f.integer("mul", s, self.input("partial step")))
             )
             self._set(
+                "month sums",
+                f.address(
+                    self.input("month sums 0", "ptr"),
+                    f.integer("mul", s, f.integer("mul", size, self.input("sum count"))),
+                ),
+            )
+            self._set(
                 "common_path",
                 f.address(common0, f.integer("mul", s, self.input("common_path step"))),
             )
 
+        def turn_sums(back: bool) -> None:
+            """Copy the partial's rows to the groups' months, or `back`."""
+            sums, count = self.input("sums", "ptr"), self.input("sum count")
+            with f.loop(paths) as s, f.loop(count) as j:
+                row, place, width = (self._entry(sums, j, field, 4) for field in (1, 2, 3))
+                with f.when(f.compare("sge", row, Val("i64", False, "0"), "icmp")):
+                    shift = f.integer("mul", s, self.input("partial step"))
+                    rows = f.address(f.address(partial0, shift), row)
+                    path = f.integer("mul", s, f.integer("mul", size, count))
+                    months = f.address(f.address(self.input("month sums 0", "ptr"), path), place)
+                    with f.loop(size) as t:
+                        ats = f.address(rows, t), f.address(months, f.integer("mul", t, width))
+                        f.store(f.load(ats[back]), ats[not back])
+
+        turn_sums(back=False)
         zero = Val("i64", False, "0")
         on_path(zero)
         self._calls(False, False)
@@ -1326,6 +1409,7 @@ class LaneEmitter:
                     self._set("pick out", f.address(lane_pick, pick))
                     self._calls(True, True)
                 on_path(zero)
+        turn_sums(back=True)
         # A column no path changes was added on the first path alone: every path has its sums.
         with f.loop(paths, start=one) as s:
             shift = f.integer("mul", s, self.input("partial step"))
@@ -1362,7 +1446,6 @@ class LaneEmitter:
         declares += [
             f"declare i1 @llvm.vector.reduce.or.v{n}i1(<{n} x i1>)",
             f"declare i1 @llvm.vector.reduce.and.v{n}i1(<{n} x i1>)",
-            f"declare double @llvm.vector.reduce.fadd.v{n}f64(double, {wide})",
             f"declare {wide} @llvm.masked.gather.v{n}f64.v{n}p0"
             f"(<{n} x ptr>, i32, <{n} x i1>, {wide})",
         ]
@@ -1374,7 +1457,8 @@ class LaneEmitter:
             self.plan_common,
             self.shared,
             tuple(self.sites),
-            max((len(s.members) for s in self.stages if s.varying), default=0),
+            max((len(s.groups[0]) for s in self.stages if s.varying), default=0),
+            BRIEF,
             tuple(self.words),
         )
         return text + "\n", plan

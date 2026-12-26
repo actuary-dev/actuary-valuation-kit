@@ -31,7 +31,7 @@ from numba.core.intrinsics import INTR_MATH
 
 from avk.model.emit import lanes as lanes_module
 from avk.model.emit.common import BLOCK, Layout
-from avk.model.emit.lanes import LaneEmitter, LanePlan, StagePlan
+from avk.model.emit.lanes import SUMS, LaneEmitter, LanePlan, StagePlan
 from avk.model.ir import ProductIR
 
 PIECE = 128  # policies of a work item that adds nothing up
@@ -143,7 +143,13 @@ def _read(path: Path) -> tuple[LanePlan, bytes] | None:
             return None
         plan = found["plan"]
         stages = tuple(
-            StagePlan(**{**stage, "members": tuple(tuple(key) for key in stage["members"])})
+            StagePlan(
+                **{
+                    **stage,
+                    "members": tuple(tuple(key) for key in stage["members"]),
+                    "groups": tuple(tuple(tuple(key) for key in g) for g in stage["groups"]),
+                }
+            )
             for stage in plan["stages"]
         )
         keys = {name: tuple(tuple(key) for key in plan[name]) for name in ("kept", "common")}
@@ -199,10 +205,10 @@ class _Form:
     def __init__(self, layout: Layout, plan: LanePlan, loaded: Loaded) -> None:
         self.layout, self.plan, self.loaded = layout, plan, loaded
         self.word = {name: k for k, name in enumerate(plan.words)}
-        place: dict[Any, tuple[str, int, int]] = {}  # (class, stage or group, slot)
-        for index, stage in enumerate(plan.stages):
-            if stage.varying:
-                place |= {key: ("own", index, slot) for slot, key in enumerate(stage.members)}
+        place: dict[Any, tuple[str, int, int]] = {}  # (class, group, slot)
+        self.groups = [group for stage in plan.stages for group in stage.groups]
+        for index, group in enumerate(self.groups):
+            place |= {key: ("own", index, slot) for slot, key in enumerate(group)}
         for slot, key in enumerate(plan.common):
             path = slot >= plan.common_shared
             place[key] = ("common", int(path), slot - plan.common_shared * path)
@@ -213,7 +219,7 @@ class _Form:
     def _records(
         self, columns: Ints, record: Callable[[int], tuple[int, ...]]
     ) -> tuple[list[list[tuple[int, ...]]], list[list[tuple[int, ...]]]]:
-        own: list[list[tuple[int, ...]]] = [[] for _ in self.plan.stages]
+        own: list[list[tuple[int, ...]]] = [[] for _ in self.groups]
         common: list[list[tuple[int, ...]]] = [[], []]
         for k, column in enumerate(columns.tolist()):
             kind, group, slot = self.place[column]
@@ -275,6 +281,15 @@ class _Form:
             ("picks", sel_idx, lambda k: (k * sel_out.shape[2], steps[k])),
         ):
             own, common = self._records(columns, record)
+            if name == "sums":
+                sums = 0
+                for group in own:
+                    # Whole fours: a repeated column's total has no row to go to.
+                    group += [(last[0], -1) for last in group[-1:]] * (-len(group) % SUMS)
+                    width = len(group)
+                    group[:] = [(*r, sums * M + k, width) for k, r in enumerate(group)]
+                    sums += width
+                put("sum count", sums)
             for prefix, groups in (("", own), ("common ", common)):
                 flat, starts = _ranges(groups)
                 put(prefix + name, flat)
@@ -285,6 +300,8 @@ class _Form:
 
         sizes = {
             "frame": 2 * plan.frame * lanes,
+            "brief": plan.brief * lanes,
+            "month sums 0": min(st, S) * M * sums,
             "kept": (M + 2) * len(plan.kept) * lanes,
             "common": (M + 2) * plan.common_shared,
             "common_path 0": (M + 2) * (len(plan.common) - plan.common_shared) * min(st, S),
