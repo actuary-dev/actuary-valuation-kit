@@ -202,6 +202,10 @@ With fewer than 20 policies, no value is called extreme. The answer says what wa
 could not be. These are simple checks with fixed limits. If they find nothing, that does not
 show that the run is right.
 
+Settings of the basis that a product does not use are the same in every run, so they do not count
+as odd. The last sentence says how many there are. "Which settings are not used?" names them, and
+so does the list of limits in a report.
+
 ### The same again
 
 `Do the same as last month` values the last run again with new policies and a new date. Name the

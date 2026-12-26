@@ -79,6 +79,12 @@ class OneRun(Args):
     run: str | None = Field(None, description=RUN)
 
 
+class CheckArgs(OneRun):
+    unread: bool = Field(
+        False, description="Only name the settings of the basis that the product does not use"
+    )
+
+
 class ProductArgs(Args):
     product: str | None = Field(None, description="Product code or name; the open one if left out")
 
@@ -297,7 +303,7 @@ SPECS: dict[str, Spec] = {
         "A result over the months of the projection.",
     ),
     "check_run": (
-        OneRun,
+        CheckArgs,
         "Checking the run",
         "Look for anything odd in a finished run: warnings of the engine, missing and extreme "
         "values, few policies that carry much, and results that moved the wrong way.",

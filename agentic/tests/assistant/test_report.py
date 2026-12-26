@@ -103,6 +103,15 @@ def test_an_invented_book_is_called_invented_in_its_report(talk: Talk, studio: F
     assert "no decision about real business can rest on these figures" in words(page)
 
 
+def test_settings_that_are_not_used_are_named_in_the_limits(talk: Talk, studio: FakeStudio) -> None:
+    told = "TERM does not use these settings of the basis: Tax_Rate"
+    note = {"code": "basis.unread_parameter", "message": told, "product": "TERM"}
+    for run in (BASE, WORSE):
+        studio.held[run]["record"] = {"findings": [note | {"severity": "warning"}]}
+    _, page = written(talk, talk.say("Write this up"))
+    assert words(page).count(told) == 1
+
+
 def test_two_dates_stand_beside_their_figures(talk: Talk, studio: FakeStudio) -> None:
     studio.held[WORSE]["run"]["valuation_date"] = "2026-01-31"
     _, page = written(talk, talk.say("Explain the change in profit to my CFO"))

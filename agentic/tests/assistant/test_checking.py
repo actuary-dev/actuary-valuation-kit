@@ -147,6 +147,56 @@ def test_a_warning_of_the_engine_is_passed_on(talk: Talk, studio: FakeStudio) ->
     assert (first["found"], first["policies"]) == ("3 policies are past their term", 3)
 
 
+WASTED = {
+    "severity": "warning",
+    "code": "basis.unread_parameter",
+    "message": "TERM does not use these settings of the basis: Tax_Rate, Spread",
+    "action": "Do not rely on these settings",
+    "count": 2,
+    "product": "TERM",
+}
+
+
+def test_settings_that_are_not_used_are_no_sign_of_anything_odd(
+    talk: Talk, studio: FakeStudio
+) -> None:
+    studio.held[WORSE]["headline"][0]["values"] = studio.held[BASE]["headline"][0]["values"]
+    studio.held[WORSE]["record"] = {"findings": [WASTED]}
+    events = talk.say("Is anything odd in this run?")
+    assert said(events).startswith("I found nothing odd") and not of(events, "card")
+    assert said(events).endswith("The basis holds 2 settings that Term does not use.")
+    assert "Tax_Rate" not in said(events)
+    asked = of(events, "suggestions")[0]["items"][0]
+    assert "Tax_Rate, Spread" in said(talk.say(asked))
+
+
+def test_what_is_odd_comes_before_the_settings_that_are_not_used(
+    talk: Talk, studio: FakeStudio
+) -> None:
+    other = {"severity": "warning", "message": "3 policies are past their term.", "count": 3}
+    studio.held[WORSE]["record"] = {"findings": [WASTED, other]}
+    events = talk.say("Is anything odd in this run?")
+    (card,) = of(events, "card")
+    rows = card["data"]["rows"]
+    assert rows[0]["found"] == "3 policies are past their term"
+    assert "settings" not in json.dumps(rows) and f"{len(rows)} thing" in said(events)
+    assert said(events).endswith("The basis holds 2 settings that Term does not use.")
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Which settings are not used?",
+        "which settings does term not use",
+        "What settings doesn't this product read?",
+        "show me the unused settings",
+    ],
+)
+def test_the_names_of_settings_can_be_asked_for(talk: Talk, studio: FakeStudio, words: str) -> None:
+    studio.held[WORSE]["record"] = {"findings": [WASTED]}
+    assert "Tax_Rate, Spread" in said(talk.say(words))
+
+
 # The same again ---------------------------------------------------------------------------------
 
 

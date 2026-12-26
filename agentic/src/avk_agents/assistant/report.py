@@ -31,6 +31,7 @@ from .comparing import (
     Point,
     cases,
     plain_case,
+    unread,
 )
 from .reading import listed
 from .specs import Context, PairArgs, Result
@@ -496,6 +497,12 @@ class Reporter(Comparer):
             said = "currency" in row["rule"] or row["rule"] == "pair: input contents"
             if row["severity"] in ("blocker", "review") and not said:
                 found.append(f"{row['message']} {row['remedy']}")
+        ends = [story.b.detail] if story.a.run == story.b.run else [story.a.detail, story.b.detail]
+        found += dict.fromkeys(
+            f"{str(item['message']).rstrip('.')}. {item.get('action') or ''}".strip(" .") + "."
+            for detail in ends
+            for item in unread(detail, story.product)
+        )
         if story.separate:
             found.append(
                 "Each change was tried on its own. Several at once need not move the result by "
