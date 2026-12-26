@@ -227,10 +227,9 @@ def policy_contract(code: str) -> PolicyContract:
     if base in ("UNIT_LINKED", "PARTICIPATING"):
         guide = base.lower().replace("_", "-")
         raise ConfigError(
-            f"The wizard does not import {code} because the book also needs "
-            f"companion tables and policy history. See docs/products/{guide}.md. "
-            "The command line imports its tables together as one book. "
-            "See docs/inputs/importing-policies.md."
+            f"{code} has a book of several tables, so its one policy table is not enough. "
+            f"Import the tables together. See docs/products/{guide}.md and "
+            "docs/inputs/importing-policies.md."
         )
     if base not in _REQUIRED:
         raise ConfigError(f"Unknown import product {code}. Choose a supported product.")

@@ -262,6 +262,19 @@ def preview_book(tables: Tables[str, BookTable], valuation_date: date) -> BookPr
     )
 
 
+def rejected_rows(tables: Tables[str, BookTable], valuation_date: date) -> dict[str, str]:
+    """For each table with rejected rows, their row numbers and reasons as CSV text."""
+    product = _product(tables)
+    done = _convert(
+        product, _read(tables), {n: t.mapping for n, t in tables.items()}, valuation_date
+    )
+    return {
+        name: conversion.rejected.select(conversion.rejected.columns[:2]).write_csv()
+        for name, conversion in done.items()
+        if conversion.rejected.height
+    }
+
+
 def _guard_links(issues: tuple[Issue, ...]) -> None:
     for issue in issues:
         if issue.severity == "error":

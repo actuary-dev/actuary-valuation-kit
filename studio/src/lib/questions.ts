@@ -134,7 +134,7 @@ export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: 
     more("workbook", "Make an Excel workbook I can check by hand", `Live formulas, from ${open.label}`, /formula|audit|workbook|by hand|(check.*(excel|spreadsheet|xlsx))|((excel|spreadsheet|xlsx).*check)/i, { is: "page", screen: "audit", run: open.id });
     more("pack", "Make a file a colleague can open", `A review pack of ${open.label}`, /send|share|colleague|hand over|\bpack\b|e-?mail|print/i, { is: "page", screen: "packs", run: open.id });
   }
-  more("import", "Value my own list of policies", "From Excel or CSV, in three steps", IMPORT, { is: "page", screen: "import" });
+  more("import", "Value my own list of policies", "From Excel or CSV, step by step", IMPORT, { is: "page", screen: "import" });
   const missing = (type: string) => usable.length > 0 && !usable.some((f) => f.run_type === type);
   if (missing("StressCapital")) more("setup-capital", "How much capital do the stresses ask for?", "This book has no stress run yet. Set one up", RUNS.StressCapital.asked!, { is: "page", screen: "setup" });
   if (usable.length && !roll) more("setup-roll", "What moved since the last IFRS 17 closing?", "This book has no opening position yet. Set one up", moved, { is: "page", screen: "setup" });

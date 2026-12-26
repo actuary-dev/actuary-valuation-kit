@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImportSession, Preview, Product, Question } from "@/api/onboarding";
 import { useStudio } from "@/store/studio";
-import { checksTie, ImportScreen, monthAfter, totalsRows } from "./Import";
+import { checksTie, ImportScreen, lacking, monthAfter, nextStep, totalsRows } from "./Import";
 import { distinctValues, settled } from "./ImportColumns";
 
 const field = {
@@ -295,6 +295,80 @@ describe("Import policies", () => {
     });
     await settle();
     expect(requests.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+  });
+
+  describe("a book of several tables", () => {
+    const units = { name: "Units", kind: "quantity", meaning: "Units held", required: true, note: "", values: {} };
+    const linked: Product = { ...product, parts: [{ table: "funds", label: "Fund holdings", meaning: "One row for each policy and fund.", required: true, fields: [units] }] };
+    const part: ImportSession = { ...proposal, id: "part", name: "funds.csv", confirmed: true, questions: [],
+      mapping: { ...proposal.mapping!, fields: { Units: { ...field, source: "UNITS" } } }, source: { ...proposal.source!, columns: ["UNITS"] } };
+    const main: ImportSession = { ...proposal, confirmed: true, questions: [] };
+    const heading = () => host.querySelector("h2")?.textContent;
+
+    it("goes on with the first table that is still missing", () => {
+      expect(nextStep(main, linked)).toBe(2);
+      expect(lacking(main, linked).map((item) => item.label)).toEqual(["Fund holdings"]);
+      expect(nextStep({ ...main, parts: { funds: { ...part, confirmed: false } } }, linked)).toBe(2);
+      expect(nextStep({ ...main, parts: { funds: part } }, linked)).toBe(3);
+      const optional = { ...linked, parts: [{ ...linked.parts![0], required: false }] };
+      expect(nextStep(main, optional)).toBe(3); // it can be valued without the table
+      expect(nextStep(main, product)).toBe(2);
+    });
+
+    it("has a step for the further table, says what it holds, and keeps the valuation closed until then", async () => {
+      fetchMock((path) => path === "/api/import/products" ? { products: [linked], unavailable: [] } : path.startsWith("/api/import/mappings") ? { mappings: [] } : respond(path, main));
+      await render();
+      await until(() => expect(heading()).toBe("Step 3 of 4 · Fund holdings"));
+      expect(host.textContent).toContain("One row for each policy and fund. The policies cannot be valued without it.");
+      expect(host.querySelector("nav")!.textContent).toContain("Still needed");
+      const value = Array.from(host.querySelectorAll<HTMLButtonElement>("nav button")).at(-1)!;
+      expect(value.textContent).toContain("Value");
+      expect(value.disabled).toBe(true);
+      expect(Array.from(host.querySelectorAll("button")).some((item) => item.textContent === "Go on without it")).toBe(false);
+    });
+
+    it("sends the file as a table of this book, then opens the valuation", async () => {
+      const sent: [string, unknown][] = [];
+      fetchMock((path, init) => {
+        if (init?.method === "POST") sent.push([path, JSON.parse(String(init.body))]);
+        if (path === "/api/import/products") return { products: [linked], unavailable: [] };
+        if (path.startsWith("/api/import/mappings")) return { mappings: [] };
+        if (path === "/api/import/sessions/from-path") return { id: "part", name: "funds.csv" };
+        if (path === "/api/import/sessions/part/propose") return { ...part, confirmed: false };
+        if (path === "/api/import/sessions/part/confirm") return part;
+        return respond(path, main);
+      });
+      await render();
+      await until(() => expect(heading()).toContain("Fund holdings"));
+      await click(button("Use a file path"));
+      const path = Array.from(host.querySelectorAll("label")).find((item) => item.textContent?.startsWith("Full path"))!.querySelector("input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(path, "C:/lists/funds.csv");
+        path.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await click(button("Read the file"));
+      await until(() => expect(button("Use these columns")).toBeDefined());
+      expect(sent[1]).toEqual(["/api/import/sessions/part/propose", { product: "TERM", options: {}, table: "funds", book: "test-book" }]);
+      expect(host.textContent).not.toContain("Name of the book"); // it goes with the policies
+      await click(button("Use these columns"));
+      await until(() => expect(heading()).toBe("Step 4 of 4 · Value"));
+      expect(sent.at(-1)).toEqual(["/api/import/sessions/part/confirm", { by: "Reviewer", name: "Legacy term fund holdings" }]);
+    });
+
+    it("shows the check of each table, and one that fails holds the book back", async () => {
+      const holdings = { ...preview, controls: [], totals: [], rejections: [], rows: { ...preview.rows, rejected: 1, written: 1 } };
+      const seen = { ...preview, controls: [], parts: { funds: holdings }, rejections: [{ rule: "rejected row in funds", field: "Policy Number", rows: 1, first_row: 1 }] };
+      expect(checksTie(seen)).toBe(true);
+      expect(checksTie({ ...seen, parts: { funds: { ...holdings, validation: [{ severity: "error", message: "No such policy" }] } } })).toBe(false);
+      const data = { ...main, parts: { funds: part }, preview: seen, check: { valuation_date: "2025-12-31", controls: [] } };
+      fetchMock((path) => path === "/api/import/products" ? { products: [linked], unavailable: [] } : respond(path, data));
+      await render();
+      await until(() => expect(host.textContent).toContain("Reconciliation: fund holdings"));
+      expect(host.textContent).toContain("A row of this policy in the fund holdings is rejected");
+      expect(host.textContent).toContain("Why can valuation go ahead without the rejected rows?");
+      expect(host.querySelector('a[href$="/rejected"]')).not.toBeNull();
+      expect(button("Value these policies").disabled).toBe(true);
+    });
   });
 
   it("reports row and total reconciliation independently", () => {

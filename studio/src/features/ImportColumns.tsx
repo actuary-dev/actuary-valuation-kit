@@ -218,14 +218,15 @@ function Row({ field, item, questions, picks, put, change, session, open }: {
 }
 
 /** One table for the whole file: a column for each input, how to read it, and one button for all. */
-export function ColumnsStep({ session, product, change, accept, error, busy }: {
+export function ColumnsStep({ session, product, change, accept, error, busy, named }: {
+  /** The name to save the matching under, when the person need not give one. */ named?: string;
   session: ImportSession; product: Product; change: (answers: Answers) => Promise<void>;
   accept: (answers: Answers, by: string, name: string) => Promise<void>; error: unknown; busy: boolean;
 }) {
   const mapping = session.mapping!;
   const questions = session.questions ?? [];
   const [picks, setPicks] = useState<Picks>({});
-  const [name, setName] = useState(session.confirmed || session.written ? mapping.name : session.name.replace(/\.[^.]+$/, "").replace(/_+/g, " ") || mapping.name); // this month's file, not last month's
+  const [name, setName] = useState(named ?? (session.confirmed || session.written ? mapping.name : session.name.replace(/\.[^.]+$/, "").replace(/_+/g, " ") || mapping.name)); // this month's file, not last month's
   const [by, setBy] = useState(mapping.confirmed_by ?? localStorage.getItem(NAME) ?? "");
   const [pressed, setPressed] = useState(false);
   const table = useRef<HTMLDivElement>(null);
@@ -280,7 +281,7 @@ export function ColumnsStep({ session, product, change, accept, error, busy }: {
     {session.written ? <p className="text-text-2">Confirmed by {mapping.confirmed_by}.</p> : <Card>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Your name" hint="Recorded as the person who checked the columns"><Input value={by} required autoComplete="name" onChange={(event) => setBy(event.target.value)} /></Field>
-        <Field label="Name of the book" hint="Also used next time a file has these columns"><Input value={name} required onChange={(event) => setName(event.target.value)} /></Field>
+        {!named && <Field label="Name of the book" hint="Also used next time a file has these columns"><Input value={name} required onChange={(event) => setName(event.target.value)} /></Field>}
       </div>
       <div aria-live="polite">{pressed && missing.length > 0 && <Notice tone="warn" className="mt-3">Still to fill in: {missing.map((field) => inside(readable(field))).join(", ")}.</Notice>}
         {error !== undefined && <Notice tone="error" className="mt-3">{error instanceof Error ? error.message : "The columns could not be saved. Try again."}</Notice>}</div>

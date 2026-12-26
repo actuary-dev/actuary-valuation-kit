@@ -1,16 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check as Tick, FileUp } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, useRuns, useWorkspaces } from "@/api/client";
 import {
   onboarding, ReaderError, type Basis, type BasisItem, type Check, type Finding,
-  type ImportSession, type Linked, type Preview, type Product,
+  type ImportSession, type Linked, type Part, type PolicyField, type Preview, type Product,
   type SourceOptions,
 } from "@/api/onboarding";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Field, Input, inputClass, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
 import { cn, fmtDate, runTypeLabel } from "@/lib/format";
-import { readable, variableHint } from "@/lib/labels";
+import { inside, readable, variableHint } from "@/lib/labels";
 import { navigate } from "@/shell/router";
 import { useStudio } from "@/store/studio";
 import { makeDemo, useQuickRun } from "@/store/quickRun";
@@ -18,7 +18,8 @@ import { ColumnsStep } from "./ImportColumns";
 import { useReview } from "./RunReview";
 
 const sessionKey = "avk-studio-import";
-const steps = ["File", "Columns", "Value"];
+/** The steps of an import: a book of several tables has one more for each further table. */
+const stepsOf = (product?: Product) => ["File", "Columns", ...(product?.parts ?? []).map((part) => part.label), "Value"];
 const numbers = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 20 });
 const number = (value: number) => value !== 0 && Math.abs(value) < 1e-20 ? String(value) : numbers.format(value);
 const Figure = ({ value }: { value: number }) => <Num value={value} format={number} />;
@@ -30,14 +31,19 @@ export function totalsRows(totals: Preview["totals"]) {
   }));
 }
 
-export function checksTie(preview: Preview) {
+/** The checks of the policies and of every further table of the book. */
+const everyPreview = (preview: Preview) => [preview, ...Object.values(preview.parts ?? {})];
+const rejectedRows = (preview: Preview) => everyPreview(preview).reduce((sum, item) => sum + item.rows.rejected, 0);
+
+export function checksTie(preview: Preview): boolean {
   const { source, written, excluded, rejected, blank } = preview.rows;
   return source === written + excluded + rejected + blank
     && preview.totals.every((item) => item.ties)
     && preview.controls.every((item) => item.ties)
     && preview.validation.every((item) => item.severity !== "error")
     && preview.findings.every((item) => item.severity !== "blocker")
-    && preview.questions.length === 0;
+    && preview.questions.length === 0
+    && Object.values(preview.parts ?? {}).every(checksTie);
 }
 
 type Task = (work: () => Promise<void>) => Promise<void>;
@@ -70,21 +76,31 @@ function Table({ headings, children, numeric = [] }: {
   </div>;
 }
 
-function nextStep(session: ImportSession | null) {
-  return session?.confirmed ? 2 : session?.mapping ? 1 : 0;
+/** The further tables that must still be given or finished before the policies can be valued. */
+export const lacking = (session: ImportSession | null, product?: Product) => (product?.parts ?? [])
+  .filter((part) => session?.parts?.[part.table] ? !session.parts[part.table].confirmed : part.required);
+
+/** The step an import goes on with. */
+export function nextStep(session: ImportSession | null, product?: Product) {
+  if (!session?.confirmed) return session?.mapping ? 1 : 0;
+  const lacks = lacking(session, product)[0];
+  return 2 + (lacks ? product!.parts!.indexOf(lacks) : product?.parts?.length ?? 0);
 }
 
-function Stepper({ session, current, open, busy }: {
-  session: ImportSession | null; current: number; open: (step: number) => void; busy: boolean;
+function Stepper({ session, product, current, open, busy }: {
+  session: ImportSession | null; product?: Product; current: number; open: (step: number) => void; busy: boolean;
 }) {
-  const reached = nextStep(session);
-  const done = [!!session?.mapping, !!session?.confirmed, !!session?.linked];
+  const steps = stepsOf(product);
+  const reached = nextStep(session, product);
+  const given = (product?.parts ?? []).map((part) => session?.parts?.[part.table]);
+  const done = [!!session?.mapping, !!session?.confirmed, ...given.map((part) => !!part?.confirmed), !!session?.linked];
   const results = [
     session?.source && session.name + " · " + number(session.source.rows) + " rows",
     session?.confirmed && session.mapping?.name,
+    ...given.map((part, i) => part?.source ? part.name + " · " + number(part.source.rows) + " rows" : session?.confirmed && (product!.parts![i].required ? "Still needed" : "Optional")),
     session?.written && session.preview && number(session.preview.rows.written) + " policies written",
   ];
-  return <nav aria-label="Import steps"><ol className="grid grid-cols-3 gap-2">
+  return <nav aria-label="Import steps"><ol className={cn("grid gap-2", steps.length > 3 ? "grid-cols-2 sm:grid-flow-col sm:auto-cols-fr sm:grid-cols-none" : "grid-cols-3")}>
     {steps.map((label, i) => <li className="min-w-0" key={label}>
       <button type="button" aria-current={current === i ? "step" : undefined}
         className="flex h-full min-h-16 w-full flex-wrap content-start items-center gap-x-1.5 gap-y-2 rounded-lg border bg-surface p-2 sm:p-3 text-left enabled:hover:bg-surface-2 disabled:text-text-2 aria-[current=step]:border-accent aria-[current=step]:bg-accent-soft"
@@ -119,13 +135,26 @@ function ReaderDecision({ error, options, update }: {
   </div>;
 }
 
-function FileStep({ session, save, advance, run, error, busy, products, unavailable }: {
+/** What the columns of a table must hold, before the file is chosen. */
+function Needs({ fields }: { fields: PolicyField[] }) {
+  const needed = fields.filter((field) => field.required);
+  return needed.length > 0 && <details className="type-small text-text-2">
+    <summary>The {needed.length} things AVK needs to know</summary>
+    <p className="mt-2">Your columns can have other names. What your file does not hold, you can give once for every row.</p>
+    <dl className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">{needed.map((field) => <div key={field.name}>
+      <dt className="font-medium text-text" title={variableHint(field.name)}>{readable(field.name)}</dt><dd>{field.meaning}</dd></div>)}</dl>
+  </details>;
+}
+
+/** Chooses the list of policies, or with `part` the file of a further table of the same book. */
+function FileStep({ session, save, advance, run, error, busy, products, unavailable = [], part }: {
+  part?: Part & { product: string; book: ImportSession };
   session: ImportSession | null; save: (session: ImportSession) => void; advance: () => void;
   run: Task; error: unknown; busy: boolean; products: Product[] | undefined;
-  unavailable: { product: string; label: string; reason: string }[];
+  unavailable?: { product: string; label: string; reason: string }[];
 }) {
   const [file, setFile] = useState<File>();
-  const [mode, setMode] = useState<"file" | "path" | "current">(session ? "current" : "file");
+  const [mode, setMode] = useState<"file" | "path" | "current" | "same">(session ? "current" : "file");
   const [path, setPath] = useState("");
   // Most lists are the next month of the last one, so its product is chosen already.
   const books = useWorkspaces();
@@ -133,13 +162,13 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
   const own = new Set(books.data?.workspaces.filter((book) => book.origin === "import").map((book) => book.id));
   const usual = runs.data?.runs.filter((item) => own.has(item.workspace)).sort((a, b) => b.created.localeCompare(a.created))[0]?.products[0];
   const [named, setProduct] = useState(session?.mapping?.product);
-  const product = named ?? (products?.some((item) => item.product === usual) ? usual! : "");
+  const product = part?.product ?? named ?? (products?.some((item) => item.product === usual) ? usual! : "");
   const [version, setVersion] = useState<string>();
   const [options, setOptions] = useState<SourceOptions>(session?.mapping?.reader ?? {});
   const [over, setOver] = useState(false);
   const choose = useRef<HTMLInputElement>(null);
   const versions = useQuery({
-    queryKey: ["import-mappings", product], queryFn: () => onboarding.mappings(product),
+    queryKey: ["import-mappings", product, part?.table], queryFn: () => onboarding.mappings(product, part?.table),
     enabled: !!product && !session?.written, retry: false,
   });
   function selectFile(files: FileList | null) {
@@ -154,7 +183,7 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
     void run(async () => {
       let selected = session;
       if (mode !== "current") {
-        const replacement = mode === "path" ? await onboarding.fromPath(path) : await onboarding.upload(file!);
+        const replacement = mode === "path" ? await onboarding.fromPath(path) : mode === "same" ? await onboarding.again(part!.book.id) : await onboarding.upload(file!);
         const previous = selected;
         save(replacement);
         selected = replacement;
@@ -163,14 +192,15 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
         if (previous) await onboarding.remove(previous.id).catch(() => undefined);
       }
       if (!selected) return;
-      save(await onboarding.propose(selected.id, { product, options, mapping: version }));
+      save(await onboarding.propose(selected.id, { product, options, mapping: version, ...(part && { table: part.table, book: part.book.id }) }));
       advance();
     });
   };
   if (session?.written) return <Card title="Source file"><p className="break-all">{session.name}</p></Card>;
-  const hasFile = mode === "current" ? !!session : mode === "path" ? !!path.trim() : !!file;
+  const chosen = products?.find((item) => item.product === product);
+  const hasFile = mode === "same" || (mode === "current" ? !!session : mode === "path" ? !!path.trim() : !!file);
   return <form onSubmit={submit} className="space-y-4">
-    <Card title="Your list of policies">
+    <Card title={part ? part.label : "Your list of policies"} subtitle={part && [part.meaning, part.required ? "The policies cannot be valued without it." : "Your book can be valued without it, unless your assumptions ask for it."].filter(Boolean).join(" ")}>
       <div className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-border-strong bg-surface-2 p-4 text-center data-[over]:border-accent data-[over]:bg-accent-soft"
         data-over={over || undefined} onDragLeave={() => setOver(false)}
         onDragOver={(event) => { event.preventDefault(); if (!busy) setOver(true); }} onDrop={(event) => {
@@ -185,22 +215,23 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
         <div className="flex flex-wrap justify-center gap-2">
           <Button type="button" onClick={() => choose.current?.click()}>Choose a file</Button>
           <Button type="button" onClick={() => { setMode("path"); setOptions({}); }}>Use a file path</Button>
+          {part && /\.xls[xm]$/i.test(part.book.name) && <Button type="button" onClick={() => { setMode("same"); setOptions({}); }}>Another sheet of {part.book.name}</Button>}
           {session && mode !== "current" && <Button type="button" onClick={() => setMode("current")}>Keep current file</Button>}
         </div>
       </div>
       <div className="mt-3">
         {mode === "path" ? <Field label="Full path on this computer">
           <Input value={path} onChange={(event) => setPath(event.target.value)} />
-        </Field> : <p className="font-medium break-all" aria-live="polite">{mode === "file" && file ? file.name : session?.name}</p>}
+        </Field> : <p className="font-medium break-all" aria-live="polite">{mode === "same" ? part!.book.name : mode === "file" && file ? file.name : session?.name}</p>}
       </div>
     </Card>
-    <Card title="What are these policies?">
+    <Card title={part ? "Its columns" : "What are these policies?"}>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Product">
+        {!part && <Field label="Product">
           <Select value={product} onChange={(value) => { setProduct(value); setVersion(undefined); }}
             disabled={!products}
             options={[["", products ? "Choose a product" : "Loading the products"], ...(products ?? []).map((item): [string, string] => [item.product, item.label])]} />
-        </Field>
+        </Field>}
         {!!versions.data?.mappings.length && <Field label="Columns" hint="Matched as last time when the file has the same columns">
           <Select value={version ?? "auto"} onChange={(value) => setVersion(value === "auto" ? undefined : value)}
             disabled={versions.isLoading}
@@ -210,6 +241,13 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
                 [item.id, item.name + " · version " + item.version]),
             ]} />
         </Field>}
+      </div>
+      <div className="space-y-3 not-empty:mt-3">
+        {!!chosen?.parts?.length && <Notice>
+          {chosen.label} needs {chosen.parts.some((item) => item.required) ? "more than one list" : "one list, and can take another"}. This one holds the policies. After it, you are asked for:
+          <ul className="mt-1 list-disc pl-5">{chosen.parts.map((item) => <li key={item.table}><strong>{item.label}</strong>{!item.required && " (optional)"}. {item.meaning}</li>)}</ul>
+        </Notice>}
+        <Needs fields={part?.fields ?? chosen?.fields ?? []} />
       </div>
       {versions.error && <div className="mt-3"><Unread what="The saved column matching" error={versions.error} retry={versions.refetch} busy={versions.isFetching} /></div>}
       {unavailable.length > 0 && <details className="mt-4 type-small text-text-2">
@@ -226,9 +264,9 @@ function FileStep({ session, save, advance, run, error, busy, products, unavaila
   </form>;
 }
 
-function Reconciliation({ preview }: { preview: Preview }) {
+function Reconciliation({ preview, name }: { preview: Preview; name?: string }) {
   const { source, written, excluded, rejected, blank } = preview.rows;
-  return <Card title="Reconciliation">
+  return <Card title={name ? `Reconciliation: ${inside(name)}` : "Reconciliation"}>
     <p className="mb-3 font-medium tabular-nums">
       {number(source)} read = {number(written)} written + {number(excluded)} left out + {number(rejected)} rejected + {number(blank)} blank
     </p>
@@ -271,16 +309,26 @@ const REJECTED: Record<string, [string, string]> = {
   "matured before valuation date": ["The cover ended before the valuation date", "Leave these policies out of your file, or choose an earlier date."],
 };
 
-function ReviewDetails({ session, preview }: { session: ImportSession; preview: Preview }) {
+/** Why a row stays out, and what to do about it. A row can also stay out for a row of another table. */
+function reasonOf(rule: string, parts: Part[]): [string, string] {
+  const other = rule.replace(/^rejected row in /, "");
+  if (other !== rule) {
+    const name = inside(parts.find((part) => part.table === other)?.label ?? readable(other));
+    return [`A row of this policy in the ${name} is rejected`, `Correct that row in the ${name}. The policy is then taken too.`];
+  }
+  return REJECTED[rule] ?? [rule, "Correct these rows in your file, then import it again."];
+}
+
+function ReviewDetails({ session, preview, part, parts = [] }: { session: ImportSession; preview: Preview; part?: Part; parts?: Part[] }) {
   return <>
-    {(preview.rejections.length > 0 || preview.exclusions.length > 0) && <Card title="Rows outside the book">
+    {(preview.rejections.length > 0 || preview.exclusions.length > 0) && <Card title={part ? `Rows outside the book: ${inside(part.label)}` : "Rows outside the book"}>
       {preview.rejections.length > 0 && <>
         <Table headings={["Input", "What is wrong", "What to do", "Rows", "First data row"]} numeric={[3, 4]}>
           {preview.rejections.map((item, i) => <tr key={i}>
-            <th scope="row">{item.field}</th><td>{REJECTED[item.rule]?.[0] ?? item.rule}</td><td>{REJECTED[item.rule]?.[1] ?? "Correct these rows in your file, then import it again."}</td><td className="num">{number(item.rows)}</td><td className="num">{number(item.first_row)}</td>
+            <th scope="row">{item.field}</th><td>{reasonOf(item.rule, parts)[0]}</td><td>{reasonOf(item.rule, parts)[1]}</td><td className="num">{number(item.rows)}</td><td className="num">{number(item.first_row)}</td>
           </tr>)}
         </Table>
-        <a className="mt-3 inline-block text-accent-text underline" href={onboarding.rejected(session.id)}>Download rejected rows and reasons</a>
+        <a className="mt-3 inline-block text-accent-text underline" href={onboarding.rejected(session.id, part?.table)}>Download rejected rows and reasons</a>
       </>}
       {preview.exclusions.length > 0 && <div className="mt-3">
         <Table headings={["Input", "Source code", "Reason for leaving out", "Rows"]} numeric={[3]}>
@@ -289,7 +337,7 @@ function ReviewDetails({ session, preview }: { session: ImportSession; preview: 
       </div>}
     </Card>}
     <Findings items={[...preview.findings, ...preview.validation]} />
-    {preview.examples.length > 0 && <Card title="In your file and in AVK" subtitle="Sample rows, with policy numbers masked">
+    {preview.examples.length > 0 && <Card title={part ? `In your file and in AVK: ${inside(part.label)}` : "In your file and in AVK"} subtitle="Sample rows, with policy numbers masked">
       {preview.examples.slice(0, 8).map((example, i) => <details key={i} className="border-b py-2">
         <summary>Data row {number(example.row)} · {example.reason}</summary>
         <Table headings={["Input", "In your file", "In AVK"]}>
@@ -309,6 +357,9 @@ export function monthAfter(day: string): string {
   return new Date(Date.UTC(year, month, date === last(month) ? last(month + 1) : Math.min(date, last(month + 1)))).toISOString().slice(0, 10);
 }
 
+/** The controls as the program keeps them, to see whether they changed since the check. */
+const stated = (check: Check) => JSON.stringify([check.valuation_date, ...check.controls.map((item) => [item.table || "", item.name, item.expected])]);
+
 /** Values the policies: the date and assumptions, the check of the rows, then the run. */
 function ValueStep({ session, product, run, save, error, busy }: {
   session: ImportSession; product: Product; run: Task; save: (data: ImportSession) => void; error: unknown; busy: boolean;
@@ -321,13 +372,14 @@ function ValueStep({ session, product, run, save, error, busy }: {
   const [chosen, setChosen] = useState<string>();
   const [accepted, accept] = useState(false);
   const [controls, setControls] = useState<Record<string, string>>(
-    Object.fromEntries((session.check?.controls ?? []).map((item) => [item.name, String(item.expected)])),
+    Object.fromEntries((session.check?.controls ?? []).map((item) => [(item.table || "") + "/" + item.name, String(item.expected)])),
   );
   const [reason, setReason] = useState("");
   const cache = useQueryClient();
   const studio = useStudio();
   const quick = useQuickRun();
   const review = useReview((state) => state.show);
+  const invented = !product.made_from || product.made_from === product.product; // there is no demo of an added product
   // The plain valuation of the open book is taken, else the newest one; the list offers the others.
   const plain = sets.filter((item) => item.run_type === "Valuation" && !item.cases);
   // Next month's list goes on from last month's book: its assumptions, and its result to compare with.
@@ -345,14 +397,16 @@ function ValueStep({ session, product, run, save, error, busy }: {
     queryFn: () => onboarding.basis(picked!.workspace, picked!.file, product.product), enabled: !!picked, retry: false });
   const items = basis.data?.items ?? [];
   const demonstration = items.some((item) => item.origin === "demonstration");
-  const figures = ["rows", ...product.fields.filter((item) => item.kind === "amount").map((item) => item.name)];
-  const check: Check = { valuation_date: date, controls: figures.filter((name) => controls[name]?.trim())
-    .map((name) => ({ name, expected: Number(controls[name]), tolerance: 0 })) };
-  const checked = !!session.check && JSON.stringify(session.check.controls) === JSON.stringify(check.controls)
-    && session.check.valuation_date === date;
+  const parts = (product.parts ?? []).filter((part) => session.parts?.[part.table]);
+  const tables = [{ table: "", label: "", fields: product.fields }, ...parts].map((item) => ({ ...item,
+    figures: ["rows", ...item.fields.filter((field) => field.kind === "amount" || field.kind === "quantity").map((field) => field.name)] }));
+  const check: Check = { valuation_date: date, controls: tables.flatMap(({ table, figures }) => figures.filter((name) => controls[table + "/" + name]?.trim())
+    .map((name) => ({ name, expected: Number(controls[table + "/" + name]), tolerance: 0, ...(table && { table }) }))) };
+  const checked = !!session.check && stated(session.check) === stated(check);
   const preview = written || checked ? session.preview : null;
   const sound = preview ? checksTie(preview) : false;
-  const ready = sound && (written || !preview!.rows.rejected || !!reason.trim());
+  const refused = preview ? rejectedRows(preview) : 0;
+  const ready = sound && (written || !refused || !!reason.trim());
   const write = async () => {
     const saved = written ? session : await onboarding.write(session.id, check, reason);
     save(saved);
@@ -404,8 +458,8 @@ function ValueStep({ session, product, run, save, error, busy }: {
       </div>
       <div className="mt-3 space-y-3" aria-live="polite">
         {bases.error && <Unread what="The assumptions" error={bases.error} retry={bases.refetch} busy={bases.isFetching} />}
-        {bases.data && !sets.length && <Notice>No linked folder has assumptions for {product.label}. Link one from Books, or take invented ones for a first look.
-          <Button type="button" size="sm" className="mt-2 block" onClick={() => void invent()}>Use invented assumptions</Button></Notice>}
+        {bases.data && !sets.length && <Notice>No linked folder has assumptions for {product.label}. Link one from Books{invented && ", or take invented ones for a first look"}.
+          {invented && <Button type="button" size="sm" className="mt-2 block" onClick={() => void invent()}>Use invented assumptions</Button>}</Notice>}
         {other && <Notice tone="warn">These assumptions are for {fmtDate(picked!.valuation_date!)}, and your policies are valued on {fmtDate(date)}. {!written && <>
           Choose another set, <button type="button" className="underline" onClick={() => navigate("workspace")}>link the book that holds one</button>, or <button type="button" className="underline" onClick={() => setDate(picked!.valuation_date!)}>value at {fmtDate(picked!.valuation_date!)}</button>, or keep them.</>}
           <label className="mt-2 flex items-start gap-2 text-text"><input type="checkbox" className="mt-1 accent-accent" checked={carried === asked} onChange={(event) => carry(event.target.checked ? asked : "")} />
@@ -416,21 +470,28 @@ function ValueStep({ session, product, run, save, error, busy }: {
       <details className="mt-3" open={!written && !!session.check?.controls.length || undefined}>
         <summary>Totals from the source system, to compare (optional)</summary>
         <p className="my-2 type-small text-text-2">Enter totals in the units of your file. The row count leaves out blank rows.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {figures.map((item) => <Field key={item} label={item === "rows" ? "Row count" : readable(item)}>
-            <Input type="number" step={item === "rows" ? 1 : "any"} min={item === "rows" ? 0 : undefined}
-              className="text-right tabular-nums" value={controls[item] ?? ""} disabled={written}
-              onChange={(event) => setControls({ ...controls, [item]: event.target.value })} />
-          </Field>)}
-        </div>
+        {tables.map(({ table, label, figures }) => <fieldset key={table} className="not-first-of-type:mt-4">
+          {tables.length > 1 && <legend className="mb-2 font-medium">{label || "Policies"}</legend>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {figures.map((item) => <Field key={item} label={item === "rows" ? "Row count" : readable(item)}>
+              <Input type="number" step={item === "rows" ? 1 : "any"} min={item === "rows" ? 0 : undefined}
+                className="text-right tabular-nums" value={controls[table + "/" + item] ?? ""} disabled={written}
+                onChange={(event) => setControls({ ...controls, [table + "/" + item]: event.target.value })} />
+            </Field>)}
+          </div>
+        </fieldset>)}
       </details>
     </Card>}
-    <span role="status" className="sr-only">{preview && !written && `The policies are checked. ${number(preview.rows.written)} can be valued, ${number(preview.rows.rejected)} rejected.${sound ? "" : " Some rows or totals do not agree."}`}</span>
+    <span role="status" className="sr-only">{preview && !written && `The policies are checked. ${number(preview.rows.written)} can be valued, ${number(refused)} ${parts.length ? "rows " : ""}rejected.${sound ? "" : " Some rows or totals do not agree."}`}</span>
     {preview && <>
-      <Reconciliation preview={preview} />
-      <ReviewDetails session={session} preview={preview} />
+      <Reconciliation preview={preview} name={parts.length ? "Policies" : undefined} />
+      <ReviewDetails session={session} preview={preview} parts={product.parts} />
+      {parts.map((part) => preview.parts?.[part.table] && <Fragment key={part.table}>
+        <Reconciliation preview={preview.parts[part.table]} name={part.label} />
+        <ReviewDetails session={session} preview={preview.parts[part.table]} part={part} />
+      </Fragment>)}
       {!sound && <Notice tone="error">Some rows or totals do not agree. Correct the file, or the totals you entered, and check again.</Notice>}
-      {preview.rows.rejected > 0 && !written && <Field label="Why can valuation go ahead without the rejected rows?">
+      {refused > 0 && !written && <Field label="Why can valuation go ahead without the rejected rows?">
         <textarea className={inputClass + " min-h-18 py-2"} value={reason} onChange={(event) => setReason(event.target.value)} required />
       </Field>}
     </>}
@@ -449,6 +510,7 @@ function ValueStep({ session, product, run, save, error, busy }: {
       </Button>
       {preview && !written && <Button type="button" disabled={!ready || busy} onClick={() => void run(async () => void (await write()))}>Only save the policies</Button>}
       {!date && !session.linked && <span className="type-small text-text-2">Choose the valuation date first.</span>}
+      {preview && ready && picked && basis.isLoading && <Spinner label="Reading the assumptions" />}
       {preview && ready && !picked && <span className="type-small text-text-2">Choose the assumptions first.</span>}
     </div>
   </form>;
@@ -463,6 +525,43 @@ function BasisChecklist({ items }: { items: BasisItem[] }) {
       {item.file && <p className="identifier break-all">{item.file}</p>}
     </li>)}
   </ul>;
+}
+
+/** One further table of the book: its file, then its columns, as for the policies. */
+function PartStep({ main, product, part, save, advance, run, error, busy }: {
+  main: ImportSession; product: Product; part: Part; save: (part: ImportSession | null) => void; advance: () => void;
+  run: Task; error: unknown; busy: boolean;
+}) {
+  const held = main.parts?.[part.table] ?? null;
+  // A file that was sent and not read yet, for example because a sheet must be chosen first.
+  const [sent, setSent] = useState<ImportSession | null>(null);
+  const [another, setAnother] = useState(false);
+  if (!held && main.written) return <Card title={part.label}><p className="text-text-2">This book was written without it.</p></Card>;
+  if (!held || another) return <div className="space-y-4">
+    <FileStep part={{ ...part, product: product.product, book: main }} session={sent} run={run} error={error} busy={busy} products={undefined}
+      save={(next) => { if (next.mapping) { save(next); setSent(null); setAnother(false); } else setSent(next); }} advance={() => undefined} />
+    <div className="flex flex-wrap gap-2">
+      {another && <Button type="button" onClick={() => setAnother(false)}>Keep {held!.name}</Button>}
+      {!part.required && !held && <Button type="button" onClick={advance}>Go on without it</Button>}
+    </div>
+  </div>;
+  return <div className="space-y-4">
+    {!main.written && <Card title={part.label} subtitle={part.meaning}>
+      <div className="flex flex-wrap items-center gap-2"><p className="min-w-40 flex-1 break-all font-medium">{held.name}</p>
+        <Button type="button" onClick={() => setAnother(true)}>Choose another file</Button>
+        {!part.required && <Button type="button" variant="ghost" onClick={() => void run(async () => { await onboarding.remove(held.id); save(null); })}>Leave it out</Button>}
+      </div>
+    </Card>}
+    <ColumnsStep key={held.id} session={{ ...held, written: main.written }} product={{ ...product, fields: part.fields }} busy={busy} error={error} named={`${main.mapping!.name} ${inside(part.label)}`}
+      change={(answers) => run(async () => save(await onboarding.answer(held.id, answers)))}
+      accept={(answers, by, name) => run(async () => {
+        const next = answers.length ? await onboarding.answer(held.id, answers) : held;
+        save(next);
+        if (next.questions?.length) return;
+        save(await onboarding.confirm(held.id, by, name));
+        advance();
+      })} />
+  </div>;
 }
 
 export function ImportScreen() {
@@ -484,9 +583,6 @@ export function ImportScreen() {
   // What the page shows: the import itself, or what became of the last one it should reopen.
   const gone = previous.error instanceof ApiError && previous.error.status === 404;
   const view = current || !resume || gone ? "open" : previous.error ? "unread" : "reopening";
-  useEffect(() => {
-    if (previous.data) setStep(nextStep(previous.data));
-  }, [previous.data]);
   useEffect(() => {
     if (focusOnOpen.current) heading.current?.focus();
     focusOnOpen.current = false;
@@ -536,17 +632,34 @@ export function ImportScreen() {
   const [resetKey, setResetKey] = useState(0);
   const products = catalog.data?.products ?? [];
   const product = products.find((item) => item.product === current?.mapping?.product);
+  const steps = stepsOf(product);
+  const parts = product?.parts ?? [];
+  // An import that is reopened goes on where it was left, once its product is known.
+  const reopened = useRef<ImportSession>(undefined);
+  useEffect(() => {
+    if (!previous.data || !catalog.data || reopened.current === previous.data) return;
+    reopened.current = previous.data;
+    setStep(nextStep(previous.data, catalog.data.products.find((item) => item.product === previous.data.mapping?.product)));
+  }, [previous.data, catalog.data]);
+  /** Puts a further table into the import. What was checked before no longer counts. */
+  const savePart = (table: string) => (part: ImportSession | null) => {
+    setSession((now) => {
+      const main = now ?? current!;
+      const { [table]: _, ...others } = main.parts ?? {};
+      return { ...main, preview: null, check: null, parts: part ? { ...others, [table]: part } : others };
+    });
+  };
   return <div className="flex w-full min-w-0 max-w-6xl flex-col gap-4">
-    <PageHeader title="Import policies" subtitle="From your own list to a valuation in three steps. Your file is only read, never changed."
+    <PageHeader title="Import policies" subtitle="From your own list to a valuation, step by step. Your file is only read, never changed."
       actions={(current || view === "unread") && <Button type="button" onClick={() => void askReset()} disabled={busy}>Start again</Button>} />
     {gone && !session && <Notice>The last import is no longer here. Start with a file.</Notice>}
-    <Stepper session={current} current={step} open={open} busy={busy || view !== "open"} />
+    <Stepper session={current} product={product} current={step} open={open} busy={busy || view !== "open"} />
     {view === "reopening" ? <Spinner label="Reopening the last import" /> : view === "unread"
       ? <><Unread what="The last import" error={previous.error} retry={previous.refetch} busy={previous.isFetching} /><Problem error={error} /></>
       : <>
         {catalog.error && <Unread what="The list of products" error={catalog.error} retry={catalog.refetch} busy={catalog.isFetching} />}
         {catalog.data && !products.length && <Notice>No products are available for file import.</Notice>}
-        <h2 ref={heading} tabIndex={-1} className="sr-only">Step {step + 1} of 3 · {steps[step]}</h2>
+        <h2 ref={heading} tabIndex={-1} className="sr-only">Step {step + 1} of {steps.length} · {steps[step]}</h2>
         <fieldset disabled={busy} aria-busy={busy} className="min-w-0">
           {step === 0 && <FileStep key={resetKey} session={current} save={save} advance={() => open(1)}
             run={run} error={error} busy={busy} products={catalog.data?.products} unavailable={catalog.data?.unavailable ?? []} />}
@@ -560,7 +673,9 @@ export function ImportScreen() {
               void cache.invalidateQueries({ queryKey: ["import-mappings", current.mapping!.product] });
               open(2);
             })} />}
-          {step === 2 && current && product && <ValueStep session={current} product={product} error={error} busy={busy} run={run} save={save} />}
+          {step >= 2 && step < 2 + parts.length && current?.mapping && product && <PartStep key={parts[step - 2].table} main={current} product={product} part={parts[step - 2]}
+            save={savePart(parts[step - 2].table)} advance={() => open(step + 1)} run={run} error={error} busy={busy} />}
+          {step === steps.length - 1 && current && product && <ValueStep session={current} product={product} error={error} busy={busy} run={run} save={save} />}
         </fieldset>
       </>}
   </div>;
