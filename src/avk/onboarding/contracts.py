@@ -221,7 +221,7 @@ def _own_field(column: PolicyColumn) -> PolicyField:
         column.description,
         (normalise(column.name),),
         UNITS[units],
-        dict(column.values),
+        {key: told for key, told in column.values.items()},
         {told: key for key, told in column.values.items()},
         kind in ("years", "months", "code", "count"),
         note,
