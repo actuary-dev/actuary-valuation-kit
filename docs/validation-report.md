@@ -57,8 +57,9 @@ by 5.3%.
 
 ## What is not proven
 
-- **Participating named cases.** They equal a run on the changed table, but have no second
-  calculation of their own.
+- **An interest case of a participating run.** Deaths, lapses, expenses, inflation and share prices
+  have a second calculation as named cases. A change of the interest curve has one only in the
+  stress capital run.
 - **Tax, solvency capital and shareholder value** for the products listed in
   [Reference cases](reference-cases.md). Their calculators stop at the reserve, the cash flows and
   the best estimate. For Term these figures have a second calculation, in the base run and in four
@@ -78,7 +79,7 @@ A test fails when a table is out of date. To rebuild them, run
 <!-- matrix: start -->
 
 AVK offers 71 combinations of product, run and basis. A second calculation
-covers 68 of them. A number is the count of tests or saved books, a dash is a gap.
+covers 71 of them. A number is the count of tests or saved books, a dash is a gap.
 
 ### ACCIDENTAL_DEATH_RIDER
 
@@ -166,9 +167,9 @@ covers 68 of them. A number is the count of tests or saved books, a dash is a ga
 | Valuation | reserving | 1 | - | 4 | 1 | 2 | 1 |
 | Valuation | be | 1 | 1 | 4 | 1 | 2 | 1 |
 | Valuation | mc | 1 | - | 4 | 1 | 2 | 1 |
-| Cases | reserving | - | - | - | - | - | - |
-| Cases | be | - | - | 1 | - | - | - |
-| Cases | mc | - | - | 1 | - | - | - |
+| Cases | reserving | 1 | - | - | - | - | - |
+| Cases | be | 1 | - | 1 | - | - | - |
+| Cases | mc | 1 | - | 1 | - | - | - |
 | StressCapital | be | 1 | - | - | - | 1 | 1 |
 | IFRS17 | be | 1 | - | 1 | - | 1 | 1 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | - |
@@ -208,9 +209,6 @@ covers 68 of them. A number is the count of tests or saved books, a dash is a ga
 
 ### No second calculation yet
 
-- PARTICIPATING Cases reserving
-- PARTICIPATING Cases be
-- PARTICIPATING Cases mc
 
 ### The tests
 
@@ -225,6 +223,7 @@ covers 68 of them. A number is the count of tests or saved books, a dash is a ga
 | Second calculation | `tests/immediate_annuity/test_reference_cases.py` `test_every_state_and_shock_on_both_bases` |
 | Second calculation | `tests/unit_linked/test_oracle.py` `test_oracle_reconciles_every_output_column` |
 | Second calculation | `tests/participating/test_kernel_parity_p2b.py` `test_valuation_matches_oracle` |
+| Second calculation | `tests/participating/test_named_cases.py` `test_a_named_case_matches_the_independent_model` |
 | Second calculation | `tests/validation/test_stress_capital.py` `test_capital_of_each_policy_and_of_the_book` |
 | Second calculation | `tests/unit_linked/test_oracle_capital.py` `test_oracle_stress_capital` |
 | Second calculation | `tests/participating/test_stress_capital.py` `test_participating_stress_and_two_stage_run` |

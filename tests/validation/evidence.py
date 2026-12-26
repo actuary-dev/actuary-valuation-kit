@@ -71,6 +71,8 @@ EVIDENCE: list[Entry] = [
      "calculator", (V,), ("UNIT_LINKED",), ALL),
     (f"{PAR}kernel_parity_p2b.py::test_valuation_matches_oracle",
      "calculator", (V,), ("PARTICIPATING",), ALL),
+    (f"{PAR}named_cases.py::test_a_named_case_matches_the_independent_model",
+     "calculator", (C,), ("PARTICIPATING",), ALL),
     (f"{HERE}stress_capital.py::test_capital_of_each_policy_and_of_the_book",
      "calculator", (S,), GENERAL, ALL),
     (f"{UL}oracle_capital.py::test_oracle_stress_capital",

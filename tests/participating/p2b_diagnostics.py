@@ -11,8 +11,9 @@ def _future(flows, factors):
     return np.r_[np.cumsum(flows[:0:-1])[::-1], 0] / factors
 
 
-def valuation_comparisons(result, policy, basis, parameters):
-    """Monthly P2b oracle values and the step-one risk capital normaliser."""
+def valuation_comparisons(result, policy, basis, parameters, *, dearer=0.0):
+    """Monthly P2b oracle values and the step-one risk capital normaliser. `dearer` is the
+    share by which a case raises best-estimate expenses, which the engine reports."""
     grids = result.monthly
     mcev = grids["mcev"]
     clocks = grids["bonus"]
@@ -91,7 +92,7 @@ def valuation_comparisons(result, policy, basis, parameters):
         )
         discounted = np.asarray(cash["discountable_outgo"]) * cash["discount_factor"]
         put("pv_net_disc_from", np.cumsum(discounted[::-1])[::-1], layer=layer)
-        expense_mult = 1 + basis.expense_margin if layer == "reserving" else 1
+        expense_mult = {"reserving": 1 + basis.expense_margin, "be": 1 + dearer, "mc": 1}[layer]
         put("cf_expense_mult", expense_mult, layer=layer, tolerance="rate")
 
     sv = np.asarray(grids["asset_share"]["surrender_value"])
