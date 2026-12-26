@@ -266,7 +266,7 @@ def prepare_demo(client: StudioClient, policies: int, say: Callable[[str], None]
         if file == RUNS[0][0]:
             say(
                 "Valuing it. The first run on a computer also compiles the formulas, "
-                "which takes a minute or two; later runs take seconds."
+                "which takes some seconds more."
             )
             _wait(client, job)
     return "/results"
