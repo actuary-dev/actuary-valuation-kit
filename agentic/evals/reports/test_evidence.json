@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "commit": "a6f23475f108866da221c4bd8db571f0e9e92b1b",
-  "recorded_at": "2026-12-23T21:07:03+00:00",
+  "commit": "46f6955f4f8e3b8cd2ffd7f82ba7f6a4a5f58937",
+  "recorded_at": "2026-12-26T08:59:50+00:00",
   "criteria": {
     "derived_curve": {
       "label": "Derived-curve equivalence",
@@ -36,11 +36,12 @@
         "tests/valuation_engine/test_engine.py::test_cancel_stops_the_run_and_quarantines_it",
         "tests/valuation_engine/test_engine.py::test_hard_timeout_cancels_the_run",
         "tests/valuation_engine/test_jobs.py::test_timeouts",
-        "tests/valuation_engine/test_jobs.py::test_cancel_before_and_after_claim"
+        "tests/storage/test_queue_contract.py::test_cancel_before_and_after_claim[sqlite]"
       ],
       "files": [
         "src/avk_agents/jobs",
         "src/avk_agents/mcp_servers/valuation_engine",
+        "tests/storage/test_queue_contract.py",
         "tests/valuation_engine/conftest.py",
         "tests/valuation_engine/test_engine.py",
         "tests/valuation_engine/test_jobs.py"
@@ -59,7 +60,7 @@
           "outcome": "passed"
         },
         {
-          "node": "tests/valuation_engine/test_jobs.py::test_cancel_before_and_after_claim",
+          "node": "tests/storage/test_queue_contract.py::test_cancel_before_and_after_claim[sqlite]",
           "outcome": "passed"
         }
       ]
