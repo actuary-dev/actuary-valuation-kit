@@ -97,7 +97,7 @@ def test_a_brief_becomes_a_package_with_a_report(
     assert "+# product" in builds.diff(made)
 
 
-WAITING = {
+WAITING: dict[str, object] = {
     "name": "Waiting Months",
     "type": "months",
     "description": "Months from the policy start in which a death is not paid.",
