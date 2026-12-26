@@ -239,10 +239,11 @@ class Checker(Reasoner):
         held = (scope.get("policies") or {}).get(product)
         return int(held) if held is not None else None
 
-    async def _data(self, run_id: str, table: str) -> pl.DataFrame | None:
+    async def _data(self, run_id: str, book: str, table: str) -> pl.DataFrame | None:
         """The policy data as the run read it. None when the file is gone."""
         path = self.studio.run_folder(run_id) / "run.json"
         try:
+            await self.studio.only_own(book, run=run_id)
             return await asyncio.to_thread(api.read_input, path, table)
         except (api.AvkError, OSError):
             return None
@@ -275,7 +276,7 @@ class Checker(Reasoner):
                         Odd(f"{label} has no value", "no value", self._count(detail, product),
                             "Is it meant to be undefined for this book?")
                     )  # fmt: skip
-            data = await self._data(run_id, info["policy_table"])
+            data = await self._data(run_id, meta["workspace"], info["policy_table"])
             key = api.identifier_column(data.columns) if data is not None else None
             if data is None or key is None:
                 left.append("the policy data, because its file cannot be read any more")

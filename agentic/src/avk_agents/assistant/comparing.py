@@ -431,6 +431,8 @@ class Comparer(Reader):
         self, opening: str, closing: str, product: str, name: str
     ) -> tuple[list[Json] | None, str]:
         """The engine's own movement walk, in its own process. None and the reason if refused."""
+        for run in (opening, closing):
+            await self.studio.only_own((await self.studio.run(run))["run"]["workspace"], run=run)
         folders = [self.studio.run_folder(run) for run in (opening, closing)]
         with tempfile.TemporaryDirectory(prefix="avk-movement-") as target:
             command = [
