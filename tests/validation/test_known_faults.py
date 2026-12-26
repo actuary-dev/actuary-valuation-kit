@@ -18,18 +18,7 @@ from .test_general_measurement import FLOWS, KEYS
 
 @pytest.mark.parametrize(
     "frequency",
-    [
-        1,
-        pytest.param(
-            12,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="The premium share of the renewal expense is left out of the first month "
-                "and then follows years counted from the valuation date, not policy years.",
-            ),
-        ),
-    ],
+    [1, 12],
 )
 def test_premium_share_of_renewal_expense_follows_the_policy_year(tmp_path, frequency):
     book = Book(tmp_path, "TERM", 4)

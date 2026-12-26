@@ -542,11 +542,6 @@ class CreditLifeIfrsValue(IfrsBestEstimate):
         )
 
     @override
-    def ifrs_premium_rate(self, t):
-        """Single-pay CREDIT_LIFE keeps the policy-month schedule, without monthly-premium carry."""
-        return self.ifrs_premium_schedule[self.policy_month(t) - 1]
-
-    @override
     def ifrs_stressed_expenses(self, t):
         """Explicit stressed fixed and premium costs; commission cancels at the locked curve."""
         return at_basis("be", self.commissions)(t) + (
