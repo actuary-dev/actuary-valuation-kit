@@ -72,11 +72,10 @@ both the base and the stressed renewal-expense amounts, so it cancels in expense
 capital. In IFRS 17 measurement, acquisition expenses are discounted from the
 start of each month on the locked-in curve.
 
-For frequent-payer IFRS premium-related expenses, the preceding nonzero schedule
-rate carries across a zero pulse. A rate of 0.015 followed by zero therefore
-continues at 0.015 in that carry path. A schedule lookup outside the horizon
-returns zero, but the carried rate can remain nonzero. Do not interpret every
-zero schedule entry as cancelling the carried expense.
+The premium share of the IFRS renewal expense is charged on every premium, at the
+rate of the premium's policy year. The three schedules count years from the start
+of the policy, so a policy in force can read a year beyond the length of the
+projection. A year that the table does not have holds no expense.
 
 Initial-expense rates use linear interpolation and clamp beyond the end knots.
 Term and riders index by sum assured; credit life indexes by outstanding loan.

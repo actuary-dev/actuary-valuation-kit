@@ -9,6 +9,8 @@
     the riders. Term's best estimate moves by 0.30% at 31 December and by 1.97% at 30 June.
   - The premium share of the IFRS 17 renewal expense is charged on every premium, at the rate of its
     policy year. Only premiums paid more often than yearly are affected, so the demo does not move.
+    A policy in force also keeps its renewal expenses in policy years beyond the length of the
+    projection. They were missing there.
   - Term cedes the share of the cover above the retention that its basis names (`Reinsurance
     Retention Limit proportion`), as credit life and the riders do. In the demo a quarter less is
     ceded, and the required solvency capital rises: by 6.0% in months 1 and 12 and by 5.6% in month
