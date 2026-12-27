@@ -79,6 +79,10 @@ def check_package(
 
     try:
         _work(package, report, add, compare, seconds, stop)
+    except BaseException as error:  # the checks until here do not prove the package
+        told_why = " ".join(str(error).split())[:800] or type(error).__name__
+        report.checks.append(check("The checks ran to the end", FAILED, told_why))
+        raise
     finally:
         path = package.folder / BUILD / "report.json"
         path.parent.mkdir(exist_ok=True)

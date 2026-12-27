@@ -169,6 +169,28 @@ def test_the_api_needs_the_key_from_the_link(tmp_path: Path, clock: Clock) -> No
     assert owner.get("/api/session").status_code == 200
 
 
+def test_only_the_pages_of_the_studio_are_answered(tmp_path: Path, clock: Clock) -> None:
+    """A browser sends the cookie for pages on every port of this computer."""
+    key = drafts.access_key(tmp_path)
+    client = studio(tmp_path, clock, key)
+    client.post("/api/access", json={"key": key})
+    own = str(client.base_url)
+    for foreign in (
+        {"Referer": "http://127.0.0.1:9999/page"},
+        {"Origin": "http://127.0.0.1:9999"},
+        {"Sec-Fetch-Site": "same-site"},  # another port, with its address held back
+        {"Sec-Fetch-Site": "cross-site"},
+    ):
+        assert client.get("/api/session", headers=foreign).status_code == 401, foreign
+    for good in (
+        {},  # the assistant and the start command are not browsers
+        {"Referer": f"{own}/runs", "Sec-Fetch-Site": "same-origin"},
+        {"Referer": f"{own}/console/", "Origin": own},
+        {"Sec-Fetch-Site": "none"},  # typed into the address bar
+    ):
+        assert client.get("/api/session", headers=good).status_code == 200, good
+
+
 def test_the_token_is_not_stored_and_the_folder_is_private(tmp_path: Path, clock: Clock) -> None:
     store = DraftStore(tmp_path / "drafts", clock=clock)
     token = store.start()

@@ -425,8 +425,11 @@ def allowed(request: Request, home: Path, key: str | None) -> bool:
     it comes from a page of another address is refused."""
     if key is None or not request.url.path.startswith("/api/"):
         return True
-    origin = request.headers.get("origin")
-    if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
+    if request.headers.get("sec-fetch-site", "none") not in ("same-origin", "none"):
+        return False
+    # A browser gives no Origin when a page only reads, and an old one no Sec-Fetch-Site.
+    page = request.headers.get("origin") or request.headers.get("referer")
+    if page and urlsplit(page).netloc != request.headers.get("host"):
         return False
     if request.url.path == "/api/access":
         return True

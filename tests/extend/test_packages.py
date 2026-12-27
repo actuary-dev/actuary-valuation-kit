@@ -7,7 +7,9 @@ import polars as pl
 import pytest
 
 from avk.cli import main
-from avk.extend.checks import last_report
+from avk.extend.checks import check_package, last_report
+from avk.extend.child import FAILED, _second
+from avk.extend.commands import require_proof
 from avk.extend.create import BASES, for_product, new_package
 from avk.extend.packages import disable, enable, find_packages, on_trial, read_package
 from avk.products.registry import ProductRegistry
@@ -129,6 +131,37 @@ def test_only_a_tested_package_can_be_enabled(package, tmp_path, capsys):
     assert last_report(read_package(package)) is None
     assert main(["extend", "enable", *where]) == 1
     assert main(["extend", "disable", *where]) == 0
+
+
+def test_checks_that_stopped_early_prove_nothing(package):
+    """Whatever stopped them, and although the checks until then passed."""
+
+    def broken(item):
+        raise OSError("the disk is full")
+
+    (package / "checks" / "hand.csv").write_text("Column,Step,Value,Tolerance\n")
+    with pytest.raises(OSError, match="disk is full"):
+        check_package(package, compare=True, told=broken)
+    with pytest.raises(ConfigError, match="did not pass its tests"):
+        require_proof(read_package(package))
+
+    config = package / "example" / "run.json"
+    settings = json.loads(config.read_text(encoding="utf-8"))
+    settings["Inputs"]["Replace"] = {}
+    config.write_text(json.dumps(settings), encoding="utf-8")
+    with pytest.raises(ConfigError, match="names no table"):
+        check_package(package, compare=True)
+    with pytest.raises(ConfigError, match="did not pass its tests"):
+        require_proof(read_package(package))
+    report = last_report(read_package(package))
+    assert report["checks"][-1]["status"] == FAILED
+    assert "names no table" in report["checks"][-1]["detail"]
+
+
+def test_without_the_base_product_the_second_calculation_is_needed():
+    """Else nothing would show that a result of the base product moved."""
+    assert _second(None, None, [], "x", compared=False)["status"] == FAILED
+    assert _second(None, None, [], "x", compared=True)["status"] != FAILED
 
 
 def test_a_broken_package_is_listed_with_its_reason(package, tmp_path):

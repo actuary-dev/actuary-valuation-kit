@@ -51,8 +51,12 @@ class Builds:
     def _read(self, path: Path) -> None:
         try:
             state = State(**json.loads(path.read_text(encoding="utf-8")))
-            lines = (path.parent / "events.jsonl").read_text(encoding="utf-8").splitlines()
-            self._events[state.id] = [json.loads(line) for line in lines]
+            log = path.parent / "events.jsonl"
+            whole, end, cut = log.read_text(encoding="utf-8").rpartition("\n")
+            events = [json.loads(line) for line in whole.splitlines()]
+            if cut:  # AVK was closed while it wrote this line; the next event starts a new one
+                log.write_text(whole + end, encoding="utf-8")
+            self._events[state.id] = events
         except (OSError, ValueError, TypeError):
             return  # not a build of this version; its files stay as they are
         self._states[state.id] = state

@@ -307,6 +307,22 @@ def test_a_build_survives_a_restart(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert Builds(tmp_path / "work").shown(made)["status"] == "stopped"
 
 
+def test_a_build_whose_last_event_is_cut_off_can_go_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    told = builds.events(made)
+    path = tmp_path / "work" / "builds" / made / "events.jsonl"
+    path.write_bytes(path.read_bytes()[:-9])
+    again = Builds(tmp_path / "work", model=lambda: Scripted(*answers()))
+    assert [item["build_id"] for item in again.listed()] == [made]
+    assert again.events(made) == told[:-1]
+    again.revise(made, "Send it again.")
+    again.wait(60)
+    assert again.shown(made)["status"] == "ready"
+    assert Builds(tmp_path / "work").events(made) == again.events(made)
+
+
 def test_an_error_inside_the_builder_ends_the_build(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
