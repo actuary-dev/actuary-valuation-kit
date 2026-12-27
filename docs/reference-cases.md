@@ -390,7 +390,7 @@ The evidence is one of four kinds:
 
 ### CREDIT_LIFE
 
-91 of 128 proven, 37 open.
+93 of 128 proven, 35 open.
 
 | Option | Value or state | What it means | Evidence |
 | --- | --- | --- | --- |
@@ -443,13 +443,13 @@ The evidence is one of four kinds:
 | parameter | Reinsurance Retention Limit proportion | Share of the cover above the limit that is ceded. | independent calculator |
 | parameter | Reserving Method | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | Setback in years | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
-| parameter | Tax Rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Tax Rate | Tax on profits. | independent calculator |
 | parameter | Use Male Mortality for Female | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | flat_mortality_be | Prescribed yearly death rate, best estimate. No shock moves it. | independent calculator |
 | parameter | flat_mortality_reserving | Prescribed yearly death rate, reserving basis. No shock moves it. | independent calculator |
 | parameter | ifrs_initial_expense_multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | lapses_after_payment_term | Switch: surrenders continue after the last premium. Both settings are proven. | independent calculator |
-| parameter | profit_transfer_rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | profit_transfer_rate | Share of profit transferred before tax. | independent calculator |
 | parameter | prudent_margin_expense | Margin on expenses, reserving basis only. | independent calculator |
 | parameter | prudent_margin_lapse | Margin on surrender rates, reserving basis only. | independent calculator |
 | parameter | prudent_margin_morbidity | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
@@ -525,7 +525,7 @@ The evidence is one of four kinds:
 
 ### ACCIDENTAL_DEATH_RIDER
 
-84 of 120 proven, 36 open.
+86 of 120 proven, 34 open.
 
 | Option | Value or state | What it means | Evidence |
 | --- | --- | --- | --- |
@@ -579,13 +579,13 @@ The evidence is one of four kinds:
 | parameter | Reinsurance Retention Limit proportion | Share of the cover above the limit that is ceded. | independent calculator |
 | parameter | Reserving Method | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | Setback in years | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
-| parameter | Tax Rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Tax Rate | Tax on profits. | independent calculator |
 | parameter | Use Male Mortality for Female | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | flat_mortality_be | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | flat_mortality_reserving | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | ifrs_initial_expense_multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | lapses_after_payment_term | Switch: surrenders continue after the last premium. Both settings are proven. | independent calculator |
-| parameter | profit_transfer_rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | profit_transfer_rate | Share of profit transferred before tax. | independent calculator |
 | parameter | prudent_margin_expense | Margin on expenses, reserving basis only. | independent calculator |
 | parameter | prudent_margin_lapse | Margin on surrender rates, reserving basis only. | independent calculator |
 | parameter | prudent_margin_morbidity | Margin on the rate of the rider event, reserving basis only. | independent calculator |
@@ -652,7 +652,7 @@ The evidence is one of four kinds:
 
 ### CRITICAL_ILLNESS_RIDER
 
-89 of 126 proven, 37 open.
+91 of 126 proven, 35 open.
 
 | Option | Value or state | What it means | Evidence |
 | --- | --- | --- | --- |
@@ -706,13 +706,13 @@ The evidence is one of four kinds:
 | parameter | Reinsurance Retention Limit proportion | Share of the cover above the limit that is ceded. | independent calculator |
 | parameter | Reserving Method | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | Setback in years | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
-| parameter | Tax Rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Tax Rate | Tax on profits. | independent calculator |
 | parameter | Use Male Mortality for Female | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | flat_mortality_be | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | flat_mortality_reserving | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | ifrs_initial_expense_multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | lapses_after_payment_term | Switch: surrenders continue after the last premium. Both settings are proven. | independent calculator |
-| parameter | profit_transfer_rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | profit_transfer_rate | Share of profit transferred before tax. | independent calculator |
 | parameter | prudent_margin_expense | Margin on expenses, reserving basis only. | independent calculator |
 | parameter | prudent_margin_lapse | Margin on surrender rates, reserving basis only. | independent calculator |
 | parameter | prudent_margin_morbidity | Margin on the rate of the rider event, reserving basis only. | independent calculator |
@@ -785,7 +785,7 @@ The evidence is one of four kinds:
 
 ### DISABILITY_RIDER
 
-89 of 126 proven, 37 open.
+91 of 126 proven, 35 open.
 
 | Option | Value or state | What it means | Evidence |
 | --- | --- | --- | --- |
@@ -839,13 +839,13 @@ The evidence is one of four kinds:
 | parameter | Reinsurance Retention Limit proportion | Share of the cover above the limit that is ceded. | independent calculator |
 | parameter | Reserving Method | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | Setback in years | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
-| parameter | Tax Rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | Tax Rate | Tax on profits. | independent calculator |
 | parameter | Use Male Mortality for Female | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | flat_mortality_be | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | flat_mortality_reserving | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | ifrs_initial_expense_multiplier | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
 | parameter | lapses_after_payment_term | Switch: surrenders continue after the last premium. Both settings are proven. | independent calculator |
-| parameter | profit_transfer_rate | Used for capital, shareholder value, tax or IFRS 17, or not read. The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method? | open |
+| parameter | profit_transfer_rate | Share of profit transferred before tax. | independent calculator |
 | parameter | prudent_margin_expense | Margin on expenses, reserving basis only. | independent calculator |
 | parameter | prudent_margin_lapse | Margin on surrender rates, reserving basis only. | independent calculator |
 | parameter | prudent_margin_morbidity | Margin on the rate of the rider event, reserving basis only. | independent calculator |

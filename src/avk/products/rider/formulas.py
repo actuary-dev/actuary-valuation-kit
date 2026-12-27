@@ -252,6 +252,15 @@ class RiderReserves(PolicyReserves, UnearnedPremiumReserve):
         """The net prospective reserve, floored at UPR."""
         return max(self.discounted_cf_with_reins(t) / self.reserve_lives(t), 0.0, self.upr_floor(t))
 
+    @override
+    def opening_reserve_pp(self, t):
+        """The net prospective reserve, floored at the unearned premium of the valuation date."""
+        return max(
+            nxt(self.pv_net_cf_with_reinsurance, 0.0) / self.reserve_lives(t),
+            0.0,
+            self.unearned_premium(t),
+        )
+
 
 class RiderSolvency(SolvencyCapital):
     """Rider SAR includes the lives maturing this month."""

@@ -26,6 +26,7 @@ from reference_cases.stressed import (
     set_parameters,
     stressed_basis,
 )
+from validation.shareholder import published_profit
 
 from avk.api import run
 from avk.demo.generate import generate
@@ -175,6 +176,8 @@ def calculator(code: str, folder: Path, basis: Path) -> pl.DataFrame:
         after_cession = [recovered - outgo - ceded for outgo, ceded, recovered in net]
         data["CASHFLOWS_BE_NET_CF_BE"] = [0.0, *after_cession[1:]]
         data["CASHFLOWS_BE_RESERVES_BE"] = best["be_reserves"]
+        curves = rates.monthly_curves(MONTHS)
+        data |= published_profit(best, curves, rates.parameters, [True] * MONTHS)
         frames.append(pl.DataFrame(data))
     return pl.concat(frames)
 
@@ -262,6 +265,8 @@ def test_other_parameter_values(tmp_path, code):
         "Int rate to calculate PV of WOP": 0.02,
         "lapses_after_payment_term": 1.0,
         "renewal_premium_expense_after_payment_term": 1.0,
+        "Tax Rate": 0.3,
+        "profit_transfer_rate": 0.05,
     }
     output = completed(tmp_path, code, STATES, [], values)
     golden = calculator(code, tmp_path, tmp_path / "basis")

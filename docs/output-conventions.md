@@ -12,6 +12,12 @@ Participating opening seriatim values and case impact rows use step 0.
 Valuation and stress-capital runs retain the net reserve at the internal instant;
 IFRS 17 masks that opening reserve. Product-specific reserve floors still apply.
 
+For term, credit life and the riders, a policy that has started by the valuation date brings its
+reserve to month 1. `CASHFLOWS_BE_RESERVES_BE` shows it at step 0 in every run type, with the floors
+that month 1 has, and it earns interest in month 1. A policy that starts later shows no reserve there
+and pays for its first reserve in month 1. The sums at risk and the two parts of the capital follow it
+at step 0, where the required solvency capital itself is zero.
+
 The held reserve is **CASHFLOWS_BE_RESERVES_BE**, a book amount net of reinsurance,
 on best-estimate eligible lives. Do not substitute a gross reserve, a per-survivor
 ratio or the similarly named MCEV BEL. MCEV BEL is a present-value cashflow measure;

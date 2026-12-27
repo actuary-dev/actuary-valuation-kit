@@ -96,6 +96,16 @@ class Basis:
             },
         )
 
+    def monthly_curves(self, months: int) -> dict[str, list[float]]:
+        """The expected return and the market curve, month by month."""
+        return {
+            name: [
+                (1 + self.curves[((t - 1) // 12 + 1, name)]) ** (1 / 12) - 1 if t else 0.0
+                for t in range(months)
+            ]
+            for name in ("roi", "reference_forward_rates")
+        }
+
     def initial_rate(self, field: str, cover: float) -> float:
         """A straight line between two bands, level outside them."""
         bands, values = self.initial["sa"], self.initial[field]
@@ -209,7 +219,10 @@ def project(policy: Policy, basis: Basis, months: int) -> dict[str, Columns]:
     _cession(best, [ceded_cover(reserving, t) for t in range(months)])
     _cashflows(policy, basis, best, waived, False, best["reins_premiums"])
     held = [r * n for r, n in zip(reserving["net_reserve_pp"], best["covered"], strict=True)]
-    best["be_reserves"] = [0.0, *held[1:]]
+    # A rider in force brings its reserve, floored at the unearned premium of the valuation date.
+    # One that starts later sets it up in month 1.
+    opening = max(net[0] / lives[0], 0.0, reserving["unearned"][0]) * best["covered"][0]
+    best["be_reserves"] = [opening if policy.duration > 0 else 0.0, *held[1:]]
     return {"reserving": reserving, "BE": best}
 
 
@@ -256,7 +269,8 @@ def _states(policy: Policy, basis: Basis, months: int, reserving: bool) -> Colum
         # What the last instalment still pays for: half of this month and the months to come.
         instalment = policy.premium * basis.modal[policy.frequency]
         unearned = instalment * (period - (month - 1) % period - 0.5) / period
-        held = t > 0 and 1 <= month <= policy.paying_months and month < policy.months
+        if not (1 <= month <= policy.paying_months and month < policy.months):
+            unearned = 0.0
         values = {
             "month": float(month),
             "lives_begin": begin,
@@ -271,7 +285,8 @@ def _states(policy: Policy, basis: Basis, months: int, reserving: bool) -> Colum
             "covered": active + matured + eligible,
             "i": (1 + annual) ** (1 / 12) - 1,
             "ceded_rate": _monthly(ceded),
-            "upr": unearned if held else 0.0,
+            "unearned": unearned,
+            "upr": unearned if t else 0.0,
         }
         for name, value in values.items():
             out.setdefault(name, []).append(value)

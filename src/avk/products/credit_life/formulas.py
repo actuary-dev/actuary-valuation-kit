@@ -332,7 +332,7 @@ class CreditLifeNetCashflows(NetCashflows):
 
 
 class CreditLifeReserves(PolicyReserves, CaseShocks):
-    REQUIRES = (*PolicyReserves.REQUIRES, "sv", "policy_month", "term_months")
+    REQUIRES = (*PolicyReserves.REQUIRES, "sv", "loan_balance", "policy_month", "term_months")
     max_upr_term = param("Max term for which UPR to be held (months)")
 
     @override
@@ -341,6 +341,10 @@ class CreditLifeReserves(PolicyReserves, CaseShocks):
         return self.lives_end(t) + self.maturities(t) + 1e-8
 
     def upr(self, t):
+        """The unearned premium as a reserve floor; zero at step 0."""
+        return self.unearned_premium(t) * (t > 0)
+
+    def unearned_premium(self, t):
         """Commission uses the first projection month, without decrement weighting; the
         cover-based initial expense takes the case expense multiplier in force that month."""
         return (
@@ -355,7 +359,6 @@ class CreditLifeReserves(PolicyReserves, CaseShocks):
                 * (self.term_months(t) - self.policy_month(t) + 0.5)
                 / self.term_months(t),
             )
-            * (t > 0)
             * (self.policy_month(t) > 0)
             * (self.term_months(t) <= self.max_upr_term)
         )
@@ -403,6 +406,29 @@ class CreditLifeReserves(PolicyReserves, CaseShocks):
         return max(
             self.sv(t),
             max(self.upr(t), max(self.discounted_cf_with_reins(t) / self.reserve_lives(t), 0.0)),
+        )
+
+    def opening_surrender_value(self, t):
+        """The surrender value on the loan balance of the valuation date. `sv` reads the cover
+        of the month, which step 0 shows as zero."""
+        return (
+            0.5
+            * self.policy.Premium
+            * max(0.0, self.term_months(t) - self.policy_month(t))
+            / self.term_months(t)
+            * min(self.loan_balance(t) / self.policy.Loan_Amount, 1.0)
+            * (self.policy_month(t) > 0)
+        )
+
+    @override
+    def opening_reserve_pp(self, t):
+        """The net prospective reserve, with the surrender and UPR floors of the valuation
+        date."""
+        return max(
+            self.opening_surrender_value(t),
+            self.unearned_premium(t),
+            nxt(self.pv_net_cf_with_reinsurance, 0.0) / self.reserve_lives(t),
+            0.0,
         )
 
 

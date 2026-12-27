@@ -70,3 +70,8 @@ class PolicyReserves(ValuationInterest):
     def net_reserve_pp(self, t):
         """Net reserve per surviving policy, never negative: the statutory reserve held."""
         return max(self.discounted_cf_with_reins(t) / self.reserve_lives(t), 0.0)
+
+    def opening_reserve_pp(self, t):
+        """The net reserve per policy that a book in force brings to the first month. Every run
+        type reads it, also one that shows the net reserve as zero at the valuation instant."""
+        return max(nxt(self.pv_net_cf_with_reinsurance, 0.0) / self.reserve_lives(t), 0.0)

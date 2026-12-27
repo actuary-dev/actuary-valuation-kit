@@ -14,6 +14,26 @@
     ceded, and the required solvency capital rises: by 6.0% in months 1 and 12 and by 5.6% in month
     60. A share below 0 or above 1 is refused. A reserving basis that you add to term, after
     reinsurance or with its own required capital, follows the same share.
+- **Figures change: a policy in force now brings its own reserve.** Term, credit life and the riders
+  charged the whole opening reserve to the first month, as if a policy that is years old set it up
+  then. The first month showed a loss that nobody made. Now the reserve is there at the valuation
+  date and earns interest. A policy that starts after the valuation date still pays for its first
+  reserve. For the invented demo of 10,000 policies, in millions:
+
+  | Product | Value of future profits at the valuation date | Net profit of month 1 |
+  | --- | --- | --- |
+  | Term | 32.74 to 35.07 | -2.96 to -0.62 |
+  | Credit life | -2.00 to 10.00 | -12.33 to -0.29 |
+  | Accidental death rider | 11.09 to 12.69 | -1.54 to 0.07 |
+  | Critical illness rider | 13.38 to 21.17 | -8.60 to -0.78 |
+  | Disability rider | 16.93 to 21.04 | -4.28 to -0.16 |
+
+  Net profit is before the cost of capital. An IFRS 17 run shows the same values. They move at
+  projection step 0, so a result page or a case comparison that reads month 1 shows the same value of
+  future profits as before. Reserves per policy, required solvency capital, stress capital, every
+  IFRS 17 measure and all later months stay the same. Products made from these five move in the same
+  way. A product of your own that replaces `net_reserve_pp`, as a basis that is held does, must also
+  replace `opening_reserve_pp`: AVK refuses to load it until it does. The [validation report](docs/validation-report.md) has more.
 - `avk check` names each Term setting that is set and that no formula reads.
 
 - Start: the browser opens at once, and less is downloaded and installed. The packages for the

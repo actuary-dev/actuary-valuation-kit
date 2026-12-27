@@ -9,11 +9,12 @@ Best-estimate profit is calculated in three steps:
 
 The BE net cashflow is **income positive** (the reserving net cashflow flips the sign) and
 includes reinsurance. The reserve held is the reserving basis's net reserve per policy, scaled
-to the best-estimate lives. Every column reads the best-estimate basis explicitly, so the chain
-is computed once, not once per basis.
+to the best-estimate lives. A policy in force at the valuation date brings its opening reserve;
+a policy that starts later pays for its own first reserve. Every column reads the best-estimate
+basis explicitly, so the chain is computed once, not once per basis.
 """
 
-from avk.model.lang import Component, at_basis, override, param, prev, scen
+from avk.model.lang import Component, at_basis, if_, override, param, prev, scen
 from avk.products.common.sharing import shares
 
 
@@ -69,6 +70,8 @@ class ProfitSignature(ProfitRates):
         "reins_premiums",
         "reins_recoveries",
         "net_reserve_pp",
+        "opening_reserve_pp",
+        "policy_month",
         "lives_end",
         "maturities",
         "increase_in_solvency_capital",
@@ -84,15 +87,29 @@ class ProfitSignature(ProfitRates):
             + at_basis("be", self.reins_recoveries)(t)
         ) * (t > 0)
 
+    def reserve_lives_held(self, t):
+        """The best-estimate lives that a reserve is held for."""
+        return at_basis("be", self.lives_end)(t) + at_basis("be", self.maturities)(t)
+
     def be_reserves(self, t):
         """The reserve held for the best-estimate lives at the end of the month: the net
-        reserve per policy times the lives it is held for, never negative; none at the
-        valuation instant."""
+        reserve per policy times the lives it is held for, never negative. At the valuation
+        instant, only a policy that has started holds one."""
         return max(
-            at_basis("reserving", self.net_reserve_pp)(t)
-            * (at_basis("be", self.lives_end)(t) + at_basis("be", self.maturities)(t)),
+            if_(
+                t > 0,
+                at_basis("reserving", self.net_reserve_pp)(t),
+                at_basis("reserving", self.opening_reserve_pp)(t) * (self.policy_month(t) > 0),
+            )
+            * self.reserve_lives_held(t),
             0.0,
-        ) * (t > 0)
+        )
+
+    @override
+    def increase_in_reserves(self, t):
+        """This month's reserve less last month's; none at the valuation instant, where the
+        opening reserve is already held."""
+        return (self.be_reserves(t) - prev(self.be_reserves, 0.0)) * (t > 0)
 
     def cost_of_capital(self, t):
         """Capital less its interest, plus tax and profit transfer
@@ -106,8 +123,8 @@ class ProfitSignature(ProfitRates):
 
 
 class OpeningReserveProfit(ProfitSignature):
-    """A book in force holds its opening reserve at the valuation date. The reserve backs the
-    first month's profit and earns interest, so setting it up is not a loss of that month."""
+    """Every policy holds its opening reserve at the valuation date, also one that starts later.
+    The reserve backs the first month's profit and earns interest."""
 
     @override
     def be_reserves(self, t):
@@ -117,9 +134,3 @@ class OpeningReserveProfit(ProfitSignature):
             * (at_basis("be", self.lives_end)(t) + at_basis("be", self.maturities)(t)),
             0.0,
         )
-
-    @override
-    def increase_in_reserves(self, t):
-        """This month's reserve less last month's; none at the valuation instant, where the
-        opening reserve is already held."""
-        return (self.be_reserves(t) - prev(self.be_reserves, 0.0)) * (t > 0)

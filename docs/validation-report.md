@@ -47,23 +47,48 @@ Term also asks for 17 settings that no formula reads, among them `Setback in yea
 depends on them. `avk check` warns by name about each one that is set, and
 `test_a_setting_moves_a_figure_or_is_reported` holds the engine to that.
 
-Three more points are choices, not faults, and you should know them. The IFRS 17 claim expense of the
+Two more points are choices, not faults, and you should know them. The IFRS 17 claim expense of the
 five protection products is an amount per death and does not depend on the sum assured. A named case
 moves the reserving basis of every product except participating, where it moves the best estimate and
-leaves the reserving basis alone. For a Term book in force, the value of future profits charges the
-whole opening reserve to the first month, as if it were set up then. Savings and universal life hold
-it from the valuation date. On an invented book of 2,000 term policies, holding it raises the value
-by 5.3%.
+leaves the reserving basis alone.
+
+### A choice that was changed: who pays for the opening reserve
+
+Until this change, term, credit life and the three riders charged the whole opening reserve to the first
+month, as if a policy that is years old set it up then. That month showed a loss that nobody made. Now
+a policy that has started by the valuation date brings its reserve, and the reserve earns interest in
+the first month. A policy that starts later still pays for its own first reserve. The maintainer
+approved the change of figures. The value of future profits at the valuation date (projection step 0),
+for the invented demo of 10,000 policies:
+
+| Product | Before | After |
+| --- | ---: | ---: |
+| Term | 32,735,947 | 35,067,104 |
+| Credit life | -1,996,796 | 9,999,911 |
+| Accidental death rider | 11,090,376 | 12,688,534 |
+| Critical illness rider | 13,380,019 | 21,171,941 |
+| Disability rider | 16,930,876 | 21,036,701 |
+
+An IFRS 17 run shows the same values. The profit of month 1 and total profit rise with them. The rows
+after month 1, the reserve per policy, the required solvency capital, the stress capital and every
+IFRS 17 measure do not move. The reserve that a policy brings is the net reserve with the floors that
+month 1 has: the unearned premium, and for credit life the surrender value. The independent calculators
+follow the same rule, and `tests/validation/test_opening_reserve.py` works one policy in force and one
+new policy by hand.
+
+Savings and universal life also hold the opening reserve from the valuation date, but for every policy,
+also one that starts later. Unit-linked still charges its non-unit reserve to the first month.
 
 ## What is not proven
 
 - **An interest case of a participating run.** Deaths, lapses, expenses, inflation and share prices
   have a second calculation as named cases. A change of the interest curve has one only in the
   stress capital run.
-- **Tax, solvency capital and shareholder value** for the products listed in
-  [Reference cases](reference-cases.md). Their calculators stop at the reserve, the cash flows and
-  the best estimate. For Term these figures have a second calculation, in the base run and in four
-  named cases.
+- **Solvency capital, and the value after its cost,** for the products listed in
+  [Reference cases](reference-cases.md). For credit life and the riders the calculators go on to
+  profit, tax and the value of future profits. For the others they stop at the reserve, the cash flows
+  and the best estimate. For Term all these figures have a second calculation, in the base run and in
+  four named cases.
 - **Your method and basis.** The checks show that AVK does the arithmetic it describes. They do not
   show that a method meets a regulation or suits a company. Nobody has signed them.
 - **Real data.** Every policy and rate used here is invented.

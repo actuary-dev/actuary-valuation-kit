@@ -1,4 +1,5 @@
-"""Profit, tax, solvency capital and the value to the shareholder of one term policy.
+"""Profit, tax, solvency capital and the value to the shareholder of one term policy, and the
+profit of credit life and the riders.
 
 Plain Python, written from the description of each figure. It shares no code with the engine.
 """
@@ -33,8 +34,10 @@ def capital(p: Policy, tables: Tables, best: Columns, prudent: Columns) -> Colum
     v: Columns = {name: [] for name in names}
     for t in range(len(best["end"])):
         lives = best["end"][t]
-        # Nothing is held at the valuation date: month 1 sets up the whole reserve and capital.
-        held = prudent["net_reserve"][t] * (lives + best["maturities"][t]) if t else 0.0
+        # A policy in force brings its reserve. One that starts later sets it up in month 1, and
+        # month 1 sets up the whole capital.
+        in_force = t > 0 or p.duration > 0
+        held = prudent["net_reserve"][t] * (lives + best["maturities"][t]) if in_force else 0.0
         gross = max(p.cover * lives - held, 0.0)
         net = max((p.cover - best["ceded_cover"][t]) * lives - held, 0.0)
         kept = _share(prudent["net_reserve"][t], prudent["gross_reserve"][t], reserve_floor)
@@ -79,6 +82,41 @@ def signature(best: Columns, v: Columns, rates: list[float], tables: Tables) -> 
         )  # fmt: skip
         for name, value in zip(names, row, strict=True):
             out[name].append(value)
+    return out
+
+
+def published_profit(
+    v: Columns, curves: dict[str, list[float]], given: dict[str, float], insured: list[bool]
+) -> Columns:
+    """The published profit of credit life or a rider, from its cash flows and the reserve held:
+    at the expected return, at the market curve, and the value of the later profits."""
+    out: Columns = {}
+    for curve, layer, names in (
+        ("roi", "CASHFLOWS", ("INCREASE_IN_RESERVES", "INTEREST_ON_RESERVES")),
+        ("reference_forward_rates", "MCEV", (None, "INTEREST_ON_RESERVE")),
+    ):
+        rates, profits = curves[curve], [0.0]
+        labels = (*names, "PROFIT_BEFORE_TAX", "PROFIT_TRANSFER", "TAX")
+        rows = [[0.0] * len(labels)]
+        for t in range(1, len(rates)):
+            spent = v["commissions"][t] + v["initial_expense"][t] + v["renewal_expenses"][t]
+            opening = v["premiums"][t] - spent - v["reins_premiums"][t]
+            # The outgo without its own interest, then the interest of this curve.
+            paid = v["net_cashflows"][t] + v["interest_on_cashflows"][t] + v["reins_premiums"][t]
+            income = v["reins_recoveries"][t] - paid + opening * rates[t]
+            up = v["be_reserves"][t] - v["be_reserves"][t - 1]
+            earned = v["be_reserves"][t - 1] * rates[t] if insured[t] else 0.0
+            before = income - up + earned
+            transfer = before * given["profit_transfer_rate"]
+            tax = (before - transfer) * given["Tax Rate"]
+            rows.append([up, earned, before, transfer, tax])
+            profits.append(before - transfer - tax)
+        for i, name in enumerate(labels):
+            if name:
+                out[f"{layer}_{name}_BE"] = [row[i] for row in rows]
+        total = "NET_PROFIT_BEFORE_SM" if layer == "CASHFLOWS" else "NET_PROFIT"
+        out[f"{layer}_{total}_BE"] = profits
+    out["MCEV_PVFP_BE"] = term.later(profits, rates)
     return out
 
 

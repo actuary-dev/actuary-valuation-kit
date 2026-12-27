@@ -8,7 +8,7 @@ import pytest
 from avk.extend.bases import formulas, parse_basis
 from avk.extend.code_rules import package_breaches
 from avk.extend.create import new_package
-from avk.extend.packages import read_package
+from avk.extend.packages import load, read_package
 from avk.extend.units import unit_faults
 from avk.products.term.factory import TermFactory
 from avk.runs.compile import product_ir
@@ -69,6 +69,16 @@ def test_a_description_becomes_formulas_that_keep_every_rule(tmp_path, text, bas
         f"{key}_reserve",
         "eligible_reserve_lives",
     )
+
+
+def test_a_reserve_held_needs_its_opening_reserve(tmp_path):
+    """A package made before `opening_reserve_pp` existed would open with the reserve of term."""
+    folder = build(tmp_path, NET.replace('"npr"', '"npr"\nheld = true'), "TERM")
+    (path,) = [p for p in folder.rglob("*.py") if "def opening_reserve_pp" in p.read_text()]
+    before, rest = path.read_text().split("    @override\n    def opening_reserve_pp")
+    path.write_text(before + "    @override\n" + rest.split("    @override\n", 1)[1])
+    with pytest.raises(ConfigError, match="must also replace opening_reserve_pp"):
+        load(read_package(folder))
 
 
 def test_the_surrender_value_can_be_the_floor_only_where_there_is_one(tmp_path):
