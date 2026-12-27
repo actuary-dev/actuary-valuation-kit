@@ -170,7 +170,10 @@ class LaneRows:
         self._lock = threading.Lock()
 
     def _file(self, single: bool) -> Path:
-        return self.folder / f"lanes-{'one' if single else 'many'}-{_origin()}.bin"
+        # A saved plan places the columns by name. The kernel's identity does not hold the names:
+        # a product with two of them exchanged has the same source.
+        names = hashlib.sha256(repr(self.layout.keys).encode()).hexdigest()[:8]
+        return self.folder / f"lanes-{'one' if single else 'many'}-{_origin()}-{names}.bin"
 
     def saved(self, *, single: bool = True) -> bool:
         """Whether `build` would load the driver rather than compile it."""
