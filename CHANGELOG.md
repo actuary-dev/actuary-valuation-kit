@@ -37,6 +37,10 @@
   way. A product of your own that replaces `net_reserve_pp`, as a basis that is held does, must also
   replace `opening_reserve_pp`: AVK refuses to load it until it does. The [validation report](docs/validation-report.md) has more.
 - `avk check` names each Term setting that is set and that no formula reads.
+- **Figures change:** a rider that starts on the 29th, 30th or 31st, valued at the end of a shorter
+  month, was one month late: a premium due on 31 March 2026 arrived in April in a valuation at
+  28 February. The last day of a month now stands for the days that the month does not have. Every
+  demo policy starts on the 1st, so the demo does not move.
 - An IFRS 17 renewal expense table that ends before a policy year that the run reaches is refused.
   The missing years cost nothing before.
 - A reinsurance retention below 0 is refused for term, credit life and the riders. It ceded more

@@ -93,7 +93,9 @@ Term and credit life use the IFRS reference curve at the policy's own month offs
 FCC here means frictional cost of capital; it is distinct from IFRS fulfilment cashflows.
 
 Term and credit life count calendar months. Riders subtract one month when the
-valuation day precedes the issue day; the internal duration also includes its
+valuation day precedes the issue day. The last day of a month stands for the days that the
+month does not have: a rider issued on 31 March and valued on 28 February counts February in
+full, as one issued on 1 March does. The internal duration also includes its
 declared starting-month offset. Future policy durations can be negative.
 For an issue on 18 August 2025 and valuation on 15 June 2026, the calendar
 difference is 10 months. The prepared Term duration is 11 and the rider duration

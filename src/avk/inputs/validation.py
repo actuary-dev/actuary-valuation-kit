@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from enum import IntEnum
 from typing import ClassVar
 
@@ -191,6 +191,14 @@ def batch_scope() -> Iterator[None]:
         _BATCH.reset(token)
 
 
+def day_to_come(start: pl.Expr, valuation_date: date) -> pl.Expr:
+    """1 when the day of the start date is still to come in the valuation month. The last day of
+    a month stands for the days that the month does not have."""
+    if (valuation_date + timedelta(days=1)).day == 1:
+        return pl.lit(0, dtype=pl.Int64)
+    return (valuation_date.day < start.dt.day()).cast(pl.Int64)
+
+
 @dataclass(frozen=True)
 class MaturityRule:
     """Raw columns and the family's retained inclusive policy-month convention."""
@@ -198,6 +206,7 @@ class MaturityRule:
     start_column: str
     term_column: str
     adjust_day: bool = False
+    month_end: bool = False  # the last day of a month stands for the days it does not have
 
     def expired(self, frame: pl.DataFrame, valuation_date: date) -> pl.Expr:
         start = dates(self.start_column, frame.schema[self.start_column])
@@ -208,7 +217,8 @@ class MaturityRule:
             + 1
         )
         if self.adjust_day:
-            duration = duration - (valuation_date.day < start.dt.day()).cast(pl.Int64)
+            early = (valuation_date.day < start.dt.day()).cast(pl.Int64)
+            duration = duration - (day_to_come(start, valuation_date) if self.month_end else early)
         return duration > numeric(self.term_column) * 12
 
 

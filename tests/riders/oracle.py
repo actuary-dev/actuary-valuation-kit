@@ -11,7 +11,7 @@ assured once, then has its base premium waived while it lives, until the rider e
 
 import csv
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from functools import cached_property
 from pathlib import Path
 
@@ -138,11 +138,13 @@ class Policy:
         for r in _rows(path):
             start = date.fromisoformat(r["Policy Start Date"])
             months = (valuation.year - start.year) * 12 + valuation.month - start.month
+            last_day = (valuation + timedelta(days=1)).day == 1
             policies.append(
                 cls(
                     r["Policy Number"],
-                    # The month under way counts, unless its day has not come yet.
-                    months + 1 - (valuation.day < start.day),
+                    # The month under way counts, unless its day has not come yet. Its last day
+                    # stands for the days it does not have.
+                    months + 1 - (valuation.day < start.day and not last_day),
                     int(r["Age at Policy Start"]),
                     int(r["Policy Term (Years)"]) * 12,
                     int(r["Premium Payment Term"]) * 12,

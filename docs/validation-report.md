@@ -110,12 +110,12 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 
 | Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Valuation | reserving | 1 | - | 4 | 1 | 2 | 2 |
-| Valuation | be | 1 | - | 4 | 2 | 2 | 2 |
+| Valuation | reserving | 1 | - | 5 | 1 | 2 | 2 |
+| Valuation | be | 1 | 1 | 5 | 2 | 2 | 2 |
 | Cases | reserving | 1 | - | - | - | - | 2 |
 | Cases | be | 1 | - | - | - | - | 2 |
 | StressCapital | be | 1 | - | - | - | 1 | 2 |
-| IFRS17 | be | 2 | 1 | 1 | - | 1 | 2 |
+| IFRS17 | be | 2 | 1 | 2 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | - | - | - | - |
 
@@ -136,12 +136,12 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 
 | Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Valuation | reserving | 1 | - | 4 | 1 | 2 | 2 |
-| Valuation | be | 1 | - | 4 | 2 | 2 | 2 |
+| Valuation | reserving | 1 | - | 5 | 1 | 2 | 2 |
+| Valuation | be | 1 | - | 5 | 2 | 2 | 2 |
 | Cases | reserving | 1 | - | - | - | - | 2 |
 | Cases | be | 1 | - | - | - | - | 2 |
 | StressCapital | be | 1 | - | - | - | 1 | 2 |
-| IFRS17 | be | 2 | 1 | 1 | - | 1 | 2 |
+| IFRS17 | be | 2 | 1 | 2 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | - | - | - | - |
 
@@ -158,12 +158,12 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 
 | Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Valuation | reserving | 1 | - | 4 | 1 | 2 | 2 |
-| Valuation | be | 1 | - | 4 | 2 | 2 | 2 |
+| Valuation | reserving | 1 | - | 5 | 1 | 2 | 2 |
+| Valuation | be | 1 | - | 5 | 2 | 2 | 2 |
 | Cases | reserving | 1 | - | - | - | - | 2 |
 | Cases | be | 1 | - | - | - | - | 2 |
 | StressCapital | be | 1 | - | - | - | 1 | 2 |
-| IFRS17 | be | 2 | 1 | 1 | - | 1 | 2 |
+| IFRS17 | be | 2 | 1 | 2 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | - | - | - | - |
 
@@ -260,6 +260,8 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | Known answer | `tests/validation/test_opening_reserve.py` `test_a_policy_in_force_brings_its_reserve` |
 | Known answer | `tests/validation/test_opening_reserve.py` `test_a_policy_that_starts_later_pays_for_its_first_reserve` |
 | Identity | `tests/validation/test_opening_reserve.py` `test_an_ifrs_17_run_shows_the_same_profit_and_value` |
+| Known answer | `tests/validation/test_start_dates.py` `test_a_rider_that_starts_on_the_31st_pays_in_its_first_month` |
+| Identity | `tests/validation/test_start_dates.py` `test_at_a_month_end_the_day_of_the_start_does_not_count` |
 | Known answer | `tests/validation/test_published_examples.py` `test_standard_ultimate_life_table_annuities_and_endowments` |
 | Known answer | `tests/validation/test_published_examples.py` `test_ifrs17_example_1_first_recognition` |
 | Known answer | `tests/savings/test_deferred.py` `test_guarantee_only_contract_is_a_certain_annuity` |
