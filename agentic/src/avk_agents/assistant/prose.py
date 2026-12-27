@@ -78,7 +78,7 @@ NAMED = ((r"loss(?:es)?|deficit|shortfall", -1), (r"profits?|surplus", 1))
 CURRENCY = r"(?-i:[A-Z]{3})"
 MONEY = rf"(?:{CURRENCY} ?|[^\w\s.,()-] ?)?"
 LINK = (
-    r"\W+(?:by|of|is|was|were|are|about|around|roughly|nearly|almost|approximately|some|over"
+    r"\W*\b(?:by|of|is|was|were|are|about|around|roughly|nearly|almost|approximately|some|over"
     rf"|under|only|just|a|an|the|another|further|{CURRENCY})\b"
 )
 DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
@@ -144,11 +144,11 @@ def way(text: str, start: int, end: int) -> int | None:
     for pattern, sign in (*SIGNS, (r"loss|deficit|shortfall", -1), (r"profit|surplus", 1)):
         if re.match(rf"[ (]{{0,2}}(?:{pattern})\b", text[end:], re.IGNORECASE):
             return sign
+    if earlier := list(FIGURE.finditer(before)):  # "fell by 7,000, or 14%", "7,000 lower (14%)"
+        first = earlier[-1]
+        if re.fullmatch(rf"(?: \w+)?,? ?(?:\(|or\b)(?:{LINK})*\W*", before[first.end() :], re.I):
+            return way(text, first.start(), first.end())
     near = re.split(r"[;:]|,(?!\d)|\.\s", before)[-1]
-    if near.rfind("(") > near.rfind(")"):  # "fell by 7,000 (14%)"
-        near = near[: near.rindex("(")]
-        if figures := list(FIGURE.finditer(near)):
-            return way(near, figures[-1].start(), figures[-1].end())
     if re.search(rf"\bby(?:{LINK})*\W*$", near, re.IGNORECASE):
         return _last(near, SIGNS, "")  # "it reduced the profit by"
     return _last(near, SIGNS + NAMED, rf"(?:{LINK})*\W*$")
