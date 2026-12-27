@@ -299,6 +299,9 @@ def risk_capital(
             values = immediate(
                 grid["sum_assured"] - grid["reins_sum_assured"], liability, covered, stress.factor
             )
+            if "policy_month" in grid:
+                # Nobody is insured yet, as in the best estimate, until the start is at hand.
+                values = np.where(grid["policy_month"] >= 0, values, 0.0)
         else:
             values = revaluation(liability, stressed[case.name], covered)
         capital[stress.risk] = (

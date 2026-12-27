@@ -76,7 +76,8 @@ def shocked(book: Book, risk: str) -> Path:
 
 def expected_risks(book: Book) -> tuple[dict[str, dict[str, list[float]]], dict[str, gmm.Columns]]:
     """Capital by policy and risk, and each policy's own projection."""
-    base = {n: p.values for n, p in book.project(OPENING).items()}
+    policies = book.project(OPENING)
+    base = {n: p.values for n, p in policies.items()}
     if book.code == "TERM":
         stressed = {r: book.project(OPENING, shocks=s) for r, s in TERM_SHOCKS.items()}
     else:
@@ -88,13 +89,17 @@ def expected_risks(book: Book) -> tuple[dict[str, dict[str, list[float]]], dict[
         v.setdefault("covered", v["end"])
         surrender = v.get("surrender_value", [0.0] * MONTHS)
         own = {
-            risk: gmm.revalued(v, policies[number].values, "covered")
-            for risk, policies in stressed.items()
+            risk: gmm.revalued(v, changed[number].values, "covered")
+            for risk, changed in stressed.items()
         }
         own["mass lapse"] = gmm.at_once(v, surrender.__getitem__, 0.4, "covered")
         if book.code != "TERM":
             kept = gmm.less(v["cover"], v["ceded_cover"])
-            own["life catastrophe"] = gmm.at_once(v, kept.__getitem__, 0.0015, "covered")
+            # A policy counts from the month end before its cover starts.
+            start = policies[number].start
+            first = (start.year - OPENING.year) * 12 + start.month - OPENING.month - 1
+            deaths = gmm.at_once(v, kept.__getitem__, 0.0015, "covered")
+            own["life catastrophe"] = [x if t >= first else 0.0 for t, x in enumerate(deaths)]
         lapses = (own["lapse up"], own["lapse down"], own["mass lapse"])
         own["lapse"] = [max(row) for row in zip(*lapses, strict=True)]
         result[number] = own

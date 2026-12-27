@@ -43,7 +43,8 @@ Every future capital amount is **projected**. None is supplied.
 - For each month of the projection, each group's insurance-risk requirement is projected
   from the `Stress_Set`, exactly as the StressCapital run projects it. A revaluation
   stress compares the stressed and base BEL per policy. Mass lapse and catastrophe value
-  the strain over the base BEL per policy. Each is weighted by the lives in force. The
+  the strain over the base BEL per policy. A catastrophe counts a policy, as its BEL does, from
+  the month end before its cover starts. Each is weighted by the lives in force. The
   lapse risks combine into their largest.
 - The group's requirements combine with the `Correlation` matrix and the optional
   diversification floor. Operational risk, if declared, applies to the group's projected

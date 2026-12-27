@@ -17,6 +17,52 @@ def rewrite(path: Path, *columns: pl.Expr) -> None:
     pl.read_csv(path).with_columns(columns).write_csv(path)
 
 
+def test_nobody_dies_of_a_catastrophe_before_the_cover_starts(tmp_path):
+    """Cover of 100,000 from 1 April 2026, three quarters of it ceded, valued at 31 December 2025.
+
+    No one dies or lapses and there are no expenses, so 1% of the lives costs 1% of 25,000 less
+    the liability per policy. The best estimate counts the policy from the end of March, the
+    month before its cover starts.
+    """
+    book = Book(tmp_path, "TERM", 1)
+    given = {
+        "Policy Start Date": "2026-04-01",
+        "Policy Term (Years)": 5,
+        "Premium Payment Term": 5,
+        "Sum Assured": 100_000.0,
+    }
+    rewrite(tmp_path / "policies.csv", *(pl.lit(v).alias(k) for k, v in given.items()))
+    for name in ("mortality", "lapse_rates_term", "commissions_term"):
+        rewrite(book.basis / f"{name}.csv", pl.lit(0.0).alias("value"))
+    limits = {
+        "Reinsurance Retention Limit abs": 0.0,
+        "Reinsurance Retention Limit proportion": 0.75,
+    }
+    limit = pl.col("parameter").replace_strict(limits, default=None, return_dtype=pl.Float64)
+    rewrite(book.basis / "product_parameters.csv", limit.fill_null(pl.col("value")).alias("value"))
+    # The catastrophe is taken at once, as a share of the lives.
+    at_once = pl.col("risk") == "life catastrophe"
+    columns = {
+        "target": "none", "method": "catastrophe", "additive": 0.0, "start_month": 0,
+        "end_month": 0, "factor": 0.01,
+    }  # fmt: skip
+    rewrite(
+        tmp_path / "stresses.csv",
+        *(pl.when(at_once).then(pl.lit(v)).otherwise(k).alias(k) for k, v in columns.items()),
+    )
+    run(book.write("capital", book.config("capital")))
+    found = pl.read_csv(tmp_path / "output/capital/TERM_StressCapital_aggregate_output.csv")
+    run(book.write("valuation", book.config("valuation")))
+    valued = pl.read_csv(tmp_path / "output/valuation/TERM_Base_aggregate_output.csv")
+    valued.columns = [name.upper() for name in valued.columns]
+    capital = found["CAPITAL_LIFE CATASTROPHE"].to_list()
+    income = valued["MCEV_BEL_BE"].to_list()  # what the policy is still worth to the insurer
+    assert capital[:3] == [0.0, 0.0, 0.0] and income[:3] == [0.0, 0.0, 0.0]
+    for step in (3, 4, 20):
+        assert income[step] > 0
+        assert capital[step] == pytest.approx(0.01 * (25_000 + income[step]), rel=1e-9)
+
+
 def test_a_rider_that_starts_on_the_31st_pays_in_its_first_month(tmp_path):
     """Valued at 28 February 2026. A yearly premium of 1,200 falls due on 31 March."""
     book = Book(tmp_path, "ACCIDENTAL_DEATH_RIDER", 1)

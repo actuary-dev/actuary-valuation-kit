@@ -123,7 +123,7 @@ def _columns(kernel: Kernel, factory: ProductFactory, combined: bool) -> dict[st
         for name, (column, basis) in factory.capital_sources().items()
         if (combined or name not in {"bel", "premium_income"})
         and (
-            name not in {"claim_stock", "sv"}
+            name not in {"claim_stock", "sv", "policy_month"}
             or (column, basis) in kernel.layout.keys
             or (column, None) in kernel.layout.keys
         )

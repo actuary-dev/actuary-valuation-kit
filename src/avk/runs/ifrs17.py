@@ -380,10 +380,10 @@ def _measurement_sources(
     sources = factory.capital_sources()
     for name in ("sum_assured", "reins_sum_assured"):
         ports[name] = sources[name]
-    for name in ("claim_stock", "sv"):
+    for name in ("claim_stock", "sv", "policy_month"):
         if name in sources:
             column, basis = sources[name]
-            if (column, basis) in keys or (name == "sv" and (column, None) in keys):
+            if (column, basis) in keys or (name != "claim_stock" and (column, None) in keys):
                 ports[name] = sources[name]
     if factory.measurement_model == "VFA":
         for name in ("bel_pp", "bel"):
