@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 import polars as pl
 from pydantic import ValidationError
 
+from avk.assumptions.context import own_settings
 from avk.inputs.registry import InputSpec
 from avk.inputs.sources import ResolvedInputs, Sources
 from avk.model.compiler import bound
@@ -146,6 +147,13 @@ def resolve_overrides(
                 raise ConfigError(
                     f"product_parameters: missing required variables {sorted(missing_public)}"
                 )
+            if sum(column == read for read, _ in parameters.values()) > 1:
+                # Another product of the run reads the same rows and must keep them.
+                copied = pl.lit(own_settings(code)).alias("product")
+                frame = pl.concat(
+                    [frame, frame.filter(pl.col("product") == column).with_columns(copied)]
+                )
+                column = own_settings(code)
             for name, value in values.items():
                 frame = frame.with_columns(
                     pl.when((pl.col("product") == column) & (pl.col("parameter") == name))

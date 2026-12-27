@@ -136,6 +136,11 @@ class ScenarioVariable:
             raise ValueError(f"{self.name}: fiscal_start_month must be between 1 and 12")
 
 
+def own_settings(product: str) -> str:
+    """The name of the copy of shared settings that a case makes for one product."""
+    return f"{product} in this case"
+
+
 @dataclass
 class AssumptionSpec:
     """One run's requirements. Build a fresh spec per run: it caches validated payloads,
@@ -149,10 +154,18 @@ class AssumptionSpec:
     parameter_column: str | None = None
     parameter_defaults: Mapping[str, float] = field(default_factory=dict)
 
+    def settings_of(self, inputs: ResolvedInputs) -> str:
+        """The product whose rows of `product_parameters` are read. A product made from another
+        reads that product's, or its own copy once a case has changed it alone."""
+        copied = own_settings(self.product)
+        if copied in inputs.read("product_parameters")["product"]:
+            return copied
+        return self.parameter_column or self.product
+
     def load_parameters(self, inputs: ResolvedInputs) -> ProductParameters:
         if self.parameters is None:
             self.parameters = ProductParameters.load_product_config(
-                inputs, self.parameter_column or self.product
+                inputs, self.settings_of(inputs)
             )
             if self.parameter_defaults:
                 self.parameters = ProductParameters(
