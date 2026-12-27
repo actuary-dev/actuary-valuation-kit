@@ -1,12 +1,18 @@
 """Contract endpoints on the projection grid, including step zero."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date
+from typing import TYPE_CHECKING
 
 import polars as pl
 
 from avk.inputs.validation import Stage, row_finding
+from avk.products.term.bindings import IFRS_SCHEDULES
 from avk.runtime.errors import Finding
+
+if TYPE_CHECKING:
+    from avk.assumptions.context import AssumptionContext
 
 REQUIRED = {"UNIVERSAL_LIFE", "DEFERRED_ANNUITY", "IMMEDIATE_ANNUITY"}
 
@@ -25,6 +31,43 @@ def required_years(last: int) -> int:
 def calendar_month(valuation: date, step: int) -> str:
     year, month = divmod(valuation.year * 12 + valuation.month - 1 + step, 12)
     return f"{year:04}-{month + 1:02}"
+
+
+def expense_year_findings(
+    code: str, points: pl.DataFrame, contexts: Mapping[str, "AssumptionContext"], months: int
+) -> list[Finding]:
+    """The IFRS 17 renewal expenses are read by policy year. A year that the table does not have
+    would cost nothing, so it is refused."""
+    held = {
+        item.table.name: item.table.values.shape[0]
+        for context in contexts.values()
+        for name, item in context.curves.items()
+        if name in IFRS_SCHEDULES
+    }
+    if not held:
+        return []
+    last = pl.min_horizontal(
+        pl.col("Duration_in_Months") + months - 1, (pl.col("Policy_Term") * 12).floor()
+    )
+    reached = points.select(((last + 11) // 12).cast(pl.Int64)).to_series()
+    furthest = reached.to_frame().max().item()
+    return [
+        row_finding(
+            "error",
+            "basis.expense_years",
+            f"{table}: {years} policy years, but {{count}} of {{total}} {code} policies reach "
+            f"policy year {furthest} (first at data row {{row}})",
+            points,
+            reached > years,
+            column="Policy Term (Years)",
+            identifier="Policy_Number",
+            accepted=f"a table of at least {furthest} years",
+            action=f"Add the later policy years to {table}",
+            stage=Stage.BASIS,
+        )
+        for table, years in held.items()
+        if (reached > years).any()
+    ]
 
 
 def dated(issue: Finding, steps: pl.Series, valuation: date) -> Finding:

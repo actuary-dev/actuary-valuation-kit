@@ -37,6 +37,8 @@
   way. A product of your own that replaces `net_reserve_pp`, as a basis that is held does, must also
   replace `opening_reserve_pp`: AVK refuses to load it until it does. The [validation report](docs/validation-report.md) has more.
 - `avk check` names each Term setting that is set and that no formula reads.
+- An IFRS 17 renewal expense table that ends before a policy year that the run reaches is refused.
+  The missing years cost nothing before.
 - A reinsurance retention below 0 is refused for term, credit life and the riders. It ceded more
   than the cover.
 - A case that changes a setting of one product no longer changes it for another product of the run

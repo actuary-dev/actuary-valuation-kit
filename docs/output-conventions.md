@@ -75,7 +75,7 @@ start of each month on the locked-in curve.
 The premium share of the IFRS renewal expense is charged on every premium, at the
 rate of the premium's policy year. The three schedules count years from the start
 of the policy, so a policy in force can read a year beyond the length of the
-projection. A year that the table does not have holds no expense.
+projection. A table that ends before a policy year that the projection reaches is refused.
 
 Initial-expense rates use linear interpolation and clamp beyond the end knots.
 Term and riders index by sum assured; credit life indexes by outstanding loan.
