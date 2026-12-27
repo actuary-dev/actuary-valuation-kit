@@ -40,7 +40,9 @@ def capital(p: Policy, tables: Tables, best: Columns, prudent: Columns) -> Colum
         held = prudent["net_reserve"][t] * (lives + best["maturities"][t]) if in_force else 0.0
         gross = max(p.cover * lives - held, 0.0)
         net = max((p.cover - best["ceded_cover"][t]) * lives - held, 0.0)
-        kept = _share(prudent["net_reserve"][t], prudent["gross_reserve"][t], reserve_floor)
+        # The published gross reserve starts in month 1. Without one, reinsurance earns no credit.
+        ceding = prudent["gross_reserve"][t] if t else 0.0
+        kept = _share(prudent["net_reserve"][t], ceding, reserve_floor)
         first = held * of_reserve * kept * target
         second = gross * of_risk * _share(net, gross, risk_floor) * target
         if p.duration + t >= p.months:
@@ -105,7 +107,10 @@ def published_profit(
             paid = v["net_cashflows"][t] + v["interest_on_cashflows"][t] + v["reins_premiums"][t]
             income = v["reins_recoveries"][t] - paid + opening * rates[t]
             up = v["be_reserves"][t] - v["be_reserves"][t - 1]
-            earned = v["be_reserves"][t - 1] * rates[t] if insured[t] else 0.0
+            # The month after the cover ends earns interest at the market curve only.
+            earned = v["be_reserves"][t - 1] * rates[t]
+            if layer == "CASHFLOWS" and not insured[t]:
+                earned = 0.0
             before = income - up + earned
             transfer = before * given["profit_transfer_rate"]
             tax = (before - transfer) * given["Tax Rate"]
