@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import threading
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -96,6 +97,21 @@ def outside(run_file: Path, folders: Iterable[str | Path]) -> list[str]:
                 if _inside(path, roots) and (held := _held(key, path)) is not None:
                     waiting.append((held, os.path.dirname(path)))
     return strangers(found.values(), folders)
+
+
+def names(text: str, path: str) -> bool:
+    """Whether `text` names this file in full, and not one with a longer or a shorter name.
+    A second ending in the same words, as in `rates.csv old.csv`, may belong to one longer name."""
+    ends = r"[^\w\s\\~-]*(?:\s|$)(?![^\\:,;\n]*\.\w{2,7}\b)"
+    said, whole = (one.replace("/", "\\").lower() for one in (text, same(path)))
+    for found in re.finditer(re.escape(whole), said):
+        before, after = said[: found.start()], said[found.end() :]
+        if before[-1:] in ('"', "`"):
+            if after[:1] == before[-1]:
+                return True
+        elif not re.search(r"[\w\\:.~-]$", before) and re.match(ends, after):
+            return True
+    return False
 
 
 class Allowed:

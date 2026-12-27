@@ -372,7 +372,9 @@ def _product(text: str, products: Mapping[str, Json]) -> str | None:
     names = {code.lower().replace("_", " "): code for code in products}
     names |= {info["label"].lower(): code for code, info in products.items()}
     names |= {name: code for name, code in NICKNAMES.items() if code in products}
-    plain = re.sub(r"[-_]", " ", text)
+    text = re.sub(r"(?<=\w)[-_](?=\d)", "_", text)  # TERM_NPR_2 is no TERM_NPR
+    names |= {re.sub(r" (?=\d)", "_", name): code for name, code in names.items()}
+    plain = re.sub(r"-|_(?!\d)", " ", text)
     plain = re.sub(
         r"\b(?:policy|premium|payment|benefit|long|short|medium|remaining|whole|full) term\b",
         " ",

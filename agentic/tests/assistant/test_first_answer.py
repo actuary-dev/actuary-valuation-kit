@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -54,6 +55,24 @@ def test_one_approval_makes_and_values_a_book(talk: Talk, empty: FakeStudio) -> 
     assert of(events, "card") and of(events, "run")
     # With one plain run there is nothing to compare or to explain.
     assert not {"Compare the last two runs", "What moved?"} & set(ideas(events))
+
+
+def test_only_the_invented_book_is_valued_after_its_approval(
+    talk: Talk, empty: FakeStudio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (held,) = of(talk.say("Value my policies"), "proposal")
+    whole = empty.post
+
+    async def post(path: str, body: Json) -> Any:
+        if path == "/api/workspaces/demo":  # the person links a book of their own meanwhile
+            folder = str(empty.home / "real")
+            real = {"id": "real", "name": "Real", "created": "2026-02-01", "folder": folder}
+            empty.workspaces.append(real)
+        return await whole(path, body)
+
+    monkeypatch.setattr(empty, "post", post)
+    talk.decide(held, "approve")
+    assert [setup["workspace"] for setup in empty.started if "workspace" in setup] == ["new"]
 
 
 def test_a_change_goes_on_after_the_first_book(talk: Talk, empty: FakeStudio) -> None:

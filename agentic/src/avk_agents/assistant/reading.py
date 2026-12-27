@@ -71,6 +71,7 @@ def _some(names: list[str], most: int = 4) -> str:
     return "; ".join(names[:most]) + (f"; and {more} more" if more > 0 else "")
 
 
+MOST_LINES = 8  # on one chart
 OWN = "Import my own policies"  # a button, and a request like any other
 
 
@@ -91,11 +92,11 @@ class Reader:
     async def _product(self, words: str | None) -> Json:
         known = await self.studio.products()
         if words:
-            plain = re.sub(r"[^a-z]+", " ", words.lower()).strip()
+            plain = _plain(words)
             for code, info in known.items():
-                if plain in (code.lower().replace("_", " "), info["label"].lower()):
+                if plain in (_plain(code), _plain(info["label"])):
                     return info
-            near = [i for c, i in known.items() if plain and plain in c.lower().replace("_", " ")]
+            near = [i for c, i in known.items() if plain and plain in _plain(c)]
             if len(near) == 1:
                 return near[0]
         names = ", ".join(info["label"] for info in known.values())
@@ -473,17 +474,33 @@ class Reader:
     async def show_series(self, args: FigureArgs, context: Context) -> Result:
         run_id, line, measure, currency = await self._figure(args, context)
         held = await self.studio.get(
-            f"/api/runs/{run_id}/series", path=line["file"], columns=measure.name
+            f"/api/runs/{run_id}/series",
+            path=line["file"],
+            columns=["Projection_Step", "Scenario", measure.name],
         )
-        values = held[measure.name]
-        years = values[::12]
+        months = held["Projection_Step"]
+        paths = held.get("Scenario") or [None] * len(months)
+        lines: dict[Any, dict[int, Any]] = {}
+        for path, month, value in zip(paths, months, held[measure.name], strict=True):
+            if (month - months[0]) % 12 == 0:
+                lines.setdefault(path, {})[month] = value
+        x = sorted({month for one in lines.values() for month in one})
         data = {
-            "x": [year * 12 for year in range(len(years))],
-            "lines": [{"label": measure.label, "values": years}],
+            "x": x,
+            "lines": [
+                {
+                    "label": measure.label if len(lines) == 1 else f"Scenario {path}",
+                    "values": [one.get(month) for month in x],
+                }
+                for path, one in list(lines.items())[:MOST_LINES]
+            ],
         }
         at = cards.source(run_id, line["file"], measure.name, None, line["case"] or "")
         title = f"{measure.label} by projection month"
         say = f"This is {measure.label} at the start of each projection year."
+        if len(lines) > 1:
+            most = f"first {MOST_LINES} of " if len(lines) > MOST_LINES else ""
+            say += f" It has one line for each of the {most}{len(lines)} scenarios."
         return Result(say, [cards.card("series", title, measure.unit(currency), data, [at])])
 
     async def _figure(

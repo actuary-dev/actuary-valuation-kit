@@ -60,7 +60,7 @@ def test_an_invented_figure_is_left_out_however_it_is_written(sentence: str) -> 
         "Policy P12 fell by INR900,000.",
         "The run 20260101-100000-aaaa follows IFRS 17.",
         "The liability doubled in two runs.",
-        "It is 9e5.",
+        "It is -9e5.",
     ],
 )
 def test_a_figure_on_a_card_stays(sentence: str) -> None:

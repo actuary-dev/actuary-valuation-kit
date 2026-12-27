@@ -61,6 +61,75 @@ def test_unsupported_figures_are_removed(text: str) -> None:
     assert prose.feed(text) + prose.end() == f"\n\n{LEFT_OUT}"
 
 
+SIGNED = [
+    cards.card("metric", "Profit", "INR", {"value": -12_345.0}, []),
+    cards.card("metric", "Reserve", "INR", {"value": 88_000.0}, []),
+    cards.card("comparison", "Cash", "INR", {"rows": [cards.row("Cash", 50_000.0, 43_000.0)]}, []),
+]
+
+
+@pytest.mark.parametrize(
+    ("text", "right"),
+    [
+        ("Profit was -12,345.", True),
+        ("Profit was INR \u221212,345.", True),
+        ("Profit was minus 12,345.", True),
+        ("There is a loss of 12,345.", True),
+        ("The loss was about 12,000.", True),
+        ("It lost 12,345.", True),
+        ("Profit was 12,345.", False),
+        ("There is a profit of 12,345.", False),
+        ("There is a profit of twelve thousand.", False),
+        ("The reserve is 88,000.", True),
+        ("With lower lapses the reserve is 88,000.", True),
+        ("The reserve is -88,000.", False),
+        ("That is a loss of 88,000.", False),
+        ("Cash fell by 7,000 (14%), from 50,000 to 43,000.", True),
+        ("Cash fell from 50,000 to 43,000, a drop of 7,000.", True),
+        ("Cash is 7,000 lower, or 14% down.", True),
+        ("Cash fell by 7,000, or 14%.", True),
+        ("Cash is 7,000 lower (about 14%).", True),
+        ("Cash rose by 7,000, or 14%.", False),
+        ("Cash is down by 14 percent.", True),
+        ("Cash is down by fourteen percent.", True),
+        ("The change is -7,000.", True),
+        ("Fewer deaths reduced the profit by INR 7,000.", True),
+        ("More deaths raised the profit by INR 7,000.", False),
+        ("There is a 12,345 loss.", True),
+        ("The two differ by 7,000.", True),
+        ("Cash rose by 7,000.", False),
+        ("Cash is 7,000 higher.", False),
+        ("Cash went up 14%.", False),
+        ("Cash rose by fourteen percent.", False),
+        ("Lapses went up, so cash fell by 7,000.", True),
+    ],
+)
+def test_a_figure_keeps_its_sign(text: str, right: bool) -> None:
+    held = Shown()
+    held.add(SIGNED)
+    prose = Prose(held)
+    assert prose.feed(text) + prose.end() == (text if right else f"\n\n{LEFT_OUT}")
+
+
+@pytest.mark.parametrize(
+    ("asked", "text", "right"),
+    [
+        ("What if deaths go up 15%?", "You asked for 15% more deaths.", True),
+        ("Knock 10% off lapses", "You asked for lapses 10% lower.", True),
+        ("lapses down 10%", "You asked for a 10% cut in lapses.", True),
+        ("lapses down 10%", "You asked for lapses up 10%.", False),
+        ("Why is profit -500?", "Profit is -500 because of claims.", True),
+        ("Why is profit -500?", "Profit is 500.", False),
+        ("ages 40-60", "You asked for ages 40 to 60.", True),
+    ],
+)
+def test_what_a_person_wrote_keeps_its_sign(asked: str, text: str, right: bool) -> None:
+    held = Shown()
+    held.add_said(asked)
+    prose = Prose(held)
+    assert prose.feed(text) + prose.end() == (text if right else f"\n\n{LEFT_OUT}")
+
+
 def test_only_the_sentence_with_the_figure_goes_however_it_arrives() -> None:
     text = "Profit fell to 906,452. That is 12.5% of assets. Look at the policies next."
     for size in (1, 3, 200):
