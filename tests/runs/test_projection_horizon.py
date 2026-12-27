@@ -257,3 +257,19 @@ def test_policy_months_and_ended_policy(tmp_path, policy_book):
         (2, "DEMO1", "2050-02"),
         (3, "DEMO2", "2040-09"),
     ]
+
+
+@pytest.mark.parametrize("product", ["TERM", "CRITICAL_ILLNESS_RIDER"])
+def test_a_policy_in_force_keeps_the_expenses_of_its_own_years(tmp_path, policy_book, product):
+    """The last four of twenty years, projected over 5 and over 31 years: nothing lies between."""
+    book = policy_book(tmp_path, product, 1)
+    twenty = {"Policy Term (Years)", "Premium Payment Term"} & set(book.frame.columns)
+    book.set({"Policy Start Date": {0: "2010-02-01"}, **{name: {0: "20"} for name in twenty}})
+    path = book.write("csv")
+    found = []
+    for n in (5, 31):
+        run(years(path, n))
+        (file,) = (tmp_path / "output/valuation").glob("*_Base_aggregate_output.csv")
+        found.append(pl.read_csv(file)[["MCEV_IFRS_BEL_BE", "MCEV_IFRS_EXPENSE_CAPITAL_BE"]][0])
+        file.unlink()
+    assert found[0].row(0) == pytest.approx(found[1].row(0), rel=1e-12)

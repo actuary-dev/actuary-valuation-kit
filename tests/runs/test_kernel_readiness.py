@@ -11,7 +11,9 @@ import avk.model.kernel as kernels
 import avk.model.native as native
 from avk.api import run
 from avk.demo.generate import generate
+from avk.model.executor import KernelInputs, OutputRequest, project
 from avk.model.kernel import compile_product, emit_product, is_compiled
+from avk.model.lang import Component, Product
 from avk.products.registry import ProductRegistry
 from avk.runs.check import run_factory
 from avk.runs.config import load_run_config
@@ -83,6 +85,58 @@ def test_a_damaged_driver_is_cold(tmp_path, emitted, monkeypatch, damage):
     assert not build().cache_hit  # compiling stores the driver again
     forget(monkeypatch)
     assert is_compiled(emitted)
+
+
+class Small(Component):
+    CODE, LABEL, BASES, FIELDS = "SMALL", "Small", ("be",), ("a",)
+
+
+class Before(Small, Product):
+    def income(self, t):
+        return self.policy.a * 2.0
+
+    def outgo(self, t):
+        return self.policy.a * 3.0
+
+
+class Exchanged(Small, Product):
+    def outgo(self, t):
+        return self.policy.a * 2.0
+
+    def income(self, t):
+        return self.policy.a * 3.0
+
+
+class Renamed(Small, Product):
+    def fees(self, t):
+        return self.policy.a * 2.0
+
+    def cost(self, t):
+        return self.policy.a * 3.0
+
+
+@pytest.mark.parametrize("paths", [1, 2])
+@pytest.mark.parametrize(
+    ("changed", "expected"),
+    [(Exchanged, {"outgo": 2.0, "income": 3.0}), (Renamed, {"fees": 2.0, "cost": 3.0})],
+)
+def test_a_saved_kernel_is_not_taken_for_a_product_with_other_names(
+    tmp_path, monkeypatch, changed, expected, paths
+):
+    """Both products have the same numbered source, so also the same identity and folder."""
+    monkeypatch.setenv("AVK_CACHE_DIR", str(tmp_path))
+    inputs = KernelInputs({"a": [1.0]}, {}, {}, {"be": []}, {}, 1, paths, 1)
+
+    def totals(definition):
+        monkeypatch.setattr(kernels, "_LOADED", {})  # a new process
+        kernel = compile_product(definition, bases=("be",))
+        values = project(kernel, inputs, OutputRequest(kernel.columns)).aggregate[-1, :, 0]
+        return kernel.identity, dict(zip(kernel.columns, values.tolist(), strict=True))
+
+    identity, before = totals(Before)
+    assert before == {"income": 2.0, "outgo": 3.0}
+    assert totals(changed) == (identity, expected)
+    assert totals(Before) == (identity, before)
 
 
 def test_a_module_alone_is_an_interrupted_build(emitted):
