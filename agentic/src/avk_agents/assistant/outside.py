@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import re
 import time
@@ -43,7 +44,8 @@ class Outside:
         self._one = asyncio.Lock()
 
     def wanted(self) -> dict[str, str]:
-        """The servers switched on now, each with a mark of its entry and its allowed tools."""
+        """The servers switched on now, each with a mark of its entry and its allowed tools.
+        An entry can hold a key and the mark is saved, so the mark does not repeat it."""
         if not (self.home / "mcp.json").is_file():
             return {}
         from avk_agents.connect import own_servers
@@ -54,7 +56,9 @@ class Outside:
         except ConnectError as error:
             raise NotFound(str(error)) from error
         return {
-            server.name: json.dumps([server.entry, server.allowed], sort_keys=True)
+            server.name: hashlib.sha256(
+                json.dumps([server.entry, server.allowed], sort_keys=True).encode()
+            ).hexdigest()
             for server in held
             if server.on
         }

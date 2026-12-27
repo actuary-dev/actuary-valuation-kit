@@ -28,7 +28,7 @@ def flows(monkeypatch: pytest.MonkeyPatch, studio: FakeStudio, held: dict[str, J
     whole = studio.get
 
     async def get(path: str, /, **params: Any) -> Any:
-        if not path.endswith("/series") or isinstance(params["columns"], str):
+        if not path.endswith("/series") or "Scenario" in params["columns"]:
             return await whole(path, **params)
         columns = held.get(path.split("/")[-2], {})
         steps = {"Projection_Step": [0, 1, 2, 3]}

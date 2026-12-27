@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from avk_agents.assistant import language
+from avk_agents.assistant.cards import NotFound
 from avk_agents.assistant.language import EXAMPLES, guesses, understand
+from avk_agents.assistant.loop import Assistant
 from avk_agents.assistant.meaning import COMMON, PAGES
 
-from .conftest import TERM, UNIT_LINKED, Talk, of, said
+from .conftest import TERM, UNIT_LINKED, FakeStudio, Json, Talk, of, said
 
 PRODUCTS = {"TERM": TERM, "UNIT_LINKED": UNIT_LINKED}
 
@@ -204,3 +208,24 @@ def test_the_pages_linked_to_exist() -> None:
 )
 def test_a_tool_without_an_offer_is_left_out_of_the_guesses(text: str) -> None:
     assert all(understand(each.lower(), PRODUCTS) for each in guesses(text, PRODUCTS))
+
+
+@pytest.mark.parametrize("words", ["TERM_NPR_2", "term npr 2", "Term reserves 2"])
+def test_a_product_whose_name_ends_in_a_digit_is_not_another(
+    words: str, assistant: Assistant, studio: FakeStudio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = {
+        "TERM_NPR": TERM | {"code": "TERM_NPR", "label": "Term reserves"},
+        "TERM_NPR_2": TERM | {"code": "TERM_NPR_2", "label": "Term reserves 2"},
+    }
+
+    async def products() -> dict[str, Json]:
+        return held
+
+    monkeypatch.setattr(studio, "products", products)
+    assert asyncio.run(assistant.tools._product(words))["code"] == "TERM_NPR_2"
+    assert language._product(words.lower(), held) == "TERM_NPR_2"
+    assert language._product("term npr with 2% more deaths", held) == "TERM_NPR"
+    assert language._product("term_npr_3", held) is None
+    with pytest.raises(NotFound):
+        asyncio.run(assistant.tools._product("TERM_NPR_3"))

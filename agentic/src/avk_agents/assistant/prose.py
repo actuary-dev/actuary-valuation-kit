@@ -10,7 +10,7 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-from .cards import figures
+from . import cards
 
 SCALES = {
     "k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "million": 1e6, "bn": 1e9, "billion": 1e9,
@@ -50,13 +50,37 @@ GLUED = re.compile(r"(?<![\w.,])(?=[\w.-]*\d)(?:[^\W\d]|_)[\w-]*(?:[.,]\w+)*|\b\
 CHANGES = (
     (r"doubl(?:e|ed|es|ing)|twice|twofold", (100.0, 200.0, 2.0)),
     (r"tripl(?:e|ed|es|ing)|threefold", (200.0, 300.0, 3.0)),
-    (r"halv(?:e|ed|es|ing)|by half", (50.0, 0.5)),
+    (r"halv(?:e|ed|es|ing)", (-50.0, 0.5)),
+    (r"by half", (50.0,)),
     (r"two[ -]thirds", (66.7,)),
     (r"(?:a|one)[ -]third", (33.3,)),
     (r"three[ -]quarters", (75.0,)),
     (r"(?:a|one)[ -]quarter", (25.0,)),
 )
 WORDED_CHANGE = tuple((re.compile(rf"\b(?:{words})\b", re.I), held) for words, held in CHANGES)
+# Words that give the figure beside them a sign, or leave it open.
+SIGNS = (
+    (
+        r"down(?:wards?)?|falls?|fell|fallen|falling|drops?|dropped|dropping|declin(?:e|es|ed|ing)"
+        r"|decreas(?:e|es|ed|ing)|reduc(?:e|es|ed|ing|tions?)|lower(?:s|ed|ing)?|less|fewer|below"
+        r"|smaller|los(?:e|es|t|ing)|cuts?|cutting|shrinks?|shrank|lighter|off",
+        -1,
+    ),
+    (
+        r"up(?:wards?)?|ris(?:e|es|en|ing)|rose|increas(?:e|es|ed|ing)|gain(?:s|ed|ing)?"
+        r"|gr(?:ow|ows|ew|own|owth)|higher|more|above|larger|bigger|heavier|raises?|raised|raising"
+        r"|climb(?:s|ed)?|jump(?:s|ed)?|add(?:s|ed)|plus|positive",
+        1,
+    ),
+    (r"differ(?:s|ed|ence)?|gap|apart|moved?|changed|shifted|costs?|better|worse", 0),
+)
+NAMED = ((r"loss(?:es)?|deficit|shortfall", -1), (r"profits?|surplus", 1))
+CURRENCY = r"(?-i:[A-Z]{3})"
+MONEY = rf"(?:{CURRENCY} ?|[^\w\s.,()-] ?)?"
+LINK = (
+    r"\W+(?:by|of|is|was|were|are|about|around|roughly|nearly|almost|approximately|some|over"
+    rf"|under|only|just|a|an|the|another|further|{CURRENCY})\b"
+)
 DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 LOOSE = re.compile(
     r"\b(about|around|roughly|nearly|almost|approximately|some|over|under)\s*$", re.I
@@ -102,12 +126,44 @@ def _rounded(value: float) -> float:
     return step
 
 
-def numbers(text: str) -> list[float]:
-    """The figures in a sentence, unscaled, for what the person or the code wrote."""
+def _last(text: str, words: Iterable[tuple[str, int]], rest: str) -> int | None:
+    """The sign of the last of these words that has only `rest` after it."""
+    found = [
+        (match.start(), sign)
+        for pattern, sign in words
+        for match in re.finditer(rf"\b(?:{pattern})\b{rest}", text, re.IGNORECASE)
+    ]
+    return max(found)[1] if found else None
+
+
+def way(text: str, start: int, end: int) -> int | None:
+    """The sign that words give a figure: 1, -1, 0 for either way, None when no word does."""
+    before = text[:start]
+    if re.search(rf"(?:(?<![\w)%])[-\u2013]|\u2212 ?|\b(?:minus|negative) ){MONEY}$", before, re.I):
+        return -1
+    for pattern, sign in (*SIGNS, (r"loss|deficit|shortfall", -1), (r"profit|surplus", 1)):
+        if re.match(rf"[ (]{{0,2}}(?:{pattern})\b", text[end:], re.IGNORECASE):
+            return sign
+    near = re.split(r"[;:]|,(?!\d)|\.\s", before)[-1]
+    if near.rfind("(") > near.rfind(")"):  # "fell by 7,000 (14%)"
+        near = near[: near.rindex("(")]
+        if figures := list(FIGURE.finditer(near)):
+            return way(near, figures[-1].start(), figures[-1].end())
+    if re.search(rf"\bby(?:{LINK})*\W*$", near, re.IGNORECASE):
+        return _last(near, SIGNS, "")  # "it reduced the profit by"
+    return _last(near, SIGNS + NAMED, rf"(?:{LINK})*\W*$")
+
+
+def numbers(text: str, *, said: bool = False) -> list[float]:
+    """The figures in a sentence, unscaled, for what the person or the code wrote. A person's
+    figure without a word for its sign counts both ways."""
     found = []
     for match in FIGURE.finditer(text):
         value = float(match["n"].replace(",", ""))
-        found += [value, value * SCALES.get((match["unit"] or "").lower(), 1.0)]
+        sign = way(text, match.start(), match.end())
+        for size in (value, value * SCALES.get((match["unit"] or "").lower(), 1.0)):
+            both = sign == 0 or (sign is None and said)
+            found += [size, -size] if both else [size * (sign or 1)]
     return found
 
 
@@ -131,13 +187,13 @@ class Shown:
 
     def add(self, *items: Any) -> None:
         for item in items:
-            self.values.update(abs(value) for value in figures(item))
+            self.values.update(cards.figures(item))
             self._read(item)
 
     def add_said(self, text: str) -> None:
         """What the person wrote counts as they wrote it."""
         self.texts.append(text)
-        self.values.update(numbers(text))
+        self.values.update(numbers(text, said=True))
 
     def _read(self, item: Any) -> None:
         if isinstance(item, str):
@@ -151,11 +207,13 @@ class Shown:
             for part in item:
                 self._read(part)
 
-    def holds(self, value: float, step: float, *, percent: bool) -> bool:
+    def holds(self, value: float, step: float, sign: int | None, *, percent: bool) -> bool:
         """Whether some value shown rounds to this one; `step` is the last digit's size."""
         room = step / 2 * (1 + 1e-9)
         return any(
-            abs(seen - value) <= room or (percent and abs(seen * 100 - value) <= room)
+            abs(seen * scale - one) <= room
+            for one in ((value, -value) if sign == 0 else (value * (sign or 1),))
+            for scale in ((1, 100) if percent else (1,))
             for seen in self.values
         )
 
@@ -177,8 +235,10 @@ class Shown:
             lambda m: " " if self._named(m[0]) else re.sub(r"^\D+", " ", m[0].strip("_")), rest
         )
         for pattern, held in WORDED_CHANGE:
-            if pattern.search(rest) and not any(
-                self.holds(value, value / 10, percent=True) for value in held
+            if (found := pattern.search(rest)) and not any(
+                self.holds(abs(value), abs(value) / 10, sign, percent=True)
+                for value in held
+                for sign in ({-1 if value < 0 else way(rest, found.start(), found.end())})
             ):
                 return False
         for match in WORDED.finditer(rest):
@@ -188,11 +248,15 @@ class Shown:
             step = 1.0
             if said is not None and LOOSE.search(rest[: match.start()]):
                 step = _rounded(said)
-            if said is None or not self.holds(said * scale, step * scale, percent="cent" in unit):
+            sign = way(rest, match.start(), match.end())
+            if said is None or not self.holds(
+                said * scale, step * scale, sign, percent="cent" in unit
+            ):
                 return False
         for match in BARE.finditer(rest):
             said = _spoken(match["words"])
-            if said is None or not self.holds(said, 1.0, percent=False):
+            sign = way(rest, match.start(), match.end())
+            if said is None or not self.holds(said, 1.0, sign, percent=False):
                 return False
         for match in FIGURE.finditer(rest):
             digits = match["n"].replace(",", "")
@@ -203,7 +267,8 @@ class Shown:
             if LOOSE.search(rest[: match.start()]) and "." not in digits:
                 step = _rounded(value)
             percent = unit.startswith(("%", "per", "pct", "point"))
-            if not self.holds(value * scale, step * scale, percent=percent):
+            sign = way(rest, match.start(), match.end())
+            if not self.holds(value * scale, step * scale, sign, percent=percent):
                 return False
         return True
 

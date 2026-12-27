@@ -167,6 +167,48 @@ def test_a_changed_book_is_shown_again_before_it_runs(
     assert studio.started == []
 
 
+def test_a_book_with_other_policies_is_valued_again_before_a_change(
+    talk: Talk, studio: FakeStudio
+) -> None:
+    studio.digest = "other policies"  # what the check finds now; the finished run had "d1"
+    held = proposal(talk.say("Deaths up 10% for women aged 40 to 41"))
+    assert "with no changes" in held["summary"]
+    events = talk.decide(held, "approve")
+    plain, _ = studio.started
+    assert not plain.get("tables")
+    assert BASE not in {source["run_id"] for source in of(events, "card")[0]["sources"]}
+
+
+@pytest.mark.parametrize("paths", [("",), ("1", "2"), tuple(map(str, range(20)))])
+def test_a_chart_has_a_line_for_each_scenario_and_only_months_that_exist(
+    talk: Talk, studio: FakeStudio, monkeypatch: pytest.MonkeyPatch, paths: tuple[str, ...]
+) -> None:
+    whole = studio.get
+
+    async def get(path: str, /, **params: Any) -> Any:
+        if not path.endswith("/series"):
+            return await whole(path, **params)
+        names = params["columns"] if isinstance(params["columns"], list) else [params["columns"]]
+        rows = [(name, month) for name in paths for month in range(13)]
+        held: Json = {"Projection_Step": [month for _, month in rows]}
+        if paths != ("",):
+            held["Scenario"] = [path for path, _ in rows]
+        amounts = [100.0 * int(path or 0) + month for path, month in rows]
+        return {name: held.get(name, amounts) for name in names if name in held or "_" in name}
+
+    monkeypatch.setattr(studio, "get", get)
+    events = talk.say("Show profit over time")
+    (card,) = of(events, "card")
+    assert card["data"]["x"] == [0, 12]
+    lines = card["data"]["lines"]
+    assert [line["values"] for line in lines] == [
+        [100.0 * int(path or 0), 100.0 * int(path or 0) + 12] for path in paths[:8]
+    ]
+    if len(paths) > 1:
+        assert [line["label"] for line in lines] == [f"Scenario {path}" for path in paths[:8]]
+    assert ("first 8 of 20 scenarios" in said(events)) == (len(paths) == 20)
+
+
 def test_a_change_to_some_ages_edits_a_copy_and_reuses_the_base(
     talk: Talk, studio: FakeStudio
 ) -> None:

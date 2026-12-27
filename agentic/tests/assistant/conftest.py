@@ -77,7 +77,8 @@ class FakeStudio(Studio):
         self.held: dict[str, Json] = {}
         self.started: list[Json] = []
         self.checked: list[Json] = []
-        self.digest = "d1"
+        self.digest = "d1"  # of the book as it is now
+        self.made_at = {"folder": str(home / "new")}  # where an invented book goes
         self.takes_cases = True
         self.policy_step = 1  # 0 when the engine cannot work policy values out at the headline
         self.drifted = 1.0  # another number: result files that changed after the run
@@ -100,6 +101,7 @@ class FakeStudio(Studio):
             "status": self.outcome,
             "stage": self.outcome,
             "changes": changes,
+            "digest": "changed" if changes else self.digest,
             "currency": "INR",
             "error": "",
             "job": "",
@@ -199,11 +201,12 @@ class FakeStudio(Studio):
                 "tables": [{"name": "mortality"}],
             }
         if path.endswith("/series"):
-            if isinstance(params["columns"], list):  # cash flows, which this double does not hold
+            if "Scenario" not in params["columns"]:  # cash flows, which this double does not hold
                 return {}
-            return {params["columns"]: [float(1000 - n) for n in range(48)]}
+            values = [float(1000 - n) for n in range(48)]
+            return {"Projection_Step": list(range(48)), params["columns"][-1]: values}
         if path.startswith("/api/jobs/"):
-            return {"status": "completed"}
+            return {"status": "completed", "result": self.made_at}
         if path.startswith("/api/runs/") and path.removeprefix("/api/runs/") in self.held:
             return self.held[path.removeprefix("/api/runs/")]
         raise StudioError("There is no such thing.", 404)
@@ -211,7 +214,9 @@ class FakeStudio(Studio):
     async def post(self, path: str, body: Json) -> Any:
         self.started.append({"path": path, **body})
         if path == "/api/workspaces/demo":
-            self.workspaces.append({"id": "new", "name": "Demo", "created": "2026-02-01"})
+            self.workspaces.append(
+                {"id": "new", "name": "Demo", "created": "2026-02-01"} | self.made_at
+            )
         if path == "/api/packs/":
             return self._pack(body)
         return {"id": "job", "job": {"id": "job"}}

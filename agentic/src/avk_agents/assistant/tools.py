@@ -24,7 +24,7 @@ from .cards import Json, NotFound
 from .changes import Change
 from .checking import Checker
 from .comparing import TOGETHER, Point, cases
-from .opening import NotOpen, same
+from .opening import NotOpen, names, same
 from .outside import Outside, called, edited, shown_arguments
 from .reading import OWN, NoBook, listed
 from .report import Words
@@ -114,8 +114,7 @@ class Toolbox(Checker):
         try:
             result: Result = await getattr(self, name)(given, context)
         except NotOpen as held:
-            words = said.replace("/", "\\").lower()
-            named = [p for p in held.files if same(p).replace("/", "\\").lower() in words]
+            named = [path for path in held.files if names(said, path)]
             if not named:
                 return self._ask_to_open(held, name, arguments, context)
             self.studio.allowed.add(held.book, named)
@@ -335,14 +334,10 @@ class Toolbox(Checker):
         ]
         return f"In rates: {'; '.join(each)}."
 
-    async def _unchanged(self, book: str, run_file: str) -> str | None:
-        """A finished run of the book as it is now, to compare a changed one with."""
+    async def _finished(self, book: str, digest: str) -> str | None:
+        """A finished run of a book that valued exactly what a check found."""
         for run in await self.studio.runs():
-            if (
-                (run["workspace"], run["run_file"], run["status"]) == (book, run_file, "completed")
-                and not run["changes"]
-                and not (await self.studio.run(run["id"]))["drift"]
-            ):
+            if (run["workspace"], run["digest"], run["status"]) == (book, digest, "completed"):
                 return str(run["id"])
         return None
 
@@ -416,12 +411,12 @@ class Toolbox(Checker):
         setups = [setup]
         base = None
         if tables:
-            base = await self._unchanged(book, run_file)
-            if base is None:
-                setups.insert(
-                    0, {"workspace": book, "run_file": run_file, "label": f"{name}, no changes"}
-                )
+            setups.insert(
+                0, {"workspace": book, "run_file": run_file, "label": f"{name}, no changes"}
+            )
         checks = await self._check(setups)
+        if tables and (base := await self._finished(book, checks[0][1]["digest"])):
+            setups, checks = setups[1:], checks[1:]
         plan = {
             "mode": "run" if together else "sensitivities",
             "tool": "propose_run" if together else "propose_sensitivities",
@@ -917,8 +912,9 @@ class Toolbox(Checker):
             self.studio.allowed.add(plan["book"], plan["files"])
             return Result("I can open these files now.")
         if plan["mode"] == "demo":
-            await self._finish(await self.studio.post("/api/workspaces/demo", plan["body"]))
-            made = max(await self.studio.books(), key=lambda book: str(book["created"]))
+            job = await self._finish(await self.studio.post("/api/workspaces/demo", plan["body"]))
+            folder = same(job["result"]["folder"])
+            made = next(b for b in await self.studio.books() if same(b["folder"]) == folder)
             return await self._first_value(made, plan["product"], tell)
         if plan["mode"] == "workbook":
             started = await self.studio.post(f"/api/runs/{plan['run']}/audit", plan["body"])
@@ -977,9 +973,10 @@ class Toolbox(Checker):
         result.now = {"run": runs[-1]}
         return result
 
-    async def _finish(self, job: Json) -> None:
+    async def _finish(self, job: Json) -> Json:
         done = await self.studio.finish_job(job["id"])
         _succeeded(done["status"], done.get("error") or done.get("message"))
+        return done
 
     async def _first_value(self, book: Json, product: str, tell: Tell) -> Result:
         """The run that belongs to the approval of a demo book."""

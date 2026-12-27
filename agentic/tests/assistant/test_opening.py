@@ -80,6 +80,30 @@ def test_another_file_is_asked_for_again(tmp_path: Path, book: Path) -> None:
     assert "others.csv" in proposal(chat.say(SHOW))["summary"]
 
 
+@pytest.mark.parametrize(
+    ("words", "counts"),
+    [
+        ("What is in {}?", True),
+        ('Use "{}", please.', True),
+        ("I keep it in {}.", True),
+        ("My old copy is {}.bak", False),
+        ("My old copy is {}-old", False),
+        ("My old copy is {} old.csv", False),
+        ("Use {} and C:/other/rates.csv", True),
+        ('My old copy is "{} old.csv"', False),
+        ("Look at D:/old{}", False),
+    ],
+)
+def test_only_the_whole_name_of_a_file_counts_as_a_yes(
+    tmp_path: Path, book: Path, words: str, counts: bool
+) -> None:
+    chat = talk(tmp_path, book)
+    chat.say(words.format(tmp_path / "shared" / "rates.csv"))
+    events = chat.say(SHOW)
+    assert bool(of(events, "proposal")) != counts
+    assert (MARK in json.dumps(events)) == counts
+
+
 def test_a_model_sees_nothing_of_the_file_before(tmp_path: Path, book: Path) -> None:
     call = ("", [("show_table", {"table": "mortality"})])
     model = Scripted([call, call, "Here it is."])

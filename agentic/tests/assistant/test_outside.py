@@ -14,12 +14,13 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from avk_agents.assistant.loop import Assistant
+from avk_agents.assistant.outside import Outside
 from avk_agents.assistant.prose import LEFT_OUT
 from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.routes import router
 from avk_agents.connect import own_servers
 
-from .conftest import FakeStudio, Talk, of, said
+from .conftest import FakeStudio, Json, Talk, of, said
 from .test_conversation import Scripted
 
 ORDERS = (
@@ -49,6 +50,7 @@ def drop(name: str) -> str:
     return "gone"
 server.run(transport="stdio", show_banner=False)
 """
+KEY = "invented-key-of-another-server"
 Start = Callable[[list[Any]], tuple[Talk, Scripted]]
 
 
@@ -56,7 +58,8 @@ Start = Callable[[list[Any]], tuple[Talk, Scripted]]
 def start(studio: FakeStudio, tmp_path: Path) -> Iterator[Start]:
     script = tmp_path / "invented.py"
     script.write_text(SERVER, encoding="utf-8")
-    entry = {"command": sys.executable, "args": [str(script)], "cwd": str(tmp_path)}
+    entry: Json = {"command": sys.executable, "args": [str(script)], "cwd": str(tmp_path)}
+    entry["env"] = {"OFFICE_KEY": KEY}
     (tmp_path / own_servers.FILE).write_text(json.dumps({"mcpServers": {"office": entry}}))
     own_servers.switch(tmp_path, "office", True, ["post"])
     opened: list[TestClient] = []
@@ -120,6 +123,9 @@ def test_a_changing_tool_waits_for_the_person(start: Start, tmp_path: Path) -> N
     assert talk.http.post(url, json={"decision": "approve"}).status_code == 409
 
     (last,) = of(talk.say("And again"), "proposal")
+    saved = [p for p in tmp_path.rglob("*") if p.is_file() and p.name != own_servers.FILE]
+    assert any(str(last["id"]) in p.read_text(errors="replace") for p in saved)
+    assert not [p.name for p in saved if KEY in p.read_text(errors="replace")]
     assert "Nothing was run" in said(talk.decide(last, "decline"))
     assert len(sent.read_text().splitlines()) == 1
 
@@ -205,3 +211,13 @@ def test_a_server_that_does_not_start_is_named(start: Start, tmp_path: Path) -> 
     events = talk.say("Hi")
     assert of(events, "tool")[-1]["status"] == "failed"
     assert "office" in of(events, "tool")[-1]["summary"] and "Hello." in said(events)
+
+
+def test_the_mark_of_a_server_holds_no_key_and_changes_with_it(tmp_path: Path) -> None:
+    marks = []
+    for key in (KEY, KEY + "2"):
+        entry = {"url": "https://office.example/mcp", "headers": {"Authorization": f"Bearer {key}"}}
+        (tmp_path / own_servers.FILE).write_text(json.dumps({"mcpServers": {"office": entry}}))
+        own_servers.switch(tmp_path, "office", True, ["post"])
+        marks.append(Outside(tmp_path).wanted()["office"])
+    assert KEY not in "".join(marks) and marks[0] != marks[1]
