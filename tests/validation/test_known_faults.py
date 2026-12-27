@@ -12,7 +12,7 @@ from avk.api import check, run
 from avk.products.term.validation import UNREAD
 
 from . import term
-from .book import MONTHS, OPENING, Book, agree
+from .book import CODES, MONTHS, OPENING, Book, agree
 from .test_general_measurement import FLOWS, KEYS
 
 
@@ -38,6 +38,66 @@ def test_premium_share_of_renewal_expense_follows_the_policy_year(tmp_path, freq
             }
         )
         for number, policy in book.project(OPENING).items()
+    ]
+    agree(tmp_path, actual, pl.concat(rows), KEYS)
+
+
+def in_its_last_years(book: Book, **values: object) -> pl.DataFrame:
+    """The monthly IFRS 17 cash flows of four-year policies in month 13 or 14, over three years."""
+    start = "Policy start date" if book.code == "CREDIT_LIFE" else "Policy Start Date"
+    path = book.folder / "policies.csv"
+    policies = pl.read_csv(path)
+    given: dict[str, object] = {
+        start: "2024-12-01",
+        "Policy Term (Years)": 4,
+        "Premium Payment Term": 4,
+        **values,
+    }
+    columns = [pl.lit(new).alias(name) for name, new in given.items() if name in policies.columns]
+    policies.with_columns(columns).write_csv(path)
+    config = book.config("measurement") | {"Projection_Term": 3}
+    config["IFRS17"]["Current_Curve"] = "reference_forward"
+    run(book.write("measurement", config), diagnostics=book.folder / "diagnostics")
+    return pl.read_csv(book.folder / "diagnostics/Base/ifrs17.csv", infer_schema_length=None)
+
+
+def test_the_last_policy_year_pays_its_renewal_expense(tmp_path):
+    """35 premiums of 100 are left, and each pays 1.5%: 52.50. Nobody dies or lapses."""
+    book = Book(tmp_path, "TERM", 1)
+    book.premium_share(lambda year: 0.015)
+    for name in ("mortality", "lapse_rates_term", "commissions_term"):
+        table = book.basis / f"{name}.csv"
+        pl.read_csv(table).with_columns(pl.lit(0.0).alias("value")).write_csv(table)
+    table = book.basis / "ifrs17_renewal_expenses_term.csv"
+    fixed = pl.when(pl.col("field") == "fixed_expenses").then(0.0).otherwise(pl.col("value"))
+    pl.read_csv(table).with_columns(fixed.alias("value")).write_csv(table)
+    flows = in_its_last_years(book, **{"Premium Amount": 1200.0, "Premium Frequency": 12})
+    assert flows["premiums"].sum() == pytest.approx(3500.0)
+    assert flows["maintenance"].sum() == pytest.approx(52.5)
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_a_policy_reads_its_own_year_beyond_the_length_of_the_projection(tmp_path, code):
+    book = Book(tmp_path, code, 4)
+    kind = {"TERM": "term", "CREDIT_LIFE": "credit_life"}.get(code, "rider")
+    table = book.basis / f"ifrs17_renewal_expenses_{kind}.csv"
+    # A different amount in every year, and enough to see on each death.
+    first = pl.col("field").replace_strict(
+        {"fixed_expenses": 24.0, "claim_expenses": 900.0, "of_prem": 0.015}
+    )
+    pl.read_csv(table).with_columns((first * pl.col("index")).alias("value")).write_csv(table)
+    start = "Policy start date" if code == "CREDIT_LIFE" else "Policy Start Date"
+    actual = in_its_last_years(book, **{start: "2024-11-01"})
+    names = ("maintenance", "claim_expense")
+    rows = [
+        pl.DataFrame(
+            {
+                "Policy_Number": [number] * 36,
+                "Projection_Step": list(range(36)),
+                **{FLOWS[name]: policy.values[name] for name in names},
+            }
+        )
+        for number, policy in book.project(OPENING, months=36).items()
     ]
     agree(tmp_path, actual, pl.concat(rows), KEYS)
 

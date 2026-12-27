@@ -10,6 +10,7 @@ from avk.api import check
 from avk.demo.generate import generate
 from avk.runtime.errors import InputError
 
+RETENTION = "Reinsurance Retention Limit abs"
 SHARE = "Reinsurance Retention Limit proportion"
 WAIVER = "Int rate to calculate PV of WOP"
 
@@ -37,6 +38,14 @@ def test_the_ceded_share_lies_between_nothing_and_everything(product, value, acc
         (issue,) = found
         assert issue.code == "basis.invalid_parameter" and issue.column == SHARE
         assert f"{SHARE} is {value:g}, but must be a share between 0 and 1" in issue.message
+
+
+@pytest.mark.parametrize("product", ["TERM", "ACCIDENTAL_DEATH_RIDER", "CREDIT_LIFE"])
+def test_the_retention_is_never_below_zero(product, tmp_path):
+    """A cover of 100,000 less a retention of -40,000, at 75%, would cede 105,000."""
+    (issue,) = findings(tmp_path, product, RETENTION, -40_000.0)
+    assert issue.code == "basis.invalid_parameter" and issue.column == RETENTION
+    assert f"{RETENTION} is -40000, but must be an amount of 0 or more" in issue.message
 
 
 @pytest.mark.parametrize("value, accepted", [(-1.1, False), (-1.0, False), (-0.99, True)])

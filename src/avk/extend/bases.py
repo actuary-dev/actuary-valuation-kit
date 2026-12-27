@@ -653,6 +653,11 @@ HELD = '''
         return self.{k}_reserve_pp(t) * (1 - self.mask_step0_reserve * (t == 0))
 
     @override
+    def opening_reserve_pp(self, t):
+        """The added basis that a book in force brings to the first month."""
+        return self.{k}_reserve_pp(t)
+
+    @override
     def gross_reserve_amount(self, t):
         """The reserve per policy times the lives it is held for."""
         return self.gross_reserve_pp(t) * self.eligible_reserve_lives(t)

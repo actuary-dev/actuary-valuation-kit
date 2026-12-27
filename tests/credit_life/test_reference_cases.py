@@ -24,6 +24,7 @@ from reference_cases.stressed import (
     set_parameters,
     stressed_basis,
 )
+from validation.shareholder import published_profit
 
 from avk.api import ConfigError, check, run
 from avk.demo.generate import generate
@@ -143,6 +144,8 @@ def calculator(folder: Path, basis: Path) -> pl.DataFrame:
         after_cession = [recovered - outgo - ceded for outgo, ceded, recovered in net]
         data["CASHFLOWS_BE_NET_CF_BE"] = [0.0, *after_cession[1:]]
         data["CASHFLOWS_BE_RESERVES_BE"] = best["be_reserves"]
+        insured = [0 < policy.duration + t <= policy.months for t in range(MONTHS)]
+        data |= published_profit(best, tables.monthly_curves(MONTHS), tables.parameters, insured)
         for name in ("reins_sum_assured", "reins_premiums", "reins_recoveries"):
             data[f"CASHFLOWS_{name}_BE".upper()] = best[name]
         frames.append(pl.DataFrame(data))
@@ -207,6 +210,8 @@ def test_other_parameter_values(tmp_path):
         "flat_mortality_reserving": 0.004,
         "lapses_after_payment_term": 0.0,
         "renewal_premium_expense_after_payment_term": 0.0,
+        "Tax Rate": 0.3,
+        "profit_transfer_rate": 0.05,
     }
     output = completed(tmp_path, STATES, [], values)
     agree(tmp_path, case_output(output, CODE, "Base"), calculator(tmp_path, tmp_path / "basis"))

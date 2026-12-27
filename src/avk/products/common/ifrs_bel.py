@@ -16,7 +16,7 @@ Every column reads the best-estimate basis explicitly, so each is computed once.
 
 The three schedules are monthly curves built before the kernel from the product's annual IFRS 17
 renewal-expense table: each year's amount in the first month of the year, zero in the other
-months and beyond the projection. Each is read along the policy's own months (index
+months and beyond the table. Each is read along the policy's own months (index
 `policy_month - 1`), so a year's amount falls on the policy anniversary.
 """
 

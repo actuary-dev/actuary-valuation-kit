@@ -36,8 +36,7 @@ from avk.products.term.bindings import SEX
 from avk.products.term.factory import SCENARIOS
 from avk.products.term.output_columns import BE_LAYER, PRESENT_VALUES
 from avk.products.term.validation import (
-    CEDED_SHARE,
-    ceded_share,
+    CESSION,
     lapse_issues,
     lapse_shocks,
     parameter_issues,
@@ -119,9 +118,7 @@ class CreditLifeFactory(DefinedProductFactory):
         undefined rate would count as no lapse at all. The formula caps mortality, and the
         flat rates are checked with the parameters."""
         shocks = lapse_shocks(parameters, months)
-        issues = parameter_issues(
-            self.code, contexts, {CEDED_SHARE: (ceded_share, "a share between 0 and 1")}
-        )
+        issues = parameter_issues(self.code, contexts, CESSION)
         return issues + [
             issue
             for basis, context in contexts.items()

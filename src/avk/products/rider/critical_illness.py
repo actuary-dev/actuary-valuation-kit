@@ -110,17 +110,13 @@ class ClaimantProfit(ProfitSignature):
     REQUIRES = (*ProfitSignature.REQUIRES, "claim_stock")
 
     @override
-    def be_reserves(self, t):
-        """Reserve held for active, maturing and claimant BE lives; none at step zero."""
-        return max(
-            at_basis("reserving", self.net_reserve_pp)(t)
-            * (
-                at_basis("be", self.lives_end)(t)
-                + at_basis("be", self.maturities)(t)
-                + at_basis("be", self.claim_stock)(t)
-            ),
-            0.0,
-        ) * (t > 0)
+    def reserve_lives_held(self, t):
+        """Active, maturing and claimant BE lives."""
+        return (
+            at_basis("be", self.lives_end)(t)
+            + at_basis("be", self.maturities)(t)
+            + at_basis("be", self.claim_stock)(t)
+        )
 
 
 class ClaimantMcev(RiderMcev):

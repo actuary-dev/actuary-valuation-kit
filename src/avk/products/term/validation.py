@@ -454,6 +454,7 @@ def probability_issues(
     return issues
 
 
+RETENTION = "Reinsurance Retention Limit abs"
 CEDED_SHARE = "Reinsurance Retention Limit proportion"
 
 
@@ -514,6 +515,14 @@ def ceded_share(value: float) -> bool:
     """A share of the cover above the retention. Beyond 1 the reinsurer would pay more than
     the policy does; below 0 the insurer would."""
     return 0 <= value <= 1
+
+
+# What the reinsurance of term, credit life and the riders accepts. A retention below 0 would
+# cede more than the cover.
+CESSION: Mapping[str, tuple[Callable[[float], bool], str]] = {
+    RETENTION: (lambda value: value >= 0, "an amount of 0 or more"),
+    CEDED_SHARE: (ceded_share, "a share between 0 and 1"),
+}
 
 
 def runoff(code: str, points: pl.DataFrame, months: int) -> list[Issue]:

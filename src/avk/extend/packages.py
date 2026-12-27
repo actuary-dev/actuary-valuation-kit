@@ -319,8 +319,28 @@ def load(package: Package) -> "ProductFactory":
                 f"{package.folder.name}: {package.entry.value} must be a product factory whose "
                 f"code is {package.code}"
             )
+        if _forgets_opening_reserve(factory.definition(), package.module):
+            _forget(package.module)
+            raise ConfigError(
+                f"{package.code}: it replaces net_reserve_pp, so it must also replace "
+                "opening_reserve_pp, the reserve that a policy in force brings to the first month"
+            )
         _LOADED[package.module] = (identity, factory)
         return factory
+
+
+def _forgets_opening_reserve(definition: type, module: str) -> bool:
+    """Whether the package's own reserve is held, but the first month opens with another one."""
+    from avk.products.common.profit import ProfitSignature
+
+    def owner(column: str) -> type | None:
+        return next((cls for cls in definition.__mro__ if column in vars(cls)), None)
+
+    def own(column: str) -> bool:
+        return getattr(owner(column), "__module__", "").split(".")[0] == module
+
+    reads_both = owner("be_reserves") is ProfitSignature
+    return reads_both and own("net_reserve_pp") and not own("opening_reserve_pp")
 
 
 _ON_TRIAL: list["ProductFactory"] = []

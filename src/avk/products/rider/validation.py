@@ -13,11 +13,10 @@ from avk.inputs.validation import Issue, MaturityRule, Stage
 from avk.model.lang import Product
 from avk.products.authoring import PolicyChecks, ambiguous
 from avk.products.term.validation import (
-    CEDED_SHARE,
+    CESSION,
     GENDER_CODES,
     TermPolicyValidator,
     basis_margin,
-    ceded_share,
     lapse_issues,
     lapse_shocks,
     parameter_issues,
@@ -120,7 +119,7 @@ class RiderPolicyValidator(TermPolicyValidator):
 
 PROPORTION = "Qx Mortality Proportion"
 PARAMETERS = {
-    CEDED_SHARE: (ceded_share, "a share between 0 and 1"),
+    **CESSION,
     # At -1 or below, the present value of the waived premiums has no meaning.
     "Int rate to calculate PV of WOP": (
         lambda value: -1 < value < math.inf,

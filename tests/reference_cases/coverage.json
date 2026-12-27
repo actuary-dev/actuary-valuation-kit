@@ -3517,10 +3517,11 @@
   "product": "CREDIT_LIFE",
   "dimension": "parameter",
   "value": "Tax Rate",
-  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
-  "evidence": "open",
-  "tests": [],
-  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+  "what": "Tax on profits.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
  },
  {
   "product": "CREDIT_LIFE",
@@ -3575,10 +3576,11 @@
   "product": "CREDIT_LIFE",
   "dimension": "parameter",
   "value": "profit_transfer_rate",
-  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
-  "evidence": "open",
-  "tests": [],
-  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+  "what": "Share of profit transferred before tax.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/credit_life/test_reference_cases.py::test_other_parameter_values"
+  ]
  },
  {
   "product": "CREDIT_LIFE",
@@ -4774,10 +4776,11 @@
   "product": "ACCIDENTAL_DEATH_RIDER",
   "dimension": "parameter",
   "value": "Tax Rate",
-  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
-  "evidence": "open",
-  "tests": [],
-  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+  "what": "Tax on profits.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
  },
  {
   "product": "ACCIDENTAL_DEATH_RIDER",
@@ -4830,10 +4833,11 @@
   "product": "ACCIDENTAL_DEATH_RIDER",
   "dimension": "parameter",
   "value": "profit_transfer_rate",
-  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
-  "evidence": "open",
-  "tests": [],
-  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+  "what": "Share of profit transferred before tax.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
  },
  {
   "product": "ACCIDENTAL_DEATH_RIDER",
@@ -5940,10 +5944,11 @@
   "product": "CRITICAL_ILLNESS_RIDER",
   "dimension": "parameter",
   "value": "Tax Rate",
-  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
-  "evidence": "open",
-  "tests": [],
-  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+  "what": "Tax on profits.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
  },
  {
   "product": "CRITICAL_ILLNESS_RIDER",
@@ -5996,10 +6001,11 @@
   "product": "CRITICAL_ILLNESS_RIDER",
   "dimension": "parameter",
   "value": "profit_transfer_rate",
-  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
-  "evidence": "open",
-  "tests": [],
-  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+  "what": "Share of profit transferred before tax.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
  },
  {
   "product": "CRITICAL_ILLNESS_RIDER",
@@ -7165,10 +7171,11 @@
   "product": "DISABILITY_RIDER",
   "dimension": "parameter",
   "value": "Tax Rate",
-  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
-  "evidence": "open",
-  "tests": [],
-  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+  "what": "Tax on profits.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
  },
  {
   "product": "DISABILITY_RIDER",
@@ -7221,10 +7228,11 @@
   "product": "DISABILITY_RIDER",
   "dimension": "parameter",
   "value": "profit_transfer_rate",
-  "what": "Used for capital, shareholder value, tax or IFRS 17, or not read.",
-  "evidence": "open",
-  "tests": [],
-  "note": "The calculator stops at the net reserve. Which of these figures should an independent case follow, and by which method?"
+  "what": "Share of profit transferred before tax.",
+  "evidence": "independent calculator",
+  "tests": [
+   "tests/riders/test_reference_cases.py::test_other_parameter_values"
+  ]
  },
  {
   "product": "DISABILITY_RIDER",

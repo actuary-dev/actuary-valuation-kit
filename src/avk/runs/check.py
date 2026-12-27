@@ -712,7 +712,7 @@ def _prepare_single(
         if shared is not None
         and inputs.fingerprints["product_parameters"]
         == shared.inputs.fingerprints["product_parameters"]
-        else ProductParameters.load_table(inputs, spec.parameter_column or spec.product, months)
+        else ProductParameters.load_table(inputs, spec.settings_of(inputs), months)
     )
 
     report.points = _prepare(

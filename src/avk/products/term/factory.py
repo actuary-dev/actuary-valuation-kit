@@ -39,10 +39,9 @@ from avk.products.term.output_columns import (
 )
 from avk.products.term.preparation import TermModelPointAdapter
 from avk.products.term.validation import (
-    CEDED_SHARE,
+    CESSION,
     UNREAD,
     TermPolicyValidator,
-    ceded_share,
     decrement_domain,
     parameter_issues,
     runoff,
@@ -151,9 +150,7 @@ class TermFactory(DefinedProductFactory):
         parameters: Mapping[str, float | npt.NDArray[np.float64]],
         months: int,
     ) -> list[Issue]:
-        issues = parameter_issues(
-            self.code, contexts, {CEDED_SHARE: (ceded_share, "a share between 0 and 1")}
-        )
+        issues = parameter_issues(self.code, contexts, CESSION)
         return issues + decrement_domain(
             self.code, self.definition_class, contexts, points, parameters, months
         )
