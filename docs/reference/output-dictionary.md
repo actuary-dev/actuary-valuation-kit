@@ -62,7 +62,7 @@ summable seriatim columns receive book totals in a policy comparison.
 | Reinsured sum assured (reserving) | `CASHFLOWS_REINS_SUM_ASSURED_RESERVING` | aggregate, policy-month | closing stock | $ | as computed | reserving | all | RiderReinsurance | name: a reserve, capital or sum-at-risk stock |
 | Renewal expenses (reserving) | `CASHFLOWS_RENEWAL_EXPENSES_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | RiderCashflows | name: an amount arising in the month |
 | Surrender benefits (reserving) | `CASHFLOWS_SURRENDER_BENEFITS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | TermCashflows | name: an amount arising in the month |
-| Unearned premium reserve (reserving) | `CASHFLOWS_UPR_RESERVING` | aggregate, policy-month | closing stock | $ | never negative | reserving | all | UnearnedPremiumReserve | name: a reserve, capital or sum-at-risk stock |
+| Unearned premium reserve (reserving) | `CASHFLOWS_UPR_RESERVING` | aggregate, policy-month | closing stock | $ | as computed | reserving | all | UnearnedPremiumReserve | name: a reserve, capital or sum-at-risk stock |
 | Accidental deaths (best estimate) | `DECREMENTS_ADB_BE` | aggregate, policy-month | flow | lives | never negative | be | all | AccidentalDeathBenefit | register (proposed): lives_begin * morbidity_monthly: accidental deaths in the month |
 | Deaths (best estimate) | `DECREMENTS_DEATHS_BE` | aggregate, policy-month | flow | lives | never negative | be | all | LivesAndExits | name: an amount arising in the month |
 | Lapses (best estimate) | `DECREMENTS_LAPSES_BE` | aggregate, policy-month | flow | lives | never negative | be | all | LivesAndExits | name: an amount arising in the month |
@@ -274,7 +274,7 @@ numerator, where one does (compare those, not the ratio alone).
 | Reinsured sum assured (reserving) | `CASHFLOWS_REINS_SUM_ASSURED_RESERVING` | aggregate, policy-month | closing stock | $ | as computed | reserving | all | RiderReinsurance | name: a reserve, capital or sum-at-risk stock |
 | Renewal expenses (reserving) | `CASHFLOWS_RENEWAL_EXPENSES_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | ClaimantCashflows | name: an amount arising in the month |
 | Surrender benefits (reserving) | `CASHFLOWS_SURRENDER_BENEFITS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | TermCashflows | name: an amount arising in the month |
-| Unearned premium reserve (reserving) | `CASHFLOWS_UPR_RESERVING` | aggregate, policy-month | closing stock | $ | never negative | reserving | all | UnearnedPremiumReserve | name: a reserve, capital or sum-at-risk stock |
+| Unearned premium reserve (reserving) | `CASHFLOWS_UPR_RESERVING` | aggregate, policy-month | closing stock | $ | as computed | reserving | all | UnearnedPremiumReserve | name: a reserve, capital or sum-at-risk stock |
 | Waiver of premium benefits (reserving) | `CASHFLOWS_WOP_BENEFIT_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | StandaloneWaiverAdapter | name: an amount arising in the month |
 | New critical illness claims (best estimate) | `DECREMENTS_CRITICAL_ILLNESS_BE` | aggregate, policy-month | flow | lives | never negative | be | all | ClaimStockTransition | register (proposed): (lives_begin - deaths) * incidence_rate: incidence in the month |
 | Critical illness claimants before deaths (best estimate) | `DECREMENTS_CUMULATIVE_CRITICAL_ILLNESS_BE` | aggregate, policy-month | flow | lives | never negative | be | all | ClaimStockTransition | name: an amount arising in the month |
@@ -295,7 +295,7 @@ numerator, where one does (compare those, not the ratio alone).
 | Reinsurance premiums (best estimate) | `CASHFLOWS_BE_REINSURANCE_PREMIUMS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | SurplusReinsurance | name: an amount arising in the month |
 | Reinsurance recoveries (best estimate) | `CASHFLOWS_BE_REINSURANCE_RECOVERIES_BE` | aggregate, policy-month | flow | $ | as computed | be | all | RiderReinsurance | name: an amount arising in the month |
 | Renewal expenses (best estimate) | `CASHFLOWS_BE_RENEWAL_EXPENSES_BE` | aggregate, policy-month | flow | $ | as computed | be | all | ClaimantCashflows | name: an amount arising in the month |
-| Reserves (best estimate) | `CASHFLOWS_BE_RESERVES_BE` | aggregate, policy-month | closing stock | $ | never negative | be | all | ClaimantProfit | name: a reserve, capital or sum-at-risk stock |
+| Reserves (best estimate) | `CASHFLOWS_BE_RESERVES_BE` | aggregate, policy-month | closing stock | $ | never negative | be | all | ProfitSignature | name: a reserve, capital or sum-at-risk stock |
 | Surrender benefits (best estimate) | `CASHFLOWS_BE_SURRENDER_BENEFITS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | TermCashflows | name: an amount arising in the month |
 | Waiver of premium benefits (best estimate) | `CASHFLOWS_BE_WOP_BENEFIT_BE` | aggregate, policy-month | flow | $ | as computed | be | all | StandaloneWaiverAdapter | name: an amount arising in the month |
 | Cost of capital (best estimate) | `CASHFLOWS_COST_OF_CAPITAL_BE` | aggregate, policy-month | flow | $ | as computed | be | all | ProfitSignature | name: an amount arising in the month |
@@ -499,7 +499,7 @@ numerator, where one does (compare those, not the ratio alone).
 | Renewal expenses (reserving) | `CASHFLOWS_RENEWAL_EXPENSES_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | ClaimantCashflows | name: an amount arising in the month |
 | Surrender benefits (reserving) | `CASHFLOWS_SURRENDER_BENEFITS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | TermCashflows | name: an amount arising in the month |
 | Disability benefits (reserving) | `CASHFLOWS_TPD_BENEFIT_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | EventBenefit | name: an amount arising in the month |
-| Unearned premium reserve (reserving) | `CASHFLOWS_UPR_RESERVING` | aggregate, policy-month | closing stock | $ | never negative | reserving | all | UnearnedPremiumReserve | name: a reserve, capital or sum-at-risk stock |
+| Unearned premium reserve (reserving) | `CASHFLOWS_UPR_RESERVING` | aggregate, policy-month | closing stock | $ | as computed | reserving | all | UnearnedPremiumReserve | name: a reserve, capital or sum-at-risk stock |
 | Waiver of premium benefits (reserving) | `CASHFLOWS_WOP_BENEFIT_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | StandaloneWaiverAdapter | name: an amount arising in the month |
 | Disability claimants before deaths (best estimate) | `DECREMENTS_CUMULATIVE_DISABILITY_BE` | aggregate, policy-month | flow | lives | never negative | be | all | ClaimStockTransition | name: an amount arising in the month |
 | Deaths (best estimate) | `DECREMENTS_DEATHS_BE` | aggregate, policy-month | flow | lives | never negative | be | all | LivesAndExits | name: an amount arising in the month |
@@ -519,7 +519,7 @@ numerator, where one does (compare those, not the ratio alone).
 | Reinsurance premiums (best estimate) | `CASHFLOWS_BE_REINSURANCE_PREMIUMS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | SurplusReinsurance | name: an amount arising in the month |
 | Reinsurance recoveries (best estimate) | `CASHFLOWS_BE_REINSURANCE_RECOVERIES_BE` | aggregate, policy-month | flow | $ | as computed | be | all | RiderReinsurance | name: an amount arising in the month |
 | Renewal expenses (best estimate) | `CASHFLOWS_BE_RENEWAL_EXPENSES_BE` | aggregate, policy-month | flow | $ | as computed | be | all | ClaimantCashflows | name: an amount arising in the month |
-| Reserves (best estimate) | `CASHFLOWS_BE_RESERVES_BE` | aggregate, policy-month | closing stock | $ | never negative | be | all | ClaimantProfit | name: a reserve, capital or sum-at-risk stock |
+| Reserves (best estimate) | `CASHFLOWS_BE_RESERVES_BE` | aggregate, policy-month | closing stock | $ | never negative | be | all | ProfitSignature | name: a reserve, capital or sum-at-risk stock |
 | Surrender benefits (best estimate) | `CASHFLOWS_BE_SURRENDER_BENEFITS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | TermCashflows | name: an amount arising in the month |
 | Disability benefits (best estimate) | `CASHFLOWS_BE_TPD_BENEFIT_BE` | aggregate, policy-month | flow | $ | as computed | be | all | EventBenefit | name: an amount arising in the month |
 | Waiver of premium benefits (best estimate) | `CASHFLOWS_BE_WOP_BENEFIT_BE` | aggregate, policy-month | flow | $ | as computed | be | all | StandaloneWaiverAdapter | name: an amount arising in the month |
@@ -674,7 +674,7 @@ numerator, where one does (compare those, not the ratio alone).
 | Gross reserve (best estimate) | `CASHFLOWS_DISCOUNTED_NET_CF_BE` | aggregate, policy-month | present value | $ | as computed | be | all | PolicyReserves | structure: next month's prospective value |
 | Gross reserve per policy (best estimate) | `CASHFLOWS_GROSS_RESERVE_PP_BE` | aggregate, policy-month | book ratio | $ | gross reserve amount / eligible reserve lives | be | all | PolicyReserves | declared: book ratio |
 | Sum at risk before reinsurance (best estimate) | `CASHFLOWS_GROSS_SAR_BE` | aggregate, policy-month | closing stock | $ | never negative | be | all | SolvencyCapital | name: a reserve, capital or sum-at-risk stock |
-| Increase in reserves (best estimate) | `CASHFLOWS_INCREASE_IN_RESERVES_BE` | aggregate, policy-month | flow | $ | may be negative | be | all | NonparSavings | name: a change or interest in the month |
+| Increase in reserves (best estimate) | `CASHFLOWS_INCREASE_IN_RESERVES_BE` | aggregate, policy-month | flow | $ | may be negative | be | all | ProfitSignature | name: a change or interest in the month |
 | Increase in solvency capital (best estimate) | `CASHFLOWS_INCREASE_IN_SOLVENCY_CAPITAL_BE` | aggregate, policy-month | flow | $ | may be negative | be | all | SolvencyCapital | name: a change or interest in the month |
 | Interest on reserves (best estimate) | `CASHFLOWS_INTEREST_ON_RESERVES_BE` | aggregate, policy-month | flow | $ | as computed | be | all | ProfitSignature | name: a change or interest in the month |
 | Interest on solvency capital (best estimate) | `CASHFLOWS_INTEREST_ON_SOLVENCY_CAPITAL_BE` | aggregate, policy-month | flow | $ | as computed | be | all | SolvencyCapital | name: a change or interest in the month |
@@ -1487,7 +1487,7 @@ numerator, where one does (compare those, not the ratio alone).
 | Gross reserve (best estimate) | `CASHFLOWS_DISCOUNTED_NET_CF_BE` | aggregate, policy-month | present value | $ | as computed | be | all | PolicyReserves | structure: next month's prospective value |
 | Gross reserve per policy (best estimate) | `CASHFLOWS_GROSS_RESERVE_PP_BE` | aggregate, policy-month | book ratio | $ | gross reserve amount / eligible reserve lives | be | all | PolicyReserves | declared: book ratio |
 | Sum at risk before reinsurance (best estimate) | `CASHFLOWS_GROSS_SAR_BE` | aggregate, policy-month | closing stock | $ | never negative | be | all | SolvencyCapital | name: a reserve, capital or sum-at-risk stock |
-| Increase in reserves (best estimate) | `CASHFLOWS_INCREASE_IN_RESERVES_BE` | aggregate, policy-month | flow | $ | may be negative | be | all | UniversalLife | name: a change or interest in the month |
+| Increase in reserves (best estimate) | `CASHFLOWS_INCREASE_IN_RESERVES_BE` | aggregate, policy-month | flow | $ | may be negative | be | all | ProfitSignature | name: a change or interest in the month |
 | Increase in solvency capital (best estimate) | `CASHFLOWS_INCREASE_IN_SOLVENCY_CAPITAL_BE` | aggregate, policy-month | flow | $ | may be negative | be | all | SolvencyCapital | name: a change or interest in the month |
 | Interest on reserves (best estimate) | `CASHFLOWS_INTEREST_ON_RESERVES_BE` | aggregate, policy-month | flow | $ | as computed | be | all | ProfitSignature | name: a change or interest in the month |
 | Interest on solvency capital (best estimate) | `CASHFLOWS_INTEREST_ON_SOLVENCY_CAPITAL_BE` | aggregate, policy-month | flow | $ | as computed | be | all | SolvencyCapital | name: a change or interest in the month |
