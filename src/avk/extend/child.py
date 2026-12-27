@@ -204,7 +204,8 @@ def _engine(job: dict[str, Any]) -> Work:
 
             if job["compare"]:
                 stage = "The second calculation agrees"
-                checks.append(_second(mine, job["second"], found["added"], stage))
+                compared = bool(job["base_output"])
+                checks.append(_second(mine, job["second"], found["added"], stage, compared))
                 if job["base_output"]:
                     stage = f"What changed from {package.base}"
                     usual_rows = pl.read_csv(job["base_output"], infer_schema_length=None)
@@ -229,14 +230,15 @@ def _place(ir: Any) -> str:
     return str(Path(definition).parent.name)
 
 
-def _second(mine: Any, rows: Any, added: Iterable[str], name: str) -> Check:
+def _second(mine: Any, rows: Any, added: Iterable[str], name: str, compared: bool = True) -> Check:
     """Compare every row of the second calculation, and require one for every new result. The
-    two agree to one part in a billion, with a floor of 0.00001 for amounts of money."""
+    two agree to one part in a billion, with a floor of 0.00001 for amounts of money. The file
+    may be absent only if the results are also `compared` with those of the base product."""
     import polars as pl
 
     if rows is None:
         told = "There is no checks/independent.py."
-        return check(name, FAILED if tuple(added) else NOT_CHECKED, told)
+        return check(name, FAILED if tuple(added) or not compared else NOT_CHECKED, told)
     if isinstance(rows, str):
         return check(name, FAILED, rows)
     keys = ["Policy_Number", "Projection_Step"]
