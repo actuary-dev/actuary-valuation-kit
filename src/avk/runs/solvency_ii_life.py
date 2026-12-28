@@ -291,15 +291,17 @@ def _exposures(
 ) -> dict[str, Array]:
     """The exposures of each policy at each month end."""
     flows, shape = CASHFLOWS[factory.made_from], base.gross.shape
-    amount = np.zeros(shape)
+    amount, insured = np.zeros(shape), np.zeros(shape, dtype=bool)
     for lives, benefit, sign in flows.at_risk:
-        amount[:, :-1] += sign * np.nan_to_num(grid[lives][:, :-1] * grid[benefit][:, 1:])
+        part = np.nan_to_num(grid[lives][:, :-1] * grid[benefit][:, 1:])
+        amount[:, :-1] += sign * part
+        insured[:, :-1] |= part > 0
     if flows.units is not None:
         amount += grid[flows.units]
     premiums = np.zeros(shape) if flows.premiums is None else grid[flows.premiums]
     expenses = sum((grid[name] for name in flows.linked_expenses), np.zeros(shape))
     # A policy may be worth nothing and still have a benefit to insure.
-    left = np.maximum.accumulate(((base.gross != 0) | (amount > 0))[:, ::-1], axis=1)[:, ::-1]
+    left = np.maximum.accumulate(((base.gross != 0) | insured)[:, ::-1], axis=1)[:, ::-1]
     amount[:, 0] *= started  # nothing is payable today on a policy that starts later
     return {
         "policies": left.astype(np.float64),

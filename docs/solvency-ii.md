@@ -35,8 +35,9 @@ Solvency_II:
 ```
 
 `avk check` reads the curve and every policy before anything is projected. It refuses a `Projection_Term`
-that ends before the last policy does. Where a figure leaves something
-out, the column `Remark` beside it says what. The run writes:
+that ends before the last policy does. The column `Remark` stands beside the figures of the products whose
+guarantees have no time value here, and of the riders, which count with the life risks. The notes of the
+run name everything else that is left out. The run writes:
 
 | File | Contents |
 |---|---|
@@ -449,7 +450,7 @@ default = 3 sigma  where sigma is at most  7% of the total LGD
 ```
 
 `TLGDj` is the total `LGD` of the counterparties with probability `PDj`. In `V_inter` the pair (j, k) and
-the pair (k, j) both count. A counterparty with `PD = 0` adds to the total `LGD` only. `A(0)` is the
+the pair (k, j) both count. A reinsurer whose `PD` is given as 0 is left out altogether. `A(0)` is the
 recoverable before the adjustment of section 1. There is one reinsurer for the whole run, with the
 `PD` of the run file. The life capital without reinsurance uses the loss in `G` instead of `N`, for the
 same policies, and chooses its lapse risk after its own relief from bonuses. The `PD` of a bank follows its credit quality step (DR 199(2)), or is 0.5% without one

@@ -15,10 +15,11 @@ from avk.api import ConfigError, check, run
 from avk.runs import solvency_ii as sii
 from avk.runs.cases import case_parameters
 from avk.runs.config import load_run_config
-from avk.runs.solvency_ii_curve import run_curve
+from avk.runs.solvency_ii_assets import Asset
+from avk.runs.solvency_ii_curve import Curve, run_curve
 from avk.runs.solvency_ii_files import PublishedCurve
 from avk.runs.solvency_ii_life import RunOff, run_off
-from avk.runs.solvency_ii_requirement import requirement, shared_margin
+from avk.runs.solvency_ii_requirement import Market, requirement, shared_margin
 from avk.runs.solvency_ii_settings import CapitalSettings, SolvencySettings
 from avk.runtime.errors import InputError
 
@@ -194,6 +195,28 @@ def test_no_default_without_risk_transfer():
     result = requirement(parts, CapitalSettings(Bonus_Cut=0.5), "before_2027", 0.01)
     assert result["life"][0] == 75
     assert result["default"][0] == 0
+
+
+def test_a_reinsurer_with_a_probability_of_zero_changes_nothing():
+    """Its loss given default must not lift the limits for the banks."""
+    reinsured = part(75)
+    reinsured.gross["lapse_up"][0] = 400
+    reinsured.exposures["recoverable"][0] = 1000
+    today = Market({"TERM": {}}, [Asset("Bank", "cash", 100.0, 4)])
+    flat = np.zeros(4)
+    curve = Curve("flat", flat, None, 0.0, up=flat, down=flat)
+    amounts = [
+        requirement(
+            {"TERM": reinsured},
+            CapitalSettings(),
+            "before_2027",
+            probability,
+            curve=curve,
+            today=today,
+        )["default"][0]
+        for probability in (0.0, None)
+    ]
+    assert amounts[0] == amounts[1] > 0
 
 
 def test_macro_adjustment():

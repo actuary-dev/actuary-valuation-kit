@@ -87,7 +87,7 @@ def requirement(
     lost = reinsurer_loss(
         exposure["recoverable"], life_capital(before, uninsured)["life"], life["life"]
     )
-    reinsurer = [] if probability is None else [(lost, probability)]
+    reinsurer = [(lost, probability)] if probability else []  # 0 is a wish for no adjustment
     default_risk = default([*reinsurer, *banks], years)
     basic = basic_requirement(market_risk, default_risk, life["life"])
     net_basic = basic_requirement(market_after, default_risk, life_capital(after)["life"])
