@@ -46,6 +46,26 @@ any input is read, for a mode it does not support.
 | IFRS17 | no | no |
 | IFRS17 roll-forward | no | no |
 
+## US_FIXED_ANNUITY
+
+| Run mode | reserving | be |
+|---|---|---|
+| Valuation | yes | yes |
+| Cases | yes | yes |
+| StressCapital | no | no |
+| IFRS17 | no | no |
+| IFRS17 roll-forward | no | no |
+
+## US_INCOME_ANNUITY
+
+| Run mode | reserving | be |
+|---|---|---|
+| Valuation | yes | yes |
+| Cases | yes | yes |
+| StressCapital | no | no |
+| IFRS17 | no | no |
+| IFRS17 roll-forward | no | no |
+
 ## US_TERM
 
 | Run mode | reserving | be |

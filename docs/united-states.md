@@ -1,7 +1,7 @@
 # United States products and reserves
 
-This page explains how AVK values United States level term and whole life insurance: which rule each
-step follows, the formula AVK uses, and every choice the rules leave open.
+This page explains how AVK values United States life insurance and annuities: which rule each step follows, the
+formula AVK uses, and every choice the rules leave open.
 
 **AVK is not an approved regulatory tool.** An appointed actuary decides whether a result may be
 used in a statement. Read [what is not covered](#what-is-not-covered) first.
@@ -11,6 +11,7 @@ used in a statement. Read [what is not covered](#what-is-not-covered) first.
 | Short name | Document | Version read |
 |---|---|---|
 | VM | [NAIC Valuation Manual](https://content.naic.org/sites/default/files/pbr_data_valuation_manual_future_edition.pdf) | 1 January 2027 edition, NAIC adoptions through 14 August 2026 |
+| VM changes | [Amendments for the 2027 Valuation Manual](https://content.naic.org/sites/default/files/pbr-data-plenary-amendments-future-edition.pdf) | Adopted 14 August 2026: 2025-16 for the mix of bonds |
 | SVL | [Standard Valuation Law, Model 820](https://content.naic.org/sites/default/files/model-law-820.pdf) | July 2010 text |
 | SNFL | [Standard Nonforfeiture Law for Life Insurance, Model 808](https://content.naic.org/sites/default/files/model-law-808.pdf) | January 2014 text |
 
@@ -408,7 +409,13 @@ zero.
 
 **Alternative mix (section 7.E.1.g).** With `Alternative_Spread`, the deterministic and the stochastic
 reserve are each worked out with both spreads, and the higher counts. The exclusion test uses
-`Reinvestment_Spread`.
+`Reinvestment_Spread`. The rule names the bonds behind the spread, and the edition in force on the
+valuation date decides:
+
+| Valuation date | Mix of the bonds |
+|---|---|
+| In 2026 | 50% AA, 50% A |
+| From 1 January 2027 | 5% Treasury, 15% AA, 40% A, 40% BBB |
 
 ### Deterministic exclusion test (section 6.B)
 
@@ -470,6 +477,180 @@ table, so the values at issue are taken from the example and AVK works out what 
 Both examples pay deaths at the end of the year. AVK pays them at once, so its reserves for the same
 policy are higher. The term example follows the 2012 text of VM-20; the steps compared are unchanged.
 
+## Annuities
+
+Two products: `US_FIXED_ANNUITY`, a single premium that grows at a guaranteed rate for some years, and
+`US_INCOME_ANNUITY`, a monthly income that starts at once. The income annuity is AVK's
+[immediate annuity](products/immediate-annuity.md) with the United States reserve added.
+
+Which reserve applies depends on the date of issue (VM Section II, Subsection 2.C; VM-22 section 2.B):
+
+| Issued | Reserve |
+|---|---|
+| Before 1 January 2026 | The annuity reserve method of the valuation law |
+| 2026 to 2028 | Either. Once a block is on VM-22, it stays there |
+| From 1 January 2029 | VM-22 |
+
+**AVK has the first of the two.** It refuses contracts issued from 2029. A contract issued from 2026 to 2028
+belongs in the file only while your company has not moved its block to VM-22.
+
+```sh
+uv run avk demo generate "$HOME/avk-work/us-fixed-annuity" --product US_FIXED_ANNUITY --count 1000 --seed 209
+uv run avk check "$HOME/avk-work/us-fixed-annuity/valuation.json"
+uv run avk run "$HOME/avk-work/us-fixed-annuity/valuation.json"
+```
+
+`US_FIXED_ANNUITY_Base_seriatim_output.csv` has one row for each contract, at the valuation date. Use
+`US_INCOME_ANNUITY` for the income annuity.
+
+| Column | Meaning |
+|---|---|
+| `FORMULA_RESERVE` | The statutory reserve |
+| `SURRENDER_VALUE` | What the holder would get today |
+| `VALUATION_RATE` | The interest rate fixed at issue |
+| `CASHFLOWS_RESERVE_RESERVING`, `CASHFLOWS_RESERVE_BE` | The value of all later benefits and expenses on your own assumptions, with and without your margins |
+
+### Annuity input files
+
+| Table | One value for each | Used by |
+|---|---|---|
+| `annuitant_mortality` | Age and sex: your own mortality | Both |
+| `us_annuity_valuation_mortality` | Age and sex: the period table of the statutory mortality | Both |
+| `us_annuity_mortality_improvement` | Age and sex: its yearly improvement, 0 for a table without one | Both |
+| `surrender_rates_us_fixed_annuity`, `surrender_charges_us_fixed_annuity` | Contract year and channel | Fixed |
+| `guarantee_end_surrenders_us_fixed_annuity` | Guarantee in years, in the rows of year 1 | Fixed |
+| `us_fixed_annuity_valuation_rates` | Year of issue and guarantee in years | Fixed |
+| `us_income_annuity_valuation_rates` | Year and quarter of issue: `rate_a` to `rate_d` | Income |
+
+**One statutory mortality table for each run.** Which table applies depends on the year of issue and the state.
+Contracts under an earlier table need a run of their own.
+
+### Fixed annuity
+
+`m` is the policy month, counted from 1 in the month of issue, and `k = ceil(m / 12)` the contract
+year. At step `t` of the projection, `m = D + t`, where `D` is the number of months in force at the
+valuation date. The guarantee lasts `G` years and the contract ends after `N` years.
+
+```text
+A(t) = A(t-1) (1 + c(t))^(1/12)                    account, from Account Value at t = 0
+
+c(t) = Credited Rate                               while m <= 12G
+     = max(Minimum Rate, y(t) - crediting_spread)  in the first month of a later contract year
+     = c(t-1)                                      in the other months
+```
+
+`y(t) = (1 + roi(t))^12 - 1` is the yearly rate on new investments in month `t`. A contract that is
+already past its guarantee keeps its `Credited Rate` until the next anniversary.
+
+**Surrenders** answer to interest rates, as VM-22 section 10 asks: more people leave when new money earns
+more than their contract, and fewer when a surrender charge holds them.
+
+```text
+base(k)   = clip((table rate + added) x factor, max(0, table rate - largest decrease), 1) x (1 + margin)
+excess(t) = max(0, y(t) - c(t) - rate_threshold)
+hold(t)   = max(0, 1 - charge_deterrent x charge(t))
+s(t)      = min(surrender_rate_maximum, base(k) + rate_response x excess(t) x hold(t))
+w(t)      = 1 - (1 - s(t))^(1/12)                  an ordinary month
+w(t)      = 1 - (1 - s(t))^(1/12) (1 - E)          month 12G, the end of the guarantee
+w(t)      = 0                                      month 12N, when the contract ends
+```
+
+`E` is the extra rate of `guarantee_end_surrenders_us_fixed_annuity` for a guarantee of `G` years.
+`charge(t)` is the surrender charge of contract year `k`, and 0 from month `12G`: whoever leaves at the
+end of the guarantee, or later, takes the whole account. `added`, `factor` and `largest decrease` are 0, 1 and
+1 unless a case changes them.
+
+**Cashflows of month `t`**, for `l(t-1)` contracts at its start:
+
+```text
+deaths d(t)      = l(t-1) q(t)                     pay A(t)
+surrenders u(t)  = (l(t-1) - d(t)) w(t)            pay A(t) (1 - charge(t))
+ends e(t)        = l(t-1) - d(t) - u(t)            in month 12N, pay A(t)
+expenses         = l(t-1) (maintenance_expense x inflation(t) + account_expense x A(t-1))
+                   x (1 + expense margin) / 12     at the start of the month
+inflation(t)     = (1 + Inflation)^((t-1)/12)
+```
+
+**Mortality** in both products is a yearly rate by attained age and sex, times one plus the margin, with
+a chosen improvement for each full year after the valuation date (VM-22 section 7.C.1.b):
+
+```text
+q year = min(1, min(1, rate(age) (1 + margin)) (1 - future_mortality_improvement)^floor((t-1)/12))
+q(t)   = 1 - (1 - q year)^(1/12)                   age = Age at Policy Start + k - 1
+```
+
+### Reserve before VM-22
+
+**Rule.** SVL section 5a.B: look at the end of every future contract year; value the guaranteed benefits
+up to it, less the premiums still to come; hold the greatest of these values. Both products have no
+premium to come.
+
+**Valuation mortality** (VM-M section 1.J) projects a base table from its own year to the year in which
+each contract year starts, and rounds to a millionth, half up:
+
+```text
+q*(k) = min(1, round(rate(a) (1 - scale(a))^(issue year + k - 1 - valuation_mortality_year), 6))
+a     = Age at Policy Start + k - 1                q* month = 1 - (1 - q*(k))^(1/12)
+```
+
+**Valuation interest `i`** is fixed when the contract is issued.
+
+- *Fixed annuity*: SVL section 4b, from the yearly bond average. Work out the rate for each year of issue
+  and guarantee and put it in `us_fixed_annuity_valuation_rates`. A contract with a fixed surrender
+  charge and no market value adjustment is plan type C.
+- *Income annuity issued from 2018*: VM-V section 1. The NAIC publishes four rates, A to D, each quarter. Copy them to
+  `us_income_annuity_valuation_rates`. AVK chooses the letter from the guarantee in whole years (half a
+  year rounds up) and the age at issue (section 1.C.1):
+
+| Guarantee | Letter |
+|---|---|
+| More than 15 years | D |
+| More than 10 years | C, or D below age 70 |
+| More than 5 years | B from age 80, C from 70, D below |
+| 5 years or less | A from age 90, B from 80, C from 70, D below |
+
+- *Income annuity issued before 2018*: SVL section 4b has one rate for the year. Put it in all four fields of
+  each quarter of that year.
+
+**Fixed annuity.** Every benefit is a share of the account, so AVK works with the value `R(t)` for each 1 of
+account. The guaranteed rate `h` is the `Credited Rate` while `m <= 12G` and the `Minimum Rate` after.
+`V(t)` is the value when `h` applies to every later month, and `v = (1 + i)^(-1/12)`:
+
+```text
+cont(t, V, r) = v (1 + r)^(1/12) (q*(t+1) + (1 - q*(t+1)) V)
+
+V(t) = 1                                           month 12N
+     = max(1 - charge(t), cont(t, V(t+1), h(t+1)))   the last month of a contract year
+     = cont(t, V(t+1), h(t+1))                     other months
+
+R(t) = V(t)                                        the last month of a contract year
+     = cont(t, R(t+1), c(t+1))                     other months
+
+reserve(t) = l(t) A(t) max(1 - charge(t), R(t))
+```
+
+Taking the larger value at each year end is the same as taking the greatest value over all year ends.
+`R` differs from `V` only after the guarantee, where the rate declared for the current year is
+guaranteed until the next anniversary. The reserve is never below the surrender value.
+
+**Income annuity.** The present value of the income at `i` and `q*`. `g(t) = 1` while the payment of month
+`t` is guaranteed. `C` values the guaranteed payments and `L` the later ones for a living person, for each
+1 of monthly income:
+
+```text
+payment at the end of the month
+C(t) = v (g(t+1) + C(t+1))
+L(t) = v (1 - q*(t+1)) (1 - g(t+1) + L(t+1))
+
+payment at the start of the month
+C(t) = g(t+1) + v C(t+1)
+L(t) = 1 - g(t+1) + v (1 - q*(t+1)) L(t+1)
+
+reserve(t) = income x (alive(t) (C(t) + L(t)) + guarantee only(t) C(t))
+```
+
+The last payment for life is that of month `12 (annuity_terminal_age - Age at Policy Start)`, and `L` is 0 from its end.
+
 ## Choices that change a figure
 
 The percentages are for the 1,000 policies of the commands above, at the valuation date.
@@ -485,13 +666,14 @@ The percentages are for the 1,000 policies of the commands above, at the valuati
 | Cashflows in the scenarios | The same in every scenario | Leaves out policyholders who react to interest rates |
 | Discounting the stochastic reserve | 1.05 times the yearly rate from the 1-year coupon yield | Using the coupon yield itself would discount slightly less |
 | Premium after the level period | The guaranteed maximum is charged | A company that charges less collects less than AVK projects |
+| Annuity: benefits a holder can choose | A full surrender at a contract year end, or none. The contract runs to its end otherwise | A contract that guarantees rich annuity rates or free withdrawals can need more |
+| Annuity: surrenders and interest rates | A straight line above a threshold, with your own slope | The rules prescribe a curve only for a disclosure that AVK does not make |
 
 ## What is not covered
 
 - **Life policies issued before 1 January 2020.** They keep the rules of their year of issue, which AVK
   does not have. They can be a large part of a portfolio. AVK refuses the run and gives the
   number of such policies and the first row: take them out of the file and value them elsewhere.
-- United States reserves for annuities, universal life and every other product, and US GAAP.
 - Reinsurance credit in the net premium reserve (VM-20 section 8).
 - The scenario generator, prescribed spreads and default costs: you supply the rates after costs.
 - Hedging, policy loans, separate accounts, and the three-year phase-in of section 2.
@@ -502,4 +684,9 @@ The percentages are for the 1,000 policies of the commands above, at the valuati
 - Preferred-class tables: supply the rates for the class yourself, as a separate run.
 - The select form of the CSO table, with lower rates in the first years after issue. AVK reads the
   ultimate form only.
+- Annuities: variable and indexed contracts, living benefits, market value adjustments, bonuses, partial
+  withdrawals, later premiums, joint lives, incomes that change or start later, incomes for a fixed term
+  only, pension risk transfer, longevity reinsurance and contracts of 250 million dollars or more.
+- **The reserve under VM-22** for annuities: the scenario reserve, its exclusion test and the standard projection.
+- The smallest surrender value that a state requires for a deferred annuity (Model 805).
 - State variations of the model laws.

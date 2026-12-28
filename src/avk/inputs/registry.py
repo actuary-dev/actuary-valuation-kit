@@ -113,4 +113,11 @@ BUILTIN_FORMATS = {
     **{name: "avk_lapse_v1" for name in ("lapse_rates_us_term", "surrender_rates_us_whole_life")},
     **{f"commissions_us_{name}": "avk_commission_v1" for name in ("term", "whole_life")},
     **{f"expenses_us_{name}": "avk_expenses_v1" for name in ("term", "whole_life")},
+    **{
+        f"us_annuity_{name}": "avk_mortality_v1"
+        for name in ("valuation_mortality", "mortality_improvement")
+    },
+    **{f"surrender_{name}_us_fixed_annuity": "avk_lapse_v1" for name in ("rates", "charges")},
+    "guarantee_end_surrenders_us_fixed_annuity": "avk_ul_year_key_v1",
+    **{f"us_{name}_annuity_valuation_rates": "avk_calendar_key_v1" for name in ("fixed", "income")},
 }

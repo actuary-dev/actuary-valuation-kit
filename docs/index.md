@@ -41,6 +41,7 @@ New here? Start with [getting started](getting-started.md).
 | Immediate annuity | [Immediate annuity](products/immediate-annuity.md) |
 | Universal life | [Universal life](products/universal-life.md) |
 | United States level term and whole life | [United States](united-states.md) |
+| United States fixed and income annuities | [Annuities](united-states.md#annuities) |
 | Riders, credit life | [Input reference](reference/inputs.md) |
 
 [Product capabilities](reference/capabilities.md) lists the run types each product supports, and the

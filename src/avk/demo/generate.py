@@ -21,6 +21,7 @@ from avk.demo import (
     unit_linked,
     unit_linked_book,
     universal_life,
+    us_annuity,
     us_life,
 )
 from avk.demo.common import (
@@ -44,6 +45,7 @@ from avk.products.savings.bindings import DEFERRED as DEFERRED_CODE
 from avk.products.savings.bindings import ENDOWMENT as SAVINGS_CODE
 from avk.products.unit_linked.bindings import CODE as UL_CODE
 from avk.products.universal_life.bindings import CODE as UNIVERSAL_LIFE_CODE
+from avk.products.us_annuity.bindings import FIXED, INCOME
 from avk.products.us_life.bindings import LEVEL_TERM, WHOLE_LIFE
 from avk.runtime.errors import ConfigError
 
@@ -435,6 +437,8 @@ GENERATORS: dict[str, tuple[Callable[..., Path], int]] = {
     UNIVERSAL_LIFE_CODE: (universal_life.generate_universal_life, HORIZON),
     LEVEL_TERM: (us_life.generate_level_term, us_life.TERM_HORIZON),
     WHOLE_LIFE: (us_life.generate_whole_life, us_life.WHOLE_LIFE_HORIZON),
+    FIXED: (us_annuity.generate_fixed_annuity, us_annuity.FIXED_HORIZON),
+    INCOME: (us_annuity.generate_income_annuity, us_annuity.INCOME_HORIZON),
 }
 
 

@@ -12,6 +12,44 @@ from avk import api
 Card = dict[str, Any]
 Json = dict[str, Any]
 
+ANNUITY_PRODUCTS = ("US_FIXED_ANNUITY", "US_INCOME_ANNUITY")
+FORMULA_RESERVE = "CASHFLOWS_FORMULA_RESERVE_RESERVING"
+OWN_ASSUMPTION_VALUE = "CASHFLOWS_RESERVE_BE"
+ANNUITY_MEANINGS = {
+    FORMULA_RESERVE: (
+        "Formula reserve",
+        "The statutory reserve under the valuation law, for contracts issued before the company "
+        "moved them to VM-22. The interest rate and the mortality are fixed at issue. "
+        "Your own assumptions do not change it.",
+    ),
+    OWN_ASSUMPTION_VALUE: (
+        "Own-assumption value",
+        "The value today of all later benefits and expenses, on your own assumptions.",
+    ),
+    "CASHFLOWS_SURRENDER_VALUE_RESERVING": (
+        "Surrender value",
+        "What the holders would get today if they all gave up their contracts.",
+    ),
+    "VALUATION_RATE": (
+        "Valuation rate",
+        "The yearly interest rate of the statutory reserve, fixed when the contract was issued.",
+    ),
+}
+
+
+def annuity_column(words: str | None) -> str | None:
+    """The annuity column named in a question about the valuation."""
+    text = re.sub(r"[\W_]+", " ", (words or "").lower()).strip().removeprefix("the ")
+    if text in ("reserve", "statutory reserve", "formula reserve"):
+        return FORMULA_RESERVE
+    if text in ("own assumption value", "best estimate reserve"):
+        return OWN_ASSUMPTION_VALUE
+    return {
+        "surrender value": "CASHFLOWS_SURRENDER_VALUE_RESERVING",
+        "valuation rate": "VALUATION_RATE",
+    }.get(text)
+
+
 # The person's word -> part of an output's name, tried in order on the product's headline figures.
 WORDS = (
     (r"(ifrs|csm)", ("IFRS_BEL", "CSM")),
@@ -23,6 +61,7 @@ WORDS = (
     (r"gross premium value", ("GROSS_PREMIUM_VALUE",)),
     (r"gross premium reserve", ("GROSS_RESERVE", "RESERVE_PP")),
     (r"premium", ("PV_PREMIUM",)),
+    (r"\b(?:formula reserve|own[- ]assumption value|surrender value|valuation rate)\b", ()),
     (r"(gross reserve|statutory|reserves? per)", ("GROSS_RESERVE", "RESERVE_PP")),
     (r"(best estimate reserve)", ("BE_RESERVES", "LIABILITY_PP")),
     (r"(\bbel\b|liabilit|best estimate)", ("MCEV_BEL", "BEL_BE", "LIABILITY")),
@@ -63,6 +102,8 @@ def measures(product: str, run_type: str = "Valuation") -> dict[str, Measure]:
             continue
         about = str(row["Description"] or "")
         label = api.column_label(name)
+        if product in ANNUITY_PRODUCTS:
+            label, about = ANNUITY_MEANINGS.get(name, (label, about))
         # A sign that differs from the word "liability" is said wherever the figure is shown.
         if "income positive" in about:
             label += " (income positive)"

@@ -18,7 +18,7 @@ from avk_agents.schemas.provenance import SavedRunRef
 REPOSITORY = Path(__file__).resolve().parents[2]
 SAVED = REPOSITORY / "tests" / "saved" / "demo" / "10000"
 # Their saved tables wait for approval (CLAUDE.md). An engine test reads their results instead.
-WITHOUT_SAVED_TABLES = {"US_TERM", "US_WHOLE_LIFE"}
+WITHOUT_SAVED_TABLES = {"US_TERM", "US_WHOLE_LIFE", "US_FIXED_ANNUITY", "US_INCOME_ANNUITY"}
 MANIFEST = SAVED.parent / "MANIFEST.json"
 
 

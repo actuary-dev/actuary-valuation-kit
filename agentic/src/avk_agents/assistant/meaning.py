@@ -21,6 +21,8 @@ PAGES = {
     "UNIVERSAL_LIFE": ("Universal life", "products/universal-life.md"),
     "US_TERM": ("United States products and reserves", "united-states.md"),
     "US_WHOLE_LIFE": ("United States products and reserves", "united-states.md"),
+    "US_FIXED_ANNUITY": ("Annuities", "united-states.md#annuities"),
+    "US_INCOME_ANNUITY": ("Annuities", "united-states.md#annuities"),
 }
 COMMON = (
     ("How a valuation works", "concepts.md"),

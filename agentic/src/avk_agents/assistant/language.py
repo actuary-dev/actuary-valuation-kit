@@ -38,6 +38,18 @@ NICKNAMES = {
     "united states level term": "US_TERM",
     "us level term": "US_TERM",
     "united states whole life": "US_WHOLE_LIFE",
+    "myga": "US_FIXED_ANNUITY",
+    "multi year guaranteed annuity": "US_FIXED_ANNUITY",
+    **{
+        f"{country} {name}": code
+        for country in ("us", "american", "united states")
+        for name, code in (
+            ("fixed annuity", "US_FIXED_ANNUITY"),
+            ("income annuity", "US_INCOME_ANNUITY"),
+            ("spia", "US_INCOME_ANNUITY"),
+            ("single premium immediate annuity", "US_INCOME_ANNUITY"),
+        )
+    },
 }
 AMOUNT = re.compile(
     r"(?P<sign>[+-])?\s*(?P<n>\d+(?:\.\d+)?)\s*"

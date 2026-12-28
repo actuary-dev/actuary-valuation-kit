@@ -26,6 +26,8 @@ new golden question.
 | IMMEDIATE_ANNUITY | Reserve and reserve per contract | Reserve and reserve per contract | — | — | — |
 | US_TERM | Net premium reserve | Gross premium value | — | — | United States statutory reserves |
 | US_WHOLE_LIFE | Net premium reserve | Gross premium value | — | — | United States statutory reserves |
+| US_FIXED_ANNUITY | Formula reserve | Own-assumption value | — | — | — |
+| US_INCOME_ANNUITY | Formula reserve | Own-assumption value | — | — | — |
 
 - **IFRS 17** covers current and locked BEL and RA, CSM at recognition, closing CSM when the
   roll-forward is present, and the CSM, loss component, reinsurance CSM and loss recovery
@@ -58,8 +60,9 @@ new golden question.
 - UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY and IMMEDIATE_ANNUITY support Valuation
   and Sensitivities. They have no IFRS 17, StressCapital or TechnicalProvisions run modes.
   The required capital stock where published remains a valuation measure.
-- US_TERM and US_WHOLE_LIFE support Valuation, Sensitivities and USReserves. They have no saved
-  demo tables yet: an engine test reads their results.
+- US_TERM and US_WHOLE_LIFE support Valuation, Sensitivities and USReserves, US_FIXED_ANNUITY and
+  US_INCOME_ANNUITY only the first two. None of the four has saved demo tables yet: an engine test
+  reads their results.
 - SolvencyII runs have no measures yet.
 - UNIT_LINKED and PARTICIPATING have StressCapital without TechnicalProvisions.
   Technical provisions based on a separate book-level projection are unavailable for those

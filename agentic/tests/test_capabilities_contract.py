@@ -380,10 +380,16 @@ def _check_us_measures(output: Path, run_type: str, product: str, tmp_path: Path
     if run_type == "Valuation":
         frame = pl.read_csv(output / f"{product}_Base_aggregate_output.csv")
         opening = frame.filter(pl.col("Projection_Step") == 0)
-        expected = {
-            "us.net_premium_reserve": opening["CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING"][0],
-            "us.be_reserve": opening["CASHFLOWS_GROSS_PREMIUM_VALUE_BE"][0],
+        columns = {
+            "us.net_premium_reserve": "CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING",
+            "us.be_reserve": "CASHFLOWS_GROSS_PREMIUM_VALUE_BE",
         }
+        if product.endswith("_ANNUITY"):
+            columns = {
+                "us_annuity.formula_reserve": "CASHFLOWS_FORMULA_RESERVE_RESERVING",
+                "us_annuity.be_reserve": "CASHFLOWS_RESERVE_BE",
+            }
+        expected = {key: opening[column][0] for key, column in columns.items()}
     else:
         amounts = dict(pl.read_csv(output / "us_reserves.csv").select("Item", "Amount").rows())
         items = ("deterministic_reserve", "stochastic_reserve", "minimum_reserve")

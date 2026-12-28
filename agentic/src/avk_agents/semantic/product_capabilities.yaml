@@ -125,3 +125,15 @@ products:
       - CASHFLOWS_GROSS_PREMIUM_VALUE_RESERVING
       - CASHFLOWS_GROSS_PREMIUM_VALUE_BE
   US_WHOLE_LIFE: *united_states
+  US_FIXED_ANNUITY: &us_annuity
+    run_types: [Valuation, Sensitivities]
+    native_cases: true
+    supported_shocks: [mortality, lapse, expense, inflation, interest]
+    bases: [reserving, be]
+    ifrs17_model: null
+    capital_step: null
+    seriatim_step: 0
+    case_impact_metrics: *reserve_metrics
+  US_INCOME_ANNUITY:
+    <<: *us_annuity
+    supported_shocks: [mortality, expense, inflation, interest]

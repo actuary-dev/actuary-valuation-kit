@@ -234,6 +234,8 @@ BUILT_IN = {
     "UNIVERSAL_LIFE": ("universal_life", "UniversalLifeFactory"),
     "US_TERM": ("us_life", "LevelTermFactory"),
     "US_WHOLE_LIFE": ("us_life", "WholeLifeFactory"),
+    "US_FIXED_ANNUITY": ("us_annuity", "FixedAnnuityFactory"),
+    "US_INCOME_ANNUITY": ("us_annuity", "IncomeAnnuityFactory"),
 }
 
 

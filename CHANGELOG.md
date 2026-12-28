@@ -18,6 +18,9 @@
   you switch them on. Claude Code as an AI of AVK needs an Anthropic API key. `avk extend enable` asks
   for AVK's own checks, and shows an open second calculation on the label. `AVK_BUILDER` and
   `AVK_BUILDER_MODEL` are not read any more: AVK says which `avk plug add` command replaces them.
+- **United States fixed and income annuities.** `US_FIXED_ANNUITY` and `US_INCOME_ANNUITY`
+  support valuation and cases, with the reserve before VM-22 and the own-assumption value.
+  The chat can give either amount. [Annuities](docs/united-states.md#annuities).
 - **United States level term and whole life, with their statutory reserves.** `US_TERM` and
   `US_WHOLE_LIFE` give the net premium reserve of VM-20 for every policy. The new run type
   `USReserves` adds the deterministic and the stochastic reserve, both exclusion tests and the
