@@ -28,6 +28,7 @@ New here? Start with [getting started](getting-started.md).
 - [Policy contributions](contributions.md): which policies make up a headline figure or its change.
 - [Movement between valuations](movement.md): time, policies, assumptions and economics.
 - [Shock scope](shock-scope.md): how much of the book each case shock reaches.
+- [Solvency II](solvency-ii.md): the method, article by article, under the rules before and from 2027.
 
 ## Products
 
