@@ -221,13 +221,15 @@ policies on the basic curve. It does not scale the first year's capital down in 
 of yearly amounts can be supplied instead: a CSV with the columns `year` and `capital`, one row for
 each year 0, 1, 2, ..., named in `Risk_Margin_Capital`.
 
-Two readings to know about:
+Two points to know about:
 
 - Market risk other than interest is taken as nil, because the other insurer is assumed to hold the
   assets that keep it lowest (DR 38(1)(h)). For unit-linked business this leaves out the effect of
   share prices on future charges.
-- The rules do not say whether `SCR(y)` uses the volatility adjustment. AVK leaves it out, so the
-  risk margin does not depend on the adjustment at all.
+- `SCR(y)` has no volatility adjustment, so the risk margin does not depend on the adjustment at all.
+  EIOPA says that the other insurer applies neither this nor the other long-term guarantee measures, and
+  that the capital has to be calculated again without them (Guideline 2 of its guidelines on those
+  measures, EIOPA-BoS-15/111-Rev1 of 5 November 2026; question 2350).
 
 The margin is calculated for the whole run, as one insurer. It is then shared among the products in
 proportion to the margin that each would need alone (DR 37(3) asks for a fair share and does not fix
@@ -529,5 +531,10 @@ spreads rise.
 - Delegated Regulation (EU) 2015/35, consolidated to 14 November 2024 and to 30 January 2027, including
   Delegated Regulation (EU) 2026/269 of 29 October 2025, which applies from 30 January 2027.
   [EUR-Lex](https://eur-lex.europa.eu/eli/reg_del/2026/269/oj/eng)
+- EIOPA, revised guidelines on the implementation of the long-term guarantee measures,
+  EIOPA-BoS-15/111-Rev1, 5 November 2026, applicable from 30 January 2027.
+  [EIOPA](https://www.eiopa.europa.eu/publications/revised-guidelines-implementation-long-term-guarantee-measures-solvency-ii-review_en)
+- EIOPA, answer to question 2350 on the risk margin and the volatility adjustment.
+  [EIOPA](https://www.eiopa.europa.eu/qa-regulation/questions-and-answers-database/2350_en)
 - EIOPA, risk-free interest rate term structures, published monthly.
   [EIOPA](https://www.eiopa.europa.eu/tools-and-data/risk-free-interest-rate-term-structures_en)
