@@ -117,7 +117,7 @@ def test_a_product_is_built_only_after_the_person_approves(tmp_path: Path, chat:
         assert client.get("/api/assistant/builds").json()["builds"] == []
         done = app.decide(proposal, "approve")
         stages = [data["stage"] for data in of(done, "build")]
-        assert stages[-1] == "ready"
+        assert stages[-1] == "ready", said(done)
         assert "press Use this product" in said(done)
         [build] = client.get("/api/assistant/builds").json()["builds"]
         assert (build["title"], build["enabled"]) == ("Decreasing term", False)
