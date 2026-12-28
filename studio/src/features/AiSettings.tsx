@@ -183,7 +183,7 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
           <Field label="Address" hint="It usually ends in /v1"><Input type="url" value={address} spellCheck={false} placeholder="https://example.com/v1" onChange={(e) => setAddress(e.target.value)} /></Field>
         )}
         {keyed && (
-          <Field label={kept ? "New key" : tool(p) ? "Key (optional)" : "Key"} hint={<span aria-live="polite">{[
+          <Field label={kept ? "New key" : tool(p) && !p.needs_key ? "Key (optional)" : "Key"} hint={<span aria-live="polite">{[
             kept ? `A key is saved for this ${tool(p) ? "tool" : "address"}. Leave this empty to keep it.`
               : moved ? `This is a new address. Paste its key${p.needs_key ? "" : ", or leave this empty if it needs none"}.`
               : p.needs_key ? "Paste the key from the provider's site. It is stored on this computer and is never shown again."

@@ -178,7 +178,7 @@ answer = "result"
 cost = "total_cost_usd"
 key = "ANTHROPIC_API_KEY"
 needs_key = true  # `--bare` takes nothing else
-help = "https://code.claude.com/docs"
+help = "https://platform.claude.com/settings/keys"
 models = [
   { id = "claude-opus-5-6", label = "Claude Opus 5.6" },
   { id = "claude-opus-5-5", label = "Claude Opus 5.5" },
