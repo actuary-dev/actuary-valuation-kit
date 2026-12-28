@@ -36,6 +36,7 @@ from avk_agents.catalog.engine_build import EngineBuildError
 from avk_agents.catalog.ingest import IngestError, ingest_run
 from avk_agents.catalog.templates import TemplateError
 from avk_agents.config import Settings
+from avk_agents.governance.pseudonymise import pseudonymise
 from avk_agents.jobs.worker import EngineWorker
 from avk_agents.mcp_servers.actuarial_data.server import build_server as data_server
 from avk_agents.mcp_servers.methodology_docs.indexer import (
@@ -333,7 +334,7 @@ def build_server(
     bench = Workbench(engine, studio)
     server.tool(bench.open_run_file, annotations=_ADD)
     server.tool(bench.open_results, annotations=_ADD)
-    products = Products(studio, bench.open_results)
+    products = Products(studio, bench.open_results, lambda text: pseudonymise(text, settings))
     server.tool(products.describe_product, annotations=_READ)
     server.tool(products.build_product, annotations=_BUILD)
     server.tool(products.continue_build, annotations=_BUILD)

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import re
+import subprocess
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -51,7 +52,7 @@ def number_of(text: str) -> str:
 
 
 def asked_in(text: str) -> int:
-    return int(re.search(r"question (\d+)", text)[1])
+    return int(re.findall(r"question (\d+)", text)[0])
 
 
 async def built(call: Call) -> str:
@@ -160,5 +161,38 @@ def test_the_questions_of_a_build_go_to_the_person(tmp_path: Path) -> None:
             assert asked["questions"] == [question] and "Ask the person" in asked["do"]
             again = await call("build_product", brief="Per year", build_id=made)
             assert "Per year" in again and number_of(again) == made
+
+    asyncio.run(go())
+
+
+def test_a_run_gives_totals_and_no_policy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    book = tmp_path / "book"
+    book.mkdir()
+    (book / "valuation.json").write_text("{}", encoding="utf-8")
+    ended, real = [0, 1], subprocess.run
+
+    def run(command: list[str], **options: Any) -> Any:
+        if command[1:3] != ["run", str(book / "valuation.json")]:
+            return real(command, **options)
+        output = Path(command[-1])
+        rows = "Projection_Step,RESERVE,NOTHING\n0,1,0\n1,250.5,0\n2,9,0\n"
+        (output / "MINE_Base_aggregate_output.csv").write_text(rows, encoding="utf-8")
+        (output / "MINE_Base_seriatim_output.csv").write_text("Policy Number\nP-77012\n")
+        told = "Policy Number P-77012: Sum Assured is missing"
+        return subprocess.CompletedProcess(command, ended.pop(0), "", told)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(engine, "is_enabled", lambda _: True)
+    monkeypatch.setattr(engine, "write_book", lambda *_: book)
+
+    async def go() -> None:
+        async with connected(tmp_path) as call:
+            given = await call("run_product", name="mine")
+            assert given["valuation.json"]["totals"] == {
+                "MINE_Base_aggregate_output": {"RESERVE": 250.5}
+            }
+            failed = await call("run_product", name="mine")
+            assert "Sum Assured is missing" in failed["error"]
+            assert "77012" not in str(given) + str(failed)
 
     asyncio.run(go())

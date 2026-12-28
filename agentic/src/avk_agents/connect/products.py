@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import polars as pl
 from fastmcp import Context
 from pydantic import BaseModel, ValidationError
 
@@ -59,6 +60,18 @@ def pages(text: str) -> list[str]:
             held = ""
         held += line
     return [*found, held]
+
+
+def totals(output: Path) -> dict[str, dict[str, float]]:
+    """Every total of a run at projection step 1 that is not zero, for each table of totals. These
+    are sums over the run's policies. The tables with a row for each policy are not read."""
+    found = {}
+    for path in sorted(output.rglob("*_aggregate_output.*")):
+        table = pl.read_parquet(path) if path.suffix == ".parquet" else pl.read_csv(path)
+        rows = table.filter(pl.col("Projection_Step") == 1).drop("Projection_Step")
+        figures = rows.select(pl.selectors.numeric()).row(0, named=True) if rows.height else {}
+        found[path.stem] = {name: float(f"{v:.10g}") for name, v in figures.items() if v}
+    return found
 
 
 @dataclass
@@ -114,8 +127,11 @@ class Author:
 class Products:
     """The tools that describe, build, check, compare and run products of the person's own."""
 
-    def __init__(self, workspace: Path, open_results: Callable[[str], Json]) -> None:
+    def __init__(
+        self, workspace: Path, open_results: Callable[[str], Json], hide: Callable[[str], str]
+    ) -> None:
         self.workspace, self.open_results = workspace, open_results
+        self.hide = hide  # takes policy numbers out of a text
         self.question: Question | None = None
         self.numbers = itertools.count(1)
         self._builds: Builds | None = None
@@ -288,7 +304,7 @@ class Products:
 
     async def run_product(self, name: str, run_file: str = "") -> Any:
         """Value a product that the person put in use: its invented example, or a run file. Gives
-        run ids for get_measure and compare_runs. Ask the person first."""
+        the totals at the valuation date and run ids. Ask the person first."""
         try:
             folder = engine.package_folder(self.workspace, name)
             if not engine.is_enabled(folder):
@@ -322,9 +338,13 @@ class Products:
                 except subprocess.TimeoutExpired:
                     return {"error": f"The run took more than {RUN_SECONDS / 60:.0f} minutes."}
                 if done.returncode:
-                    return {"error": done.stderr.strip()[-1500:], "do": "Correct this first."}
-                found[file.name] = self.open_results(output)
-        return found
+                    told = self.hide(done.stderr.strip()[-1500:])
+                    return {"error": told, "do": "Correct this first."}
+                found[file.name] = self.open_results(output) | {"totals": totals(Path(output))}
+        return found | {
+            "do": "The totals are of projection step 1, the valuation date. For other months, "
+            "describe_run names the tables and use_tool runs query_sql on them."
+        }
 
     # What they share
 
