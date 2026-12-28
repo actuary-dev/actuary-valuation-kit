@@ -47,6 +47,22 @@ several minutes. Use the file or the command, not both.
 
 A run started this way is stored on your computer in `~/avk-studio/assistant`.
 
+## 4. Make a product
+
+Describe the product in your own words: "Build a term policy whose cover falls by a tenth each year."
+Your tool's AI writes it, and AVK asks the questions, checks each answer and sends faults back.
+
+1. The AI writes a specification. It asks you when an answer changes the product.
+2. It writes the formulas. AVK compiles them, runs an invented example and checks the result.
+3. A new conversation works the figures out again without seeing the formulas. AVK compares them. AVK
+   cannot see whether the conversation is new, so the label says that this is the tool's own word.
+4. You read the report and put the product in use, on the **New products** page of `avk start` or with
+   `avk extend enable NAME --workspace ~/avk-studio`. No tool can do this step for you.
+5. Ask for a run. It values the product's invented example or your own run file.
+
+A build has the same limits as one on the New products page: 45 minutes and eight corrections. The
+AI may read a product, compare it with the one it was made from, and check it again after a change.
+
 **What leaves your computer.** AVK runs locally. The answers it gives to your tool go wherever
 that tool sends its conversations, usually to a model provider. Follow your company's rules
 before you use real policy data this way.
@@ -76,12 +92,13 @@ It listens on this computer only. When it starts, it says which file holds the a
 
 You may have MCP servers of your own: a database, a document store, a spreadsheet. List them in
 `~/avk-studio/assistant/mcp.json`, in the standard `mcpServers` format that their instructions use.
-You can check them and choose their tools today. AVK's own assistant does not call them yet.
+The assistant in the Studio can then use them.
 
 ```sh
 avk connect mine                 # what is listed, and what is on
 avk connect mine try warehouse   # start it once and list its tools
 avk connect mine on warehouse
+avk connect mine on warehouse --builds   # new products may read from it too
 avk connect mine off warehouse
 ```
 
@@ -89,6 +106,22 @@ avk connect mine off warehouse
 - Only the tools that the server itself declares read-only are offered. Add another by name with
   `avk connect mine on warehouse --allow TOOL`.
 - If an entry changes, it is off again until you have looked at it.
+- With `--builds`, the AI that writes a new product may look facts up there before it writes the
+  specification. It gets read-only tools only, and the report lists each look-up. What the server
+  returns goes to that AI, so give it no server that holds policies.
+
+A web API works too, if it has an [OpenAPI](https://www.openapis.org/) description in JSON. Give its
+address and the description. Each operation becomes a tool, and a `GET` counts as read-only:
+
+```json
+{"mcpServers": {"rates": {
+  "url": "https://rates.example.com/v1",
+  "openapi": "https://rates.example.com/openapi.json",
+  "headers": {"Authorization": "Bearer ${RATES_KEY}"}
+}}}
+```
+
+`${RATES_KEY}` is read from the environment, so the key stays out of the file.
 
 ## If it does not work
 

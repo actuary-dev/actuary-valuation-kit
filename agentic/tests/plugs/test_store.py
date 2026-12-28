@@ -197,26 +197,16 @@ def test_claude_code_takes_an_api_key_and_nothing_else(make: Callable[..., Plugs
     assert "needs its key" in plugs.missing("claude-code")
 
 
-def test_the_builder_can_be_chosen_in_the_environment(make: Callable[..., Plugs]) -> None:
-    def label(**given: str) -> str:
-        held = make(environment=given).connection(job="write")
-        assert held is not None
-        return f"{held.plug.id} {held.model}"
-
-    given = {"AVK_BUILDER": "claude", "ANTHROPIC_API_KEY": SECRET}
-    assert label(**given) == "claude-code claude-opus-5-6"
-    with pytest.raises(PlugError, match="Claude Code needs an API key in ANTHROPIC_API_KEY"):
-        label(AVK_BUILDER="claude")
-    assert label(AVK_BUILDER="opencode").startswith("opencode-cli")
-    given = {"AVK_BUILDER": "anthropic", "ANTHROPIC_API_KEY": SECRET}
-    assert label(**given) == "anthropic claude-opus-5-6"
-    assert label(AVK_BUILDER="anthropic", ANTHROPIC_API_KEY=SECRET, AVK_BUILDER_MODEL="m") == (
-        "anthropic m"
-    )
-    with pytest.raises(PlugError, match="not a model name"):
-        label(AVK_BUILDER="claude", AVK_BUILDER_MODEL="x & del")
-    with pytest.raises(PlugError, match="must be anthropic, claude, opencode"):
-        label(AVK_BUILDER="other")
+@pytest.mark.parametrize(
+    "told, plug",
+    [("claude", "claude-code"), ("anthropic", "anthropic"), ("opencode", "opencode-cli")],
+)
+def test_the_earlier_variable_says_what_to_do_now(
+    told: str, plug: str, make: Callable[..., Plugs]
+) -> None:
+    plugs = make(environment={"AVK_BUILDER": told, "ANTHROPIC_API_KEY": SECRET})
+    assert plugs.connection(job="write") is None
+    assert f"`avk plug add {plug}`" in plugs.missing(job="write")
 
 
 def test_an_address_without_a_key_does_not_get_the_one_of_an_earlier_version(

@@ -120,10 +120,6 @@ class AddressModel(Model):
         """The JSON events of the answer. A busy service is asked again before any arrived."""
         held, clock = self.connection, Clock(self.connection)
         sent = headers(held.plug, held.key) | extra
-        if held.login is not None:
-            token = await asyncio.to_thread(held.login)
-            flags = filter(None, ["oauth-2025-04-20", extra.get("anthropic-beta")])
-            sent |= {"Authorization": f"Bearer {token}", "anthropic-beta": ",".join(flags)}
         for attempt in range(1, TRIES + 1):
             try:
                 async with client.stream(

@@ -249,16 +249,16 @@ second check is open, the product is ready and its label says so.
 
 ### Choose the AI on the command line
 
-The AI that writes products on the AI settings page is used here as well. Without one:
+The AI that writes products on the AI settings page is used here as well. Without the page:
 
 | You have | Do this |
 |---|---|
-| An account for the Anthropic API | Set `ANTHROPIC_API_KEY`, or run `ant auth login` |
-| Claude Code and an Anthropic API key | Set `ANTHROPIC_API_KEY` and `AVK_BUILDER=claude` |
-| opencode | Set it up there, then set `AVK_BUILDER=opencode` |
+| A key of an AI service | `avk plug add anthropic`, or another name that `avk plug list` shows |
+| Claude Code and an Anthropic API key | `avk plug add claude-code` |
+| opencode | Set it up there, then `avk plug add opencode-cli` |
 
-The default model for the first two is `claude-opus-5-6`; `AVK_BUILDER_MODEL` names another one.
-Anthropic keeps requests to this model for 30 days. If your organisation has agreed zero data
+The command says what is sent and to whom, and asks before it saves. `--model` names another model.
+The usual one of the first two is `claude-opus-5-6`. Anthropic keeps requests to this model for 30 days. If your organisation has agreed zero data
 retention, use `claude-opus-5-5`. Where a service or tool does not say what an answer costs, only the
 time and the number of corrections are limited.
 

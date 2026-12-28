@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 import time
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -99,7 +99,6 @@ class Connection:
     model: str
     tools: bool = True  # whether the model has tool calls of its own
     key: str | None = field(default=None, repr=False)
-    login: Callable[[], str] | None = field(default=None, repr=False)  # gives a token, not a key
     journal: Path | None = None  # where each request is noted
     transport: httpx.AsyncBaseTransport | None = field(default=None, repr=False)  # for tests
 

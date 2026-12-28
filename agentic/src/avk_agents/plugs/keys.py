@@ -93,11 +93,3 @@ class SystemKeys:
         except KeyringError:
             pass  # none was held there
         self.fallback.delete(name)
-
-
-def anthropic_login() -> Callable[[], str] | None:
-    """The token of a person who ran `ant auth login`, found and renewed by Anthropic's package."""
-    from anthropic import Anthropic  # the package takes seconds to load
-
-    provider = Anthropic().credentials
-    return None if provider is None else lambda: provider().token

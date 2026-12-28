@@ -204,12 +204,3 @@ def test_the_cost_is_told_where_a_price_is_known() -> None:
     assert json.loads(seen[1].content)["max_tokens"] == 9_000  # what the money allows
     assert "stream_options" not in json.loads(seen[0].content)
     assert json.loads(seen[1].content)["stream_options"] == {"include_usage": True}
-
-
-def test_a_login_is_sent_as_a_token_and_not_as_a_key() -> None:
-    transport, seen = service(httpx.Response(200, content=ANTHROPIC))
-    held = connection("anthropic", transport, "claude-opus-5-6")
-    ask(AddressModel(replace(held, key=None, login=lambda: "a-token")))
-    sent = seen[0].headers
-    assert sent["authorization"] == "Bearer a-token" and "x-api-key" not in sent
-    assert sent["anthropic-beta"].startswith("oauth-") and "fallback" in sent["anthropic-beta"]

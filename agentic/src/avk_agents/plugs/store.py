@@ -30,7 +30,7 @@ import httpx
 
 from avk_agents.plugs.address import headers, trust
 from avk_agents.plugs.files import fingerprint, read_table, replace_text, table
-from avk_agents.plugs.keys import FileKeys, Keys, SystemKeys, anthropic_login
+from avk_agents.plugs.keys import FileKeys, Keys, SystemKeys
 from avk_agents.plugs.plug import (
     ModelInfo,
     Plug,
@@ -60,13 +60,9 @@ AZURE_HOSTS = (
     ".openai.azure.us",
     ".openai.azure.cn",
 )
-# How the builder was told its model before there were plugs. It still works.
-BUILDER, BUILDER_MODEL = "AVK_BUILDER", "AVK_BUILDER_MODEL"
-EARLIER = {  # the plug and its model, when none is named
-    "anthropic": ("anthropic", "claude-opus-5-6"),
-    "claude": ("claude-code", "claude-opus-5-6"),
-    "opencode": ("opencode-cli", ""),
-}
+# How the builder was told its model before there were plugs, and what to do now.
+BUILDER = "AVK_BUILDER"
+NOW = {"claude": "claude-code", "opencode": "opencode-cli"}
 
 Job = Literal["write", "check", "explain"]
 Second = Literal["none", "fresh", "others"]
@@ -357,8 +353,6 @@ class Plugs:
     ) -> Connection | None:
         """The named plug, or the one that has the job, when it has all it needs. With a job, only
         if it is offered for it."""
-        if plug_id is None and job in ("write", "check") and self.environment.get(BUILDER):
-            return self._earlier()
         plug = self.held().get(plug_id or self.has(job or "explain"))
         if plug is None or self.missing(plug_id, job=job):
             return None
@@ -370,27 +364,6 @@ class Plugs:
         key = None if plug.local else self.key(plug)
         tools = plug.chosen not in without
         return Connection(plug, plug.chosen, tools, key, journal=journal, transport=self.transport)
-
-    def _earlier(self) -> Connection:
-        named = self.environment[BUILDER]
-        if named not in EARLIER:
-            raise PlugError(f"{BUILDER} must be {', '.join(EARLIER)}.")
-        name, usual = EARLIER[named]
-        plug = replace(supplied()[name], model=self.environment.get(BUILDER_MODEL) or usual)
-        held = self._connection(checked(plug))
-        if plug.needs_key and not held.key:  # the person named the tool, and so its key
-            held = replace(held, key=self.environment.get(plug.key) or None)
-        if not plug.needs_key or held.key:
-            return held
-        if plug.tool:
-            raise PlugError(f"{plug.name} needs an API key in {plug.key}.")
-        login = anthropic_login()
-        if login is None:
-            raise PlugError(
-                f"The builder needs a model. Add an Anthropic key in {plug.key}, or choose an AI "
-                "on the AI settings page."
-            )
-        return replace(held, login=login)
 
     def _lacking(self, plug: Plug) -> str:
         """Why a plug cannot be used, or nothing."""
@@ -425,6 +398,9 @@ class Plugs:
         job = job if plug_id else job or "explain"
         name = plug_id or self.has(job or "explain")
         held, wrong = self.read()
+        if not name and job == "write" and (told := self.environment.get(BUILDER)):
+            add = f"avk plug add {NOW.get(told, 'anthropic')}"
+            return f"{BUILDER} is not read any more. Run `{add}` once instead. It asks first."
         if not name:
             reasons = (self.unsuited(plug, job or "explain") for plug in held.values())
             return " ".join(filter(None, reasons))

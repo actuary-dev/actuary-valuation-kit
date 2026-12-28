@@ -28,7 +28,8 @@ from avk_agents.plugs.talk import ModelError
 LONGEST_BRIEF = 20_000  # characters
 PATIENCE = 20.0  # seconds to wait for a running build to stop
 NO_MODEL = (
-    "No AI model is connected. Choose one on the AI page. You can also make a product by hand: run "
+    "No AI model is connected. Choose one on the AI page or with `avk plug add`. You can also make "
+    "a product by hand: run "
     "`avk extend new my-product --from TERM` and follow docs/extending.md."
 )
 
