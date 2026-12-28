@@ -22,16 +22,39 @@ right: please report it.
 on. AVK therefore ships no official table. It reads the files you download there, and its examples
 use invented rates.
 
+## Try it
+
+These commands write an invented book, check it and value it. Use `US_WHOLE_LIFE` for whole life.
+
+```sh
+uv run avk demo generate "$HOME/avk-work/us-term" --product US_TERM --count 1000 --seed 209
+uv run avk check "$HOME/avk-work/us-term/valuation.json"
+uv run avk run "$HOME/avk-work/us-term/valuation.json"
+```
+
+`US_TERM_Base_seriatim_output.csv` has one row for each policy, at the valuation date:
+
+| Column | Meaning |
+|---|---|
+| `NPR_BEFORE_FLOORS` | The reserve on the straight line between two anniversaries |
+| `NPR_INSURANCE_COST_FLOOR`, `NPR_CASH_VALUE` | The two floors |
+| `NPR` | The net premium reserve: the largest of the three, and never negative |
+| `NPR_DEFERRED_PREMIUM` | The deferred premium asset that belongs to it |
+| `OPENING_GROSS_RESERVE_RESERVING`, `OPENING_GROSS_RESERVE_BE` | The reserve from your own assumptions, with and without your margins |
+
+`US_TERM_Base_aggregate_output.csv` has the projected lives, cashflows and both reserves of the whole
+book for every month.
+
 ## Products
 
 ### Level term
 
 The premium is level for 10, 20 or 30 policy years. After that it rises every year with the attained
-age, until cover ends at the expiry age. The sum assured is level and there is no cash value.
+age, until the policy term ends, for example at age 95. The sum assured is level and there is no cash value.
 
 | Step | Rule in AVK |
 |---|---|
-| Premium in the level period | `Annual Premium` of the policy, including its policy fee |
+| Premium in the level period | `Premium Amount` of the policy, including its policy fee |
 | Premium after the level period | Rate per 1,000 at the attained age, times the sum assured, plus the policy fee. This is the guaranteed maximum, and AVK assumes that it is charged |
 | Lapse during a policy year | The annual rate for the policy year, as for term assurance |
 | Lapse at the end of the level period | One extra rate at the end of the last level month, before the first higher premium |
@@ -63,6 +86,65 @@ straight line by completed months. `CV(0)` is zero. On the last anniversary `CV(
 The nonforfeiture rate `j` follows VM-02 section 3.A: 125% of the statutory valuation rate, rounded
 to the nearest quarter of 1% (a tie goes up), and not below the floor from section 7702 of the tax
 code. You supply that floor.
+
+### The projected month
+
+Both products project each policy month by month from the valuation date, on two bases: `reserving`
+with your margins, and `be` (best estimate) without them. One policy opens with one life. `M` is the
+policy month (a policy that starts in the valuation month has completed one), `k` the policy year
+and `s` the months between instalments. All annual rates come from your tables.
+
+```text
+start of month  premium       = annual premium x instalment factor, when (M - 1) mod s = 0 and
+                                 premiums are still payable
+                commission    = premium x rate of year k (put premium taxes in this rate)
+                expenses      = in policy month 1 the initial expense; from policy year 2 the yearly
+                                 amount / 12, raised by inflation from the valuation date and by
+                                 the expense margin
+during          deaths        = lives x (1 - (1 - q)^(1/12))
+                                 q = table rate x policy rating x factor after the level period
+                                     x (1 + mortality margin), at most 1
+                each death pays the sum assured and the claim expense
+end of month    lapses        = survivors x w, only in the last month before an instalment date
+                                 w = 1 - (1 - rate of year k x (1 + lapse margin))^(1/instalments)
+                                         x (1 - extra rate at the end of a policy year)
+                each lapse pays the cash value
+                in the last month of the policy term there is no lapse and cover ends; whole life
+                pays the sum assured and the claim expense to the lives left
+```
+
+The gross premium reserve is the value of benefits and expenses less premiums, not below zero.
+Income and expenses at the start of a month earn that month's interest, and claims are paid at its
+end. The `reserving` basis discounts at the column `VROI` of `interest_rates`, the `be` basis at `ROI`.
+This reserve uses your assumptions. It is not one of the reserves that VM-20 prescribes.
+
+### Input files
+
+One row for each policy, in `policies_us_term` or `policies_us_whole_life`:
+
+| Column | Rule |
+|---|---|
+| `Policy Number`, `Policy Start Date` | The start date is on or after 1 January 2020 |
+| `Age at Policy Start`, `Gender`, `Smoking Status` | Whole years; `M` or `F`; `NS` or `S` |
+| `Sum Assured`, `Premium Amount`, `Premium Frequency` | The premium is for a year, including the policy fee; 1, 2, 3, 4, 6 or 12 instalments |
+| `Policy Term (Years)`, `Premium Payment Term` | Level term: both count every year of cover, also after the level period. Whole life: the policy term is 121 less the age at the start |
+| `Level Period (Years)` | Level term only. A length that `level_end_lapses_us_term` lists, and more than five years |
+| `Distribution Channel` | A channel of the lapse and commission tables |
+| `Mortality Rating`, `Policy Fee` | Optional: 1 and 0 when the file has no such column. The fee applies to level term |
+
+| Table | Holds |
+|---|---|
+| `us_mortality`, `us_valuation_mortality` | Death rates by attained age for `male_nonsmoker`, `female_nonsmoker`, `male_smoker` and `female_smoker`: your own, and the prescribed CSO rates |
+| `us_valuation_rates` | The statutory rate `s` by year of issue, with key 10, 20 or 30 for a guarantee of up to 10 years, up to 20 years, or longer |
+| `renewal_premiums_us_term` | The guaranteed premium per 1,000 after the level period, by attained age and class |
+| `level_end_lapses_us_term` | The extra lapse at the end of a policy year. Year 1 is the last year of the level premium. The key is the level period |
+| `level_end_mortality_us_term` | The mortality factor after the level period. Year 1 is the first year of a higher premium |
+| `lapse_rates_us_term`, `surrender_rates_us_whole_life` | Yearly lapse rates by policy year and channel |
+| `commissions_us_term`, `commissions_us_whole_life` | Commission and premium tax, as shares of the premium |
+| `expenses_us_term`, `expenses_us_whole_life` | Expenses, as for the other products |
+
+A lapse case changes the yearly lapse rates. It leaves the extra lapse at the end of the level period
+as it is. To test that lapse, replace its table.
 
 ## Net premium reserve (VM-20 section 3)
 
@@ -109,7 +191,7 @@ years, so two lines of the table apply:
 
 ### Level term
 
-Policy years are `k = 1..T`, where `T` = expiry age less issue age, and `n` is the level period.
+Policy years are `k = 1..T`, where `T` is the policy term in years, and `n` is the level period.
 `G(k)` is the guaranteed annual premium of year `k`, including the policy fee.
 
 ```text
