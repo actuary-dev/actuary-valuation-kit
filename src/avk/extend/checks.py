@@ -13,17 +13,17 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from avk.extend.child import FAILED, NOT_CHECKED, PASSED, check
+from avk.extend.child import FAILED, HAND, NOT_CHECKED, PASSED, check
 from avk.extend.code_rules import breaches, package_breaches
 from avk.extend.create import for_product
 from avk.extend.guard import BUILD, run_limited
+from avk.extend.label import after_checks, last_report, own_faults
 from avk.extend.packages import Package, read_package
 from avk.runtime.errors import AvkError, ConfigError
 from avk.runtime.progress import replace_file
 
 SECONDS = 900.0
 RULES = "The code keeps to the rules"
-HAND = "The figures worked out by hand"
 Told = Callable[[dict[str, str]], None]
 
 
@@ -67,8 +67,8 @@ def check_package(
     told: Told | None = None,
     stop: threading.Event | None = None,
 ) -> Report:
-    """Run the checks in order and keep the report beside the package. `told` hears of each
-    check as it ends."""
+    """Run the checks in order, keep the report beside the package and bring its label up to
+    date. `told` hears of each check as it ends."""
     package = read_package(folder)
     report = Report(package.code, package.digest, compare)
 
@@ -89,18 +89,23 @@ def check_package(
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps(report.as_dict(), indent=2) + "\n", encoding="utf-8")
         replace_file(temporary, path)
+        after_checks(package, report.checks).write(package.folder)
     return report
 
 
-def last_report(package: Package) -> dict[str, Any] | None:
-    """The latest report, if it is about the code the package has now."""
-    try:
-        text = (package.folder / BUILD / "report.json").read_text(encoding="utf-8")
-        content = json.loads(text)
-    except (OSError, ValueError):
-        return None
-    same = isinstance(content, dict) and content.get("digest") == package.digest
-    return content if same else None
+def passed(package: Package) -> dict[str, Any]:
+    """The report of exactly this code, if it passed AVK's own checks. A second calculation is
+    the person's choice: the label tells about it, and it never keeps a product from use."""
+    report = last_report(package)
+    if report is None:
+        raise ConfigError(f"{package.slug} has not been checked as it is now")
+    checks = report.get("checks", ())
+    if not checks and not report.get("proven"):
+        raise ConfigError(f"{package.slug} has not been checked as it is now")
+    if faults := own_faults(checks):
+        told = f"{faults[0]['name']}: {faults[0]['detail']}"
+        raise ConfigError(f"{package.slug} did not pass AVK's own checks. {told}")
+    return report
 
 
 def _work(
@@ -113,9 +118,6 @@ def _work(
 ) -> None:
     folder = package.folder
     found = package_breaches(package)
-    second = folder / "checks" / "independent.py"
-    if second.is_file():
-        found += breaches("checks/independent.py", second.read_bytes(), "independent")
     shown = "; ".join(map(str, found[:10]))
     add(check(RULES, FAILED if found else PASSED, shown or "Nothing it may not use."))
     if found:
@@ -130,24 +132,10 @@ def _work(
     job: dict[str, Any] = {"compare": compare}
     if compare:
         if not (folder / "checks" / "hand.csv").is_file():
-            add(check(HAND, FAILED, "Add checks/hand.csv and show the steps in checks/hand.md."))
+            told = "Add checks/hand.csv and show the steps in checks/hand.md."
+            add(check(HAND, FAILED, told, theirs=True))
         policies = tables.pop(_policy_table(package, tables))
-        job["second"] = None
-        if second.is_file():
-            request = {
-                "policies": policies,
-                "tables": tables,
-                "run": {
-                    name: settings[name]
-                    for name in ("Valuation_Date", "Projection_Term", "fiscal_start_month")
-                    if name in settings
-                },
-            }
-            try:
-                answer = run_limited(folder, "independent", request, seconds=seconds, stop=stop)
-            except ConfigError as error:
-                answer = {"error": str(error)}
-            job["second"] = answer.get("rows", answer.get("error"))
+        job["second"] = _second(folder, policies, tables, settings, seconds, stop)
         job["base_output"] = None
         try:
             job["base_output"] = str(_base_run(package, settings))
@@ -162,6 +150,30 @@ def _work(
     for item in answer["checks"]:
         add(item)
     report.added, report.changed = answer["added"], answer["changed"]
+
+
+def _second(
+    folder: Path,
+    policies: str,
+    tables: Mapping[str, str],
+    settings: Mapping[str, Any],
+    seconds: float,
+    stop: threading.Event | None,
+) -> Any:
+    """The rows of `checks/independent.py`, or why there are none. Nothing without the file."""
+    second = folder / "checks" / "independent.py"
+    if not second.is_file():
+        return None
+    if found := breaches("checks/independent.py", second.read_bytes(), "independent"):
+        return "; ".join(map(str, found[:10]))
+    names = ("Valuation_Date", "Projection_Term", "fiscal_start_month")
+    run = {name: settings[name] for name in names if name in settings}
+    request = {"policies": policies, "tables": tables, "run": run}
+    try:
+        answer = run_limited(folder, "independent", request, seconds=seconds, stop=stop)
+    except ConfigError as error:
+        return f"checks/independent.py: {error}"
+    return answer.get("rows", answer.get("error"))
 
 
 def _tables(folder: Path, settings: Mapping[str, Any]) -> dict[str, str]:

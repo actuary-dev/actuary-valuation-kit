@@ -18,9 +18,10 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from avk_agents.plugs.talk import Tool
+
 from . import cards
 from .cards import Card, Json, NotFound
-from .llm import Tool
 from .specs import Result
 
 if TYPE_CHECKING:

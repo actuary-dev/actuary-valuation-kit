@@ -10,8 +10,8 @@ import pytest
 import yaml
 
 from avk_agents.assistant import scoring
-from avk_agents.assistant.llm import ModelError
 from avk_agents.assistant.specs import SPECS
+from avk_agents.plugs.talk import ModelError
 
 from .conftest import FakeStudio, Json, of, said
 from .test_conversation import live

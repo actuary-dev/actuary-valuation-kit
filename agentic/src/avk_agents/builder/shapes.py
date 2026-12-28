@@ -57,6 +57,15 @@ class Spec(Shape):
     columns: list[Column] = Field(description="New columns of the policy file, or empty")
 
 
+class Call(Shape):
+    tool: str
+    arguments: str = Field(description="The tool's arguments as one JSON object")
+
+
+class LookUp(Shape):
+    calls: list[Call] = Field(description="What to look up now, or empty when nothing is needed")
+
+
 class File(Shape):
     path: str
     content: str

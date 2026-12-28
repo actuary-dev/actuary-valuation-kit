@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import {
   ask, decide, newThread, readThread,
-  type AnswerCard, type AskContext, type AssistantEvent, type Proposal, type ProposedChange, type RunProgress, type ThreadMessage, type ToolStep,
+  type AnswerCard, type AskContext, type AssistantEvent, type Kept, type Proposal, type ProposedChange, type RunProgress, type ThreadMessage, type ToolStep,
 } from "@/api/assistant";
 import { currentScreen, isScreen, navigate, type ScreenId } from "@/shell/router";
 import { useStudio } from "./studio";
@@ -17,6 +17,7 @@ export type Item =
   | { is: "proposal"; proposal: Proposal; decision: Decision }
   | { is: "run"; run: RunProgress }
   | { is: "build"; build: { build_id: string; stage: string; status: string; detail?: string | null } }
+  | { is: "kept"; by: Kept }
   | { is: "opened"; screen: ScreenId; run: string | null; other: string | null }
   | { is: "error"; message: string; action: string | null };
 
@@ -61,6 +62,8 @@ export function heard({ items, suggestions }: Talk, { event, data }: AssistantEv
       const at = items.findIndex((i) => i.is === "build" && i.build.build_id === data.build_id);
       return at >= 0 ? { items: setAt(items, at, { is: "build", build: data }), suggestions } : add({ is: "build", build: data });
     }
+    case "kept":
+      return add({ is: "kept", by: data });
     case "open":
       return isScreen(data.screen) ? add({ is: "opened", screen: data.screen, run: data.run_id ?? null, other: data.other_run_id ?? null }) : { items, suggestions };
     case "suggestions":

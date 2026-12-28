@@ -10,14 +10,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from avk_agents.assistant.llm import Call, Record, Reply, Tool
 from avk_agents.assistant.outside import Outside
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site
 from avk_agents.builder import engine
-from avk_agents.builder.connect import ConnectedModel, builder_model
-from avk_agents.builder.models import AnthropicModel, ModelError
-from avk_agents.builder.shapes import Spec
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
+from avk_agents.plugs.talk import Call, Record, Reply, Tool
 
 from .scripted import Scripted, spec
 from .test_builds import SOURCE, Checks, answers
@@ -52,8 +50,8 @@ def checked(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(engine, "check_package", Checks())
 
 
-def providers(home: Path, *, chosen: bool) -> Providers:
-    held = Providers(home / "p", keys=FileKeys(home / "p" / "k.json"), environment={})
+def plugs(home: Path, *, chosen: bool) -> Plugs:
+    held = Plugs(home / "p", keys=FileKeys(home / "p" / "k.json"), environment={})
     if chosen:
         held.save("ollama", "small", None, None)
     return held
@@ -95,7 +93,7 @@ def opened(tmp_path: Path, chat: Chat, builder: Scripted | None, chosen: bool = 
     site = create_site(
         tmp_path / "home",
         FastAPI(),
-        providers=providers(tmp_path, chosen=chosen),
+        plugs=plugs(tmp_path, chosen=chosen),
         model=lambda _: chat,
         builder=(lambda: builder) if builder else None,
     )
@@ -192,36 +190,12 @@ def test_the_builder_is_behind_the_same_key(tmp_path: Path) -> None:
     assert client.post("/api/assistant/builds", json={"brief": BRIEF}).status_code == 401
 
 
-def test_the_chosen_provider_answers_the_builder(tmp_path: Path) -> None:
-    held = providers(tmp_path, chosen=True).connection()
-    chat = Chat(("answer", spec().model_dump()), json.dumps(spec().model_dump()), "No idea")
-    model = builder_model(held, lambda _: chat)
-    assert isinstance(model, ConnectedModel)
-    messages = [
-        {"role": "user", "content": "brief"},
-        {"role": "assistant", "content": "{}"},
-        {"role": "user", "content": "again"},
-    ]
-    assert model.ask("system", messages, Spec, 1.0).answer == spec()
-    assert model.ask("system", messages, Spec, 1.0).answer == spec()
-    with pytest.raises(ModelError, match="agreed form") as caught:
-        model.ask("system", messages, Spec, 1.0)
-    assert caught.value.again and chat.offered == ["answer"]
-
-
-def test_an_anthropic_key_is_used_with_the_schema_enforced(tmp_path: Path) -> None:
-    held = providers(tmp_path, chosen=False)
-    held.save("anthropic", "claude-opus-5-6", None, "a-test-value")
-    model = builder_model(held.connection())
-    assert isinstance(model, AnthropicModel) and model.model == "claude-opus-5-6"
-    assert str(model._client.base_url).rstrip("/") == "https://api.anthropic.com"
-
-
 def test_a_new_product_brings_a_book_of_its_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     folder = engine.new_package(tmp_path, "my-term", "TERM", policies=6)
-    monkeypatch.setattr(engine, "require_proof", lambda _: {"changed": [{"name": "X"}]})
+    report = {"changed": [{"name": "X"}], "compared": True}
+    monkeypatch.setattr(engine, "passed", lambda _: report)
     book = engine.write_book(folder, tmp_path / "books")
     settings = json.loads((book / "valuation.json").read_text())
     assert settings["Products_to_run"] == ["MY_TERM"]

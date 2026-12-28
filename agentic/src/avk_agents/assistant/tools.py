@@ -643,10 +643,9 @@ class Toolbox(Checker):
         if unknown := [name for name, own in found.items() if own is None]:
             named = [f'"{name}"' for name in unknown if PLAIN_ID.fullmatch(name)][:5]
             what = f"no policy {' or '.join(named)}" if named else "no policy of that name"
-            first = " or ".join(held.head(3))
-            raise NotFound(
+            raise NotFound(  # an AI outside this computer may read this: it names no other policy
                 f'There is {what} in "{meta["label"]}". Write the policy numbers as in the policy '
-                f"file, such as {first}, or ask for the first 5 policies."
+                "file, or ask for the first 5 policies."
             )
         return list(dict.fromkeys(name for name in found.values() if name is not None))
 
@@ -702,6 +701,7 @@ class Toolbox(Checker):
             confirm="Write it",
         )  # fmt: skip
         result.say = result.say.replace("Nothing runs until", "Nothing is written until")
+        result.private = [who] if "names these" in who else []
         return result
 
     async def _new_policies(

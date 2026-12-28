@@ -1,0 +1,206 @@
+"""A connected tool makes a product: it answers, AVK checks, and the person decides on its use."""
+
+import asyncio
+import json
+import re
+import subprocess
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastmcp import Client
+from mcp.types import Implementation
+
+from avk_agents.builder import engine
+from avk_agents.builder.builds import Builds
+from avk_agents.config import Settings
+from avk_agents.connect import products
+from avk_agents.connect import server as combined
+from avk_agents.plugs.store import Jobs, Plugs
+
+from ..builder.scripted import code, second, spec
+from ..builder.test_builds import HAND, POLICIES, SOURCE, Checks
+
+BRIEF = "A term policy whose cover falls each year."
+Call = Callable[..., Any]
+
+
+@pytest.fixture(autouse=True)
+def quick(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "enabled.json"))
+    monkeypatch.setattr(engine, "check_package", Checks())
+    monkeypatch.setattr(products, "PATIENCE", 20.0)
+    monkeypatch.setattr("secrets.randbelow", lambda _: 0)  # the first question is number 1
+
+
+@asynccontextmanager
+async def connected(tmp_path: Path) -> AsyncIterator[Call]:
+    server = combined.build_server(Settings.from_env(tmp_path / "home"), studio=tmp_path / "studio")
+    async with Client(server, client_info=Implementation(name="a-tool", version="1")) as client:
+
+        async def call(tool: str, **arguments: Any) -> Any:
+            result = await client.call_tool(tool, arguments)
+            text = result.content[0].text
+            return json.loads(text) if text.startswith("{") else text
+
+        yield call
+
+
+def number_of(text: str) -> str:
+    return text.split("Build ", 1)[1].split(" ", 1)[0]
+
+
+def asked_in(text: str) -> int:
+    return int(re.findall(r"question (\d+)", text)[0])
+
+
+async def built(call: Call) -> str:
+    """The build after a specification and formulas that pass."""
+    made = number_of(await call("build_product", brief=BRIEF))
+    asked = await call("continue_build", build_id=made, question=1, answer=spec().model_dump())
+    assert "<starting_product>" in asked and asked_in(asked) == 2
+    files = {SOURCE: "# product\n", "example/policies.csv": POLICIES}
+    given = {"question": 2, "answer": code(files).model_dump()}
+    asked = await call("continue_build", build_id=made, **given)
+    assert "must not have seen the formulas" in asked and "<specification>" not in asked
+    late = await call("continue_build", build_id=made, **given)
+    assert "does not ask question 2" in late["error"] and "stop: its time is over" in late["do"]
+    assert "error" in await call("continue_build", build_id=made, question=2, page=1)
+    return made
+
+
+def test_a_connected_tool_makes_a_product_and_only_the_person_uses_it(tmp_path: Path) -> None:
+    async def go() -> None:
+        async with connected(tmp_path) as call:
+            made = await built(call)
+            page = await call("continue_build", build_id=made, question=3, page=1)  # a new one
+            assert "<specification>" in page and "# product" not in page
+            given = second("# second\n", HAND).model_dump()
+            told = await call("continue_build", build_id=made, question=3, answer=given)
+            assert "work is done" in told["do"]
+            ready = await call("continue_build", build_id=made)
+            assert (ready["status"], ready["product"]) == ("ready", "decreasing-term")
+            assert "The formulas were written by a-tool." in ready["label"]["lines"]
+            assert any("by its own word" in line for line in ready["label"]["lines"])
+            assert "avk extend enable decreasing-term" in ready["do"]
+
+            refused = await call("run_product", name="decreasing-term")
+            assert "not in use" in refused["error"] and "Only the person" in refused["do"]
+            shown = await call("describe_product", name="decreasing-term")
+            assert (shown["code"], shown["in_use"]) == ("DECREASING_TERM", False)
+            assert "+# product" in await call("compare_product", name="decreasing-term")
+            report = await call("describe_product", name="decreasing-term", part="report")
+            assert "The cover falls by an equal amount" in report
+            checks = [call("check_product", name="decreasing-term") for _ in range(2)]
+            assert [item["ok"] for item in await asyncio.gather(*checks)] == [True, True]
+            listed = await call("describe_product")
+            assert [item["name"] for item in listed["products"]] == ["decreasing-term"]
+
+    asyncio.run(go())
+    page = Builds(tmp_path / "studio")  # the person sees it on the New products page
+    assert [(b["title"], b["status"], b["enabled"]) for b in page.listed()] == [
+        ("Decreasing term", "ready", False)
+    ]
+
+
+def test_a_wrong_answer_is_said_at_once_and_costs_no_try(tmp_path: Path) -> None:
+    async def go() -> None:
+        async with connected(tmp_path) as call:
+            made = number_of(await call("build_product", brief=BRIEF))
+            wrong = await call("continue_build", build_id=made, question=1, answer={"name": "x"})
+            assert "text: Field required" in wrong["error"]
+            assert "<brief>" in await call("continue_build", build_id=made)
+            assert "error" in await call("continue_build", build_id="none", question=1, answer={})
+            stopped = await call("continue_build", build_id=made, stop=True)
+            assert stopped["status"] == "stopped"
+            assert "error" in await call("continue_build", build_id=made, question=1, page=1)
+
+            second_one = number_of(await call("build_product", brief=BRIEF))
+            assert (await call("continue_build", build_id=made, stop=True))["status"] == "stopped"
+            assert number_of(await call("continue_build", build_id=second_one)) == second_one
+            await call("continue_build", build_id=second_one, stop=True)
+
+    asyncio.run(go())
+
+
+def test_a_tool_without_a_new_conversation_says_so_on_the_label(tmp_path: Path) -> None:
+    async def go() -> None:
+        async with connected(tmp_path) as call:
+            made = await built(call)
+            ready = await call("continue_build", build_id=made, question=3, answer={})
+            assert ready["label"]["headline"] == "The second calculation is not finished"
+
+    asyncio.run(go())
+
+
+def test_the_person_can_choose_no_second_calculation(tmp_path: Path) -> None:
+    Plugs(tmp_path / "studio" / "assistant").give(Jobs(second="none"))
+
+    async def go() -> None:
+        async with connected(tmp_path) as call:
+            made = number_of(await call("build_product", brief=BRIEF))
+            await call("continue_build", build_id=made, question=1, answer=spec().model_dump())
+            files = {SOURCE: "# product\n", "example/policies.csv": POLICIES}
+            given = code(files).model_dump()
+            ready = await call("continue_build", build_id=made, question=2, answer=given)
+            assert ready["label"]["headline"] == "No second calculation"
+
+    asyncio.run(go())
+
+
+def test_the_questions_of_a_build_go_to_the_person(tmp_path: Path) -> None:
+    question = {"question": "Per year or month?", "why": "It moves claims.", "usual": "Per year"}
+
+    async def go() -> None:
+        async with connected(tmp_path) as call:
+            made = number_of(await call("build_product", brief=BRIEF))
+            answer = spec(questions=[question]).model_dump()
+            asked = await call("continue_build", build_id=made, question=1, answer=answer)
+            assert asked["questions"] == [question] and "Ask the person" in asked["do"]
+            again = await call("build_product", brief="Per year", build_id=made)
+            assert "Per year" in again and number_of(again) == made
+
+    asyncio.run(go())
+
+
+def test_a_run_gives_totals_and_no_policy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    book = tmp_path / "book"
+    book.mkdir()
+    (book / "valuation.json").write_text("{}", encoding="utf-8")
+    ended, real = [0, 1, 1], subprocess.run
+
+    def run(command: list[str], **options: Any) -> Any:
+        if command[1:2] != ["run"]:
+            return real(command, **options)
+        output = Path(command[-1])
+        rows = "Projection_Step,RESERVE,NOTHING\n0,1,0\n1,250.5,0\n2,9,0\n"
+        (output / "MINE_Base_aggregate_output.csv").write_text(rows, encoding="utf-8")
+        rows = "Scenario,Projection_Step,RATIO\nup,1,2.5\nup,2,9\ndown,1,NaN\n"
+        (output / "MINE_Paths_aggregate_output.csv").write_text(rows, encoding="utf-8")
+        (output / "MINE_Base_seriatim_output.csv").write_text("Policy Number\nP-77012\n")
+        told = "Policy Number P-77012: Sum Assured is missing"
+        return subprocess.CompletedProcess(command, ended.pop(0), "", told)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(engine, "is_enabled", lambda _: True)
+    monkeypatch.setattr(engine, "write_book", lambda *_: book)
+
+    async def go() -> None:
+        async with connected(tmp_path) as call:
+            given = await call("run_product", name="mine")
+            paths = {"table": "MINE_Paths_aggregate_output"}
+            assert given["valuation.json"]["totals"] == [
+                {"table": "MINE_Base_aggregate_output", "figures": {"RESERVE": 250.5}},
+                paths | {"Scenario": "up", "figures": {"RATIO": 2.5}},
+                paths | {"Scenario": "down", "figures": {"RATIO": "nan"}},
+            ]
+            assert "77012" not in str(given)
+            example = await call("run_product", name="mine")
+            assert "Sum Assured is missing" in example["error"], "its policies are invented"
+            own = await call("run_product", name="mine", run_file=str(book / "valuation.json"))
+            assert "valuation.json stopped" in own["error"] and "avk run" in own["do"]
+            assert "77012" not in str(own)
+
+    asyncio.run(go())

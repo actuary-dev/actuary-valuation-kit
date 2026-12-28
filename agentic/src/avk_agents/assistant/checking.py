@@ -46,6 +46,7 @@ class Odd:
     figure: str
     policies: int | None
     look: str
+    who: str = ""  # the policies meant, in front of `look`
 
 
 def _aside(notes: list[Json]) -> str:
@@ -107,7 +108,8 @@ def _columns(frame: pl.DataFrame, ids: pl.Series, whose: str) -> Iterator[Odd]:
                 f"{label} is missing in the {whose}",
                 "no value",
                 count,
-                f"{_named(ids.filter(gone))}. Is it meant to be blank?",
+                "Is it meant to be blank?",
+                _named(ids.filter(gone)),
             )
         if not numeric:
             continue
@@ -120,7 +122,8 @@ def _columns(frame: pl.DataFrame, ids: pl.Series, whose: str) -> Iterator[Odd]:
                 f"{label} is far from the rest in the {whose}",
                 f"{cards.money(float(most))}, where the middle value is {cards.money(middle)}",
                 held.len(),
-                f"{_named(ids.filter(far))}. Check the unit and the number of zeros.",
+                "Check the unit and the number of zeros.",
+                _named(ids.filter(far)),
             )
 
 
@@ -156,8 +159,8 @@ class Checker(Reasoner):
             f"{lead.label}",
             f"{carried:.0%} of the total of all policies, without their signs",
             top.len(),
-            f"{_named(ids[top])}. An error in {'it' if top.len() == 1 else 'one of them'} moves "
-            "the whole result.",
+            f"An error in {'it' if top.len() == 1 else 'one of them'} moves the whole result.",
+            _named(ids[top]),
         )
 
     def _directions(self, detail: Json, product: str, lead: cards.Measure) -> Iterator[Odd]:
@@ -342,8 +345,11 @@ class Checker(Reasoner):
             ("policies", "Policies", "number"),
             ("look", "What to look at", "text"),
         )
-        rows = [vars(odd) for odd in found]
+        rows = [
+            vars(odd) | {"look": f"{odd.who}. {odd.look}" if odd.who else odd.look} for odd in found
+        ]
         shown = cards.table(f"What to look at in {label}", columns, rows)
         shown["sources"] = sources
+        who = [odd.who for odd in found if odd.who]
         many = "1 thing stands out" if len(found) == 1 else f"{len(found)} things stand out"
-        return Result(f'{many} in "{label}". First: {found[0].found}.{about}', [shown])
+        return Result(f'{many} in "{label}". First: {found[0].found}.{about}', [shown], private=who)

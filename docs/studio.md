@@ -106,7 +106,7 @@ the computer with the model you chose.
 assured falls evenly to zero over the term". It first asks
 what it must know: leave a question empty to take the usual answer. It then shows each stage, the checks, the files it
 wrote and a report of what was and was not checked. **Use this product** adds it to the products
-you can run, and stays off while a check fails. **Ask for a change** builds it again. **Discard** takes the product
+you can run. Its label says what was checked, by whom and when. **Ask for a change** builds it again. **Discard** takes the product
 out of use and moves its files to the folder of the build. The files go
 into your own folder: AVK itself is not changed. This screen needs the assistant and a model that
 can write formulas.

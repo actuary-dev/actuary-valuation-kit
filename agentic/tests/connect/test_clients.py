@@ -3,6 +3,7 @@ folders are used; the settings of the computer running the tests are never read 
 
 import json
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from avk_agents.connect.clients import CLIENTS, Command, Machine
 
 COMMAND = Command("/opt/avk/bin/avk-mcp", {"AVK_CACHE_DIR": "/data/kernels"})
 FILES = {
+    "codex": ".codex/config.toml",
     "claude-desktop": ".config/Claude/claude_desktop_config.json",
     "claude-code": ".claude.json",
     "cursor": ".cursor/mcp.json",
@@ -35,6 +37,7 @@ DOCUMENTED: dict[str, tuple[str, str | dict[str, str]]] = {
         },
     ),
     "claude-code": ("https://code.claude.com/docs/en/settings", ".claude.json"),
+    "codex": ("https://learn.chatgpt.com/docs/extend/mcp", ".codex/config.toml"),  # 29 December
     "cursor": ("https://cursor.com/docs/mcp", ".cursor/mcp.json"),
     "vscode": (
         "https://code.visualstudio.com/docs/agents/reference/mcp-configuration",
@@ -45,6 +48,7 @@ DOCUMENTED: dict[str, tuple[str, str | dict[str, str]]] = {
 }
 # A variable that moves the file, where the tool documents one, and the file below its folder.
 MOVED = {
+    "codex": ("CODEX_HOME", "config.toml"),
     # https://code.claude.com/docs/en/claude-directory
     "claude-code": ("CLAUDE_CONFIG_DIR", ".claude.json"),
     "vscode": ("COPILOT_HOME", "mcp-config.json"),
@@ -80,6 +84,8 @@ def connect(tool: str, machine: Machine, *options: str) -> int:
 
 
 def held(path: Path) -> Any:
+    if path.suffix == ".toml":
+        return tomllib.loads(path.read_bytes().decode("utf-8-sig"))
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -104,7 +110,12 @@ def test_undo_gives_the_old_file_back_byte_for_byte(
     path = machine.home / FILES[tool]
     path.parent.mkdir(parents=True, exist_ok=True)
     other = {"theme": "dark ✓", CLIENTS[tool].keys[0]: {}, "zoom": 1.50}
-    old = json.dumps(other, indent=4, ensure_ascii=False).replace("\n", newline).encode()
+    text = (
+        f"theme = {json.dumps(other['theme'], ensure_ascii=False)}\nzoom = 1.50\n[mcp_servers]"
+        if tool == "codex"
+        else json.dumps(other, indent=4, ensure_ascii=False)
+    )
+    old = text.replace("\n", newline).encode()
     path.write_bytes(old)
     assert connect(tool, machine, "--yes") == 0
     new = path.read_bytes()
@@ -126,6 +137,88 @@ def test_undo_keeps_what_changed_since(machine: Machine) -> None:
     path.write_text(json.dumps(settings), encoding="utf-8")
     connect("cursor", machine, "--undo")
     assert set(held(path)["mcpServers"]) == {"files", "mail"}
+
+
+def test_codex_shows_toml_and_keeps_other_bytes(
+    machine: Machine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = machine.home / FILES["codex"]
+    path.parent.mkdir()
+    old = b'\xef\xbb\xbf# my settings\r\n[mcp_servers.files]\r\ncommand = "files" # keep'
+    path.write_bytes(old)
+    block = (
+        '[mcp_servers.avk]\ncommand = "/opt/avk/bin/avk-mcp"\nargs = []\n'
+        'startup_timeout_sec = 60\nenv = { AVK_CACHE_DIR = "/data/kernels" }'
+    )
+    assert connect("codex", machine, "--show") == 0
+    assert block in capsys.readouterr().out
+    assert path.read_bytes() == old
+    assert not clients._backups(path)
+    assert connect("codex", machine, "--yes") == 0
+    assert block in capsys.readouterr().out
+    prefix = old + b"\r\n\r\n"
+    new = prefix + block.replace("\n", "\r\n").encode()
+    assert path.read_bytes() == new
+    assert connect("codex", machine, "--yes") == 0
+    assert "already connected" in capsys.readouterr().out
+    assert path.read_bytes() == new and len(clients._backups(path)) == 1
+    added = b'\r\n# another server\r\n[mcp_servers.mail]\r\ncommand = "mail"'
+    path.write_bytes(new + added)
+    assert connect("codex", machine, "--undo") == 0
+    assert path.read_bytes() == prefix + added.removeprefix(b"\r\n")
+
+
+def test_codex_replaces_the_entry_and_its_subtables(machine: Machine) -> None:
+    path = machine.home / FILES["codex"]
+    path.parent.mkdir()
+    before = (
+        b'note = """\n[mcp_servers.avk]\n"""\n'
+        b'[mcp_servers.avk]\ncommand = "old"\nnote = """\n[unrelated]\n"""\n'
+        b'[mcp_servers.avk.env]\nOLD = """\ngone\n# """\n'
+        b'# keep this with files\n[mcp_servers.files]\ncommand = "files"\n'
+    )
+    path.write_bytes(before)
+    moved = Command('C:\\My Tools\\"avk-mcp".exe', {})
+    assert cli.main(["codex", "--yes"], machine=machine, command=moved) == 0
+    assert path.read_bytes().startswith(
+        b'note = """\n[mcp_servers.avk]\n"""\n'
+        b'# keep this with files\n[mcp_servers.files]\ncommand = "files"\n\n'
+    )
+    assert held(path)["mcp_servers"]["avk"] == {
+        "command": moved.program,
+        "args": [],
+        "startup_timeout_sec": 60,
+    }
+
+
+@pytest.mark.parametrize(
+    "old",
+    [
+        b"[broken",
+        b"\xff",
+        b"mcp_servers = 1",
+        b'mcp_servers.avk.command = "old"',
+        b'[mcp_servers]\navk = { command = "old" }',
+        b'mcp_servers = { files = { command = "files" } }',
+        b'[mcp_servers.avk]\ncommand = "old"\n[other]\n[mcp_servers.avk.extra]\nOLD = "gone"\n',
+    ],
+)
+def test_codex_refuses_unsafe_edits(
+    old: bytes, machine: Machine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = machine.home / FILES["codex"]
+    path.parent.mkdir()
+    path.write_bytes(old)
+    assert connect("codex", machine, "--yes") == 1
+    error = capsys.readouterr().err
+    assert "left alone" in error and "Add this yourself:\n[mcp_servers.avk]" in error
+    assert path.read_bytes() == old
+    assert list(path.parent.iterdir()) == [path]
+    if old != b'mcp_servers = { files = { command = "files" } }':
+        assert connect("codex", machine, "--undo") == 1
+        assert "left alone" in capsys.readouterr().err
+        assert path.read_bytes() == old
+        assert list(path.parent.iterdir()) == [path]
 
 
 def test_connecting_again_changes_nothing_and_a_new_place_replaces_the_entry(

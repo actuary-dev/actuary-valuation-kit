@@ -16,9 +16,10 @@ from fastapi.testclient import TestClient
 from avk_agents.assistant.loop import Assistant
 from avk_agents.assistant.outside import Outside
 from avk_agents.assistant.prose import LEFT_OUT
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.routes import router
 from avk_agents.connect import own_servers
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
 
 from .conftest import FakeStudio, Json, Talk, of, said
 from .test_conversation import Scripted
@@ -65,13 +66,11 @@ def start(studio: FakeStudio, tmp_path: Path) -> Iterator[Start]:
     opened: list[TestClient] = []
 
     def start(turns: list[Any]) -> tuple[Talk, Scripted]:
-        providers = Providers(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-        providers.save("groq", "m", None, "sk-invented")
+        plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
+        plugs.save("groq", "m", None, "sk-invented")
         model = Scripted(turns)
         app = FastAPI()
-        app.include_router(
-            router(Assistant(studio, tmp_path, providers=providers, model=lambda _: model))
-        )
+        app.include_router(router(Assistant(studio, tmp_path, plugs=plugs, model=lambda _: model)))
         opened.append(TestClient(app).__enter__())
         return Talk(opened[-1]), model
 

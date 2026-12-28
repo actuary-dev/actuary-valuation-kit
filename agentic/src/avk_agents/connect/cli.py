@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 import sys
@@ -99,7 +98,7 @@ def main(
             return 0
         verb = "replaces the AVK entry in" if planned.replaces else "is added to"
         print(f"This {verb} {planned.path}:\n")
-        print(json.dumps(planned.entry, indent=2, ensure_ascii=False) + "\n")
+        print(planned.shown() + "\n")
         if args.show:
             return 0
         if not args.yes and not agrees("Write it?"):

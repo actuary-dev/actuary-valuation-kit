@@ -16,14 +16,13 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.types import Receive, Scope, Send
 
 from avk_agents.builder.api import router as builder_router
-from avk_agents.builder.builds import Builds
+from avk_agents.builder.builds import Builds, seconds_of, writer
 from avk_agents.builder.chat import BuildingAssistant
-from avk_agents.builder.connect import builder_model
-from avk_agents.builder.models import Model
+from avk_agents.builder.loop import Model
+from avk_agents.plugs.ask import Make, model_for
+from avk_agents.plugs.store import Plugs
 
 from .cards import Json
-from .llm import ChatModel, HttpModel
-from .providers import Connection, Providers
 from .routes import router
 from .studio import Studio
 
@@ -61,8 +60,8 @@ def create_site(
     console: FastAPI,
     *,
     access_key: str | None = None,
-    providers: Providers | None = None,
-    model: Callable[[Connection], ChatModel] = HttpModel,
+    plugs: Plugs | None = None,
+    model: Make = model_for,
     builder: Callable[[], Model] | None = None,
 ) -> FastAPI:
     """The three parts as one app. With `access_key`, all of them ask for the Studio's cookie.
@@ -72,11 +71,15 @@ def create_site(
     folder = studio_home / "assistant"
     folder.mkdir(parents=True, exist_ok=True)
     drafts.make_private(folder)
-    held = providers or Providers(folder)
+    held = plugs or Plugs(folder)
     drafts.make_private(studio_home / "builds")
-    builds = Builds(studio_home, model=builder or (lambda: builder_model(held.connection(), model)))
+    builds = Builds(
+        studio_home,
+        model=builder or (lambda: writer(held, model)),
+        seconds=None if builder else lambda: seconds_of(held, model),
+    )
     shared = _Studio(studio, studio_home, access_key)
-    assistant = BuildingAssistant(shared, folder, builds, providers=held, model=model)
+    assistant = BuildingAssistant(shared, folder, builds, plugs=held, model=model)
 
     async def add_book(build_id: str) -> None:
         """A product that is in use gets an invented book, ready to run."""

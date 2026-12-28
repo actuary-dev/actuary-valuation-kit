@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import AsyncIterator
 from typing import Any, Literal
@@ -10,10 +11,14 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from avk_agents.plugs.ask import model_for
+from avk_agents.plugs.plug import PlugError
+from avk_agents.plugs.store import REFUSES, TASKS, Jobs, Second
+from avk_agents.plugs.talk import ModelError, Need, test_connection
+from avk_agents.plugs.tasks import attempt
+
 from .cards import Json, NotFound
-from .llm import HttpModel, ModelError, test_connection
 from .loop import Assistant, Busy, Event, encode
-from .providers import ProviderError
 from .specs import Context
 
 PAGE = {
@@ -29,9 +34,19 @@ class Body(BaseModel):
 
 
 class ProviderChoice(Body):
-    model: str = Field(min_length=1, max_length=200)
+    model: str = Field(max_length=200)  # empty for a tool that chooses its own
     base_url: str | None = Field(None, max_length=500)
     api_key: SecretStr | None = None
+    policies: bool | None = None
+    minutes: float | None = Field(None, gt=0, le=240)
+    dollars: float | None = Field(None, gt=0, le=1000)
+
+
+class JobChoice(Body):
+    write: str = Field("", max_length=40)
+    explain: str = Field("", max_length=40)
+    check: list[str] = Field([], max_length=8)
+    second: Second = "fresh"
 
 
 class OpenPage(BaseModel):
@@ -63,7 +78,7 @@ class Decision(Body):
 
 def router(assistant: Assistant) -> APIRouter:
     routes = APIRouter(prefix="/api/assistant")
-    threads, providers = assistant.threads, assistant.providers
+    threads, plugs = assistant.threads, assistant.plugs
 
     def thread(thread_id: str) -> Json:
         held = threads.load(thread_id)
@@ -88,41 +103,77 @@ def router(assistant: Assistant) -> APIRouter:
 
     @routes.get("/providers")
     async def listing() -> list[Json]:
-        return await providers.listing()
+        return await plugs.listing()
 
     @routes.put("/providers/{provider_id}")
     async def choose(provider_id: str, body: ProviderChoice) -> Json:
         key = body.api_key.get_secret_value() if body.api_key else None
         try:
-            providers.save(provider_id, body.model, body.base_url, key)
-        except ProviderError as error:
+            more = body.model_dump(include={"policies", "minutes", "dollars"}, exclude_none=True)
+            plugs.save(provider_id, body.model, body.base_url, key, **more)
+        except PlugError as error:
             raise HTTPException(422, str(error)) from error
         return assistant.status()
+
+    @routes.get("/jobs")
+    async def jobs() -> Json:
+        """Who writes, explains and checks, and who can be chosen."""
+        return plugs.sharing()
+
+    @routes.put("/jobs")
+    async def share(body: JobChoice) -> Json:
+        try:
+            plugs.give(Jobs(body.write, body.explain, tuple(body.check), body.second))
+        except PlugError as error:
+            raise HTTPException(422, str(error)) from error
+        return plugs.sharing()
 
     @routes.post("/providers/{provider_id}/test")
     async def test(provider_id: str) -> Json:
         started = time.perf_counter()
         try:
-            connection = providers.connection(provider_id)
+            connection = plugs.connection(provider_id)
             if connection is None:
-                missing = providers.missing_key()
-                raise ProviderError(missing or "Choose a model for this provider first.")
-            await test_connection(HttpModel(connection, providers.transport))
-        except (ProviderError, ModelError) as error:
-            action = getattr(error, "action", "")
-            action = "" if action == "retry" else f" {action}".rstrip()
-            return {"ok": False, "message": f"{error}{action}", "latency_ms": None}
+                missing = plugs.missing(provider_id)
+                raise PlugError(missing or "Choose a model for this provider first.")
+            await test_connection(model_for(connection, Need("test", fetch=True)))
+        except (PlugError, ModelError) as error:
+            told = error.told if isinstance(error, ModelError) else str(error)
+            return {"ok": False, "message": told, "latency_ms": None}
         took = round((time.perf_counter() - started) * 1000)
         message = "It answered."
         if not connection.tools:
             message += " This model has no tool calls, so the assistant asks it in plain text."
-        return {"ok": True, "message": message, "latency_ms": took}
+        tasks = plugs.tasks(connection.plug)
+        return {"ok": True, "message": message, "latency_ms": took, "tasks": tasks}
+
+    @routes.post("/providers/{provider_id}/tasks/{task}")
+    async def try_task(provider_id: str, task: str) -> Json:
+        """One of the five small tasks that decide which jobs an AI is offered for."""
+        connection = plugs.connection(provider_id)
+        if connection is None or task not in TASKS:
+            raise HTTPException(404, plugs.missing(provider_id) or "There is no such task.")
+        try:
+            why = await asyncio.to_thread(attempt, task, connection)
+        except ModelError as error:
+            raise HTTPException(422, error.told) from error
+        plugs.note_task(connection.plug, task, why)
+        return {"ok": not why, "why": why}
+
+    @routes.post("/providers/{provider_id}/accept")
+    async def accept(provider_id: str) -> Json:
+        """The person lets a tool work that did not stay in its folder."""
+        plug = plugs.held().get(provider_id)
+        if plug is None or not plugs.tried(plug).get(REFUSES):
+            raise HTTPException(404, "There is nothing to accept.")
+        plugs.accept(plug)
+        return plugs.sharing()
 
     @routes.delete("/providers/{provider_id}")
     async def forget(provider_id: str) -> Json:
         try:
-            providers.forget(provider_id)
-        except ProviderError as error:
+            plugs.forget(provider_id)
+        except PlugError as error:
             raise HTTPException(404, str(error)) from error
         return assistant.status()
 

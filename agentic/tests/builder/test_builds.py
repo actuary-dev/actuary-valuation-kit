@@ -1,6 +1,7 @@
 """The route of a build, its limits and its interface, with the engine's checks replaced."""
 
 import json
+import sys
 import threading
 from pathlib import Path
 from typing import Any
@@ -11,11 +12,13 @@ from fastapi.testclient import TestClient
 
 from avk_agents.builder import engine, loop
 from avk_agents.builder.api import router
-from avk_agents.builder.builds import BuildError, Builds
+from avk_agents.builder.builds import Absent, BuildError, Builds
 from avk_agents.builder.loop import Limits, kept
-from avk_agents.builder.models import ModelError
-from avk_agents.builder.shapes import Hand
+from avk_agents.builder.shapes import Call, Hand, LookUp
+from avk_agents.connect import own_servers
+from avk_agents.plugs.talk import ModelError
 
+from ..connect.test_own_servers import SERVER, write
 from .scripted import Scripted, code, second, spec
 
 SOURCE = "src/avk_ext_decreasing_term/formulas.py"
@@ -51,12 +54,20 @@ class Checks:
         self.faults = list(faults)
         self.compared: list[bool] = []
 
-    def __call__(self, folder: Path, *, compare: bool, told: Any, **_: Any) -> engine.Report:
+    def __call__(
+        self, folder: Path, *, compare: bool, told: Any = lambda _: None, **_: Any
+    ) -> engine.Report:
         self.compared.append(compare)
         fault = self.faults.pop(0) if self.faults else ""
-        item = {"name": "Figures", "status": "failed" if fault else "passed", "detail": fault}
+        usual = engine.SECOND if compare else "The product loads"
+        name, _bar, detail = fault.rpartition("|")
+        status = "failed" if fault else "passed"
+        item = {"name": name or usual, "status": status, "detail": detail}
+        if detail.startswith(("checks/", "The second calculation ")):
+            item["fault"] = "in checks/"  # the engine says so of files that cannot be used
         told(item)
-        report = engine.Report("DECREASING_TERM", "digest", compare)
+        digest = engine.read_package(folder).digest
+        report = engine.Report("DECREASING_TERM", digest, compare)
         report.checks = [item]
         report.added = ["CASHFLOWS_COVER_IN_FORCE_BE"]
         return report
@@ -68,9 +79,11 @@ def build(
     model: Scripted,
     checks: Checks | None = None,
     limits: Limits | None = None,
+    seconds: list[Scripted] | None = None,
 ) -> tuple[Builds, str]:
     monkeypatch.setattr(engine, "check_package", checks or Checks())
-    builds = Builds(tmp_path / "work", model=lambda: model, limits=limits)
+    others = None if seconds is None else lambda: [*seconds]
+    builds = Builds(tmp_path / "work", model=lambda: model, seconds=others, limits=limits)
     made = builds.start("A term policy whose cover falls each year.")
     builds.wait(60)
     return builds, made
@@ -181,17 +194,328 @@ def test_figures_left_out_go_to_the_author_of_the_second_calculation(
     assert "leaves out 4 values" in str(model.asked[3][1][-1])
 
 
-def test_nothing_is_proven_when_both_authors_stand_by_their_figures(
+def test_the_names_of_the_checks_are_those_of_the_engine() -> None:
+    from avk.conformance import checks
+    from avk.extend import child, label
+
+    source = Path(child.__file__).read_text(encoding="utf-8")
+    assert checks.FIGURES == child.FIGURES
+    assert all(name in source for name in label.OPINIONS)
+
+
+def label_of(builds: Builds, made: str) -> tuple[str, str]:
+    shown = builds.shown(made)
+    assert shown["status"] == "ready", shown["detail"]
+    assert all(line in shown["report_md"] for line in shown["label"]["lines"][:3])
+    return shown["label"]["headline"], " ".join(shown["label"]["lines"])
+
+
+def test_a_difference_goes_on_the_label_and_does_not_hold_the_product_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = Scripted(*answers(), code(stands=True, note="Year end."), second(stands=True, note="X"))
-    checks = Checks("", "A differs", "A differs")
+    checks = Checks("", "B differs", "A differs")
     builds, made = build(tmp_path, monkeypatch, model, checks)
+    headline, told = label_of(builds, made)
+    assert headline == "A second calculation differs"
+    assert "do not agree. A differs" in told and "One says: Year end." in told
+    assert engine.own_faults(builds.shown(made)["checks"]) == []
+
+
+def test_without_a_second_check_nobody_is_asked_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model, checks = Scripted(*answers()[:2]), Checks()
+    builds, made = build(tmp_path, monkeypatch, model, checks, seconds=[])
+    headline, told = label_of(builds, made)
+    assert headline == "No second calculation"
+    assert "AVK's own checks passed on" in told and "written by scripted" in told
+    assert checks.compared == [False] and not model.answers
+
+
+def test_other_ais_check_too_and_new_formulas_are_compared_with_all_of_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writer = Scripted(*answers()[:2], code({SOURCE: "# 2\n"}))
+    first, other = Scripted(second("# one\n", HAND)), Scripted(second("# two\n", HAND))
+    first.label, other.label = "First AI", "Other AI"
+    # The first agrees, the other does not; the product is corrected, and both agree with it.
+    checks = Checks("", "", "A differs", "", "")
+    builds, made = build(tmp_path, monkeypatch, writer, checks, seconds=[first, other])
+    headline, told = label_of(builds, made)
+    assert headline == "A second calculation agrees" and len(checks.compared) == 5
+    assert "First AI worked the figures out again" in told and "Other AI worked" in told
+    held = tmp_path / "work" / "builds" / made / "second"
+    assert (held / "1" / "independent.py").read_text() == "# one\n"
+    assert (held / "2" / "independent.py").read_text() == "# two\n"
+    assert "# product" not in str(first.asked) + str(other.asked)
+
+
+def test_a_second_ai_that_fails_does_not_stop_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = Scripted(ModelError("Its credit is used up."))
+    other.label = "Other AI"
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()[:2]), seconds=[other])
+    headline, told = label_of(builds, made)
+    assert headline == "The second calculation is not finished"
+    assert "Other AI did not finish" in told and "credit is used up" in told
+
+
+class Breaking(Scripted):
+    """An AI whose program fails in a way nobody expected."""
+
+    label = "Other AI"
+
+    def ask(self, *_: Any) -> Any:
+        raise KeyError("index")
+
+
+@pytest.mark.parametrize(
+    ("other", "why"),
+    [(Breaking(), "It broke off"), (Absent("Other AI", "It needs its key."), "needs its key")],
+)
+def test_a_second_ai_that_breaks_or_is_missing_does_not_stop_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, other: Any, why: str
+) -> None:
+    checks = Checks()
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()[:2]), checks, seconds=[other])
+    headline, told = label_of(builds, made)
+    assert headline == "The second calculation is not finished"
+    assert "Other AI did not finish" in told and why in told
+    assert checks.compared == [False]
+
+
+class Faulty(Checks):
+    """Checks that themselves break off at the given turns, after a report was saved."""
+
+    def __init__(self, at: dict[int, Exception], *faults: str) -> None:
+        super().__init__(*faults)
+        self.at = at
+
+    def __call__(self, folder: Path, **given: Any) -> engine.Report:
+        report = super().__call__(folder, **given)
+        if error := self.at.get(len(self.compared)):
+            raise error
+        return report
+
+
+@pytest.mark.parametrize(
+    ("breaks", "headline", "compared"),
+    [
+        ([3], "A second calculation agrees", [False, True, True, True]),
+        ([3, 4], "A second calculation differs", [False, True, True, True, False]),
+    ],
+)
+def test_a_comparison_that_breaks_off_leaves_a_checked_product(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    breaks: list[int],
+    headline: str,
+    compared: list[bool],
+) -> None:
+    """The second author corrects its figures, and looking at those breaks off. The product is
+    checked once more, with them or else without."""
+    model = Scripted(*answers(), code(stands=True, note="Year end."), second("# 2\n", HAND))
+    checks = Faulty(dict.fromkeys(breaks, OSError("the disk is full")), "", "A differs")
+    builds, made = build(tmp_path, monkeypatch, model, checks)
+    assert label_of(builds, made)[0] == headline
+    assert checks.compared == compared
+
+
+def test_the_last_look_at_a_comparison_may_break_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, other = Scripted(second("# one\n", HAND)), Scripted(second("import os\n"))
+    first.label, other.label = "First AI", "Other AI"
+    unusable = "checks/independent.py:1 imports os"
+    checks = Faulty({4: OSError("the disk is full")}, "", "", unusable)
+    writer, limits = Scripted(*answers()[:2]), Limits(repairs=0)
+    builds, made = build(tmp_path, monkeypatch, writer, checks, limits, seconds=[first, other])
+    headline, told = label_of(builds, made)
+    assert headline == "The second calculation is not finished" and "First AI worked" in told
+    assert checks.compared == [False, True, True, True, False]
+
+
+def test_stopping_during_a_correction_brings_the_good_formulas_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Scripted(*answers(), code({SOURCE: "# unfinished\n"}))
+    checks = Checks("", "A differs")
+    held: dict[str, Any] = {}
+
+    def stopping(folder: Path, *, stop: Any, **given: Any) -> engine.Report:
+        report = checks(folder, **given)
+        if len(checks.compared) == 3:
+            held["source"] = (folder / SOURCE).read_text()
+            stop.set()
+        return report
+
+    builds, made = build(tmp_path, monkeypatch, model, stopping)  # type: ignore[arg-type]
+    assert held["source"] == "# unfinished\n"
+    assert builds.shown(made)["status"] == "stopped"
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    assert (package / SOURCE).read_text() == "# product\n"
+
+
+def test_a_change_that_is_stopped_leaves_the_product_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also one that fails: the product may be in use."""
+    broken = [code({SOURCE: "# broken\n", SOURCE[:-11] + "extra.py": "#\n"})] * 2
+    model = Scripted(*answers(), spec(), *broken)
+    checks = Checks("", "", *["The product loads|It does not compile"] * 2)
+
+    def saved(folder: Path, **given: Any) -> engine.Report:
+        report = checks(folder, **given)
+        (folder / ".build").mkdir(exist_ok=True)
+        (folder / ".build" / "report.json").write_text(json.dumps(report.as_dict()))
+        return report
+
+    monkeypatch.setattr(engine, "check_package", saved)
+    builds = Builds(tmp_path / "work", model=lambda: model, limits=Limits(repairs=1))
+    made = builds.start("A term policy whose cover falls each year.")
+    builds.wait(60)
+    builds.enable(made)
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    held = {p: p.read_bytes() for p in package.rglob("*") if p.is_file()}
+    builds.revise(made, "Let it fall faster.")
+    builds.wait(60)
     shown = builds.shown(made)
-    assert shown["status"] == "stopped"
-    assert "nothing is proven" in shown["detail"] and "Year end." in shown["detail"]
-    with pytest.raises(BuildError, match="Only a finished build"):
-        builds.enable(made)
+    assert (shown["status"], shown["enabled"]) == ("stopped", True) and len(checks.compared) == 4
+    assert {p: p.read_bytes() for p in package.rglob("*") if p.is_file()} == held
+
+    model.answers = [*answers()]
+    builds.revise(made, "Let it fall faster.")
+    builds.wait(60)
+    shown = builds.shown(made)  # a change that is ready waits for the person's yes again
+    assert (shown["status"], shown["enabled"]) == ("ready", False)
+
+
+def test_a_copy_that_cannot_be_kept_does_not_stop_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*_: Any) -> None:
+        raise OSError("the disk is full")
+
+    checks = Checks()
+
+    def last(*args: Any, **given: Any) -> engine.Report:
+        report = checks(*args, **given)
+        if given["compare"]:
+            monkeypatch.setattr(loop, "_write", full)
+        return report
+
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()), last)  # type: ignore[arg-type]
+    assert label_of(builds, made)[0] == "A second calculation agrees"
+
+
+def test_a_policy_column_that_no_formula_reads_goes_back_to_its_author(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checks = Checks()
+
+    def idle(*args: Any, **given: Any) -> engine.Report:
+        report = checks(*args, **given)
+        if len(checks.compared) == 1:
+            item = {"name": engine.COLUMNS, "status": "not checked", "detail": "No formula reads X"}
+            report.checks.append(item)
+        return report
+
+    model = Scripted(*answers()[:2], code({SOURCE: "# 2\n"}))
+    builds, made = build(tmp_path, monkeypatch, model, idle, seconds=[])  # type: ignore[arg-type]
+    assert builds.shown(made)["status"] == "ready" and "No formula reads X" in str(model.asked[2])
+
+
+def test_two_unusable_second_calculations_end_and_leave_the_product_usable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    others = [Scripted(second("import os\n")), Scripted(second("import os\n"))]
+    refused = "checks/independent.py:1 imports os"
+    checks = Checks("", refused, refused)
+    builds, made = build(
+        tmp_path, monkeypatch, Scripted(*answers()[:2]), checks, Limits(repairs=0), seconds=others
+    )
+    headline, told = label_of(builds, made)
+    assert headline == "The second calculation is not finished" and "imports os" in told
+    assert checks.compared == [False, True, True, False]  # the last one without their files
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    assert not (package / "checks" / "independent.py").exists()
+
+
+def test_nobody_agrees_with_the_figures_of_another_author(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wrong = HAND.model_copy(deep=True)
+    wrong.steps[0].formula = "cover * unknown"
+    first = Scripted(second("# one\n", HAND))
+    other = Scripted(second("", wrong), second(stands=True), second("# two\n", HAND))
+    checks = Checks()
+    builds, made = build(
+        tmp_path, monkeypatch, Scripted(*answers()[:2]), checks, seconds=[first, other]
+    )
+    assert label_of(builds, made)[0] == "A second calculation agrees"
+    assert "no figures of yours" in str(other.asked[2][1][-1]) and not other.answers
+
+
+def test_figures_of_an_earlier_attempt_are_not_used_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Scripted(*answers(), *answers()[:2])
+    chosen = [model]
+    monkeypatch.setattr(engine, "check_package", Checks())
+    builds = Builds(tmp_path / "work", model=lambda: model, seconds=lambda: [*chosen])
+    made = builds.start("A term policy whose cover falls each year.")
+    builds.wait(60)
+    held = tmp_path / "work" / "extensions" / "decreasing-term" / "checks" / "independent.py"
+    assert held.exists()
+    chosen.clear()  # from now on nobody works the figures out again
+    builds.revise(made, "The same, please.")
+    builds.wait(60)
+    assert label_of(builds, made)[0] == "No second calculation" and not held.exists()
+
+
+def test_the_label_says_what_avk_could_not_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checks = Checks()
+
+    def unknown(*args: Any, **given: Any) -> engine.Report:
+        report = checks(*args, **given)
+        item = {"name": "Amounts and rates are not mixed", "status": "not checked"}
+        report.checks.append(item | {"detail": "TERM reads fields whose units are not known."})
+        return report
+
+    monkeypatch.setattr(engine, "check_package", unknown)
+    model = Scripted(*answers())
+    builds = Builds(tmp_path / "work", model=lambda: model)
+    made = builds.start("A term policy whose cover falls each year.")
+    builds.wait(60)
+    told = label_of(builds, made)[1]
+    assert "AVK could not check this. Amounts and rates are not mixed: TERM reads" in told
+
+
+def test_a_correction_that_breaks_the_product_is_undone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Scripted(*answers(), code({SOURCE: "# broken\n", SOURCE[:-11] + "extra.py": "#\n"}))
+    checks = Checks("", "A differs", "The product loads|It does not compile", "A differs")
+    builds, made = build(tmp_path, monkeypatch, model, checks, Limits(repairs=1))
+    assert label_of(builds, made)[0] == "A second calculation differs"
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    assert (package / SOURCE).read_text() == "# product\n"
+    assert not (package / SOURCE).with_name("extra.py").exists()
+
+
+def test_the_label_tells_when_the_formulas_were_changed_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    assert label_of(builds, made)[0] == "A second calculation agrees"
+    (package / SOURCE).write_text("# by hand\n")
+    headline, told = label_of(builds, made)
+    assert headline == "Changed since it was checked" and "Check the product again." in told
 
 
 @pytest.mark.parametrize(
@@ -237,7 +561,7 @@ def test_the_model_writes_only_its_own_files(
 def test_a_failed_answer_is_asked_again_once_and_its_cost_counts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    broken = ModelError("Cut off", cost=1.0, again=True)
+    broken = ModelError("Cut off", "retry", cost=1.0)
     builds, made = build(tmp_path, monkeypatch, Scripted(broken, *answers()))
     assert builds.shown(made)["status"] == "ready"
     assert builds.shown(made)["cost_usd"] == 2.5
@@ -248,11 +572,11 @@ def test_an_impossible_product_says_why(tmp_path: Path, monkeypatch: pytest.Monk
     assert builds.shown(made)["detail"] == "This cannot be built yet: It needs unit funds."
 
 
-def test_an_unproven_package_cannot_be_enabled(
+def test_a_package_changed_after_its_checks_cannot_be_enabled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
-    with pytest.raises(BuildError, match="has not been tested as it is now"):
+    with pytest.raises(BuildError, match="as it is now. Ask for a change"):
         builds.enable(made)
     assert not builds.shown(made)["enabled"]
 
@@ -307,6 +631,126 @@ def test_a_build_survives_a_restart(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert Builds(tmp_path / "work").shown(made)["status"] == "stopped"
 
 
+def test_the_author_of_the_specification_reads_from_the_persons_own_servers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "work" / "assistant"
+    home.mkdir(parents=True)
+    script = tmp_path / "invented.py"
+    script.write_text(SERVER, encoding="utf-8")
+    entry = {"command": sys.executable, "args": [str(script)], "env": {"KEY": "none"}}
+    write(home, {"wording": entry, "gone": {"command": "no-such-program-here"}})
+    own_servers.switch(home, "wording", True, ["delete"], builds=True)
+    own_servers.switch(home, "gone", True, builds=True)
+    asked = [
+        Call(tool="wording__rows", arguments='{"count": 3}'),
+        Call(tool="wording__delete", arguments='{"name": "x"}'),
+    ]
+    model = Scripted(LookUp(calls=asked), LookUp(calls=[]), *answers())
+    builds, made = build(tmp_path, monkeypatch, model)
+    assert builds.shown(made)["status"] == "ready"
+    first, second_round, wanted = model.asked[:3]
+    assert "wording__rows" in str(first) and "wording__delete" not in str(first)
+    assert '"rows":[0,1,2]' in str(second_round) and "deleted" not in str(second_round)
+    assert '"rows":[0,1,2]' in str(wanted), "the specification gets what was found"
+    assert not any("<found" in str(talk) for _, talk in model.asked[3:]), "and nobody else"
+    report = builds.shown(made)["report_md"]
+    assert "Looked up: wording__rows" in report and "Not read: gone" in report
+
+
+def test_two_programs_share_a_folder_and_one_builds_at_a_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    going, release = threading.Event(), threading.Event()
+
+    class Slow(Checks):
+        def __call__(self, *given: Any, **named: Any) -> engine.Report:
+            going.set()
+            release.wait(30)
+            return super().__call__(*given, **named)
+
+    monkeypatch.setattr(engine, "check_package", Slow())
+    monkeypatch.setattr("avk_agents.builder.builds.PATIENCE", 0.1)
+    page = Builds(tmp_path / "work", model=lambda: Scripted(*answers()))
+    tool = Builds(tmp_path / "work", model=lambda: Scripted(*answers()))
+    made = tool.start("A plan")
+    assert going.wait(30)
+    assert page.shown(made)["status"] == "running" and not page.ended(made)
+    assert Builds(tmp_path / "work").shown(made)["status"] == "running"
+    with pytest.raises(BuildError, match="Another build is running"):
+        page.start("Another plan")
+    with pytest.raises(BuildError, match="stop it there"):
+        page.discard(made)
+    release.set()
+    tool.wait(30)
+    assert page.shown(made) == tool.shown(made) and page.shown(made)["status"] == "ready"
+    held = page._hold(tmp_path / "work" / "builds" / made)
+    assert held, "nobody builds it now"
+    for change in (tool.discard, tool.enable):
+        with pytest.raises(BuildError, match="stop it there"):
+            change(made)
+    held.close()
+    assert page.events(made) == tool.events(made)
+    page.start("Another plan")
+    page.wait(30)
+    assert len(tool.listed()) == 2
+
+
+def test_a_build_that_ends_while_another_program_looks_stays_ready(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    path = tmp_path / "work" / "builds" / made / "state.json"
+    ready = path.read_text(encoding="utf-8")
+    path.write_text(json.dumps(json.loads(ready) | {"status": "running"}), encoding="utf-8")
+    hold = Builds._hold
+
+    def ends_first(self: Builds, folder: Path) -> Any:
+        path.write_text(ready, encoding="utf-8")
+        return hold(self, folder)
+
+    monkeypatch.setattr(Builds, "_hold", ends_first)
+    assert Builds(tmp_path / "work").shown(made)["status"] == "ready"
+    assert json.loads(path.read_text(encoding="utf-8")) == json.loads(ready)
+
+
+def test_a_change_does_not_bring_back_a_build_that_another_program_discarded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    tool = Builds(tmp_path / "work", model=lambda: Scripted(), seconds=lambda: ())
+    hold = Builds._hold
+
+    def discarded_first(self: Builds, folder: Path) -> Any:
+        monkeypatch.setattr(Builds, "_hold", hold)
+        page.discard(made)
+        return hold(self, folder)
+
+    monkeypatch.setattr(Builds, "_hold", discarded_first)
+    with pytest.raises(BuildError, match="Another program has just changed this build"):
+        tool.revise(made, "Make the cover fall faster.")
+    assert tool.state(made).stage == "discarded"
+
+
+def test_a_build_that_cannot_start_gives_its_rights_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+
+    def full(*_: Any) -> None:
+        raise OSError("The disk is full.")
+
+    with monkeypatch.context() as disk:
+        disk.setattr(Builds, "_save", full)
+        with pytest.raises(OSError, match="disk is full"):
+            builds.revise(made, "Make the cover fall faster.")
+    assert builds.state(made).status == "ready"
+    for folder in (tmp_path / "work" / "builds", tmp_path / "work" / "builds" / made):
+        held = builds._hold(folder)
+        assert held, "nobody has it"
+        held.close()
+
+
 def test_a_build_whose_last_event_is_cut_off_can_go_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -326,7 +770,7 @@ def test_a_build_whose_last_event_is_cut_off_can_go_on(
 def test_an_error_inside_the_builder_ends_the_build(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(loop, "work_out", lambda *_: 1 / 0)
+    monkeypatch.setattr(loop, "report_text", lambda *_: 1 / 0)
     builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
     assert "ZeroDivisionError" in builds.shown(made)["detail"]
 

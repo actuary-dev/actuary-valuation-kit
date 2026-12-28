@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,8 +22,10 @@ WITHOUT_SAVED_TABLES = {"US_TERM", "US_WHOLE_LIFE"}
 MANIFEST = SAVED.parent / "MANIFEST.json"
 
 
-# No test reads or writes the person's own list of products.
-os.environ["AVK_EXTENSIONS_FILE"] = str(Path(__file__).with_name("no-extensions.json"))
+# No test reads or writes the person's own list of products. The file does not exist. A test that
+# makes it writes to a folder that goes away with the session, never to the repository.
+_LISTS = tempfile.TemporaryDirectory(prefix="avk-tests-", ignore_cleanup_errors=True)
+os.environ["AVK_EXTENSIONS_FILE"] = str(Path(_LISTS.name) / "none.json")
 
 
 @pytest.fixture(autouse=True)

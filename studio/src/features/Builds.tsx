@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Ban, Blocks, Check, CheckCircle2, CircleDashed, FileCode2, Loader2, MessageCircleQuestion, PackageCheck, Trash2, XCircle } from "lucide-react";
+import { ArrowLeft, Ban, Blocks, Check, CheckCircle2, CircleDashed, FileCode2, Loader2, MessageCircleQuestion, PackageCheck, Tag, Trash2, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { act, eventsOf, progressOf, STAGES, startBuild, useBuild, useBuildDiff, useBuilds, type Build, type BuildSummary, type Progress } from "@/api/builds";
 import { useAssistantStatus } from "@/api/assistant";
@@ -27,7 +27,7 @@ export function BuildsScreen() {
   if (open) return <BuildView key={open} id={open} known={list.find((b) => b.build_id === open)} back={() => setOpen(null)} />;
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="New products" subtitle="Describe a product, a feature or a reserving basis. It is written, compiled and checked twice against independent calculations. You use it only if you are satisfied." />
+      <PageHeader title="New products" subtitle="Describe a product, a feature or a reserving basis. It is written and checked, and its label says by whom. You use it only if you are satisfied." />
       {status === undefined ? <Spinner label="Asking whether products can be built here" /> : !here ? (
         <Card>
           <Empty icon={<Blocks size={30} />} title="Building needs the assistant and a capable model" action={<Button variant="primary" onClick={() => navigate("ai")}>Open AI settings</Button>}>
@@ -49,6 +49,7 @@ export function BuildsScreen() {
                     <span className="line-clamp-2 font-semibold">{name(b)}</span>
                     {b.title && b.brief && <span className="type-small line-clamp-2 text-text-2">{b.brief}</span>}
                     <span className="mt-auto flex items-center gap-2 pt-1"><State progress={progressOf(b)} />{b.updated_at && <span className="type-caption truncate font-normal text-text-2">{fmtTime(b.updated_at)}</span>}</span>
+                    {b.label && <span className={cn("type-caption font-normal", b.label.tone === "warn" ? "text-warn" : "text-text-2")}>{b.label.headline}</span>}
                   </button>
                 </li>
               ))}
@@ -149,10 +150,11 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
           <>
             {progress.is !== "discarded" && <Button variant="ghost" icon={<Trash2 size={14} />} disabled={does.isPending} onClick={() => void askDiscard()}>Discard</Button>}
             {!working && progress.is !== "waiting" && progress.is !== "discarded" && <Button disabled={does.isPending} onClick={() => setChanging(!changing)} aria-expanded={changing}>Ask for a change</Button>}
-            {progress.is === "ready" && <Button variant="primary" icon={<PackageCheck size={15} />} disabled={failed.length > 0} title={failed.length ? "A check does not pass" : "Adds it to the products you can run"} busy={does.isPending && does.variables.what === "enable"} onClick={() => does.mutate({ what: "enable" })}>Use this product</Button>}
+            {progress.is === "ready" && <Button variant="primary" icon={<PackageCheck size={15} />} title="Adds it to the products you can run" busy={does.isPending && does.variables.what === "enable"} onClick={() => does.mutate({ what: "enable" })}>Use this product</Button>}
           </>
         }
       />
+      {b.label && <Label label={b.label} />}
       {does.error && <Notice tone="error"><div role="alert">{does.error.message}</div></Notice>}
       {progress.is === "discarded" && <Notice>This product was discarded. {b.files.length ? <>Its files are in the folder <span className="identifier">{put(id)}</span>, beside your books and runs.</> : "Nothing was written for it."}</Notice>}
       {progress.is === "stopped" && b.detail && <Notice>{b.detail}</Notice>}
@@ -178,6 +180,19 @@ function BuildView({ id, known, back }: { id: string; known?: BuildSummary; back
         </div>
       </div>}
     </div>
+  );
+}
+
+/** What was checked, by whom and when. It stays with the product, whatever it says. */
+function Label({ label }: { label: NonNullable<BuildSummary["label"]> }) {
+  return (
+    <section aria-label="Label of this product" className={cn("flex gap-3 rounded-xl border px-4 py-3", label.tone === "ok" ? "border-pos/30 bg-pos-soft" : label.tone === "warn" ? "border-warn/30 bg-warn-soft" : "border-border bg-surface")}>
+      <Tag size={18} className={cn("mt-0.5 shrink-0", label.tone === "ok" ? "text-pos" : label.tone === "warn" ? "text-warn" : "text-text-2")} aria-hidden="true" />
+      <div className="min-w-0 max-w-[80ch]">
+        <h2 className="font-semibold">{label.headline}</h2>
+        {label.lines.map((line) => <p key={line} className="type-small break-words text-text-2">{line}</p>)}
+      </div>
+    </section>
   );
 }
 

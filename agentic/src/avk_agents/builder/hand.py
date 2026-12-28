@@ -46,6 +46,14 @@ def _value(node: ast.AST, names: Mapping[str, float]) -> float:
     raise HandError("only + - * / ** min and max may be used")
 
 
+def arithmetic(formula: str, names: Mapping[str, float]) -> float:
+    """The value of one formula, or `HandError` with what is wrong with it."""
+    try:
+        return _value(ast.parse(formula, mode="eval"), names)
+    except (SyntaxError, ArithmeticError, TypeError, ValueError) as error:
+        raise HandError(str(error)) from error
+
+
 def _matches(held: str | None, wanted: str) -> bool:
     if held == wanted:
         return True
@@ -83,8 +91,8 @@ def work_out(hand: Hand, tables: Mapping[str, Rows], title: str) -> tuple[str, s
     lines += ["", "## Steps", ""]
     for number, step in enumerate(hand.steps, 1):
         try:
-            value = _value(ast.parse(step.formula, mode="eval"), names)
-        except (HandError, SyntaxError, ArithmeticError, TypeError, ValueError) as error:
+            value = arithmetic(step.formula, names)
+        except HandError as error:
             raise HandError(f"Step {step.name}: {error}") from error
         _add(names, step.name, value)
         lines += [

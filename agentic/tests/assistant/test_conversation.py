@@ -11,13 +11,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from avk_agents.assistant.llm import Call, ModelError, Record, Reply, Tool
 from avk_agents.assistant.loop import Assistant
 from avk_agents.assistant.prose import LEFT_OUT
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.routes import router
 from avk_agents.assistant.specs import SPECS, TOOLS
 from avk_agents.assistant.tools import Toolbox
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
+from avk_agents.plugs.talk import Call, ModelError, Record, Reply, Tool
 
 from .conftest import BASE, WORSE, FakeStudio, Json, Talk, of, said
 
@@ -264,13 +265,11 @@ class Scripted:
 def live(
     studio: FakeStudio, folder: Path, turns: list[Any], tools: Toolbox | None = None
 ) -> tuple[Talk, Scripted]:
-    providers = Providers(folder, keys=FileKeys(folder / "k.json"), environment={})
-    providers.save("groq", "m", None, SECRET)
+    plugs = Plugs(folder, keys=FileKeys(folder / "k.json"), environment={})
+    plugs.save("groq", "m", None, SECRET)
     model = Scripted(turns)
     app = FastAPI()
-    held = Assistant(
-        studio, folder, providers=providers, model=lambda connection: model, tools=tools
-    )
+    held = Assistant(studio, folder, plugs=plugs, model=lambda connection: model, tools=tools)
     app.include_router(router(held))
     return Talk(TestClient(app)), model
 
@@ -303,6 +302,25 @@ def test_a_model_uses_tools_and_its_invented_figure_is_removed(
     assert "3.2%" not in words and LEFT_OUT in words
     assert "screen: results" in model.sent[0] and "-160000.0" in model.sent[1]
     assert all(SECRET not in sent for sent in model.sent)
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+def test_the_chat_says_when_single_policies_stay_here(
+    studio: FakeStudio, tmp_path: Path, allowed: bool
+) -> None:
+    turns: list[Any] = [
+        ("", [("largest_policies", {})]),
+        ("", [("list_runs", {})]),
+        "I have not seen them.",
+    ]
+    talk, _ = live(studio, tmp_path, turns)
+    place = "/api/assistant/providers/groq"
+    assert talk.http.put(place, json={"model": "m", "policies": allowed}).status_code == 200
+    events = talk.say("Which policies changed most?")
+    kept = [] if allowed else [{"id": "groq", "name": "Groq", "model": "m"}]
+    assert of(events, "kept") == kept and of(events, "card")[0]["kind"] == "table"
+    names = [name for name, _ in events if name in ("card", "kept")]
+    assert names[:2] == (["card", "card"][: len(names)] if allowed else ["card", "kept"])
 
 
 def test_a_model_can_only_propose(studio: FakeStudio, tmp_path: Path) -> None:

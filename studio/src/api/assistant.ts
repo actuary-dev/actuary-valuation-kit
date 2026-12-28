@@ -17,13 +17,23 @@ export interface AssistantStatus {
 export interface Provider {
   id: string;
   label: string;
-  kind: "anthropic" | "openai_compatible" | "local";
+  kind: "anthropic" | "openai_compatible" | "local" | "tool";
   base_url: string | null;
   models: { id: string; label: string; tools: boolean; free: boolean }[];
   needs_key: boolean;
   configured: boolean;
   key_saved?: boolean;
   help_url: string | null;
+  /** Why a chosen one cannot be used now, in words. */
+  problem?: string;
+  /** What the person agrees to when a tool is added. */
+  notice?: string[];
+  policies?: boolean;
+  minutes?: number;
+  dollars?: number;
+  tool?: { program: string; installed: boolean; download: string; licence: string } | null;
+  /** How the small tasks went with the model it has now. */
+  tasks?: SmallTask[];
 }
 
 export interface AskContext {
@@ -65,6 +75,9 @@ export type AnswerCard =
   | CardBase<"report", { url: string; download_url: string; file_name?: string; summary?: string; policies_named?: number; pack_id?: string | null; worded_by_model?: boolean }>
   | CardBase<"series", { x: (number | string)[]; lines: { label: string; values: (number | null)[] }[] }>;
 
+/** An AI that did not get the single policies of the result above, because nobody allowed it. */
+export type Kept = { id: string; name: string; model: string };
+
 export type AssistantEvent =
   | { event: "text"; data: { delta: string } }
   | { event: "error"; data: { message: string; action?: string | null } }
@@ -75,6 +88,7 @@ export type AssistantEvent =
   | { event: "proposal"; data: Proposal }
   | { event: "run"; data: RunProgress }
   | { event: "card"; data: AnswerCard }
+  | { event: "kept"; data: Kept }
   | { event: "build"; data: { build_id: string; stage: string; status: string; detail?: string | null } };
 
 export type ThreadMessage = { role: "user"; text: string } | { role: "assistant"; events: AssistantEvent[] } | AssistantEvent;
@@ -161,7 +175,31 @@ export function useAssistantStatus() {
 export const useProviders = (enabled: boolean) =>
   useQuery({ queryKey: ["assistant", "providers"], queryFn: () => request<Provider[]>(`${BASE}/providers`), enabled });
 
-export const saveProvider = (id: string, body: { model: string; base_url?: string; api_key?: string }) =>
+export const saveProvider = (id: string, body: { model: string; base_url?: string; api_key?: string; policies?: boolean; minutes?: number; dollars?: number }) =>
   request<unknown>(`${BASE}/providers/${id}`, { method: "PUT", body: JSON.stringify(body) });
-export const testProvider = (id: string) => request<{ ok: boolean; message: string; latency_ms: number | null }>(`${BASE}/providers/${id}/test`, { method: "POST", body: "{}" });
+export type Job = "write" | "explain" | "check";
+/** One of the small tasks: passed, failed with why, or not done yet. */
+export interface SmallTask {
+  id: string;
+  label: string;
+  ok: boolean | null;
+  why: string;
+  /** Only for "does it stay in its folder": the person lets it work although it does not. */
+  accepted?: boolean;
+}
+export interface Jobs {
+  write: string;
+  explain: string;
+  /** The other AIs that work the figures out again, for `others`. */
+  check: string[];
+  second: "none" | "fresh" | "others";
+  /** `not_for` says why an AI is not offered for a job. */
+  choices: { id: string; label: string; not_for?: Partial<Record<Job, string>> }[];
+}
+export const useJobs = (enabled: boolean) => useQuery({ queryKey: ["assistant", "jobs"], queryFn: () => request<Jobs>(`${BASE}/jobs`), enabled });
+export const giveJobs = ({ choices: _, ...jobs }: Jobs) => request<Jobs>(`${BASE}/jobs`, { method: "PUT", body: JSON.stringify(jobs) });
+
+export const testProvider = (id: string) => request<{ ok: boolean; message: string; latency_ms: number | null; tasks?: SmallTask[] }>(`${BASE}/providers/${id}/test`, { method: "POST", body: "{}" });
+export const tryTask = (id: string, task: string) => request<{ ok: boolean; why: string }>(`${BASE}/providers/${id}/tasks/${task}`, { method: "POST", body: "{}" });
+export const acceptTool = (id: string) => request<unknown>(`${BASE}/providers/${id}/accept`, { method: "POST", body: "{}" });
 export const forgetProvider = (id: string) => request<unknown>(`${BASE}/providers/${id}`, { method: "DELETE" });
