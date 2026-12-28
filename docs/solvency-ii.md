@@ -48,6 +48,8 @@ run name everything else that is left out. The run writes:
 | `solvency_ii_curve.csv` | The rates used: basic, adjusted, forward and discount factor for each year |
 | `solvency_ii_capital.csv` | With a `Capital` block: each risk, the Solvency Capital Requirement and the Minimum Capital Requirement |
 | `solvency_ii_risk_margin.csv` | The capital of each future year and its cost, which add up to the risk margin |
+| `solvency_ii_balance_sheet.csv` | With a `Balance_Sheet` block: assets, liabilities, basic and eligible own funds, and the coverage ratios |
+| `solvency_ii_own_funds_movement.csv` | With an `Opening_Run`: the movement in basic own funds between the two dates |
 | `solvency_ii_policies.csv` | Each policy's part of the best estimate, when `Output_seriatim_cf_flag` is 1 |
 
 `Curve.Path` can also name a CSV with the columns `maturity`, `rate` and, for an adjusted curve,
@@ -573,6 +575,105 @@ Property, currency and concentration risk; strategic and long-term holdings of s
 securitisations and derivatives; collateral of a reinsurer; type 2 exposures such as agents' debts;
 ring-fenced funds; simplifications of DR 88 to 112; and the fall in unit-linked bond funds when rates or
 spreads rise.
+
+## 5. Balance sheet and own funds
+
+**Rule.** Assets are worth what they would be exchanged for between willing parties, and liabilities what
+they would be transferred for (Dir 75). Basic own funds are what is left, plus subordinated debt (Dir 88):
+
+```text
+excess           = total assets - total liabilities
+basic own funds  = excess + subordinated debt - own shares - foreseeable dividends      (DR 70)
+```
+
+| Assets | Liabilities |
+|---|---|
+| The assets of section 4, at market value | Gross best estimate `G(0)`: participating, unit-linked and other business |
+| Assets held for unit-linked policies, at the value of the units | Risk margin |
+| Recoverables from the reinsurer, after the default adjustment | Net deferred tax liability |
+| Net deferred tax asset | Subordinated debt |
+| Other assets | Other liabilities |
+
+AVK calculates the best estimate, the units, the recoverables and the risk margin. The rest comes from the
+run file. The asset file leaves out what is held for unit-linked policies, because AVK adds that itself.
+The deferred tax liability is the one that limits the relief in section 4. A company has a net deferred
+tax liability or a net deferred tax asset, not both.
+
+### Which own funds count
+
+```text
+U  = excess - own shares - foreseeable dividends - net deferred tax asset
+R  = subordinated debt of Tier 1        T2 = subordinated debt of Tier 2
+T3 = subordinated debt of Tier 3 + net deferred tax asset                    (DR 69, 72, 76)
+
+Tier 1            = U + min( R, 0.25 x max( U, 0 ) )                          (DR 82(3))
+Tier 2 for SCR    = min( T2, 0.5 x SCR )                                      (DR 82(1))
+Tier 3 for SCR    = min( T3, 0.15 x SCR, 0.5 x SCR - Tier 2 for SCR )
+Tier 2 for MCR    = min( T2, 0.2 x MCR )                                      (DR 82(2))
+
+SCR ratio = ( Tier 1 + Tier 2 for SCR + Tier 3 for SCR ) / SCR
+MCR ratio = ( Tier 1 + Tier 2 for MCR ) / MCR
+```
+
+`0.25 x U` keeps `R` within 20% of all Tier 1. The rules do not say whether the part of `R` above that
+limit may count as Tier 2. AVK does not count it. A ratio is left out when its requirement is zero.
+
+### The movement between two dates
+
+Give the run file of an earlier date as `Opening_Run`. AVK then values both dates and explains how the own
+funds moved. `s` is the number of months between the two dates. Units are left out of every step, because
+the assets behind them move by the same amount: `N` below is the net best estimate without units and
+before the default adjustment. The steps are:
+
+```text
+expected interest     = - N0(0) x ( a - 1 )
+expected cashflows    = - ( N0(s) - N0(0) x a )
+change of the curve   = - ( N0'(s) - N0(s) )
+new policies          = - N1(0) of the policies that the earlier run did not have
+experience and basis  = - ( N1(0) of the policies it did have - N0'(s) )
+```
+
+- `N0(0)` is the value at the earlier date, on that date's policies, basis and curve.
+- `N0(s)` is what the same projection expected the value to be at the later date, and
+  `a = (1 + i(1)) x ... x (1 + i(s))` is the interest in between.
+- `N0'(s)` is that projection once more, with the monthly rates of the later date's curve from month
+  `s + 1` on. Interest credited and the growth of funds follow it.
+- `N1(0)` is the value at the later date. Within a product, a policy is the same one if its policy number is.
+
+"Experience and basis" is therefore what remains: deaths, surrenders and bonuses that differed from the
+expected ones, policies no longer in the file, and every changed assumption. A plus sign is a gain.
+
+The other steps are differences of the two balance sheets: the default adjustment, the risk margin, the
+assets of the company, and everything else (tax, other assets and liabilities, debt, own shares and
+dividends). Expected cashflows leave the best estimate and arrive in the assets, so read those two lines
+together. The steps add up to the change in basic own funds.
+
+The two dates must be a whole number of months apart: the same day of the month, or both the last day.
+The opening projection must extend past the later date, and the later curve must cover the remaining
+months of the opening projection.
+
+### What section 5 leaves out
+
+Ancillary own funds, surplus funds, preference shares and share capital shown separately, holdings in
+banks, ring-fenced funds, and the expected profit in future premiums (DR 260(2)), which stays inside the
+excess.
+
+### Run it with a balance sheet
+
+```yaml
+Solvency_II:
+  Capital:
+    Assets: assets.csv
+  Balance_Sheet:                       # an empty block will do: every amount is 0 if left out
+    Other_Assets: 250000
+    Other_Liabilities: 90000
+    Subordinated_Tier_2: 400000
+    Opening_Run: last_year.yaml        # optional: the Solvency II run file of the earlier date
+```
+
+`Balance_Sheet` needs `Capital`. The run writes `solvency_ii_balance_sheet`, and with an `Opening_Run` also
+`solvency_ii_own_funds_movement`: the steps of the best estimate for each product, and every step for all
+products together. The earlier run file needs its own `Capital` and `Balance_Sheet`, in the same currency.
 
 ## Sources
 

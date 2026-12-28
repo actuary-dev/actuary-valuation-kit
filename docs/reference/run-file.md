@@ -37,6 +37,75 @@ Full JSON Schema (including nested definitions):
 ```json
 {
   "$defs": {
+    "BalanceSettings": {
+      "additionalProperties": false,
+      "description": "What the balance sheet needs that no policy tells. An empty block will do.",
+      "properties": {
+        "Foreseeable_Dividends": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Foreseeable Dividends",
+          "type": "number"
+        },
+        "Net_Deferred_Tax_Asset": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Net Deferred Tax Asset",
+          "type": "number"
+        },
+        "Opening_Run": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Opening Run"
+        },
+        "Other_Assets": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Other Assets",
+          "type": "number"
+        },
+        "Other_Liabilities": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Other Liabilities",
+          "type": "number"
+        },
+        "Own_Shares": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Own Shares",
+          "type": "number"
+        },
+        "Subordinated_Tier_1": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Subordinated Tier 1",
+          "type": "number"
+        },
+        "Subordinated_Tier_2": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Subordinated Tier 2",
+          "type": "number"
+        },
+        "Subordinated_Tier_3": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Subordinated Tier 3",
+          "type": "number"
+        }
+      },
+      "title": "BalanceSettings",
+      "type": "object"
+    },
     "CapitalSettings": {
       "additionalProperties": false,
       "description": "What the standard formula needs to know beyond the policies. An empty block will do.",
@@ -529,6 +598,17 @@ Full JSON Schema (including nested definitions):
     "SolvencySettings": {
       "additionalProperties": false,
       "properties": {
+        "Balance_Sheet": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BalanceSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "Capital": {
           "anyOf": [
             {

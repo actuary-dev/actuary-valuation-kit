@@ -179,8 +179,13 @@ class CurveSpots:
 def on_curve(report: CheckReport, spots: Array) -> tuple[CheckReport, Array]:
     """One product's checked inputs with every investment return on the curve, and the
     monthly rates that discount its cashflows."""
-    assert report.scenarios is not None
     rates = monthly_forwards(spots, report.config.projection_term * 12)
+    return on_rates(report, rates), rates
+
+
+def on_rates(report: CheckReport, rates: Array) -> CheckReport:
+    """One product's checked inputs with every investment return at the monthly `rates`."""
+    assert report.scenarios is not None
     scenarios = replace(
         report.scenarios,
         variables={
@@ -195,7 +200,7 @@ def on_curve(report: CheckReport, spots: Array) -> tuple[CheckReport, Array]:
         else context
         for basis, context in report.contexts.items()
     }
-    return replace(report, scenarios=scenarios, contexts=contexts, dumps={}), rates
+    return replace(report, scenarios=scenarios, contexts=contexts, dumps={})
 
 
 @dataclass(frozen=True)

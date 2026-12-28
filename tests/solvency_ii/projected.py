@@ -15,7 +15,7 @@ from avk.runs.cases import Case, Shock, case_parameters
 from avk.runs.check import run_factory
 from avk.runs.config import load_run_config
 from avk.runs.solvency_ii import SolvencyII, _kernel
-from avk.runs.solvency_ii_cashflows import CASHFLOWS, on_curve
+from avk.runs.solvency_ii_cashflows import CASHFLOWS, on_curve, on_rates
 from avk.runs.solvency_ii_formulas import ADDED
 from avk.runs.stress_capital import _grids, _lower_batch
 from avk.runs.valuation import kernel_label
@@ -71,6 +71,20 @@ class Projection:
             ADDED: np.zeros(self.months),
         }
         self.base = self.grid(None)
+
+    def on_monthly_rates(self, rates: list[float]) -> dict[str, Array]:
+        self.rates = rates
+        self.child = on_rates(self.report, np.array(rates))
+        return self.grid(None)
+
+    def net_without_units(self, grid: dict[str, Array], month: int = 0) -> dict[str, float]:
+        units = grid.get("unit_reserve", np.zeros((self.policies, self.months)))
+        return {
+            number: net - float(unit)
+            for number, (_, net), unit in zip(
+                self.points["Policy_Number"], self.values(grid, month), units[:, month], strict=True
+            )
+        }
 
     def mortality_factor(self, policy: int) -> float | Array:
         if self.product in ("TERM", "UNIT_LINKED"):

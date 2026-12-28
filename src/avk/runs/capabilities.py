@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
-from avk.outputs.names import column_name, output_name
+from avk.outputs.names import SOLVENCY_BALANCE, SOLVENCY_MOVEMENT, column_name, output_name
 from avk.products.capabilities import RUN_MODES, require_supported, run_mode
 from avk.products.participating import preparation as participating
 from avk.products.registry import ProductFactory, ProductRegistry
@@ -92,6 +92,10 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         conditions.append("Supply US_Reserves settings and one interest path, without Cases.")
     if mode == S2:
         conditions.append("Supply Solvency_II settings with a published curve.")
+        if output in (SOLVENCY_BALANCE, SOLVENCY_MOVEMENT):
+            conditions.append("Supply Capital and Balance_Sheet.")
+        if output == SOLVENCY_MOVEMENT:
+            conditions.append("Supply Opening_Run with an earlier SolvencyII run file.")
     if output == "LIABILITY_BASE":
         conditions.append("Supply stress capital modules.")
     if output in METRICS.values():
@@ -217,7 +221,7 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
             "DIVERSIFICATION_BENEFIT",
         ]
     if mode == S2:
-        return list(S2_OUTPUTS)
+        return [*S2_OUTPUTS, SOLVENCY_BALANCE, SOLVENCY_MOVEMENT]
     if mode == "StressCapital":
         names = [
             "aggregate",

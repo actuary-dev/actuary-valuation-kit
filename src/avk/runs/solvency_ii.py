@@ -5,43 +5,45 @@ regulatory tool.
 """
 
 import time
+from calendar import monthrange
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from datetime import date
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
 
 import numpy as np
 import polars as pl
 
 from avk.model.emit.common import BLOCK
 from avk.model.kernel import Kernel
+from avk.model.lang import Product
 from avk.model.measures.stress import Array
-from avk.outputs.names import with_column_names
+from avk.outputs.names import SOLVENCY_BALANCE, SOLVENCY_MOVEMENT, with_column_names
 from avk.outputs.sinks import CsvSink
 from avk.products.registry import ProductFactory, made_from
 from avk.runs.cases import Case, Shock, case_parameters
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel, read_columns
-from avk.runs.config import RunConfig
+from avk.runs.config import RunConfig, load_run_config
 from avk.runs.context import RunContext, RunResult
 from avk.runs.estimates import record_workload
 from avk.runs.registry import RunType
 from avk.runs.scope import book_currency
 from avk.runs.solvency_ii_assets import Asset, held, read_assets
+from avk.runs.solvency_ii_balance import Liabilities, Steps, balance_sheet, movement
 from avk.runs.solvency_ii_capital import EQUITY_TYPE_1, MCR_FLOOR_EUR, symmetric_adjustment
 from avk.runs.solvency_ii_cashflows import (
     CASHFLOWS,
     default_adjustment,
-    on_curve,
+    on_rates,
     present_values,
 )
 from avk.runs.solvency_ii_curve import (
     TWO_SMOOTHING_POINTS,
     Curve,
-    discount_factors,
+    monthly_forwards,
     run_curve,
-    yearly_forwards,
 )
 from avk.runs.solvency_ii_files import read_curve
 from avk.runs.solvency_ii_formulas import ADDED, with_added_deaths
@@ -68,13 +70,21 @@ from avk.runs.solvency_ii_settings import (
     SolvencySettings,
     VolatilityAdjustment,
 )
+from avk.runs.solvency_ii_tables import (
+    ALL,
+    AS_LIFE,
+    REMARKS,
+    Provision,
+    curve_table,
+    item_table,
+    provision_table,
+)
 from avk.runs.stages import clocked, stage
 from avk.runs.stress_capital import _blocks_per_call, _grids, _lower_batch
 from avk.runs.valuation import kernel_label
-from avk.runtime.errors import ConfigError, OutputError
+from avk.runtime.errors import ConfigError, InputError, OutputError
 
 NAME = "SolvencyII"
-ALL = "All"
 ANNUITIES = ("IMMEDIATE_ANNUITY", "DEFERRED_ANNUITY")
 # The result columns, for the capability list.
 OUTPUTS = (
@@ -137,17 +147,6 @@ NO_PROBABILITY = (
     "adjustment"
 )
 CEDED_SHARE = "Reinsurance Retention Limit proportion"
-# What a figure of these products leaves out or counts elsewhere, written beside it.
-TIME_VALUE = "without the time value of options and guarantees"
-AS_LIFE = "health cover, counted with the life risks"
-REMARKS = {
-    "UNIT_LINKED": TIME_VALUE,
-    "UNIVERSAL_LIFE": TIME_VALUE,
-    "PARTICIPATING": TIME_VALUE,
-    "ACCIDENTAL_DEATH_RIDER": AS_LIFE,
-    "CRITICAL_ILLNESS_RIDER": AS_LIFE,
-    "DISABILITY_RIDER": AS_LIFE,
-}
 
 
 @dataclass(frozen=True)
@@ -162,34 +161,33 @@ class Basis:
     notes: tuple[str, ...]
 
 
+@dataclass(kw_only=True)
+class Checked(CheckReport):
+    opening: tuple[CheckReport, Basis]
+
+
+OPENING = "Solvency_II.Balance_Sheet.Opening_Run"
+BALANCE_NOT_COVERED = (
+    "Solvency II: the balance sheet leaves out ancillary own funds, surplus funds, preference "
+    "shares and share capital shown separately, holdings in banks, and ring-fenced funds. "
+    "Expected profit in future premiums stays in the excess and is not shown separately."
+)
+
+
 @dataclass
-class Provision:
-    """One product's amounts at the valuation date."""
+class Measured:
+    """One valuation date: what the tables and the balance sheet are made of."""
 
-    policies: int = 0
-    gross: float = 0.0
-    recoverable: float = 0.0  # before the reinsurer's default
-    duration: float = 0.0
-    adjustment: float = 0.0
-    effect: float = 0.0  # of the volatility adjustment, on the net best estimate
-
-    @property
-    def net(self) -> float:
-        return self.gross - self.recoverable + self.adjustment
-
-    def items(self) -> dict[str, float]:
-        return {
-            "gross_best_estimate": self.gross,
-            "recoverables_before_default": self.recoverable,
-            "default_adjustment": -self.adjustment,
-            "reinsurance_recoverables": self.recoverable - self.adjustment,
-            "net_best_estimate": self.net,
-            "effect_of_volatility_adjustment": self.effect,
-        }
-
-    def add(self, other: "Provision") -> None:
-        for name, value in vars(other).items():
-            setattr(self, name, getattr(self, name) + value)
+    config: RunConfig
+    found: Basis
+    children: Mapping[str, CheckReport]
+    kernels: dict[str, Kernel] = field(default_factory=dict)
+    provisions: dict[str, Provision] = field(default_factory=dict)
+    own: dict[str, pl.DataFrame] = field(default_factory=dict)  # each policy's part of a step
+    tables: dict[str, pl.DataFrame] = field(default_factory=dict)
+    whole: dict[str, float] = field(default_factory=dict)  # the capital of all products together
+    margin: float | None = None
+    notes: list[str] = field(default_factory=list)
 
 
 def basis(config: RunConfig, root: Path) -> Basis:
@@ -315,7 +313,81 @@ def check_inputs(
             if finding.code == "horizon.truncated":
                 raise ConfigError(f"{finding.message}. {NAME} needs every cashflow")
     report.config = config
+    opening = opening_config(config, root)
+    if opening is not None:
+        months = months_between(opening.valuation_date, config.valuation_date)
+        term = opening.projection_term * 12
+        if months >= term:
+            raise ConfigError(
+                f"{OPENING} {opening._path}: Projection_Term is {term} months and the dates "
+                f"are {months} months apart. Extend the opening projection past the later date"
+            )
+        available = 12 * len(found.curve.best_estimate)
+        if available < term - months - 1:
+            raise ConfigError(
+                f"{OPENING} {opening._path}: Solvency_II.Curve.Path {found.settings.curve.path} "
+                f"provides {available} months of forwards and joining the curves needs "
+                f"{term - months - 1}. Supply more maturities in the later curve"
+            )
+        try:
+            earlier = check_inputs(opening, Path(opening.root_folder or root).resolve())
+        except (InputError, ConfigError) as exc:
+            raise ConfigError(f"{OPENING} {opening._path}: {exc}") from exc
+        report = Checked(**vars(report), opening=earlier)
     return report, found
+
+
+def opening_config(config: RunConfig, root: Path) -> RunConfig | None:
+    """The opening run's own settings, with any further movement switched off."""
+    today = config.solvency_ii
+    if today is None or today.balance is None or today.balance.opening_run is None:
+        return None
+    value = today.balance.opening_run
+    folder = config._path.parent if config._path else root
+    file = (folder / value).resolve()
+    if not file.is_file():
+        raise ConfigError(f"{OPENING} {value!r} is missing. Supply an existing run file")
+    try:
+        earlier = load_run_config(file)
+    except (InputError, ConfigError) as exc:
+        raise ConfigError(
+            f"{OPENING} {value!r}: {exc}. Supply a valid SolvencyII run file"
+        ) from exc
+    asked = earlier.solvency_ii
+    if asked is None:
+        raise ConfigError(
+            f"{OPENING} {value!r} has Run_Type {earlier.run_type}. Supply a SolvencyII run file"
+        )
+    if asked.balance is None or asked.capital is None:
+        raise ConfigError(
+            f"{OPENING} {value!r} has "
+            f"Capital {'missing' if asked.capital is None else 'set'} and Balance_Sheet missing. "
+            "Supply both blocks in the opening run"
+        )
+    if asked.currency != today.currency:
+        raise ConfigError(
+            f"{OPENING} {value!r} has Currency {asked.currency}. "
+            f"Supply an opening run in {today.currency}"
+        )
+    return earlier.model_copy(
+        update={
+            "solvency_ii": asked.model_copy(
+                update={"balance": asked.balance.model_copy(update={"opening_run": None})}
+            )
+        }
+    )
+
+
+def months_between(earlier: date, later: date) -> int:
+    """The same day of the month, or two month ends."""
+    months = 12 * (later.year - earlier.year) + later.month - earlier.month
+    month_ends = all(d.day == monthrange(d.year, d.month)[1] for d in (earlier, later))
+    if months < 1 or (earlier.day != later.day and not month_ends):
+        raise ConfigError(
+            f"{OPENING}: Valuation_Date {earlier.isoformat()} and {later.isoformat()}. "
+            "Supply an earlier date a whole number of months before the later one"
+        )
+    return months
 
 
 def _stated_default(code: str, child: CheckReport, settings: SolvencySettings) -> None:
@@ -348,121 +420,244 @@ class SolvencyII(RunType):
         with stage("validation"):
             report, found = check_inputs(ctx.config, ctx.root, ctx.diagnostics)
         record_workload(report)
-        parameters = {
-            **self.parameters,
-            ADDED: np.zeros(ctx.config.projection_term * 12),
-            **case_parameters(
-                None, ctx.config.projection_term * 12, dynamic_lapse=ctx.config.dynamic_lapse
-            ),
-        }
-        kernels: dict[str, Kernel] = {}
-        provisions: dict[str, Provision] = {}
-        policies: list[pl.DataFrame] = []
-        parts: dict[str, RunOff] = {}  # for today's requirement
-        margins: dict[str, RunOff] = {}  # for the risk margin
-        changes: dict[str, dict[str, float]] = {}
-        asked = found.settings.capital
-        for code, child in _products(report).items():
-            factory = run_factory(child.config)
-            kernels[code] = _kernel(factory, child.config.device, capital=asked is not None)
-            provisions[code], frame = _provision(child, factory, kernels[code], parameters, found)
-            policies.append(frame)
-            if provisions[code].duration and found.settings.reinsurer_default_probability is None:
-                raise ConfigError(NO_PROBABILITY.format(code))  # a treaty of the user's own product
-            if asked is not None:
-                parts[code], margins[code] = _run_offs(
-                    child, factory, kernels[code], parameters, found, asked
+        opening = report.opening if isinstance(report, Checked) else None
+        now = _measure(report, found, self.parameters, keep_own=opening is not None)
+        balance = found.settings.balance
+        if balance is not None:
+            sheet = _balance(now)
+            now.tables[SOLVENCY_BALANCE] = _items(ctx.config, found, {ALL: sheet}, sheet=True)
+            now.notes.append(BALANCE_NOT_COVERED)
+            if opening is not None:
+                before = _measure(*opening, self.parameters, keep_own=True, write_tables=False)
+                now.tables[SOLVENCY_MOVEMENT] = _items(
+                    ctx.config, found, _movement(before, now, sheet, self.parameters)
                 )
-                changes[code] = _market_changes(
-                    child, factory, kernels[code], parameters, found, asked
-                )
-        # In one order, so that the order in the run file never decides between two equal losses.
-        parts, margins = dict(sorted(parts.items())), dict(sorted(margins.items()))
-        changes = dict(sorted(changes.items()))
-        notes = [*report.notes, *found.notes]
-        reinsured = any(provision.duration for provision in provisions.values())
-        if reinsured and not found.settings.reinsurer_default_probability:
-            notes.append(NO_DEFAULT)
-        tables = {"solvency_ii_curve": _curve_table(ctx.config, found.curve)}
-        margin, shares = None, dict[str, float]()
-        capital = found.capital
-        if capital is None and asked is not None:
-            capital, shares = shared_margin(
-                margins,
-                asked,
-                found.version,
-                found.settings.reinsurer_default_probability,
-                found.curve.basic,
-            )
-        if capital is not None:
-            years = margin_table(capital, found.curve.basic, found.version)
-            margin = float(years["Cost_of_Capital"].sum())
-            tables["solvency_ii_risk_margin"] = years
-        tables["solvency_ii_technical_provisions"] = _provision_table(
-            ctx.config, found, provisions, margin, shares
-        )
-        if asked is not None:
-            tables["solvency_ii_capital"] = _capital_table(
-                ctx.config, found, asked, provisions, parts, changes
-            )
-        if ctx.config.output_seriatim_cf_flag:
-            tables["solvency_ii_policies"] = pl.concat(policies)
+                now.notes += [
+                    f"At the earlier date: {note}" for note in before.notes if note not in now.notes
+                ]
+                now.kernels.update({f"Opening_Run/{code}": k for code, k in before.kernels.items()})
         with stage("writing"):
             sink = CsvSink(ctx.output)
             files = tuple(
-                sink.write_table(stem, with_column_names(frame)) for stem, frame in tables.items()
+                sink.write_table(stem, with_column_names(frame))
+                for stem, frame in now.tables.items()
             )
         return RunResult(
             self.name,
             files,
-            {code: kernel.identity for code, kernel in kernels.items()},
+            {code: kernel.identity for code, kernel in now.kernels.items()},
             {"total": time.perf_counter() - begun},
-            tuple(notes),
+            tuple(now.notes),
             ctx.diagnostics,
-            cache_hits={code: kernel.cache_hit for code, kernel in kernels.items()},
+            cache_hits={code: kernel.cache_hit for code, kernel in now.kernels.items()},
         )
 
 
-def _kernel(factory: ProductFactory, device: str, *, capital: bool = False) -> Kernel:
-    """The product's kernel restricted to its cashflows; its columns keep their numbers."""
+def _run_parameters(
+    config: RunConfig, fixed: Mapping[str, float | Array]
+) -> dict[str, float | Array]:
+    months = config.projection_term * 12
+    unmoved = case_parameters(None, months, dynamic_lapse=config.dynamic_lapse)
+    return {**fixed, ADDED: np.zeros(months), **unmoved}
+
+
+def _measure(
+    report: CheckReport,
+    found: Basis,
+    fixed: Mapping[str, float | Array],
+    *,
+    keep_own: bool = False,
+    write_tables: bool = True,
+) -> Measured:
+    """Everything the run calculates for one valuation date."""
+    config = report.config
+    parameters = _run_parameters(config, fixed)
+    result = Measured(config, found, _products(report))
+    kernels, provisions = result.kernels, result.provisions
+    policies = []
+    rates = monthly_forwards(found.curve.best_estimate, config.projection_term * 12)
+    plain = (
+        monthly_forwards(found.curve.basic, len(rates))
+        if found.curve.adjusted is not None
+        else None
+    )
+    parts: dict[str, RunOff] = {}  # for today's requirement
+    margins: dict[str, RunOff] = {}  # for the risk margin
+    changes: dict[str, dict[str, float]] = {}
+    asked = found.settings.capital
+    for code, child in result.children.items():
+        factory = run_factory(child.config)
+        kernel = kernels[code] = _kernel(factory, child.config.device, capital=asked is not None)
+        values = _policy_values(
+            child, factory, kernel, parameters, rates, keep_units=found.settings.balance is not None
+        )
+        assert child.points is not None
+        numbers = child.points.frame["Policy_Number"]
+        provision = provisions[code] = Provision(
+            policies=len(numbers),
+            gross=_policy_sum(values["gross"]),
+            recoverable=_policy_sum(values["recoverable"]),
+            duration=_policy_sum(values["duration"]),
+            units=_policy_sum(values["units"]) if "units" in values else 0.0,
+        )
+        probability = found.settings.reinsurer_default_probability
+        if provision.duration and probability is None:
+            raise ConfigError(NO_PROBABILITY.format(code))
+        provision.adjustment = default_adjustment(provision.duration, probability)
+        if plain is not None:
+            base = _policy_values(child, factory, kernel, parameters, plain)
+            provision.effect = (provision.gross - provision.recoverable) - (
+                _policy_sum(base["gross"]) - _policy_sum(base["recoverable"])
+            )
+        if keep_own:
+            result.own[code] = pl.DataFrame({"Policy_Number": numbers, "value": _net(values)})
+        if write_tables and config.output_seriatim_cf_flag:
+            policies.append(
+                pl.DataFrame(
+                    {
+                        "Policy_Number": numbers,
+                        "Product": [code] * len(numbers),
+                        "gross_best_estimate": values["gross"],
+                        "recoverables_before_default": values["recoverable"],
+                    }
+                )
+            )
+        if asked is not None:
+            parts[code], margins[code] = _run_offs(
+                child, factory, kernels[code], parameters, found, asked
+            )
+            changes[code] = _market_changes(child, factory, kernels[code], parameters, found, asked)
+    # In one order, so that the order in the run file never decides between two equal losses.
+    parts, margins = dict(sorted(parts.items())), dict(sorted(margins.items()))
+    changes = dict(sorted(changes.items()))
+    result.notes = [*report.notes, *found.notes]
+    reinsured = any(provision.duration for provision in provisions.values())
+    if reinsured and not found.settings.reinsurer_default_probability:
+        result.notes.append(NO_DEFAULT)
+    tables = result.tables
+    if write_tables:
+        tables["solvency_ii_curve"] = curve_table(config, found.curve)
+    shares: dict[str, float] = {}
+    capital = found.capital
+    if capital is None and asked is not None:
+        capital, shares = shared_margin(
+            margins,
+            asked,
+            found.version,
+            found.settings.reinsurer_default_probability,
+            found.curve.basic,
+        )
+    if capital is not None:
+        years = margin_table(capital, found.curve.basic, found.version)
+        result.margin = float(years["Cost_of_Capital"].sum())
+        if write_tables:
+            tables["solvency_ii_risk_margin"] = years
+    if write_tables:
+        tables["solvency_ii_technical_provisions"] = provision_table(
+            config, found.version, found.settings.currency, provisions, result.margin, shares
+        )
+    if asked is not None:
+        items = _capital_items(config, found, asked, provisions, parts, changes)
+        result.whole = items[ALL]
+        if write_tables:
+            tables["solvency_ii_capital"] = _items(config, found, items)
+    if policies:
+        tables["solvency_ii_policies"] = pl.concat(policies)
+    return result
+
+
+def _balance(measured: Measured) -> dict[str, float]:
+    """The lines of the balance sheet of one date."""
+    settings = measured.found.settings
+    assert settings.capital is not None and settings.balance is not None
+    kinds = dict.fromkeys(("participating", "unit_linked", "other"), 0.0)
+    total = Provision()
+    for code, provision in sorted(measured.provisions.items()):
+        kind = {PARTICIPATING: "participating", LINKED: "unit_linked"}.get(made_from(code), "other")
+        kinds[kind] += provision.gross
+        total.add(provision)
+    assert measured.margin is not None
+    liabilities = Liabilities(
+        best_estimates=kinds,
+        units=total.units,
+        recoverables=total.recoverable - total.adjustment,
+        risk_margin=measured.margin,
+        required=measured.whole["solvency_capital_requirement"],
+        minimum=measured.whole["minimum_capital_requirement"],
+    )
+    return balance_sheet(liabilities, measured.found.assets, settings.balance, settings.capital)
+
+
+def _movement(
+    before: Measured,
+    now: Measured,
+    sheet: Mapping[str, float],
+    fixed: Mapping[str, float | Array],
+) -> dict[str, dict[str, float]]:
+    """How own funds moved from the earlier date to this one: each product's steps, and all."""
+    months = months_between(before.config.valuation_date, now.config.valuation_date)
+    parameters = _run_parameters(before.config, fixed)
+    term = before.config.projection_term * 12
+    was = monthly_forwards(before.found.curve.best_estimate, term)
+    becomes = monthly_forwards(now.found.curve.best_estimate, term - months)
+    joined = np.concatenate([was[: months + 1], becomes[1:]])
+    same = np.array_equal(was, joined)
+    growth = float(np.prod(1 + was[1 : months + 1]))
+    steps: dict[str, dict[str, float]] = {}
+    for code in sorted({*before.provisions, *now.provisions}):
+        opening = expected = recurved = 0.0
+        numbers = pl.Series(dtype=pl.String)
+        if code in before.provisions:
+            child, own = before.children[code], before.own[code]
+            numbers = own["Policy_Number"]
+            opening = _policy_sum(own["value"].to_numpy())
+            factory = run_factory(child.config)
+            amounts = [
+                _policy_sum(
+                    _net(
+                        _policy_values(
+                            child,
+                            factory,
+                            before.kernels[code],
+                            parameters,
+                            rates,
+                            month=months,
+                            keep_units=True,
+                        )
+                    )
+                )
+                for rates in ((was,) if same else (was, joined))
+            ]
+            expected, recurved = amounts[0], amounts[-1]
+        new = known = 0.0
+        if code in now.provisions:
+            own = now.own[code]
+            old = own["Policy_Number"].is_in(numbers.cast(own["Policy_Number"].dtype).implode())
+            value = own["value"].to_numpy()
+            new = _policy_sum(np.where(old.to_numpy(), 0.0, value))
+            known = _policy_sum(np.where(old.to_numpy(), value, 0.0))
+        steps[code] = Steps(opening, expected, recurved, new, known).items(growth)
+    total = {name: sum(own[name] for own in steps.values()) for name in next(iter(steps.values()))}
+    first, last = (
+        sum(own.adjustment for _, own in sorted(date.provisions.items())) for date in (before, now)
+    )
+    return {**steps, ALL: movement(_balance(before), sheet, (first, last), total)}
+
+
+def kernel_spec(
+    factory: ProductFactory, *, capital: bool
+) -> tuple[type[Product], frozenset[tuple[str, str | None]]]:
+    """The projection and its cashflows, shared with readiness."""
     definition = factory.definition()
     if capital:
         definition = with_added_deaths(definition, factory.made_from)
     wanted = CASHFLOWS[factory.made_from].columns(capital=capital)
-    return product_kernel(definition, device=device, outputs=read_columns(definition, wanted))
+    return definition, read_columns(definition, wanted)
 
 
-def _provision(
-    child: CheckReport,
-    factory: ProductFactory,
-    kernel: Kernel,
-    parameters: Mapping[str, float | Array],
-    found: Basis,
-) -> tuple[Provision, pl.DataFrame]:
-    """One product's best estimate, and each policy's part of it."""
-    assert child.points is not None
-    total = Provision(policies=child.points.frame.height)
-    values = _policy_values(child, factory, kernel, parameters, found.curve.best_estimate)
-    total.gross, total.recoverable, total.duration = (
-        _policy_sum(values[name]) for name in ("gross", "recoverable", "duration")
-    )
-    total.adjustment = default_adjustment(
-        total.duration, found.settings.reinsurer_default_probability
-    )
-    if found.curve.adjusted is not None:
-        plain = _policy_values(child, factory, kernel, parameters, found.curve.basic)
-        total.effect = (total.gross - total.recoverable) - (
-            _policy_sum(plain["gross"]) - _policy_sum(plain["recoverable"])
-        )
-    frame = pl.DataFrame(
-        {
-            "Policy_Number": child.points.frame["Policy_Number"],
-            "Product": [child.config.products_to_run[0]] * total.policies,
-            "gross_best_estimate": values["gross"],
-            "recoverables_before_default": values["recoverable"],
-        }
-    )
-    return total, frame
+def _kernel(factory: ProductFactory, device: str, *, capital: bool = False) -> Kernel:
+    definition, outputs = kernel_spec(factory, capital=capital)
+    return product_kernel(definition, device=device, outputs=outputs)
 
 
 def _run_offs(
@@ -512,7 +707,8 @@ def _market_changes(
     def net(spots: Array, case: Case | None = None) -> float:
         months = child.config.projection_term * 12
         moved = case_parameters(case, months, dynamic_lapse=child.config.dynamic_lapse)
-        values = _policy_values(child, factory, kernel, {**parameters, **moved}, spots)
+        rates = monthly_forwards(spots, months)
+        values = _policy_values(child, factory, kernel, {**parameters, **moved}, rates)
         return _policy_sum(values["gross"]) - _policy_sum(values["recoverable"])
 
     base = net(curve.best_estimate)
@@ -530,27 +726,35 @@ def _policy_values(
     factory: ProductFactory,
     kernel: Kernel,
     parameters: Mapping[str, float | Array],
-    spots: Array,
+    rates: Array,
+    *,
+    month: int = 0,
+    keep_units: bool = False,
 ) -> dict[str, Array]:
-    """Each policy's present values at the valuation date on one curve."""
+    """Each policy's present values at one month end, at the monthly `rates`. `own` is what is left
+    after reinsurance without the units, which the assets behind them always match."""
     assert child.points is not None
-    report, rates = on_curve(child, spots)
+    report = on_rates(child, rates)
+    units = CASHFLOWS[factory.made_from].units
     names = {
         name: kernel_label(kernel, *source)
         for name, source in CASHFLOWS[factory.made_from].sources().items()
     }
     policies = child.points.frame.height
     chunk = BLOCK * _blocks_per_call(len(names) + 3, len(rates))
-    parts: dict[str, list[Array]] = {"gross": [], "recoverable": [], "duration": []}
+    kept = ("gross", "recoverable", "duration") + (("units",) if units and keep_units else ())
+    parts: dict[str, list[Array]] = {name: [] for name in kept}
     for lo in range(0, policies, chunk):
         hi = min(lo + chunk, policies)
         inputs = _lower_batch(report, kernel, parameters, lo, hi)
         grid = _grids(kernel, inputs, names, batch_size=child.config.batch_size)
         with stage("measurement"):
             value = present_values(factory, grid, rates)
-        parts["gross"].append(value.gross[:, 0])
-        parts["recoverable"].append(value.recoverable[:, 0])
+        parts["gross"].append(value.gross[:, month])
+        parts["recoverable"].append(value.recoverable[:, month])
         parts["duration"].append(value.duration)
+        if units and keep_units:
+            parts["units"].append(grid[units][:, month])
     return {name: np.concatenate(arrays) for name, arrays in parts.items()}
 
 
@@ -559,73 +763,28 @@ def _policy_sum(values: Array) -> float:
     return float(sum(float(values[lo : lo + BLOCK].sum()) for lo in range(0, len(values), BLOCK)))
 
 
-def _provision_table(
-    config: RunConfig,
-    found: Basis,
-    provisions: Mapping[str, Provision],
-    margin: float | None,
-    shares: Mapping[str, float],
-) -> pl.DataFrame:
-    """One amount per product and item. Capital that the user supplies for the whole run gives one
-    margin, in `All`, without `shares`."""
-    total = Provision()
-    for provision in provisions.values():
-        total.add(provision)
-
-    def items(provision: Provision, margin: float | None) -> dict[str, float]:
-        if margin is None:
-            return provision.items()
-        return {
-            **provision.items(),
-            "risk_margin": margin,
-            "technical_provisions": provision.gross + margin,
-            "net_technical_provisions": provision.net + margin,
-        }
-
-    parts = {code: items(part, shares.get(code)) for code, part in provisions.items()}
-    table = _items(config, found, {**parts, ALL: items(total, margin)})
-    policies = {**{code: item.policies for code, item in provisions.items()}, ALL: total.policies}
-    return table.insert_column(
-        table.columns.index("Item"),
-        table["Product"].replace_strict(policies, return_dtype=pl.Int64).alias("Policies"),
-    )
+def _net(values: Mapping[str, Array]) -> Array:
+    return values["gross"] - values["recoverable"] - values.get("units", 0.0)
 
 
 def _items(
-    config: RunConfig, found: Basis, items: Mapping[str, Mapping[str, float]]
+    config: RunConfig,
+    found: Basis,
+    items: Mapping[str, Mapping[str, float]],
+    *,
+    sheet: bool = False,
 ) -> pl.DataFrame:
-    """One amount for each product and item, with what it leaves out."""
-    remarks = {code: REMARKS.get(made_from(code), "") for code in items}
-    named = {
-        text: [c for c, own in remarks.items() if own == text] for text in (TIME_VALUE, AS_LIFE)
-    }
-    remarks[ALL] = "; ".join(
-        f"{', '.join(codes)}: {text}" for text, codes in named.items() if codes
-    )
-    rows: list[dict[str, Any]] = [
-        {
-            "Rule_Version": found.version,
-            "Currency": found.settings.currency,
-            "As_Of": config.valuation_date.isoformat(),
-            "Product": code,
-            "Item": item,
-            "Amount": amount,
-            "Remark": remarks[code],
-        }
-        for code, amounts in items.items()
-        for item, amount in amounts.items()
-    ]
-    return pl.DataFrame(rows)
+    return item_table(config, found.version, found.settings.currency, items, sheet=sheet)
 
 
-def _capital_table(
+def _capital_items(
     config: RunConfig,
     found: Basis,
     asked: CapitalSettings,
     provisions: Mapping[str, Provision],
     parts: Mapping[str, RunOff],
     changes: Mapping[str, Mapping[str, float]],
-) -> pl.DataFrame:
+) -> dict[str, dict[str, float]]:
     """The risks of each product's liabilities alone, and the requirements of all of them as one
     insurer with its assets: the products do not add up."""
     items = {
@@ -650,21 +809,4 @@ def _capital_table(
     required = whole.pop("requirement")
     whole["solvency_capital_requirement"] = required
     whole |= minimum(parts, net, asked, found.settings.currency, required)
-    return _items(config, found, {**items, ALL: whole})
-
-
-def _curve_table(config: RunConfig, curve: Curve) -> pl.DataFrame:
-    """The rates the run used, one row for each year of the projection."""
-    years = config.projection_term
-    used = curve.best_estimate
-    return pl.DataFrame(
-        {
-            "Curve": [curve.name] * years,
-            "Maturity": np.arange(1, years + 1),
-            "Basic_Rate": curve.basic[:years],
-            "Volatility_Adjustment": [curve.adjustment] * years,
-            "Best_Estimate_Rate": used[:years],
-            "Forward_Rate": yearly_forwards(used)[:years],
-            "Discount_Factor": discount_factors(used)[:years],
-        }
-    )
+    return {**items, ALL: whole}

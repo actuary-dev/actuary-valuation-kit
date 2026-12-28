@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -58,5 +59,152 @@ def run_file(tmp_path_factory: pytest.TempPathFactory, curve: Path) -> RunFile:
         path = folder / f"{label}.json"
         path.write_text(json.dumps(config), encoding="utf-8")
         return path
+
+    return write
+
+
+@pytest.fixture
+def balance_book(run_file, tmp_path):
+    """Separate policy inputs for each date, combined without changing their common basis."""
+
+    def write(label, products, when="2025-12-31", slice_=slice(None), *, roll=False, **settings):
+        books = {}
+        combined = {}
+        for product in products:
+            single = run_file(product, f"balance-{label}", **settings)
+            config = json.loads(single.read_text())
+            inputs = config["Inputs"]["Replace"]
+            name = next(key for key in inputs if key.startswith("policies"))
+            source = inputs[name]
+            points = pl.read_csv(source["Path"], infer_schema_length=None)
+            if roll:
+                start = pl.col("Policy Start Date").str.to_date()
+                term = pl.col("Policy Term (Years)")
+                points = points.filter(
+                    start.dt.offset_by(term.cast(pl.String) + "y") > date(2026, 12, 31)
+                )
+                if product == "PARTICIPATING":
+                    points = points.filter(
+                        (pl.col("Premium Frequency") == 1) & (pl.col("Policy Status") == 0)
+                    )
+                    end = date.fromisoformat(when)
+                    months = (end.year - start.dt.year()) * 12 + end.month - start.dt.month()
+                    paid = pl.min_horizontal(
+                        ((months + 11) // 12).clip(lower_bound=0),
+                        pl.col("Premium Payment Term (Years)"),
+                    )
+                    points = points.with_columns(
+                        paid.alias("Instalments Paid"),
+                        (paid * pl.col("Annualised Premium")).alias("Premiums Paid To Date"),
+                    )
+            points = points[slice_]
+            if "Valuation Date" in points.columns:
+                points = points.with_columns(pl.lit(when).alias("Valuation Date"))
+            target = tmp_path / f"{label}-{product}.csv"
+            points.write_csv(target)
+            source["Path"] = str(target)
+            if product == "UNIT_LINKED":
+                funds = inputs["policy_funds_ul"]
+                joined = pl.read_csv(funds["Path"], infer_schema_length=None).join(
+                    points.select("Policy Number"), on="Policy Number", how="semi"
+                )
+                targets = tmp_path / f"{label}-funds.csv"
+                joined.with_columns(pl.lit(when).alias("Valuation Date")).write_csv(targets)
+                funds["Path"] = str(targets)
+            config.update(Valuation_Date=when, Output_path=str(tmp_path / label))
+            single = tmp_path / f"{label}-{product}.json"
+            reference = {
+                **config,
+                "Solvency_II": {
+                    **config["Solvency_II"],
+                    "Balance_Sheet": {},
+                },
+            }
+            single.write_text(json.dumps(reference), encoding="utf-8")
+            books[product] = single
+            combined.update(inputs)
+        config["Products_to_run"] = list(products)
+        config["Inputs"]["Replace"] = combined
+        path = tmp_path / f"{label}.json"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        return path, books
+
+    return write
+
+
+def without_decrements(before, after, tmp_path):
+    basis = json.loads(before.read_text())["Inputs"]["Replace"]
+    for name in (
+        "mortality",
+        "reinsurance_mortality",
+        *(f"lapse_rates_{p}" for p in ("term", "ul", "par")),
+    ):
+        target = tmp_path / f"{name}.csv"
+        pl.read_csv(basis[name]["Path"]).with_columns(pl.lit(0.0).alias("value")).write_csv(target)
+    params = pl.read_csv(basis["product_parameters"]["Path"])
+    params.with_columns(
+        pl.when(pl.col("parameter") == "Inflation")
+        .then(pl.lit("0"))
+        .otherwise(pl.col("value"))
+        .alias("value")
+    ).write_csv(tmp_path / "product_parameters.csv")
+    for path in (before, after):
+        inputs = json.loads(path.read_text())["Inputs"]
+        for name, source in inputs["Replace"].items():
+            target = tmp_path / f"{name}.csv"
+            if target.is_file():
+                source["Path"] = str(target)
+        config = json.loads(path.read_text())
+        config["Inputs"] = inputs
+        path.write_text(json.dumps(config), encoding="utf-8")
+
+
+def edit(path, **changes):
+    config = json.loads(path.read_text())
+    config.update(changes)
+    path.write_text(json.dumps(config), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def opening_fault(balance_book, curve, tmp_path):
+    def write(fault):
+        before, _ = balance_book("opening", ("TERM",), Capital={}, Balance_Sheet={})
+        after, _ = balance_book(
+            "closing",
+            ("TERM",),
+            "2026-12-31",
+            Capital={},
+            Balance_Sheet={"Opening_Run": before.name},
+        )
+        a, b = (json.loads(p.read_text())["Solvency_II"] for p in (before, after))
+        if fault == "type":
+            edit(before, Run_Type="Valuation", Solvency_II=None)
+        elif fault == "day" or fault == "later":
+            edit(before, Valuation_Date="2025-12-30" if fault == "day" else "2027-12-31")
+        elif fault == "term":
+            edit(before, Projection_Term=1)
+        elif fault == "curve":
+            short = tmp_path / "short.csv"
+            pl.read_csv(curve).head(30).write_csv(short)
+            b["Curve"]["Path"] = str(short)
+            edit(before, Projection_Term=32, Solvency_II=a)
+            edit(after, Projection_Term=30, Solvency_II=b)
+        elif fault in ("blocks", "no_sheet", "currency", "earlier_capital"):
+            if fault == "currency":
+                a["Currency"] = "USD"
+            else:
+                if fault != "earlier_capital":
+                    a.pop("Balance_Sheet")
+                if fault != "no_sheet":
+                    a.pop("Capital")
+            edit(before, Solvency_II=a)
+        else:
+            if fault == "missing":
+                b["Balance_Sheet"]["Opening_Run"] = "gone.json"
+            else:
+                b.pop("Capital")
+            edit(after, Solvency_II=b)
+        return after
 
     return write

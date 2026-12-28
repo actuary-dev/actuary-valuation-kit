@@ -5,6 +5,7 @@ every registered product does not prepare an IFRS 17 or a capital run. `run_kern
 run file's own kernels, or builds them ahead of time. It reads no policies or assumptions.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 from avk.products.registry import ProductFactory
@@ -39,17 +40,15 @@ def _outputs(
         sources = _measurement_sources(factory, computed)
         wanted = (*factory.capital_sources().values(), *(sources[port] for port in BE_PORTS))
         return read_columns(definition, wanted)
-    if run_type == "SolvencyII":
-        from avk.runs.solvency_ii_cashflows import CASHFLOWS
-
-        flows = CASHFLOWS[factory.made_from]
-        capital = config.solvency_ii is not None and config.solvency_ii.capital is not None
-        return read_columns(factory.definition(), flows.columns(capital=capital))
     raise ConfigError(f"Run type {run_type} does not say which kernels it uses")
 
 
 def run_kernels(
-    config: str | Path | RunConfig, *, build: bool = False, diagnostics: bool = False
+    config: str | Path | RunConfig,
+    *,
+    build: bool = False,
+    diagnostics: bool = False,
+    root: str | Path | None = None,
 ) -> list[KernelInfo]:
     """Each product's kernel for this run file, in the run's order.
 
@@ -60,8 +59,26 @@ def run_kernels(
     settings = config if isinstance(config, RunConfig) else load_run_config(config)
     depth: Depth = "build" if build else "list"
     found = []
+    outputs: frozenset[tuple[str, str | None]] | None
     for code in settings.products_to_run:
         factory = run_factory(settings.model_copy(update={"products_to_run": (code,)}))
-        outputs = _outputs(settings, factory, diagnostics)
-        found.append(kernel_info(factory.definition(), settings.device, depth, outputs))
+        if settings.solvency_ii is not None:
+            from avk.runs.solvency_ii import kernel_spec
+
+            definition, outputs = kernel_spec(
+                factory, capital=settings.solvency_ii.capital is not None
+            )
+        else:
+            definition = factory.definition()
+            outputs = _outputs(settings, factory, diagnostics)
+        found.append(kernel_info(definition, settings.device, depth, outputs))
+    if settings.solvency_ii is not None:
+        from avk.runs.solvency_ii import opening_config
+
+        opening = opening_config(settings, Path(root or settings.root_folder or Path.cwd()))
+        if opening is not None:
+            found.extend(
+                replace(info, code=f"Opening_Run/{info.code}")
+                for info in run_kernels(opening, build=build, diagnostics=diagnostics)
+            )
     return found

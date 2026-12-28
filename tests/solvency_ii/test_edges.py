@@ -110,9 +110,13 @@ def test_product_order_at_lapse_tie(run_file, monkeypatch):
     def losses(child, factory, *args):
         return (parts[factory.made_from],) * 2
 
+    def policy_values(child, *args, **kwargs):
+        zero = np.zeros(child.points.frame.height)
+        return dict.fromkeys(("gross", "recoverable", "duration"), zero)
+
     monkeypatch.setattr(sii, "_run_offs", losses)
     monkeypatch.setattr(sii, "_market_changes", lambda *args: {})
-    monkeypatch.setattr(sii, "_provision", lambda *args: (sii.Provision(), pl.DataFrame()))
+    monkeypatch.setattr(sii, "_policy_values", policy_values)
     past = {"Premiums": 20_000_000, "Premiums_Year_Before": 20_000_000}
     path = run_file("TERM", "order", Capital={"Bonus_Cut": 0.5, "Past_Years": past})
     config = json.loads(path.read_text())
