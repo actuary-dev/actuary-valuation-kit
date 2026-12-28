@@ -51,7 +51,9 @@ class Checks:
         self.faults = list(faults)
         self.compared: list[bool] = []
 
-    def __call__(self, folder: Path, *, compare: bool, told: Any, **_: Any) -> engine.Report:
+    def __call__(
+        self, folder: Path, *, compare: bool, told: Any = lambda _: None, **_: Any
+    ) -> engine.Report:
         self.compared.append(compare)
         fault = self.faults.pop(0) if self.faults else ""
         usual = engine.SECOND if compare else "The product loads"

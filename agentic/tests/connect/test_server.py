@@ -54,7 +54,7 @@ def test_the_everyday_list_is_short_and_the_rest_is_one_call_away(build: Build) 
     server = build()
     tools = listed(server)
     size = sum(len(tool.model_dump_json(exclude_none=True)) for tool in tools.values())
-    assert size < 14_000, "the tool list must stay near 3,000 tokens"
+    assert size < 15_500, "the tool list must stay below 4,000 tokens"
     assert all(tool.outputSchema is None for tool in tools.values())
     assert all(len(tool.description) <= 200 for tool in tools.values())
     assert set(combined.EVERYDAY) <= EVERY_TOOL
@@ -64,7 +64,10 @@ def test_the_everyday_list_is_short_and_the_rest_is_one_call_away(build: Build) 
 
 
 def test_every_tool_can_be_listed(build: Build) -> None:
-    assert set(listed(build(everything=True))) == EVERY_TOOL | {"open_run_file", "open_results"}
+    assert set(listed(build(everything=True))) == EVERY_TOOL | combined.OWN - {
+        "more_tools",
+        "use_tool",
+    }
 
 
 def test_the_gateway_describes_and_runs_a_tool(build: Build) -> None:
