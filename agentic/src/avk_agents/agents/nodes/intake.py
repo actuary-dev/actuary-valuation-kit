@@ -39,6 +39,8 @@ PRODUCT_WORDS = {
     "NONPAR_SAVINGS": "non-participating savings",
     "DEFERRED_ANNUITY": "deferred annuity",
     "IMMEDIATE_ANNUITY": "immediate annuity",
+    "US_TERM": "United States level term",
+    "US_WHOLE_LIFE": "United States whole life",
 }
 BASIS_WORDS = {
     "reserving": "statutory total reserve on the reserving basis, at the reported valuation-date "

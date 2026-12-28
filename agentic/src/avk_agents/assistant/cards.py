@@ -18,9 +18,11 @@ WORDS = (
     (r"(future profit|pvfp|profit|embedded value|value of new|vif)", ("PVFP", "VIF")),
     (r"(solvency|capital)", ("SOLVENCY_CAPITAL",)),
     (r"(frictional|fcc)", ("FCC",)),
-    (r"net (?:premium )?reserve", ("NET_RESERVE",)),
+    (r"(?:minimum|deterministic|stochastic) reserve", ()),  # read by reserves.py
+    (r"net (?:premium )?reserve", ("NET_RESERVE", "NET_PREMIUM_RESERVE")),
+    (r"gross premium value", ("GROSS_PREMIUM_VALUE",)),
     (r"gross premium reserve", ("GROSS_RESERVE", "RESERVE_PP")),
-    (r"premium", ("PREMIUM",)),
+    (r"premium", ("PV_PREMIUM",)),
     (r"(gross reserve|statutory|reserves? per)", ("GROSS_RESERVE", "RESERVE_PP")),
     (r"(best estimate reserve)", ("BE_RESERVES", "LIABILITY_PP")),
     (r"(\bbel\b|liabilit|best estimate)", ("MCEV_BEL", "BEL_BE", "LIABILITY")),

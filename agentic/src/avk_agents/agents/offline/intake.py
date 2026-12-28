@@ -22,6 +22,9 @@ from typing import Any
 
 from avk_agents.agents.state import Family, IntakeResult, Interpretation
 
+_UNITED_STATES = (
+    r"(?<!show )(?<!give )(?<!tell )(?<!send )\b(?:united states|u\.s\.(?:a\.)?|usa?|american)[- _]"
+)
 # Ordered: longer names first, and a matched span is blanked so "non-par" is not also "par".
 PRODUCT_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"non[- ]?par(?:ticipating)?(?: savings)?|nonpar", "NONPAR_SAVINGS"),
@@ -34,6 +37,8 @@ PRODUCT_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"critical illness(?: rider)?|\bci rider\b", "CRITICAL_ILLNESS_RIDER"),
     (r"disability(?: rider)?", "DISABILITY_RIDER"),
     (r"participating|with[- ]profits?|\bpar\b", "PARTICIPATING"),
+    (rf"{_UNITED_STATES}whole[- _]life(?: insurance| business| block)?\b", "US_WHOLE_LIFE"),
+    (rf"{_UNITED_STATES}(?:level[- _])?term(?: life| insurance| business| block)*\b", "US_TERM"),
     (r"(?<![-\w])term(?! structure)(?: assurance| life| insurance| business| block)?\b", "TERM"),
 )
 

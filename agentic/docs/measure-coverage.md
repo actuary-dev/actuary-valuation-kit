@@ -24,6 +24,8 @@ new golden question.
 | NONPAR_SAVINGS | Gross and net held reserve per policy | Held reserve, gross reserve per policy, MCEV BEL and PVFP on the BE basis, required solvency capital stock, account balances and ledger movements | — | — | — |
 | DEFERRED_ANNUITY | Total reserve, deferral and payout reserves, and total per contract | Total reserve, deferral and payout reserves, total per contract, account balances and ledger movements | — | — | — |
 | IMMEDIATE_ANNUITY | Reserve and reserve per contract | Reserve and reserve per contract | — | — | — |
+| US_TERM | Net premium reserve | Gross premium value | — | — | United States statutory reserves |
+| US_WHOLE_LIFE | Net premium reserve | Gross premium value | — | — | United States statutory reserves |
 
 - **IFRS 17** covers current and locked BEL and RA, CSM at recognition, closing CSM when the
   roll-forward is present, and the CSM, loss component, reinsurance CSM and loss recovery
@@ -37,6 +39,10 @@ new golden question.
   `Item` within the product's rows. Gross provisions are gross best estimate plus margin.
   Net provisions subtract reinsurance recoverables. The calculation excludes the
   `All`/`Total` row to avoid double counting.
+
+- **United States statutory reserves** cover the deterministic, stochastic and minimum reserve of
+  `us_reserves.csv`. Each amount selects its `Item` within the product's rows. The valuation
+  date is step 0 for these products.
 
 ## Availability limits
 
@@ -52,6 +58,9 @@ new golden question.
 - UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY and IMMEDIATE_ANNUITY support Valuation
   and Sensitivities. They have no IFRS 17, StressCapital or TechnicalProvisions run modes.
   The required capital stock where published remains a valuation measure.
+- US_TERM and US_WHOLE_LIFE support Valuation, Sensitivities and USReserves. They have no saved
+  demo tables yet: an engine test reads their results.
+- SolvencyII runs have no measures yet.
 - UNIT_LINKED and PARTICIPATING have StressCapital without TechnicalProvisions.
   Technical provisions based on a separate book-level projection are unavailable for those
   products. The cost-of-capital PV is available as a proxy. The TP run uses a run-defined

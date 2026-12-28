@@ -8,6 +8,8 @@
   minimum reserve, on scenario files that you supply. An independent calculation gives the same
   figures. Policies issued before 2020 are refused.
   [What is covered, and what is not](docs/united-states.md).
+- The chat explains a United States book: the net premium reserve of a valuation, and each amount of
+  `us_reserves.csv` with its meaning. A figure that it traces now says what it means, for every product.
 - Add the run type `SolvencyII` for every built-in product except the two of the United States, under
   the rules in force today and those that apply from 30 January 2027. It reads EIOPA's monthly workbook
   and gives the best estimate, the

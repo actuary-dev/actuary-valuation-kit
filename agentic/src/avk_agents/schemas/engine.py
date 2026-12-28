@@ -26,6 +26,8 @@ ProductCode = Literal[
     "NONPAR_SAVINGS",
     "DEFERRED_ANNUITY",
     "IMMEDIATE_ANNUITY",
+    "US_TERM",
+    "US_WHOLE_LIFE",
 ]
 ShockRisk = Literal["mortality", "morbidity", "lapse", "expense", "inflation", "interest", "equity"]
 Base = Literal["reserving", "be", "mc"]

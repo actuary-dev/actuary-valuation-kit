@@ -35,6 +35,8 @@ _PRODUCT_CODES = (
     "ACCIDENTAL_DEATH_RIDER",
     "CRITICAL_ILLNESS_RIDER",
     "DISABILITY_RIDER",
+    "US_TERM",
+    "US_WHOLE_LIFE",
 )
 _DESIGN_ROOTS = ("docs/superpowers/specs/", "docs/superpowers/plans/", "plans/")
 _ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*)|$)")

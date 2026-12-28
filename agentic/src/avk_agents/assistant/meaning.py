@@ -19,6 +19,8 @@ PAGES = {
     "TERM": ("How a term product is written", "tutorials/term.md"),
     "UNIT_LINKED": ("Unit-linked", "products/unit-linked.md"),
     "UNIVERSAL_LIFE": ("Universal life", "products/universal-life.md"),
+    "US_TERM": ("United States products and reserves", "united-states.md"),
+    "US_WHOLE_LIFE": ("United States products and reserves", "united-states.md"),
 }
 COMMON = (
     ("How a valuation works", "concepts.md"),

@@ -882,4 +882,5 @@ def _public_table(name: str) -> bool:
         "technical_provisions",
         "technical_provisions_capital",
         "technical_provisions_diversification",
+        "us_reserves",
     }

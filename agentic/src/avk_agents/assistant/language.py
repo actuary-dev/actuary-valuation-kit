@@ -34,6 +34,10 @@ NICKNAMES = {
     "savings": "NONPAR_SAVINGS",
     "annuity": "IMMEDIATE_ANNUITY",
     "annuities": "IMMEDIATE_ANNUITY",
+    "united states term": "US_TERM",
+    "united states level term": "US_TERM",
+    "us level term": "US_TERM",
+    "united states whole life": "US_WHOLE_LIFE",
 }
 AMOUNT = re.compile(
     r"(?P<sign>[+-])?\s*(?P<n>\d+(?:\.\d+)?)\s*"
@@ -374,7 +378,8 @@ def _product(text: str, products: Mapping[str, Json]) -> str | None:
     names |= {name: code for name, code in NICKNAMES.items() if code in products}
     text = re.sub(r"(?<=\w)[-_](?=\d)", "_", text)  # TERM_NPR_2 is no TERM_NPR
     names |= {re.sub(r" (?=\d)", "_", name): code for name, code in names.items()}
-    plain = re.sub(r"-|_(?!\d)", " ", text)
+    plain = re.sub(r"-|_(?!\d)", " ", re.sub(r"\bu\.s\.", "us", text))
+    plain = re.sub(r"\b(show|give|tell|send|let) us\b", r"\1", plain)  # not the country
     plain = re.sub(
         r"\b(?:policy|premium|payment|benefit|long|short|medium|remaining|whole|full) term\b",
         " ",

@@ -8,7 +8,7 @@ from typing import Any
 import anyio
 from avk import api
 
-from . import cards, changes, meaning
+from . import cards, changes, meaning, reserves
 from .cards import Json, Measure, NotFound
 from .specs import (
     Context,
@@ -269,8 +269,26 @@ class Reader:
                 cards.source(run_id, line["file"], None, line["step"], line["case"] or "")
             ]
             shown_cards.append(held)
+        if held_rows := await self._reserves(detail):
+            told, first = reserves.overview(held_rows, meta)
+            return Result(f"{meta['label']}: {told}", [*first, *shown_cards][:4])
         say = f"{meta['label']}: {self._main(detail)}"
         return Result(say, shown_cards[:4])
+
+    async def _reserves(self, detail: Json) -> list[Json]:
+        """The rows of the reserves file, when the run made one."""
+        if detail["run"]["run_type"] != reserves.RUN_TYPE:
+            return []
+        return (await self.studio.rows(detail["run"]["id"], reserves.FILE)).to_dicts()
+
+    async def _reserve(self, words: str | None, run_id: str | None) -> Result | None:
+        """The amount that the words mean, when the run is one of statutory reserves."""
+        item = reserves.named(words) if words else reserves.MINIMUM
+        if item is None or run_id is None:
+            return None
+        detail = await self.studio.run(run_id)
+        rows = await self._reserves(detail)
+        return Result(*reserves.figure(item, rows, detail["run"])) if rows else None
 
     @staticmethod
     def _main(detail: Json) -> str:
@@ -420,13 +438,23 @@ class Reader:
             code = (await self._product(args.product))["code"]
         elif code is None and context.run_id:
             code = (await self.studio.run(context.run_id))["run"]["products"][0]
+        if not args.product and (found := await self._reserve(args.term, context.run_id)):
+            return found
         info = (await self.studio.products())[code or "TERM"]
         known = cards.measures(info["code"])
-        measure = cards.pick(args.term, info["headline_metrics"], known)
+        words: str | None = args.term
+        if code in reserves.PRODUCTS:
+            words, absent = reserves.in_valuation(args.term, known)
+            if absent:
+                return Result(reserves.meaning(absent))
+        measure = cards.pick(words, info["headline_metrics"], known)
         formula = f" Its formula in the engine is `{measure.formula}`." if measure.formula else ""
         return Result(f"{measure.label}: {measure.description}{formula}")
 
     async def trace_figure(self, args: FigureArgs, context: Context) -> Result:
+        run_id = await self._run_id(args.run, context, context.run_id)
+        if found := await self._reserve(args.measure, run_id):
+            return found
         run_id, line, measure, currency = await self._figure(args, context)
         seen = await self.studio.get(
             f"/api/runs/{run_id}/trace",
@@ -466,6 +494,8 @@ class Reader:
             shown_cards.append(held)
         inputs = [item["name"] for item in seen["tables"]]
         say = f"{measure.label} is {cards.money(seen['amount'], unit)}. "
+        if measure.description:
+            say += f"{measure.description} "
         say += f"Its formula is `{seen['expression']}`, in the model part {seen['owner']}."
         if inputs:
             say += f" It uses these input tables: {listed(inputs)}."
@@ -515,7 +545,12 @@ class Reader:
             lines = [i for i in lines if (i["case"] or "").lower() == args.case.lower()] or lines
         line = next((i for i in lines if i["product"] == context.product), lines[0])
         known = cards.measures(line["product"], detail["run"]["run_type"])
-        measure = cards.pick(args.measure, list(line["values"]), known)
+        words = args.measure
+        if line["product"] in reserves.PRODUCTS:
+            words, absent = reserves.in_valuation(args.measure, known)
+            if absent:
+                raise NotFound(reserves.missing(absent))
+        measure = cards.pick(words, list(line["values"]), known)
         return run_id, line, measure, detail["run"]["currency"]
 
     async def open_screen(self, args: ScreenArgs, context: Context) -> Result:

@@ -568,7 +568,9 @@
               "Sensitivities",
               "StressCapital",
               "IFRS17",
-              "TechnicalProvisions"
+              "TechnicalProvisions",
+              "USReserves",
+              "SolvencyII"
             ],
             "title": "Run Type",
             "type": "string"
@@ -676,7 +678,9 @@
                 "UNIVERSAL_LIFE",
                 "NONPAR_SAVINGS",
                 "DEFERRED_ANNUITY",
-                "IMMEDIATE_ANNUITY"
+                "IMMEDIATE_ANNUITY",
+                "US_TERM",
+                "US_WHOLE_LIFE"
               ]
             },
             "title": "Products",
@@ -2885,7 +2889,9 @@
                 "Sensitivities",
                 "StressCapital",
                 "IFRS17",
-                "TechnicalProvisions"
+                "TechnicalProvisions",
+                "USReserves",
+                "SolvencyII"
               ],
               "type": "string"
             },
@@ -3539,7 +3545,9 @@
               "Sensitivities",
               "StressCapital",
               "IFRS17",
-              "TechnicalProvisions"
+              "TechnicalProvisions",
+              "USReserves",
+              "SolvencyII"
             ],
             "title": "Run Type",
             "type": "string"
@@ -3683,7 +3691,9 @@
               "Sensitivities",
               "StressCapital",
               "IFRS17",
-              "TechnicalProvisions"
+              "TechnicalProvisions",
+              "USReserves",
+              "SolvencyII"
             ],
             "title": "Run Type",
             "type": "string"
@@ -3906,7 +3916,9 @@
               "Sensitivities",
               "StressCapital",
               "IFRS17",
-              "TechnicalProvisions"
+              "TechnicalProvisions",
+              "USReserves",
+              "SolvencyII"
             ],
             "title": "Run Type",
             "type": "string"

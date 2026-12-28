@@ -12,7 +12,7 @@ from avk_agents.mcp_servers.actuarial_data.service import ActuarialDataService
 from avk_agents.schemas.tools import Principal
 from avk_agents.semantic.classes import column_class
 from avk_agents.semantic.registry import capabilities
-from tests.conftest import REPOSITORY, SAVED, SavedStore
+from tests.conftest import REPOSITORY, SAVED, WITHOUT_SAVED_TABLES, SavedStore
 
 PROTECTION = ("protection.net_reserve_pp", "CASHFLOWS_NET_RESERVE_PP_RESERVING", 1)
 HEADLINES = {
@@ -30,7 +30,9 @@ HEADLINES = {
 }
 
 
-@pytest.mark.parametrize("product", capabilities().products)
+@pytest.mark.parametrize(
+    "product", [p for p in capabilities().products if p not in WITHOUT_SAVED_TABLES]
+)
 def test_saved_headline_matches_data_tool(
     tmp_path: Path, saved_store: SavedStore, product: str
 ) -> None:

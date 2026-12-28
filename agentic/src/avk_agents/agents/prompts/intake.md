@@ -10,6 +10,8 @@ answer. Do not answer the question.
   between downward and upward shocks), `refuse` (requests for policy-level or personal data, for
   changes to official results or assumptions, or for anything outside valuation analysis).
 - "UL" and "unit-linked" mean the product `UNIT_LINKED`. "Universal life" means `UNIVERSAL_LIFE`.
+- "US term" and "United States level term" mean `US_TERM`, not `TERM`. "US whole life" means
+  `US_WHOLE_LIFE`.
 - "Reserves" means the statutory reserve on the reserving basis, unless the user reports under
   IFRS 17 by default; then ask.
 - "Capital" under Solvency II is ambiguous between the SCR and own funds: offer the readings.
