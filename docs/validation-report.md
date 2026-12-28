@@ -103,8 +103,8 @@ A test fails when a table is out of date. To rebuild them, run
 
 <!-- matrix: start -->
 
-AVK offers 81 combinations of product, run and basis. A second calculation
-covers 81 of them. A number is the count of tests or saved books, a dash is a gap.
+AVK offers 92 combinations of product, run and basis. A second calculation
+covers 92 of them. A number is the count of tests or saved books, a dash is a gap.
 
 ### ACCIDENTAL_DEATH_RIDER
 
@@ -118,6 +118,7 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | IFRS17 | be | 2 | 1 | 2 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | - | - | - | - |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### CREDIT_LIFE
 
@@ -131,6 +132,7 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | IFRS17 | be | 2 | 1 | 1 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | - | - | - | - |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### CRITICAL_ILLNESS_RIDER
 
@@ -144,6 +146,7 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | IFRS17 | be | 2 | 1 | 2 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | - | - | - | - |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### DEFERRED_ANNUITY
 
@@ -153,6 +156,7 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | Valuation | be | 1 | 1 | 5 | 3 | 2 | 1 |
 | Cases | reserving | 1 | - | - | - | - | 1 |
 | Cases | be | 1 | - | - | - | - | 1 |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### DISABILITY_RIDER
 
@@ -166,6 +170,7 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | IFRS17 | be | 2 | 1 | 2 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | - | - | - | - |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### IMMEDIATE_ANNUITY
 
@@ -175,6 +180,7 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | Valuation | be | 1 | 1 | 4 | 3 | 2 | 1 |
 | Cases | reserving | 1 | - | - | - | - | 1 |
 | Cases | be | 1 | - | - | - | - | 1 |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### NONPAR_SAVINGS
 
@@ -184,6 +190,7 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | Valuation | be | 1 | - | 5 | 2 | 2 | 1 |
 | Cases | reserving | 1 | - | - | - | - | 1 |
 | Cases | be | 1 | - | - | - | - | 1 |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### PARTICIPATING
 
@@ -198,6 +205,7 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | StressCapital | be | 1 | - | - | - | 1 | 1 |
 | IFRS17 | be | 1 | - | 1 | - | 1 | 1 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | - |
+| SolvencyII | mc | 2 | - | - | - | - | - |
 
 ### TERM
 
@@ -211,6 +219,7 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | IFRS17 | be | 2 | 1 | 1 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | 1 | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | 1 | - | - | - |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### UNIT_LINKED
 
@@ -222,6 +231,7 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | StressCapital | mc | 1 | - | - | - | 1 | 1 |
 | IFRS17 | mc | 2 | - | 1 | - | 1 | 1 |
 | IFRS17 roll-forward | mc | 1 | - | 1 | - | - | 1 |
+| SolvencyII | mc | 2 | - | - | - | - | - |
 
 ### UNIVERSAL_LIFE
 
@@ -231,6 +241,7 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | Valuation | be | 1 | 1 | 4 | 2 | 2 | 1 |
 | Cases | reserving | 1 | - | - | - | - | 1 |
 | Cases | be | 1 | - | - | - | - | 1 |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### US_TERM
 
@@ -272,6 +283,8 @@ covers 81 of them. A number is the count of tests or saved books, a dash is a ga
 | Second calculation | `tests/us/test_us_reserves.py` `test_reserves_match_the_second_calculation` |
 | Known answer | `tests/us/test_published_examples.py` `test_term_example_of_the_soa_smaller_insurance_company_section` |
 | Known answer | `tests/us/test_published_examples.py` `test_modified_premium_example_of_an_insurance_textbook` |
+| Second calculation | `tests/solvency_ii/test_best_estimate.py` `test_every_product_agrees_with_the_second_calculation` |
+| Second calculation | `tests/solvency_ii/test_requirement.py` `test_every_figure_agrees_with_the_second_calculation` |
 | Second calculation | `tests/validation/test_stress_capital.py` `test_capital_of_each_policy_and_of_the_book` |
 | Second calculation | `tests/unit_linked/test_oracle_capital.py` `test_oracle_stress_capital` |
 | Second calculation | `tests/participating/test_stress_capital.py` `test_participating_stress_and_two_stage_run` |

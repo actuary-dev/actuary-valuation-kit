@@ -42,7 +42,7 @@ FEE = ("PARTICIPATING", "UNIT_LINKED")
 ACCOUNTS = ("NONPAR_SAVINGS", "DEFERRED_ANNUITY", "UNIVERSAL_LIFE")
 US = ("US_TERM", "US_WHOLE_LIFE")
 EVERY = (*GENERAL, *FEE, *ACCOUNTS, "IMMEDIATE_ANNUITY")
-V, C, S, G, R, T, U = (*SAVED.values(), "TechnicalProvisions", "USReserves")
+V, C, S, G, R, T, U, Q = (*SAVED.values(), "TechnicalProvisions", "USReserves", "SolvencyII")
 HERE = "tests/validation/test_"
 PROPERTY = f"{HERE}properties.py::test_"
 MEASURE = f"{HERE}general_measurement.py::test_"
@@ -88,6 +88,10 @@ EVIDENCE: list[Entry] = [
     ("tests/us/test_published_examples.py::"
      "test_modified_premium_example_of_an_insurance_textbook",
      "example", (V,), ("US_WHOLE_LIFE",), ("reserving",)),
+    ("tests/solvency_ii/test_best_estimate.py::"
+     "test_every_product_agrees_with_the_second_calculation", "calculator", (Q,), EVERY, ALL),
+    ("tests/solvency_ii/test_requirement.py::"
+     "test_every_figure_agrees_with_the_second_calculation", "calculator", (Q,), EVERY, ALL),
     (f"{HERE}stress_capital.py::test_capital_of_each_policy_and_of_the_book",
      "calculator", (S,), GENERAL, ALL),
     (f"{UL}oracle_capital.py::test_oracle_stress_capital",
