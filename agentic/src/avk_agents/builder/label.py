@@ -10,10 +10,10 @@ from typing import Any, Literal
 FILE = "label.json"
 AVK, AVK_AGAIN = "AVK, from your settings", "other code that comes with AVK"
 Outcome = Literal["agrees", "differs", "open"]
-HEADLINES = {
-    "agrees": ("A second calculation agrees", "ok"),
+HEADLINES = {  # the worst first
     "differs": ("A second calculation differs", "warn"),
     "open": ("The second calculation is not finished", "warn"),
+    "agrees": ("A second calculation agrees", "ok"),
 }
 
 
@@ -32,6 +32,7 @@ class Label:
     when: str
     writer: str
     second: tuple[Second, ...] = ()
+    unchecked: tuple[str, ...] = ()  # what AVK's own checks could not say
 
     def write(self, folder: Path) -> None:
         text = json.dumps(asdict(self), indent=2) + "\n"
@@ -42,6 +43,7 @@ class Label:
         day = datetime.fromisoformat(self.when)
         said = [
             f"AVK's own checks passed on {day.day} {day:%B %Y}.",
+            *(f"AVK could not check this. {item}" for item in self.unchecked),
             f"The formulas were written by {self.writer}.",
         ]
         if not self.second:
@@ -61,8 +63,8 @@ class Label:
 
     def shown(self, digest: str) -> dict[str, Any]:
         """For a screen: a headline, its tone and the sentences. `digest` is of today's code."""
-        outcomes = [item.outcome for item in self.second]
-        worst = next((name for name in ("differs", "open", "agrees") if name in outcomes), "")
+        outcomes = {item.outcome for item in self.second}
+        worst = next((name for name in HEADLINES if name in outcomes), "")
         headline, tone = HEADLINES.get(worst, ("No second calculation", "neutral"))
         lines = self.lines()
         if digest != self.digest:
@@ -74,7 +76,8 @@ class Label:
 def read(folder: Path) -> Label | None:
     try:
         held = json.loads((folder / FILE).read_text(encoding="utf-8"))
-        return Label(**held | {"second": tuple(Second(**item) for item in held["second"])})
+        second = tuple(Second(**item) for item in held["second"])
+        return Label(**held | {"second": second, "unchecked": tuple(held.get("unchecked", ()))})
     except (OSError, ValueError, TypeError, KeyError):
         return None
 

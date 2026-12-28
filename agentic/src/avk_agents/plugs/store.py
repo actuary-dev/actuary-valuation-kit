@@ -223,7 +223,7 @@ class Plugs:
             for name in names:
                 if why := self.unsuited(self.plug(name), job):
                     raise PlugError(why)
-        if jobs.second == "others" and not jobs.check:
+        if jobs.second == "others" and not {*jobs.check} - {jobs.write}:
             raise PlugError("Choose at least one other AI for the second check.")
         self._keep(jobs)
 
@@ -252,8 +252,10 @@ class Plugs:
         self._keep(Jobs(who("write", jobs.write), who("explain", jobs.explain), check, jobs.second))
 
     def _keep(self, jobs: Jobs) -> None:
-        if jobs.second == "others" and not jobs.check:
-            jobs = replace(jobs, second="fresh")
+        """Write the jobs down. Who writes is never one of the others who check."""
+        check = tuple(name for name in jobs.check if name != jobs.write)
+        lone = jobs.second == "others" and not check
+        jobs = replace(jobs, check=check, second="fresh" if lone else jobs.second)
         replace_text(self.home / "jobs.toml", as_toml(asdict(jobs)))
 
     # The short test

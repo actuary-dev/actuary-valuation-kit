@@ -177,6 +177,15 @@ def own_faults(checks: Iterable[Mapping[str, str]]) -> list[Mapping[str, str]]:
     ]
 
 
+def unchecked(checks: Iterable[Mapping[str, str]]) -> tuple[str, ...]:
+    """AVK's own checks that said nothing either way, for the label."""
+    return tuple(
+        f"{item['name']}: {item['detail']}"
+        for item in checks
+        if item["status"] not in ("passed", "failed") and not item["name"].startswith(OPINIONS)
+    )
+
+
 def passed(package: Package) -> dict[str, Any]:
     """The report of exactly this code, if it passed AVK's own checks."""
     report = last_report(package)

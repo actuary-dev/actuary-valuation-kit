@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import threading
+import time
 from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from importlib.metadata import entry_points
@@ -91,8 +93,10 @@ class Shaped:
         shape: type[T],
         dollars: float,
         stop: threading.Event | None = None,
+        seconds: float | None = None,
     ) -> Answer[T]:
-        """The answer to a conversation of users' texts and earlier turns. `stop` ends it early."""
+        """The answer to a conversation of users' texts and earlier turns. `stop` ends it early,
+        and so does the end of the `seconds` that the job has left."""
         plug, schema = self.connection.plug, shape.model_json_schema()
         enforced = plug.kind == "address" and enforces(plug)
         history = [
@@ -116,7 +120,7 @@ class Shaped:
         need = Need(self.job, longest, left, schema if enforced else None)
         try:
             asking = whole(self.make(self.connection, need), system, history, tools)
-            reply = asyncio.run(_until(stop, asking))
+            reply = asyncio.run(_until(stop, seconds, asking))
         except ModelError as error:
             self.spent += error.cost
             raise
@@ -148,12 +152,17 @@ class Shaped:
         return most
 
 
-async def _until(stop: threading.Event | None, asking: Coroutine[Any, Any, Reply]) -> Reply:
-    """The reply, unless the person stops the job first: then the question is taken back."""
+async def _until(
+    stop: threading.Event | None, seconds: float | None, asking: Coroutine[Any, Any, Reply]
+) -> Reply:
+    """The reply, unless the person stops the job or its time is over: then the question is taken
+    back."""
     task = asyncio.create_task(asking)
+    ends = time.monotonic() + (math.inf if seconds is None else seconds)
     while not (await asyncio.wait([task], timeout=0.2))[0]:
-        if stop is not None and stop.is_set():
+        stopped = stop is not None and stop.is_set()
+        if stopped or time.monotonic() > ends:
             task.cancel()
-            await asyncio.wait([task])
-            raise ModelError("You stopped this.")
+            await asyncio.wait([task], timeout=10)
+            raise ModelError("You stopped this." if stopped else "The time of this job is over.")
     return task.result()

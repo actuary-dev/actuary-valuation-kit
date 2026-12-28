@@ -219,7 +219,8 @@ class Described(Build):
                 f"A result moved that was not in the list: {api.column_label(surprise[0])}"
             )
         now = datetime.now().astimezone().isoformat(timespec="seconds")
-        label = Label(report.digest, now, AVK, (Second(AVK_AGAIN, "agrees"),))
+        label = Label(report.digest, now, AVK, (Second(AVK_AGAIN, "agrees"),),
+                      engine.unchecked(report.checks))  # fmt: skip
         label.write(folder)
         state.report = basis_report(folder, held, report, label)
         self.end("ready", "ready", "Every check passes. Read the report, then use it if it is "

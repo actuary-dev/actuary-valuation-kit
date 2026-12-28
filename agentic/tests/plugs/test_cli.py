@@ -83,13 +83,15 @@ def test_a_tool_of_your_own_is_added_and_answers(run: Callable[..., tuple[int, s
     line = f'"{sys.executable}" "{ONE_SHOT}" text'
     assert run("add", "echo", "--command", line)[0] == 0
     assert "never sees the code" in run("jobs")[1]
+    assert "at least one other AI" in run("jobs", "--second", "others", "--check", "echo")[1]
+    assert run("add", "again", "--command", line)[0] == 0  # the one saved last has the jobs
     told = run("jobs", "--second", "others", "--check", "echo")[1]
     assert "Second check: echo" in told and "check" in run("list")[1]
-    code, told = run("test", "echo")
-    assert code == 0 and "echo answered. Five small tasks follow." in told
+    code, told = run("test", "again")
+    assert code == 0 and "again answered. Five small tasks follow." in told
     assert "did not use a tool" in told and "It did not keep to the form" in told
-    assert "echo is not offered to write new products." in told
-    assert "Write: -" in run("jobs")[1] and "never sees the code" in run("jobs")[1]
+    assert "again is not offered to write new products." in told
+    assert "Write: -" in run("jobs")[1] and "Second check: echo" in run("jobs")[1]
 
 
 def test_the_registry_offers_exact_versions_only(run: Callable[..., tuple[int, str]]) -> None:

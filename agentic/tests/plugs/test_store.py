@@ -370,3 +370,5 @@ def test_saving_a_checker_again_does_not_make_it_the_writer(make: Callable[..., 
     plugs.give(Jobs("groq", "groq", ("mistral",), "others"))
     plugs.save("mistral", "m", None, None, dollars=3.0)
     assert plugs.jobs() == Jobs("groq", "groq", ("mistral",), "others")
+    with pytest.raises(PlugError, match="at least one other"):
+        plugs.give(Jobs("groq", "groq", ("groq",), "others"))

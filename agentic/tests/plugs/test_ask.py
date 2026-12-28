@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from importlib.metadata import EntryPoint
 from typing import Any
@@ -140,3 +143,25 @@ def test_another_package_can_offer_a_model(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(asking, "entry_points", lambda group, name: [entry])
     assert said(model_for(held)) == "m for explain"
     assert replace(held, key="k").key == "k" and "'k'" not in repr(replace(held, key="k"))
+
+
+class Silent:
+    """An AI that never says anything."""
+
+    async def stream(self, *_: Any) -> AsyncIterator[str | Reply]:
+        await asyncio.sleep(60)
+        yield Reply()
+
+
+def test_a_question_ends_with_the_time_of_its_job() -> None:
+    model = Shaped(connection("groq"), lambda *_: Silent())
+    started = time.monotonic()
+    with pytest.raises(ModelError, match="time of this job is over"):
+        model.ask("system", TALK, Spec, 1.0, None, 0.1)
+    assert time.monotonic() - started < 5
+
+
+def test_an_answer_that_cannot_be_read_is_told_in_words() -> None:
+    model, _ = anthropic(httpx.Response(200, content=sse(delta(3, "text_delta", text="x"))))
+    with pytest.raises(ModelError, match="sent an answer that AVK cannot read"):
+        model.ask("system", TALK, Spec, 9.0)

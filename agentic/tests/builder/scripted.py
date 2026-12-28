@@ -15,7 +15,7 @@ class Scripted:
         self.asked: list[tuple[str, list[dict[str, Any]]]] = []
 
     def ask(
-        self, system: str, messages: list[dict[str, Any]], shape: Any, dollars: float, stop: Any
+        self, system: str, messages: list[dict[str, Any]], shape: Any, dollars: float, *_: Any
     ) -> Any:
         self.asked.append((system, list(messages)))
         if dollars < self.cost:

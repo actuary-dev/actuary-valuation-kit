@@ -143,10 +143,14 @@ class Model:
             raise self.used_up()
         history, rows = self._allowed(history)
         self._note(system, history, rows)
-        async for piece in self._either(system, history, tools):
-            if isinstance(piece, Reply):
-                self.spent += piece.cost or 0.0
-            yield piece
+        try:
+            async for piece in self._either(system, history, tools):
+                if isinstance(piece, Reply):
+                    self.spent += piece.cost or 0.0
+                yield piece
+        except (LookupError, TypeError, ValueError, AttributeError) as error:
+            told = f"{self.connection.plug.name} sent an answer that AVK cannot read."
+            raise ModelError(told, "retry") from error
 
     async def _either(
         self, system: str, history: Sequence[Record], tools: Sequence[Tool]

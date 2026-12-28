@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from avk_agents.builder import engine, loop
 from avk_agents.builder.api import router
-from avk_agents.builder.builds import BuildError, Builds
+from avk_agents.builder.builds import Absent, BuildError, Builds
 from avk_agents.builder.loop import Limits, kept
 from avk_agents.builder.shapes import Hand
 from avk_agents.plugs.talk import ModelError
@@ -256,6 +256,98 @@ def test_a_second_ai_that_fails_does_not_stop_the_build(
     assert "Other AI did not finish" in told and "credit is used up" in told
 
 
+class Breaking(Scripted):
+    """An AI whose program fails in a way nobody expected."""
+
+    label = "Other AI"
+
+    def ask(self, *_: Any) -> Any:
+        raise KeyError("index")
+
+
+@pytest.mark.parametrize(
+    ("other", "why"),
+    [(Breaking(), "It broke off"), (Absent("Other AI", "It needs its key."), "needs its key")],
+)
+def test_a_second_ai_that_breaks_or_is_missing_does_not_stop_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, other: Any, why: str
+) -> None:
+    checks = Checks()
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()[:2]), checks, seconds=[other])
+    headline, told = label_of(builds, made)
+    assert headline == "The second calculation is not finished"
+    assert "Other AI did not finish" in told and why in told
+    assert checks.compared == [False]
+
+
+def test_two_unusable_second_calculations_end_and_leave_the_product_usable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    others = [Scripted(second("import os\n")), Scripted(second("import os\n"))]
+    refused = "The code keeps to the rules|checks/independent.py:1 imports os"
+    checks = Checks("", refused, refused)
+    builds, made = build(
+        tmp_path, monkeypatch, Scripted(*answers()[:2]), checks, Limits(repairs=0), seconds=others
+    )
+    headline, told = label_of(builds, made)
+    assert headline == "The second calculation is not finished" and "imports os" in told
+    assert checks.compared == [False, True, True, False]  # the last one without their files
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    assert not (package / "checks" / "independent.py").exists()
+
+
+def test_nobody_agrees_with_the_figures_of_another_author(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wrong = HAND.model_copy(deep=True)
+    wrong.steps[0].formula = "cover * unknown"
+    first = Scripted(second("# one\n", HAND))
+    other = Scripted(second("", wrong), second(stands=True), second("# two\n", HAND))
+    checks = Checks()
+    builds, made = build(
+        tmp_path, monkeypatch, Scripted(*answers()[:2]), checks, seconds=[first, other]
+    )
+    assert label_of(builds, made)[0] == "A second calculation agrees"
+    assert "no figures of yours" in str(other.asked[2][1][-1]) and not other.answers
+
+
+def test_figures_of_an_earlier_attempt_are_not_used_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Scripted(*answers(), *answers()[:2])
+    chosen = [model]
+    monkeypatch.setattr(engine, "check_package", Checks())
+    builds = Builds(tmp_path / "work", model=lambda: model, seconds=lambda: [*chosen])
+    made = builds.start("A term policy whose cover falls each year.")
+    builds.wait(60)
+    held = tmp_path / "work" / "extensions" / "decreasing-term" / "checks" / "independent.py"
+    assert held.exists()
+    chosen.clear()  # from now on nobody works the figures out again
+    builds.revise(made, "The same, please.")
+    builds.wait(60)
+    assert label_of(builds, made)[0] == "No second calculation" and not held.exists()
+
+
+def test_the_label_says_what_avk_could_not_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checks = Checks()
+
+    def unknown(*args: Any, **given: Any) -> engine.Report:
+        report = checks(*args, **given)
+        item = {"name": "Amounts and rates are not mixed", "status": "not checked"}
+        report.checks.append(item | {"detail": "TERM reads fields whose units are not known."})
+        return report
+
+    monkeypatch.setattr(engine, "check_package", unknown)
+    model = Scripted(*answers())
+    builds = Builds(tmp_path / "work", model=lambda: model)
+    made = builds.start("A term policy whose cover falls each year.")
+    builds.wait(60)
+    told = label_of(builds, made)[1]
+    assert "AVK could not check this. Amounts and rates are not mixed: TERM reads" in told
+
+
 def test_a_correction_that_breaks_the_product_is_undone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -411,7 +503,7 @@ def test_a_build_whose_last_event_is_cut_off_can_go_on(
 def test_an_error_inside_the_builder_ends_the_build(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(loop, "work_out", lambda *_: 1 / 0)
+    monkeypatch.setattr(loop, "report_text", lambda *_: 1 / 0)
     builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
     assert "ZeroDivisionError" in builds.shown(made)["detail"]
 

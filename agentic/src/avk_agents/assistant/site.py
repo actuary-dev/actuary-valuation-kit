@@ -73,14 +73,11 @@ def create_site(
     drafts.make_private(folder)
     held = plugs or Plugs(folder)
     drafts.make_private(studio_home / "builds")
-    if builder is None:
-        builds = Builds(
-            studio_home,
-            model=lambda: writer(held, model),
-            seconds=lambda: seconds_of(held, model),
-        )
-    else:
-        builds = Builds(studio_home, model=builder)
+    builds = Builds(
+        studio_home,
+        model=builder or (lambda: writer(held, model)),
+        seconds=None if builder else lambda: seconds_of(held, model),
+    )
     shared = _Studio(studio, studio_home, access_key)
     assistant = BuildingAssistant(shared, folder, builds, plugs=held, model=model)
 

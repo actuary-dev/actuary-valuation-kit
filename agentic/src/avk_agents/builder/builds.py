@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from avk_agents.builder import engine, label
 from avk_agents.builder.described import Described
@@ -46,8 +46,28 @@ def seconds_of(plugs: Plugs, make: Make = model_for) -> list[Model]:
     """Who works the figures out again, as the person chose: nobody, the writer in a fresh
     conversation, or other AIs."""
     jobs = plugs.jobs()
-    names: dict[str, tuple[str | None, ...]] = {"none": (), "fresh": (None,), "others": jobs.check}
-    return [writer(plugs, make, "check", name) for name in names[jobs.second]]
+    if jobs.second == "none":
+        return []
+    if jobs.second == "fresh":
+        return [writer(plugs, make, "check")]
+    found: list[Model] = []
+    for name in jobs.check:
+        try:
+            found.append(writer(plugs, make, "check", name))
+        except ModelError as error:
+            held = plugs.held().get(name)
+            found.append(Absent(held.name if held else name, error.told))
+    return found
+
+
+class Absent:
+    """An AI that was chosen and cannot be asked now. The build goes on without its figures."""
+
+    def __init__(self, label: str, why: str) -> None:
+        self.label, self.why = label, why
+
+    def ask(self, *_: Any) -> NoReturn:
+        raise ModelError(self.why)
 
 
 def _who(model: Model, seconds: Sequence[Model]) -> str:
@@ -57,7 +77,9 @@ def _who(model: Model, seconds: Sequence[Model]) -> str:
         return f"{model.label} writes it, and nobody works the figures out again."
     if names == [model.label]:
         return f"{model.label} writes it, and works the figures out again in a fresh conversation."
-    return f"{model.label} writes it. {' and '.join(names)} work the figures out again."
+    lacking = "".join(f" {a.label} cannot be asked now. {a.why}" for a in seconds
+                      if isinstance(a, Absent))  # fmt: skip
+    return f"{model.label} writes it. {' and '.join(names)} work the figures out again.{lacking}"
 
 
 class BuildError(Exception):
