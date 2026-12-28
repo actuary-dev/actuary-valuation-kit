@@ -41,6 +41,14 @@ class Cashflows:
     units: str | None = None
     # Who can surrender and what each is paid, for a mass lapse. Units come on top.
     surrender: tuple[tuple[str, str | None], ...] = (("lives_end", None),)
+    # What a death in the next month would cost for each policy in force. Units come on top.
+    at_risk: tuple[tuple[str, str, int], ...] = (
+        ("lives_end", "sum_assured", 1),
+        ("lives_end", "reins_sum_assured", -1),
+    )
+    premiums: str | None = "premium_income"
+    # The expenses of business where policyholders bear the investment risk.
+    linked_expenses: tuple[str, ...] = ()
     # Expenses at the start and at the end of the month, where the engine's own expense
     # shock does not reach the basis.
     expenses: tuple[tuple[str, ...], tuple[str, ...]] | None = None
@@ -70,30 +78,46 @@ class Cashflows:
         names = [name for pair in pairs for name in pair if name is not None]
         if self.ceded is not None:
             names += [*self.treaty(), "reins_sum_assured"]
+        names += [name for lives, amount, _ in self.at_risk for name in (lives, amount)]
+        names += [*((self.premiums,) if self.premiums else ()), *self.linked_expenses]
         return {name: (name, self.basis) for name in dict.fromkeys((*names, *self.other))}
 
 
 SAVINGS = (("lives_end", "surrender_value_pp"),)
-CLAIMS_IN_PAYMENT = Cashflows(events="rider_event", other=("claim_stock", "q", "base_premium_due"))
+ACCOUNT = (("lives_end", "death_benefit_pp", 1),)
+INSURED_EVENT = (("lives_end", "reinsured_benefit", 1), ("lives_end", "reins_sum_assured", -1))
+CLAIMS_IN_PAYMENT = Cashflows(
+    events="rider_event",
+    at_risk=INSURED_EVENT,
+    other=("claim_stock", "q", "base_premium_due"),
+)
 
 
 CASHFLOWS: Mapping[str, Cashflows] = {
     "TERM": Cashflows(),
-    "ACCIDENTAL_DEATH_RIDER": Cashflows(events="rider_event"),
+    "ACCIDENTAL_DEATH_RIDER": Cashflows(events="rider_event", at_risk=INSURED_EVENT),
     "CREDIT_LIFE": Cashflows(surrender=(("lives_end", "sv"),)),
-    "NONPAR_SAVINGS": Cashflows(surrender=SAVINGS),
-    "UNIVERSAL_LIFE": Cashflows(surrender=SAVINGS),
+    "NONPAR_SAVINGS": Cashflows(surrender=SAVINGS, at_risk=ACCOUNT),
+    "UNIVERSAL_LIFE": Cashflows(surrender=SAVINGS, at_risk=ACCOUNT),
     "CRITICAL_ILLNESS_RIDER": CLAIMS_IN_PAYMENT,
     "DISABILITY_RIDER": CLAIMS_IN_PAYMENT,
     # One net amount a month, carried to the month's end at the same rate that discounts it.
     "IMMEDIATE_ANNUITY": Cashflows(
-        start={}, end={"net_cashflows": 1}, ceded=None, surrender=(), other=("payment_outgo",)
+        start={},
+        end={"net_cashflows": 1},
+        ceded=None,
+        surrender=(),
+        at_risk=(),
+        premiums=None,
+        other=("payment_outgo",),
     ),
     "DEFERRED_ANNUITY": Cashflows(
         start={},
         end={"total_net_cashflows": 1},
         ceded=None,
         surrender=SAVINGS,
+        at_risk=ACCOUNT,
+        premiums="premiums",
         other=("payment_outgo",),
     ),
     "UNIT_LINKED": Cashflows(
@@ -103,6 +127,8 @@ CASHFLOWS: Mapping[str, Cashflows] = {
         ceded=None,
         units="unit_reserve",
         surrender=(("eligible_reserve_lives", "sv_non_unit_pp"),),
+        at_risk=(("eligible_reserve_lives", "death_strain_pp", 1),),
+        linked_expenses=("acquisition_cost", "expense_outgo"),
     ),
     # Its bonuses on this basis do not answer to experience, so a change leaves them as they are.
     "PARTICIPATING": Cashflows(
@@ -110,7 +136,21 @@ CASHFLOWS: Mapping[str, Cashflows] = {
         end={"benefit_outgo": 1, "claim_expense_outgo": 1},
         ceded=None,
         surrender=(("active_end", "sv_pp"), ("paid_up_end", "pup_sv_payable")),
+        at_risk=(("active_end", "death_benefit", 1), ("paid_up_end", "pup_death_payable", 1)),
         expenses=(("acquisition_expense", "maintenance_expense"), ("claim_expense_outgo",)),
+        other=(
+            "deaths_active",
+            "deaths_paid_up",
+            "maturities_active",
+            "maturities_paid_up",
+            "death_benefit",
+            "sa_on_death",
+            "maturity_benefit",
+            "guaranteed_benefit",
+            "rb_vested",
+            "pup_rb_open",
+            "pup_tb_rate",
+        ),
     ),
 }
 

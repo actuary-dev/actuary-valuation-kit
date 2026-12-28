@@ -91,24 +91,50 @@ def _windows(*shocks: Shock) -> Shock:
     return Shock(0.0, 1.0, windows=shocks)
 
 
+# What the other modules need of a product at each year end: the policies with a cashflow still to
+# come, their best estimate and recoverable, premiums and unit-linked expenses of the year before
+# (of the first year, at the valuation date), the value of future bonuses and the capital at risk.
+EXPOSURES = (
+    "policies",
+    "best_estimate",
+    "recoverable",
+    "premiums",
+    "linked_expenses",
+    "bonuses",
+    "at_risk",
+)
+
+
 @dataclass(frozen=True)
-class Losses:
-    """One product's loss for each change at the end of years 0, 1, 2, ..., over the policies
-    that count: after reinsurance, and before it for the relief that reinsurance gives."""
+class RunOff:
+    """One product at the end of years 0, 1, 2, ...: its loss for each change over the policies that
+    count, after reinsurance and before it, and its exposures."""
 
     net: dict[str, Array]
     gross: dict[str, Array]
+    exposures: dict[str, Array]
 
     @classmethod
-    def nil(cls, years: int) -> "Losses":
-        return cls(*({name: np.zeros(years) for name in LOSSES} for _ in range(2)))
+    def nil(cls, years: int) -> "RunOff":
+        net, gross, exposures = (
+            {name: np.zeros(years) for name in names} for names in (LOSSES, LOSSES, EXPOSURES)
+        )
+        return cls(net, gross, exposures)
+
+    def today(self) -> "RunOff":
+        """The valuation date alone."""
+        net, gross, exposures = (
+            {name: values[:1] for name, values in part.items()}
+            for part in (self.net, self.gross, self.exposures)
+        )
+        return RunOff(net, gross, exposures)
 
     def add(self, name: str, year: int, net: Array, gross: Array) -> None:
         self.net[name][year] = _add_blocks(self.net[name][year], net)
         self.gross[name][year] = _add_blocks(self.gross[name][year], gross)
 
 
-def life_losses(
+def run_off(
     child: CheckReport,
     factory: ProductFactory,
     kernel: Kernel,
@@ -118,8 +144,8 @@ def life_losses(
     years: int,
     mass_lapse: float = MASS_LAPSE,
     revision: bool = False,
-) -> Losses:
-    """One product's losses at the end of each of the first `years` years."""
+) -> RunOff:
+    """One product's losses and exposures at the end of each of the first `years` years."""
     assert child.points is not None
     report, rates = on_curve(child, spots)
     months, product = len(rates), factory.made_from
@@ -128,7 +154,7 @@ def life_losses(
     extra = {name: kernel_label(kernel, *key) for name, key in flows.extra_sources().items()}
     if flows.ceded is not None:
         names |= {name: extra[name] for name in flows.treaty()}
-    losses = Losses.nil(years)
+    losses = RunOff.nil(years)
 
     def changed(case: Case) -> dict[str, float | Array]:
         lapse = child.config.dynamic_lapse
@@ -149,10 +175,14 @@ def life_losses(
             if flows.expenses is not None:
                 inflation = report.contexts[flows.basis].params["expense_inflation"]
                 direct["expense"] = (_expense_rise(flows.expenses, grid, rates, inflation),) * 2
+            exposures = _exposures(factory, grid, base, rates)
         for year in range(years):
             month = 12 * year
-            if month + 1 >= months or not np.any(base.gross[:, month:]):
-                break
+            for name, values in exposures.items():
+                total = losses.exposures[name]
+                total[year] = _add_blocks(total[year], values[:, month])
+            if month + 1 >= months or not exposures["policies"][:, month].any():
+                continue
             for name, (net, gross) in direct.items():
                 losses.add(name, year, net[:, month], gross[:, month])
             before = values_at(factory, grid, rates, month)
@@ -234,6 +264,53 @@ def _mass_lapse(
     return net, gross
 
 
+def _exposures(
+    factory: ProductFactory, grid: Mapping[str, Array], base: Value, rates: Array
+) -> dict[str, Array]:
+    """The exposures of each policy at each month end."""
+    flows, shape = CASHFLOWS[factory.made_from], base.gross.shape
+    amount = np.zeros(shape)
+    for lives, benefit, sign in flows.at_risk:
+        amount[:, :-1] += sign * np.nan_to_num(grid[lives][:, :-1] * grid[benefit][:, 1:])
+    if flows.units is not None:
+        amount += grid[flows.units]
+    premiums = np.zeros(shape) if flows.premiums is None else grid[flows.premiums]
+    expenses = sum((grid[name] for name in flows.linked_expenses), np.zeros(shape))
+    left = np.maximum.accumulate((base.gross != 0)[:, ::-1], axis=1)[:, ::-1]
+    return {
+        "policies": left.astype(np.float64),
+        "best_estimate": base.gross,
+        "recoverable": base.recoverable,
+        "premiums": _last_year(premiums),
+        "linked_expenses": _last_year(expenses),
+        "bonuses": _future_bonuses(grid, rates) if "rb_vested" in grid else np.zeros(shape),
+        "at_risk": np.where(amount > 0, np.maximum(amount - base.net, 0.0), 0.0),
+    }
+
+
+def _last_year(flows: Array) -> Array:
+    """The sum of the last 12 months at each month end; at the start, of the first 12."""
+    running = np.cumsum(flows, axis=1)
+    total = running.copy()
+    total[:, 12:] -= running[:, :-12]
+    total[:, 0] = running[:, min(12, running.shape[1] - 1)]
+    return total
+
+
+def _future_bonuses(grid: Mapping[str, Array], rates: Array) -> Array:
+    """The value at each month end of the bonuses not declared by then."""
+    terminal = grid["pup_rb_open"] * grid["pup_tb_rate"]
+    paid = (
+        grid["deaths_active"] * (grid["death_benefit"] - grid["sa_on_death"])
+        + grid["maturities_active"]
+        * (grid["maturity_benefit"] - grid["guaranteed_benefit"] + grid["rb_vested"])
+        + (grid["deaths_paid_up"] + grid["maturities_paid_up"]) * terminal
+    )
+    claims = pv(grid["deaths_active"] + grid["maturities_active"], rates)
+    result: Array = pv(paid, rates) - grid["rb_vested"] * claims
+    return result
+
+
 def _claims_in_payment(grid: Mapping[str, Array], rates: Array) -> Array:
     """The value of the premiums waived for claimants, who cannot surrender."""
     waived, q, stock = grid["base_premium_due"], grid["q"], grid["claim_stock"]
@@ -270,11 +347,15 @@ def _expense_rise(
     return rise
 
 
-def life_capital(losses: Mapping[str, Array]) -> dict[str, Array]:
-    """The capital of each risk and of all life risks together, year by year."""
+def life_capital(
+    losses: Mapping[str, Array], decisive: Mapping[str, Array] | None = None
+) -> dict[str, Array]:
+    """The capital of each risk and of all life risks together, year by year. `decisive` are the
+    losses that choose among the three lapse changes, when they are others (DR 142)."""
     capital = {name: np.maximum(losses[name], 0.0) for name in RISKS if name != "lapse"}
     capital |= {name: np.maximum(losses[name], 0.0) for name in LAPSES}
-    capital["lapse"] = np.maximum.reduce([capital[name] for name in LAPSES])
+    chosen = np.argmax([(decisive or losses)[name] for name in LAPSES], axis=0)
+    capital["lapse"] = np.choose(chosen, [capital[name] for name in LAPSES])
     stack = np.stack([capital[name] for name in RISKS], axis=-1)
     capital["life"] = np.sqrt(np.maximum(quadratic(stack, CORRELATION), 0.0))
     return capital

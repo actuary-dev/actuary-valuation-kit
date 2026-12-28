@@ -13,6 +13,7 @@ type RuleVersion = Literal["before_2027", "from_2027"]
 NEW_RULES = date(2027, 1, 30)
 
 Rate = Annotated[float, Field(gt=-1, lt=1, allow_inf_nan=False)]
+Amount = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 Share = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 
 
@@ -37,6 +38,17 @@ class VolatilityAdjustment(FrozenSpec):
     convergence_speed: float | None = Field(None, alias="Convergence_Speed", gt=0, le=1)
 
 
+class PastYears(FrozenSpec):
+    """What operational risk needs of the 12 months before the valuation date and of the 12 before
+    those, gross of reinsurance (DR 204)."""
+
+    premiums: Amount = Field(alias="Premiums")
+    premiums_before: Amount = Field(alias="Premiums_Year_Before")
+    linked_premiums: Amount = Field(0.0, alias="Unit_Linked_Premiums")
+    linked_premiums_before: Amount = Field(0.0, alias="Unit_Linked_Premiums_Year_Before")
+    linked_expenses: Amount = Field(0.0, alias="Unit_Linked_Expenses")
+
+
 class CapitalSettings(FrozenSpec):
     """What the standard formula needs to know beyond the policies. An empty block will do."""
 
@@ -44,6 +56,16 @@ class CapitalSettings(FrozenSpec):
     revision: tuple[str, ...] = Field((), alias="Annuities_Open_To_Revision")
     # The products sold to groups of the kind in DR 142(6)(a).
     group_business: tuple[str, ...] = Field((), alias="Group_Business")
+    assets: str | None = Field(None, alias="Assets", min_length=1)
+    symmetric_adjustment: Rate | None = Field(None, alias="Symmetric_Adjustment")
+    past: PastYears | None = Field(None, alias="Past_Years")
+    # The share of a loss on participating business that lower future bonuses would absorb.
+    bonus_cut: Share = Field(0.0, alias="Bonus_Cut")
+    tax_rate: Share = Field(0.0, alias="Tax_Rate")
+    net_deferred_tax_liability: Amount = Field(0.0, alias="Net_Deferred_Tax_Liability")
+    supported_tax_relief: Amount = Field(0.0, alias="Supported_Future_Tax_Relief")
+    # In the run's currency. The law states it in euro.
+    mcr_floor: Amount | None = Field(None, alias="Minimum_Capital_Floor")
 
 
 class SolvencySettings(FrozenSpec):
@@ -58,7 +80,6 @@ class SolvencySettings(FrozenSpec):
     )
     # A CSV of year and capital: the capital of DR 38 at the end of each future year.
     risk_margin_capital: str | None = Field(None, alias="Risk_Margin_Capital", min_length=1)
-
     capital: CapitalSettings | None = Field(None, alias="Capital")
 
     def version(self, valuation_date: date) -> RuleVersion:

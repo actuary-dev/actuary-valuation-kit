@@ -10,8 +10,13 @@ from avk.runs import solvency_ii_files as files
 from avk.runtime.errors import InputError
 
 
-def classic(path, inline=False, bad=None, missing=False, gap=False):
+def classic(path, inline=False, bad=None, missing=False, gap=False, shocks=False):
     with xlsxwriter.Workbook(path, {"constant_memory": inline}) as book:
+        if shocks:
+            s = book.add_worksheet("Shocks")
+            s.write_row("D9", ["Shock downwards", "Shock upwards"])
+            for year in range(1, 5):
+                s.write_row(year + 9, 1, [str(year), None, 0.86 - year / 10, 0.8 - year / 10])
         book.add_worksheet("Notes").write("B2", "Euro")
         for va, title in enumerate(("RFR_spot_no_VA", "RFR_spot_with_VA")):
             if missing and va:
@@ -154,4 +159,46 @@ def test_invalid_csv(tmp_path, data):
     path = tmp_path / "bad.csv"
     path.write_text(data)
     with pytest.raises(InputError, match="bad.csv.*CSV"):
+        files.read_curve(path)
+
+
+def test_the_interest_scenarios_before_2027_come_from_the_shares(tmp_path):
+    path = tmp_path / "old.xlsx"
+    classic(path, shocks=True)
+    curve = files.read_curve(path)
+    assert curve.stressed_for == "before_2027"
+    # 0.01% to 0.04% rise by the least step of 1 point; the falls are 76%, 66%, 56% and 46%.
+    np.testing.assert_allclose(curve.up, curve.rates + 0.01, atol=1e-15)
+    np.testing.assert_allclose(curve.down, [0.00002, 0.00007, 0.00013, 0.00022], atol=1e-15)
+    below = files.read_curve(path, "Austria")
+    np.testing.assert_allclose(below.up, np.full(4, -0.05) + [0.035, 0.03, 0.025, 0.02])
+    np.testing.assert_array_equal(below.down, below.rates)  # a rate below 0 does not fall
+    classic(path)
+    assert files.read_curve(path).up is None
+
+
+def test_the_interest_scenarios_from_2027_are_read(tmp_path):
+    path = tmp_path / "new.xlsx"
+    with xlsxwriter.Workbook(path) as book:
+        for level, suffix in enumerate(("Basic RFR", "RFR with VA", "IRR Up", "IRR Down")):
+            s = book.add_worksheet("No Phasing-In_" + suffix)
+            s.write_row("F7", ["Parameter", "EUR"])
+            s.write_row("F8", ["LLFR", 0.03])
+            s.write_row("F9", ["VA*", 0.005])
+            s.write_row("F16", ["Maturity", "EUR"])
+            for year in (1, 2):
+                s.write_row(15 + year, 5, [year, level / 100])
+    curve = files.read_curve(path)
+    assert curve.stressed_for == "from_2027"
+    assert (curve.up.tolist(), curve.down.tolist()) == ([0.02, 0.02], [0.03, 0.03])
+
+
+def test_the_interest_scenarios_of_a_csv(tmp_path):
+    path = tmp_path / "curve.csv"
+    path.write_text("maturity,rate,rate_down,rate_up\n1,0.02,0.01,0.03\n")
+    curve = files.read_curve(path)
+    assert (curve.up.tolist(), curve.down.tolist()) == ([0.03], [0.01])
+    assert curve.stressed_for is None and curve.adjusted is None
+    path.write_text("maturity,rate,rate_up\n1,0.02,0.03\n")
+    with pytest.raises(InputError, match="rate_up with rate_down"):
         files.read_curve(path)

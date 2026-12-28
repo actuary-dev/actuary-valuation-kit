@@ -5,7 +5,7 @@ Rates are annual zero-coupon spot rates for maturities 1, 2, ... years, as fract
 method and the article behind each step are in docs/solvency-ii.md.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import numpy as np
@@ -30,11 +30,18 @@ class Curve:
     basic: Array
     adjusted: Array | None
     adjustment: float  # the volatility adjustment, as a fraction
+    up: Array | None = None  # the basic curve in the two interest scenarios
+    down: Array | None = None
 
     @property
     def best_estimate(self) -> Array:
         """The spot rates that value the best estimate."""
         return self.basic if self.adjusted is None else self.adjusted
+
+    def scenario(self, stressed: Array) -> Array:
+        """The best-estimate rates in an interest scenario. The volatility adjustment stays: what it
+        adds at each maturity today."""
+        return stressed + (self.best_estimate - self.basic)
 
 
 def yearly_forwards(spots: Array) -> Array:
@@ -75,6 +82,30 @@ def run_curve(
     version: Literal["before_2027", "from_2027"],
 ) -> Curve:
     """The curves of a run from the published rates and the run file's settings."""
+    curve = _asked(published, settings, version)
+    if settings.capital is None:
+        return curve
+    if published.up is None or published.down is None:
+        raise ConfigError(
+            "Solvency_II.Capital needs the interest scenarios, and the curve file has none. Use "
+            "EIOPA's monthly workbook, or a CSV with the columns rate_up and rate_down"
+        )
+    if not len(published.up) == len(published.down) == len(published.rates):
+        raise ConfigError("The interest scenarios need the same maturities as the basic curve")
+    if published.stressed_for not in (None, version):
+        raise ConfigError(
+            f"The workbook has the interest scenarios of {published.stressed_for} and the run "
+            f"follows {version}. Use the workbook that EIOPA publishes for {version}, or a CSV "
+            "with the columns rate_up and rate_down"
+        )
+    return replace(curve, up=published.up, down=published.down)
+
+
+def _asked(
+    published: PublishedCurve,
+    settings: SolvencySettings,
+    version: Literal["before_2027", "from_2027"],
+) -> Curve:
     asked = settings.volatility_adjustment
     if asked is None:
         return Curve(published.name, published.rates, None, 0.0)

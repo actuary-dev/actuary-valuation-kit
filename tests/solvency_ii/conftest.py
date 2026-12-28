@@ -27,6 +27,8 @@ def curve(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "maturity": np.arange(1, 121),
             "rate": rates.round(5),
             "rate_with_adjustment": (rates + 0.0019).round(5),
+            "rate_up": (rates + np.maximum(0.01, rates * 0.4)).round(5),
+            "rate_down": (rates * 0.6).round(5),
         }
     ).write_csv(path)
     return path

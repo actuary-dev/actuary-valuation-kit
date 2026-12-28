@@ -40,12 +40,14 @@ Solvency_II:
 |---|---|
 | `solvency_ii_technical_provisions.csv` | One amount per product and item, and the total of the run |
 | `solvency_ii_curve.csv` | The rates used: basic, adjusted, forward and discount factor for each year |
-| `solvency_ii_capital.csv` | With a `Capital` block: the capital for each risk, by product and for the run |
+| `solvency_ii_capital.csv` | With a `Capital` block: each risk, the Solvency Capital Requirement and the Minimum Capital Requirement |
+| `solvency_ii_risk_margin.csv` | The capital of each future year and its cost, which add up to the risk margin |
 | `solvency_ii_policies.csv` | Each policy's part of the best estimate, when `Output_seriatim_cf_flag` is 1 |
 
 `Curve.Path` can also name a CSV with the columns `maturity`, `rate` and, for an adjusted curve,
-`rate_with_adjustment`. Rates are fractions: `0.025` is 2.5%. `Curve.Phasing_In: true` picks the
-phasing-in sheets of the workbook that EIOPA publishes for the rules from 2027.
+`rate_with_adjustment`. A `Capital` block also needs `rate_up` and `rate_down`. Rates are fractions:
+`0.025` is 2.5%. `Curve.Phasing_In: true` picks the phasing-in sheets of the workbook that EIOPA
+publishes for the rules from 2027.
 
 From 30 January 2027 the adjustment depends on the insurer's own bonds, so it takes a block:
 
@@ -68,7 +70,23 @@ For the capital requirement add a `Capital` block. Every line in it is optional:
   Capital:
     Annuities_Open_To_Revision: [IMMEDIATE_ANNUITY]  # annuities that law or health can raise
     Group_Business: [TERM]                           # mass lapse of 70% instead of 40%
+    Assets: assets.csv                               # section 4 has the columns
+    Symmetric_Adjustment: 0.02                       # EIOPA's figure for the valuation date
+    Past_Years:                                      # gross of reinsurance, for operational risk
+      Premiums: 1200000
+      Premiums_Year_Before: 1100000
+      Unit_Linked_Premiums: 0                        # the part of Premiums that is unit-linked
+      Unit_Linked_Premiums_Year_Before: 0
+      Unit_Linked_Expenses: 0
+    Bonus_Cut: 0.5                                   # share of a with-profits loss passed on
+    Tax_Rate: 0.25
+    Net_Deferred_Tax_Liability: 100000               # these two limit the relief from tax
+    Supported_Future_Tax_Relief: 0
+    Minimum_Capital_Floor: 4000000                   # needed when the currency is not EUR
 ```
+
+With this block the run projects the capital of every later year too, and the technical provisions
+include the risk margin. This takes longer than the rest of the run.
 
 "DR" below is Delegated Regulation 2015/35 and "Dir" is Directive 2009/138/EC. A rule without a
 version is the same in both.
@@ -196,11 +214,12 @@ RM = c x sum over y = 0, 1, 2, ... of [ g(y) SCR(y) / (1 + r(y+1))^(y+1) ]
 The floor of 0.5 takes over from `y = 17`.
 
 `SCR(y)` is the capital of that other insurer after `y` years (DR 38). It covers underwriting risk,
-the default of reinsurers and operational risk. It never includes interest rate risk, and there is no
-relief from deferred tax. AVK calculates `SCR(y)` in full at each year end of the run-off, on the
-expected policies in force, and values the policies on the basic curve. It does not scale the first
-year's capital down in proportion. A table of yearly amounts can be supplied instead: a CSV with the
-columns `year` and `capital`, one row for each year 0, 1, 2, ..., named in `Risk_Margin_Capital`.
+the default of reinsurers and operational risk, less what lower bonuses would absorb (sections 3 and
+4). It never includes interest rate risk, and there is no relief from deferred tax. AVK calculates
+`SCR(y)` in full at each year end of the run-off, on the expected policies in force, and values the
+policies on the basic curve. It does not scale the first year's capital down in proportion. A table
+of yearly amounts can be supplied instead: a CSV with the columns `year` and `capital`, one row for
+each year 0, 1, 2, ..., named in `Risk_Margin_Capital`.
 
 Two readings to know about:
 
@@ -277,7 +296,7 @@ Life capital = square root of [ sum over i, j of corr(i, j) x capital(i) x capit
 
 The seven risks are mortality, longevity, disability, expenses, revision, lapse and catastrophe. The
 coefficients are those of DR 136(3). With several products in one run, each loss is added up over all of
-them first, so the capital of the run is less than the sum of the products.
+them first, so the capital of the run is never more than the sum of the products, and usually less.
 
 ### Readings that change a figure
 
@@ -298,6 +317,210 @@ them first, so the capital of the run is less than the sum of the products.
 - **Lapse.** Surrender is the only way of leaving that is tested. DR 142(6) asks for the worst way.
 - **Revision.** No built-in annuity can be raised by law or by health, so the capital is nil unless the
   run file names the products that can.
+
+## 4. Market risks, default, operational risk and the total
+
+**Rule.** The Solvency Capital Requirement is the basic requirement for the market, default and life
+modules together, plus operational risk, less what lower bonuses and lower taxes would absorb
+(Dir 103 to 108, DR 87, DR 164 to 207):
+
+```text
+BSCR = square root of [ market^2 + default^2 + life^2
+                        + 0.5 x ( market x default + market x life + default x life ) ]
+SCR  = BSCR - relief from bonuses + operational risk - relief from deferred tax
+```
+
+The 0.5 is twice the correlation of 0.25 in Dir Annex IV(1). AVK has no health or non-life module and
+no charge for intangible assets.
+
+A loss here is a fall in own funds: the rise in the net best estimate, plus the fall in the assets that
+the person supplies, less any rise in them. Units are backed by assets of the same value, so a fall in
+units costs the insurer only the charges it no longer earns.
+
+### Interest rates
+
+```text
+loss under a scenario = N(scenario curve) - N(curve) + assets(curve) - assets(scenario curve)
+interest              = the larger of the losses for rates up and rates down, not below 0
+```
+
+Where future bonuses absorb a part, "larger" is decided after that part (see "Relief from bonuses").
+
+The two scenario curves are inputs (DR 166, DR 167), and they come from the same workbook as the basic
+curve:
+
+- For the rules from 2027 EIOPA's workbook lists both curves, and AVK reads them.
+- For the rules before 2027 its sheet `Shocks` lists the rise and the fall for each maturity, and AVK
+  applies them to the basic curve: a rise of at least 1 percentage point, and no fall of a rate below 0.
+  The stressed sheets of that workbook are formulas, and the results stored in the file can be out of date.
+- A CSV gives the two curves in the columns `rate_up` and `rate_down`.
+
+They replace the basic curve. The volatility adjustment stays: at each maturity, the adjusted rate of a
+scenario is the scenario rate plus today's difference between the adjusted and the basic rate, as in
+EIOPA's workbook. The products are projected again on each scenario curve, so interest credited and the
+growth of funds follow it. The units held today are not changed.
+
+### Spreads
+
+Only assets lose here (DR 176). For a bond with modified duration `D`, at least 1:
+
+```text
+fall in value = min( a + b x ( D - start of the band ), 1 )
+```
+
+`a` and `b` depend on the credit quality step and the band of `D` (up to 5, 10, 15, 20 and above), as
+DR 176(3) sets them, and DR 176(4) for a bond without a rating. Government bonds of the insurer's own
+currency area do not fall (DR 180(2)).
+
+### Shares
+
+Type 1 shares fall by 39% and type 2 by 49%, each plus the symmetric adjustment `SA` that EIOPA publishes
+(DR 169, DR 172). `SA` lies between -10% and +10% before 2027 and between -13% and +13% from 2027
+(Dir 106(3)).
+
+```text
+equity = square root of [ E1^2 + 2 x 0.75 x E1 x E2 + E2^2 ]
+E1     = fall of the type 1 shares held + loss on unit-linked business after a fall of its share funds
+E2     = fall of the type 2 shares held
+```
+
+Every share fund of a unit-linked policy counts as type 1, and falls at the start of the first month. The
+units held today and the assets behind them fall by the same amount, so both are left out. The loss is the
+rise in the value of all later cashflows: the charges that the smaller funds no longer pay.
+
+### Market risk
+
+```text
+market = square root of [ I^2 + E^2 + S^2 + 2 x ( A x I x E + B x I x S + 0.75 x E x S ) ]
+```
+
+`I`, `E` and `S` are interest, equity and spread. `A = B = 0` when rates up is the worse scenario.
+Otherwise `A = 0.5`, and `B = 0.5` before 2027 and 0.25 from 2027 (DR 164(3)).
+
+### Default of the reinsurer and of banks
+
+These are the type 1 exposures of DR 189(2). Each counterparty has a loss given default `LGD` and a
+probability of default `PD`:
+
+```text
+LGD of the reinsurer = max( 0.5 x ( A(0) + 0.5 x RM ), 0 )        (DR 192(2))
+RM                   = max( life capital without reinsurance - life capital with it, 0 )   (DR 196)
+LGD of a bank        = the cash held there                       (DR 192(6))
+
+V_inter = sum over all pairs of different PD values j, k, and j = k, of
+          PDj (1 - PDj) PDk (1 - PDk) / ( 1.25 (PDj + PDk) - PDj PDk ) x TLGDj x TLGDk
+V_intra = sum over j of 1.5 PDj (1 - PDj) / ( 2.5 - PDj ) x sum of LGD^2 of the counterparties with PDj
+sigma   = square root of ( V_inter + V_intra )
+default = 3 sigma  where sigma is at most  7% of the total LGD
+          5 sigma  where sigma is at most 20% of the total LGD
+          the total LGD  otherwise                               (DR 200, DR 201)
+```
+
+`TLGDj` is the total `LGD` of the counterparties with probability `PDj`. In `V_inter` the pair (j, k) and
+the pair (k, j) both count. A counterparty with `PD = 0` adds to the total `LGD` only. `A(0)` is the
+recoverable before the adjustment of section 1. There is one reinsurer for the whole run, with the
+`PD` of the run file. The life capital without reinsurance uses the loss in `G` instead of `N`, for the
+same policies. The `PD` of a bank follows its credit quality step (DR 199(2)), or is 0.5% without one
+(DR 199(7)).
+
+### Operational risk
+
+```text
+operational = min( 0.3 x BSCR, max( premium part, provision part ) ) + 0.25 x X
+premium part   = 0.04 x ( P - Pu ) + max( 0, 0.04 x ( P - 1.2 Q - ( Pu - 1.2 Qu ) ) )
+provision part = 0.0045 x max( 0, G - Gu )                       (DR 204)
+```
+
+`P` is the premium of the last 12 months, `Q` of the 12 months before, `X` the expenses of the last 12
+months for unit-linked business, `G` the gross best estimate. The suffix `u` marks unit-linked business.
+These are facts about the past, so the run file gives them. Without them AVK uses the premiums and
+expenses projected for the next 12 months, takes `Q = P`, and says so in the output. For the later years of
+the risk margin they come from the projection. Once no policy has a cashflow left, the capital is 0.
+
+### Relief from bonuses
+
+With-profits policyholders share a loss when the insurer cuts future bonuses (DR 206). The run file says
+which share `c` of each loss on participating business the insurer would pass on, within the management
+actions it can defend (DR 23). It is 0 unless given.
+
+```text
+loss after bonuses   = loss of the run - min( c x max( loss of the participating business, 0 ), FDB )
+nBSCR                = BSCR calculated from the losses after bonuses
+relief from bonuses  = max( min( BSCR - nBSCR, FDB ), 0 )
+```
+
+This applies to each life risk and to interest. Falls of assets and default stay as they are. Which of
+the three lapse changes and which interest scenario count is decided on the losses after bonuses, for
+the BSCR too (DR 142, DR 165(2)).
+
+`FDB` is the value of future discretionary bonuses in the best estimate: for each participating policy,
+the bonuses not yet declared that are paid on death and at maturity, and the terminal bonuses.
+
+```text
+FDB(s) = sum over t > s of [ deaths(t) x ( bonus paid on death(t) - B(s) )
+                             + maturities(t) x ( bonus paid at maturity(t) - B(s) ) ] v(t) / v(s)
+```
+
+`B(s)` is the bonus declared up to `s`. The deaths and maturities here are those of policies that still
+pay premiums. For a policy that has become paid-up only the terminal bonus is added, so the bonuses it was
+given between `s` and that date are left out. Bonuses inside surrender values are left out too. `FDB` is
+therefore a little low and gives less relief.
+
+### Relief from deferred tax
+
+```text
+relief from tax = min( tax rate x ( BSCR - relief from bonuses + operational risk ), limit )
+```
+
+The limit is what the insurer can show: its net deferred tax liability, plus the part of future taxable
+profit that DR 207(2a) to (2d) lets it count. The run file gives both amounts. They are 0 unless given.
+
+### Minimum Capital Requirement
+
+```text
+MCR      = max( combined, absolute floor )
+combined = min( max( linear, 0.25 x SCR ), 0.45 x SCR )          (Dir 129, DR 248)
+linear   = 0.037 T1 - 0.052 T2 + 0.007 T3 + 0.021 T4 + 0.0007 CAR        (DR 251)
+```
+
+`T1` is the net best estimate of participating business less `FDB`, `T2` is `FDB`, `T3` the net best
+estimate of unit-linked and `T4` of all other business, each not below 0 and without risk margin.
+`CAR` is the sum over policies of `max( D - N, 0 )`, where `D` is what the insurer would pay today on
+death or on the insured event, after reinsurance, for the policies in force. The absolute floor is
+4,000,000 euro for a life insurer (Dir 129(1)(d)). In another currency the run file gives it.
+
+### The assets
+
+One CSV row for each holding:
+
+| Column | Meaning |
+|---|---|
+| `asset` | A name of its own |
+| `class` | `cash`, `government_bond`, `bond`, `equity_type_1` or `equity_type_2` |
+| `market_value` | In the currency of the run |
+| `credit_quality_step` | 0 to 6, for `bond` and `cash`. Empty means not rated |
+| `nominal`, `coupon`, `payments_per_year`, `maturity` | For the two bond classes: amount repaid, yearly coupon rate, 1, 2, 4 or 12 payments, and the date of repayment |
+
+A bond is repaid `M` months after the valuation date, where a part of a month counts as a whole one. It
+pays `nominal x coupon / payments_per_year` then, and every `12 / payments_per_year` months before then,
+as long as that is after the valuation date. A payment in month `m` is worth its amount times `v(m)` on
+the basic curve, times `exp( -z x m / 12 )`. The constant `z` makes the total equal to the market value
+and stays the same on the scenario curves. The modified duration is
+
+```text
+D = sum of [ (m / 12) x payment x (1 + y)^(-m / 12) ] / market value / (1 + y)
+```
+
+with `y` the yearly yield that makes the discounted payments equal to the market value.
+
+Without an asset file the assets have no part in any loss, and the output says so.
+
+### What section 4 leaves out
+
+Property, currency and concentration risk; strategic and long-term holdings of shares; infrastructure;
+securitisations and derivatives; collateral of a reinsurer; type 2 exposures such as agents' debts;
+ring-fenced funds; simplifications of DR 88 to 112; and the fall in unit-linked bond funds when rates or
+spreads rise.
 
 ## Sources
 

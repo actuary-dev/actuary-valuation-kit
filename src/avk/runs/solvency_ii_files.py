@@ -13,6 +13,7 @@ from zipfile import BadZipFile, ZipFile
 import numpy as np
 import numpy.typing as npt
 
+from avk.runs.solvency_ii_settings import RuleVersion
 from avk.runtime.errors import InputError
 from avk.runtime.progress import fingerprint
 
@@ -20,6 +21,7 @@ _ZIP_ERRORS = (OSError, BadZipFile, ET.ParseError, RuntimeError, EOFError, zlib.
 _READ_ERRORS = _ZIP_ERRORS + (LookupError, ValueError, StopIteration, csv.Error, OverflowError)
 _LIMIT = 100 * 1024**2
 _CLASSIC = ("RFR_spot_no_VA", "RFR_spot_with_VA")
+_SHOCKS = "Shocks"
 type Row = dict[str, str]
 type Rows = dict[int, Row]
 type Rates = npt.NDArray[np.float64]
@@ -36,6 +38,11 @@ class PublishedCurve:
     smoothing_point: int | None = None
     ultimate_forward: float | None = None
     as_of: date | None = None
+    # The basic curve in the two interest scenarios of the standard formula, and the rule
+    # version whose scenarios they are. A CSV holds those of the run.
+    up: Rates | None = None
+    down: Rates | None = None
+    stressed_for: RuleVersion | None = None
 
 
 def _rates(rows: list[Row], maturity: str, key: str) -> Rates:
@@ -56,16 +63,47 @@ def _rates(rows: list[Row], maturity: str, key: str) -> Rates:
 
 
 def _csv(path: Path) -> PublishedCurve:
-    fields = ["maturity", "rate", "rate_with_adjustment"]
+    fields = ["maturity", "rate"]
+    adjusted, up, down = extra = ["rate_with_adjustment", "rate_up", "rate_down"]
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
         header = next(reader, [])
-        if header not in (fields, fields[:2]):
-            raise InputError("Use maturity,rate and optionally rate_with_adjustment as headers.")
+        given = set(header[2:])
+        if (
+            header[:2] != fields
+            or len(given) != len(header) - 2
+            or not given <= set(extra)
+            or (up in given) != (down in given)
+        ):
+            raise InputError(
+                "Use maturity,rate and optionally rate_with_adjustment, and rate_up with "
+                "rate_down, as headers."
+            )
         rows = [dict(zip(header, row, strict=True)) for row in reader if row]
-    rates = _rates(rows, "maturity", "rate")
-    adjusted = _rates(rows, fields[0], fields[2]) if header == fields else None
-    return PublishedCurve("rate", rates, adjusted)
+    curves = {name: _rates(rows, "maturity", name) for name in header[1:]}
+    return PublishedCurve(
+        "rate", curves["rate"], curves.get(adjusted), up=curves.get(up), down=curves.get(down)
+    )
+
+
+def _scenarios(basic: Rates, shocks: Rows) -> tuple[Rates, Rates]:
+    """The two scenarios before 2027 (Delegated Regulation 166 and 167) from the shares that
+    EIOPA's workbook lists by maturity, rounded as EIOPA rounds. Its own stressed sheets are
+    formulas, and the file can hold stale results for them."""
+    listed = {row["B"].removesuffix(".0"): row for row in shocks.values() if "B" in row}
+    fall, rise = (
+        np.array([float(listed[str(year)][column]) for year in range(1, len(basic) + 1)])
+        for column in ("D", "E")
+    )
+    size = np.abs(basic)
+    up = _five_places(basic + np.maximum(0.01, rise * size))
+    return up, _five_places(np.where(basic < 0, basic, basic - fall * size))
+
+
+def _five_places(rates: Rates) -> Rates:
+    """Rounded as a spreadsheet rounds, a half away from zero."""
+    rounded: Rates = np.sign(rates) * np.floor(np.abs(rates) * 1e5 + 0.5 + 1e-9) / 1e5
+    return rounded
 
 
 def _xml(book: ZipFile, part: str) -> ET.Element:
@@ -214,6 +252,17 @@ def read_curve(
                 rows = _rows(book, sheets[sheet], strings)
                 curves.append(_sheet(rows, classic, column))
             basic, adjusted = curves
+            up = down = None
+            if classic and _SHOCKS in sheets:
+                sheet = _SHOCKS
+                up, down = _scenarios(basic.rates, _rows(book, sheets[sheet], strings))
+            elif not classic:
+                stressed = []
+                for sheet in (prefix + "IRR Up", prefix + "IRR Down"):
+                    if sheet in sheets:
+                        rows = _rows(book, sheets[sheet], strings)
+                        stressed.append(_sheet(rows, classic, column).rates)
+                up, down = stressed if len(stressed) == 2 else (None, None)
             if adjusted.adjustment is None:
                 raise InputError("Supply the published VA on the adjusted sheet.")
             if basic.rates.size != adjusted.rates.size:
@@ -228,6 +277,9 @@ def read_curve(
                 adjustment=adjusted.adjustment,
                 liquid_forward_adjusted=adjusted.liquid_forward,
                 as_of=as_of,
+                up=up,
+                down=down,
+                stressed_for="before_2027" if classic else "from_2027",
             )
     except InputError as exc:
         raise InputError(f"{path.name}, {sheet}: {exc}") from exc

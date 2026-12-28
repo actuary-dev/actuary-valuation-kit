@@ -20,7 +20,7 @@ from avk.model.measures.stress import Array
 from avk.outputs.names import with_column_names
 from avk.outputs.sinks import CsvSink
 from avk.products.registry import ProductFactory
-from avk.runs.cases import case_parameters
+from avk.runs.cases import Case, Shock, case_parameters
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel, read_columns
 from avk.runs.config import RunConfig
@@ -28,6 +28,8 @@ from avk.runs.context import RunContext, RunResult
 from avk.runs.estimates import record_workload
 from avk.runs.registry import RunType
 from avk.runs.scope import book_currency
+from avk.runs.solvency_ii_assets import Asset, held, read_assets
+from avk.runs.solvency_ii_capital import EQUITY_TYPE_1, symmetric_adjustment
 from avk.runs.solvency_ii_cashflows import (
     CASHFLOWS,
     default_adjustment,
@@ -37,15 +39,23 @@ from avk.runs.solvency_ii_cashflows import (
 from avk.runs.solvency_ii_curve import Curve, discount_factors, run_curve, yearly_forwards
 from avk.runs.solvency_ii_files import read_curve
 from avk.runs.solvency_ii_life import (
-    LOSSES,
     MASS_LAPSE,
     MASS_LAPSE_GROUP,
-    Losses,
+    RunOff,
     life_capital,
-    life_losses,
+    run_off,
+)
+from avk.runs.solvency_ii_requirement import (
+    LINKED,
+    MARKET,
+    PARTICIPATING,
+    Market,
+    minimum,
+    requirement,
+    shared_margin,
 )
 from avk.runs.solvency_ii_risk_margin import margin_table, read_capital
-from avk.runs.solvency_ii_settings import RuleVersion, SolvencySettings
+from avk.runs.solvency_ii_settings import CapitalSettings, RuleVersion, SolvencySettings
 from avk.runs.stages import clocked, stage
 from avk.runs.stress_capital import _blocks_per_call, _grids, _lower_batch
 from avk.runs.valuation import kernel_label
@@ -75,10 +85,19 @@ OUTPUTS = (
     "COST_OF_CAPITAL",
 )
 NOT_APPROVED = "Solvency II: AVK is not an approved regulatory tool. See docs/solvency-ii.md."
-LIFE_ONLY = (
-    "Solvency II: the capital covers the life underwriting risks alone. It is not a Solvency "
-    "Capital Requirement."
+NOT_COVERED = (
+    "Solvency II: the capital leaves out property, currency and concentration risk, and health and "
+    "non-life business."
 )
+NO_ASSETS = (
+    "Solvency II: no Assets are given, so falls in the value of assets and defaults of banks are "
+    "not counted."
+)
+NO_PAST = (
+    "Solvency II: no Past_Years are given, so operational risk uses the premiums and expenses "
+    "projected for the next 12 months."
+)
+NO_SYMMETRIC = "Solvency II: no Symmetric_Adjustment is given, so it is taken as 0."
 PRESCRIBED_RATE = (
     "Solvency II: the flat mortality rate of CREDIT_LIFE is prescribed, so the mortality, "
     "longevity and catastrophe changes do not move it."
@@ -88,12 +107,12 @@ ONE_PATH = (
     "is not included."
 )
 NO_MARGIN = (
-    "Solvency II: no Risk_Margin_Capital is given, so no risk margin is added and the best "
-    "estimate is not the whole of the technical provisions."
+    "Solvency II: neither Capital nor Risk_Margin_Capital is given, so no risk margin is added and "
+    "the best estimate is not the whole of the technical provisions."
 )
 NO_PROBABILITY = (
     "Solvency II: no Reinsurer_Default_Probability is given, so the recoverables are not reduced "
-    "for the reinsurer's default."
+    "for the reinsurer's default, and its default needs no capital."
 )
 
 
@@ -105,6 +124,7 @@ class Basis:
     version: RuleVersion
     curve: Curve
     capital: Array | None  # at the end of years 0, 1, 2, ..., for the risk margin
+    assets: tuple[Asset, ...]
     notes: tuple[str, ...]
 
 
@@ -162,18 +182,50 @@ def basis(config: RunConfig, root: Path) -> Basis:
             f"{config.valuation_date.isoformat()}."
         )
     capital = None
+    assets: tuple[Asset, ...] = ()
     if settings.risk_margin_capital is None:
-        notes.append(NO_MARGIN)
+        if settings.capital is None:
+            notes.append(NO_MARGIN)
     else:
         file = (folder / settings.risk_margin_capital).resolve()
         capital = read_capital(file, len(curve.basic))
     if settings.capital is not None:
         _named(settings.capital.revision, "Annuities_Open_To_Revision", ANNUITIES)
         _named(settings.capital.group_business, "Group_Business", config.products_to_run)
-        notes.append(LIFE_ONLY)
-        if "CREDIT_LIFE" in config.products_to_run:
-            notes.append(PRESCRIBED_RATE)
-    return Basis(settings, version, curve, capital, tuple(notes))
+        if settings.capital.assets is not None:
+            file = (folder / settings.capital.assets).resolve()
+            assets = read_assets(file, config.valuation_date, len(curve.basic))
+        notes += _capital_notes(config, settings, settings.capital, version, assets)
+    return Basis(settings, version, curve, capital, assets, tuple(notes))
+
+
+def _capital_notes(
+    config: RunConfig,
+    settings: SolvencySettings,
+    asked: CapitalSettings,
+    version: RuleVersion,
+    assets: Sequence[Asset],
+) -> list[str]:
+    """What the capital of this run rests on, after the checks of its settings."""
+    products = config.products_to_run
+    if asked.bonus_cut and PARTICIPATING not in products:
+        raise ConfigError(f"Solvency_II.Capital.Bonus_Cut needs {PARTICIPATING} in the run")
+    try:
+        symmetric_adjustment(asked.symmetric_adjustment or 0.0, version)
+    except ValueError as exc:
+        raise ConfigError(f"Solvency_II.Capital.{exc}") from exc
+    shares = held(assets, "equity_type_1") + held(assets, "equity_type_2")
+    notes = {
+        NOT_COVERED: True,
+        PRESCRIBED_RATE: "CREDIT_LIFE" in products,
+        NO_ASSETS: not assets,
+        NO_PAST: asked.past is None,
+        NO_SYMMETRIC: asked.symmetric_adjustment is None and (shares > 0 or LINKED in products),
+        f"Solvency II: no Minimum_Capital_Floor in {settings.currency} is given, so the Minimum "
+        "Capital Requirement has no absolute floor.": asked.mcr_floor is None
+        and settings.currency != "EUR",
+    }
+    return [note for note, applies in notes.items() if applies]
 
 
 def _named(products: Sequence[str], field: str, allowed: Sequence[str]) -> None:
@@ -240,7 +292,9 @@ class SolvencyII(RunType):
         kernels: dict[str, Kernel] = {}
         provisions: dict[str, Provision] = {}
         policies: list[pl.DataFrame] = []
-        losses: dict[str, Losses] = {}
+        parts: dict[str, RunOff] = {}  # for today's requirement
+        margins: dict[str, RunOff] = {}  # for the risk margin
+        changes: dict[str, dict[str, float]] = {}
         asked = found.settings.capital
         ceded = False
         for code, child in _products(report).items():
@@ -250,30 +304,37 @@ class SolvencyII(RunType):
             provisions[code], frame = _provision(child, factory, kernels[code], parameters, found)
             policies.append(frame)
             if asked is not None:
-                losses[code] = life_losses(
-                    child,
-                    factory,
-                    kernels[code],
-                    found.curve.best_estimate,
-                    parameters,
-                    years=1,
-                    mass_lapse=MASS_LAPSE_GROUP if code in asked.group_business else MASS_LAPSE,
-                    revision=code in asked.revision,
+                parts[code], margins[code] = _run_offs(
+                    child, factory, kernels[code], parameters, found, asked
+                )
+                changes[code] = _market_changes(
+                    child, factory, kernels[code], parameters, found, asked
                 )
         notes = [*report.notes, *found.notes]
         if ceded and found.settings.reinsurer_default_probability is None:
             notes.append(NO_PROBABILITY)
         tables = {"solvency_ii_curve": _curve_table(ctx.config, found.curve)}
-        margin = None
-        if found.capital is not None:
-            years = margin_table(found.capital, found.curve.basic, found.version)
+        margin, shares = None, dict[str, float]()
+        capital = found.capital
+        if capital is None and asked is not None:
+            capital, shares = shared_margin(
+                margins,
+                asked,
+                found.version,
+                found.settings.reinsurer_default_probability,
+                found.curve.basic,
+            )
+        if capital is not None:
+            years = margin_table(capital, found.curve.basic, found.version)
             margin = float(years["Cost_of_Capital"].sum())
             tables["solvency_ii_risk_margin"] = years
         tables["solvency_ii_technical_provisions"] = _provision_table(
-            ctx.config, found, provisions, margin
+            ctx.config, found, provisions, margin, shares
         )
-        if losses:
-            tables["solvency_ii_capital"] = _capital_table(ctx.config, found, losses)
+        if asked is not None:
+            tables["solvency_ii_capital"] = _capital_table(
+                ctx.config, found, asked, provisions, parts, changes
+            )
         if ctx.config.output_seriatim_cf_flag:
             tables["solvency_ii_policies"] = pl.concat(policies)
         with stage("writing"):
@@ -332,6 +393,66 @@ def _provision(
     return total, frame
 
 
+def _run_offs(
+    child: CheckReport,
+    factory: ProductFactory,
+    kernel: Kernel,
+    parameters: Mapping[str, float | Array],
+    found: Basis,
+    asked: CapitalSettings,
+) -> tuple[RunOff, RunOff]:
+    """One product today on the best-estimate curve, and year by year on the basic curve. The
+    risk margin has no volatility adjustment, and needs no run-off if its capital is supplied."""
+    code = child.config.products_to_run[0]
+
+    def on(spots: Array, years: int) -> RunOff:
+        return run_off(
+            child,
+            factory,
+            kernel,
+            spots,
+            parameters,
+            years=years,
+            mass_lapse=MASS_LAPSE_GROUP if code in asked.group_business else MASS_LAPSE,
+            revision=code in asked.revision,
+        )
+
+    years = child.config.projection_term if found.capital is None else 1
+    if found.curve.adjusted is None:
+        whole = on(found.curve.basic, years)
+        return whole.today(), whole
+    today = on(found.curve.best_estimate, 1)
+    return today, today if found.capital is not None else on(found.curve.basic, years)
+
+
+def _market_changes(
+    child: CheckReport,
+    factory: ProductFactory,
+    kernel: Kernel,
+    parameters: Mapping[str, float | Array],
+    found: Basis,
+    asked: CapitalSettings,
+) -> dict[str, float]:
+    """The rise in one product's net best estimate under each market change (DR 165 to 169)."""
+    curve = found.curve
+    assert curve.up is not None and curve.down is not None
+
+    def net(spots: Array, case: Case | None = None) -> float:
+        months = child.config.projection_term * 12
+        moved = case_parameters(case, months, dynamic_lapse=child.config.dynamic_lapse)
+        values = _policy_values(child, factory, kernel, {**parameters, **moved}, spots)
+        return _policy_sum(values["gross"]) - _policy_sum(values["recoverable"])
+
+    base = net(curve.best_estimate)
+    up, down = (net(curve.scenario(rates)) - base for rates in (curve.up, curve.down))
+    changes = dict(zip(MARKET, (up, down, 0.0), strict=True))
+    if factory.made_from == LINKED:
+        fall = EQUITY_TYPE_1 + (asked.symmetric_adjustment or 0.0)
+        case = Case("equity", {"equity": Shock(fall, 1.0)})
+        changes["equity_type_1"] = net(curve.best_estimate, case) - base
+    return changes
+
+
 def _policy_values(
     child: CheckReport,
     factory: ProductFactory,
@@ -367,19 +488,30 @@ def _policy_sum(values: Array) -> float:
 
 
 def _provision_table(
-    config: RunConfig, found: Basis, provisions: Mapping[str, Provision], margin: float | None
+    config: RunConfig,
+    found: Basis,
+    provisions: Mapping[str, Provision],
+    margin: float | None,
+    shares: Mapping[str, float],
 ) -> pl.DataFrame:
-    """One amount per product and item. Capital for the whole run gives one margin, in `All`."""
+    """One amount per product and item. Capital that the user supplies for the whole run gives one
+    margin, in `All`, without `shares`."""
     total = Provision()
     for provision in provisions.values():
         total.add(provision)
-    whole = total.items()
-    if margin is not None:
-        whole["risk_margin"] = margin
-        whole["technical_provisions"] = total.gross + margin
-        whole["net_technical_provisions"] = total.net + margin
-    items = {code: provision.items() for code, provision in provisions.items()}
-    table = _items(config, found, {**items, ALL: whole})
+
+    def items(provision: Provision, margin: float | None) -> dict[str, float]:
+        if margin is None:
+            return provision.items()
+        return {
+            **provision.items(),
+            "risk_margin": margin,
+            "technical_provisions": provision.gross + margin,
+            "net_technical_provisions": provision.net + margin,
+        }
+
+    parts = {code: items(part, shares.get(code)) for code, part in provisions.items()}
+    table = _items(config, found, {**parts, ALL: items(total, margin)})
     policies = {**{code: item.policies for code, item in provisions.items()}, ALL: total.policies}
     return table.insert_column(
         table.columns.index("Item"),
@@ -406,23 +538,39 @@ def _items(
     return pl.DataFrame(rows)
 
 
-def _capital_table(config: RunConfig, found: Basis, losses: Mapping[str, Losses]) -> pl.DataFrame:
-    """Each product alone, and all of them as one insurer: the products do not add up."""
-    whole = {name: _total([part.net[name] for part in losses.values()]) for name in LOSSES}
-    parts = {**{code: part.net for code, part in losses.items()}, ALL: whole}
-    return _items(
-        config,
-        found,
-        {
-            code: {name: float(amount[0]) for name, amount in life_capital(part).items()}
-            for code, part in parts.items()
-        },
-    )
-
-
-def _total(parts: Sequence[Array]) -> Array:
-    result: Array = np.sum(parts, axis=0)
-    return result
+def _capital_table(
+    config: RunConfig,
+    found: Basis,
+    asked: CapitalSettings,
+    provisions: Mapping[str, Provision],
+    parts: Mapping[str, RunOff],
+    changes: Mapping[str, Mapping[str, float]],
+) -> pl.DataFrame:
+    """The risks of each product's liabilities alone, and the requirements of all of them as one
+    insurer with its assets: the products do not add up."""
+    items = {
+        code: {
+            **{name: float(amount[0]) for name, amount in life_capital(part.net).items()},
+            **{name: max(loss, 0.0) for name, loss in changes[code].items()},
+        }
+        for code, part in parts.items()
+    }
+    whole = {
+        name: float(amount[0])
+        for name, amount in requirement(
+            parts,
+            asked,
+            found.version,
+            found.settings.reinsurer_default_probability,
+            curve=found.curve,
+            today=Market(changes, found.assets),
+        ).items()
+    }
+    net = {code: provision.net for code, provision in provisions.items()}
+    required = whole.pop("requirement")
+    whole["solvency_capital_requirement"] = required
+    whole |= minimum(parts, net, asked, found.settings.currency, required)
+    return _items(config, found, {**items, ALL: whole})
 
 
 def _curve_table(config: RunConfig, curve: Curve) -> pl.DataFrame:
