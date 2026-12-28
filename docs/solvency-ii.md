@@ -17,6 +17,50 @@ needs its own review, and its supervisor's approval where the rules ask for it.
 The version follows the valuation date. The run file can name the other version, for example to see
 the effect of the change on today's book. Every output row carries the version used.
 
+## Run it
+
+Take a run file that already works as a `Valuation` and change two things: the run type, and a
+`Solvency_II` block.
+
+```yaml
+Valuation_Date: 2026-12-31
+Run_Type: SolvencyII
+Solvency_II:
+  Currency: EUR
+  Curve:
+    Path: EIOPA_RFR_20261231_Term_Structures.xlsx   # the workbook as EIOPA publishes it
+    Column: EUR                                      # a currency or country of the workbook
+  Volatility_Adjustment: published                   # leave out for none
+  Reinsurer_Default_Probability: 0.002               # leave out for none
+```
+
+`avk check` reads the curve and every policy before anything is projected. The run writes:
+
+| File | Contents |
+|---|---|
+| `solvency_ii_technical_provisions.csv` | One amount per product and item, and the total of the run |
+| `solvency_ii_curve.csv` | The rates used: basic, adjusted, forward and discount factor for each year |
+| `solvency_ii_policies.csv` | Each policy's part of the best estimate, when `Output_seriatim_cf_flag` is 1 |
+
+`Curve.Path` can also name a CSV with the columns `maturity`, `rate` and, for an adjusted curve,
+`rate_with_adjustment`. Rates are fractions: `0.025` is 2.5%. `Curve.Phasing_In: true` picks the
+phasing-in sheets of the workbook that EIOPA publishes for the rules from 2027.
+
+From 30 January 2027 the adjustment depends on the insurer's own bonds, so it takes a block:
+
+```yaml
+  Volatility_Adjustment:
+    Sensitivity_Ratio: 0.8          # CSSR, required
+    First_Smoothing_Point: 20       # required with EIOPA's workbook, which does not state it
+    Ultimate_Forward_Rate: 0.033    # the same
+    Macro_Adjustment: 0.0           # euro only, optional
+```
+
+EIOPA's workbook states the spread and the liquid forward rate. With a CSV, give
+`Risk_Corrected_Spread`, `Last_Liquid_Forward_Rate` and `Last_Forward_Weight` as well. AVK first rebuilds
+the published basic curve from these settings and stops if the two differ by more than 0.002
+percentage points.
+
 "DR" below is Delegated Regulation 2015/35 and "Dir" is Directive 2009/138/EC. A rule without a
 version is the same in both.
 
@@ -72,6 +116,8 @@ beyond S:   L' = L + w ln(1 + VA)
 
 `w` is the weight, inside `L`, of the last forward rate before `S`: only that part of `L` carries the
 adjustment (DR 46(1c)). With `VA = 0` the same formula gives the basic curve.
+`L` is continuously compounded, as EIOPA publishes it. `VA` is the whole adjustment: the macro part is
+already in it.
 
 ### The cashflows
 
@@ -79,7 +125,7 @@ For each policy, in month `t`, weighted with the probability that the policy is 
 
 | At the start of the month | At the end of the month |
 |---|---|
-| premiums `P`, all expenses and commission `E`, premiums to the reinsurer `H` | benefits `B`, claim expenses `K`, recoveries from the reinsurer `R` |
+| premiums `P`, expenses and commission `E` (all but claim expenses), premiums to the reinsurer `H` | benefits `B`, claim expenses `K`, recoveries from the reinsurer `R` |
 
 ```text
 Gross best estimate  G(s) = sum over t > s of [ (E(t) - P(t)) v(t-1) + (B(t) + K(t)) v(t) ] / v(s)
@@ -107,6 +153,12 @@ z(t) = v(t)^(-12/t) - 1,   the t = 1 term of H is 0
 `M` is the recoverable times its modified duration, summed over the policies of a product: each product
 is one group with one reinsurer. `PD` is the reinsurer's probability of default over 12 months and
 comes from the run file. Without a `PD` the adjustment is zero and the output says so.
+
+### Policies that have not started
+
+A policy with a start date after the valuation date counts in full. The insurer is bound once the
+contract is agreed or the cover begins, whichever comes first (DR 17). Leave out of the policy file any
+contract that is not agreed yet.
 
 ### What the best estimate leaves out
 
@@ -138,7 +190,8 @@ The floor of 0.5 takes over from `y = 17`.
 the default of reinsurers and operational risk. It never includes interest rate risk, and there is no
 relief from deferred tax. AVK calculates `SCR(y)` in full at each year end of the run-off, on the
 expected policies in force, and values the policies on the basic curve. It does not scale the first
-year's capital down in proportion. A table of yearly amounts can be supplied instead.
+year's capital down in proportion. A table of yearly amounts can be supplied instead: a CSV with the
+columns `year` and `capital`, one row for each year 0, 1, 2, ..., named in `Risk_Margin_Capital`.
 
 Two readings to know about:
 
