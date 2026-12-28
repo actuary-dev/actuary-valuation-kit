@@ -319,7 +319,22 @@ value(y) = W(y) - q(y) x [ v(12 y + 12) / v(12 y) ] x ( W(y+1) - Z(y+1) )
 ```
 
 The first term charges the 12-month level for ever and the second takes it back after a year. For a
-catastrophe, `Z` is the value without a change. AVK's tests compare the two ways.
+catastrophe, `Z` is the value without a change.
+
+The second way needs one projection for all years, so AVK uses it where the two agree:
+
+| Change | Products |
+|---|---|
+| Mortality, longevity, catastrophe | Term, credit life, the three riders, savings without profits, universal life, unit-linked |
+| Lapse up and down | Term, credit life, accidental death rider, savings without profits, universal life, deferred annuity |
+| Expenses | All but participating, whose expenses are changed in the cashflows themselves |
+
+Everything else is projected again for each year: lapses of unit-linked policies and of riders with
+claimants, disability, the deaths of annuitants whose payments are guaranteed, participating business, and
+every product that a user made. So is a policy that the change from today would already have ended by the
+end of year `y`. Expenses take two projections, one with the higher level and one with the faster growth
+as well: claim and initial expenses do not grow with prices, and the two tell the parts apart. AVK's tests
+compare the two ways for each product and change in the table.
 
 ### Putting the life risks together
 

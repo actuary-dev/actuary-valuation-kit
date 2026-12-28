@@ -38,7 +38,9 @@ def test_the_same_requirement_under_another_name(base, tmp_path, curve, monkeypa
                 tables[code, name] = frame.filter(Product="All").select("Item", "AMOUNT", "Remark")
     for name in ("capital", "technical_provisions"):
         mine, usual = tables["MADE", name], tables[base, name]
-        assert mine.drop("Remark").equals(usual.drop("Remark"))
+        assert mine["Item"].to_list() == usual["Item"].to_list()
+        # Each year's change is projected on its own for MADE, and once for all years for the other.
+        assert mine["AMOUNT"].to_list() == pytest.approx(usual["AMOUNT"].to_list(), rel=1e-9)
         assert mine["Remark"][0] == usual["Remark"][0].replace(base, "MADE") != ""
     items = dict(tables[base, "capital"].select("Item", "AMOUNT").iter_rows())
     assert items["solvency_capital_requirement"] > 0
