@@ -256,13 +256,10 @@ class Loop(Build):
         if state.slug and state.spec is not None:
             folder = engine.package_folder(self.workspace, state.slug)
             held = kept(state.spec)
-            if folder.is_dir() and (
-                (held.base, held.basis, held.columns) == (spec.base, spec.basis, spec.columns)
-            ):
-                return folder
             if folder.is_dir():
-                past = f"before-{int(time.time())}"
-                engine.put_aside(folder, self.original.parent / past)
+                if (held.base, held.basis, held.columns) == (spec.base, spec.basis, spec.columns):
+                    return folder
+                engine.put_aside(folder, self.original.parent / f"before-{int(time.time())}")
         slug, number = state.slug or spec.folder, 1
         while engine.package_folder(self.workspace, slug).exists():
             number += 1
@@ -535,11 +532,11 @@ def report_text(state: State, spec: Spec, folder: Path, report: engine.Report, l
         "",
         "## Checks",
         "",
-    ]
-    lines += check_lines(report)
-    lines += ["", "## How it was made", ""]
-    lines += [f"- {line}" for line in state.log]
-    lines += [
+        *check_lines(report),
+        "",
+        "## How it was made",
+        "",
+        *(f"- {line}" for line in state.log),
         f"- Model: {state.model}. Corrections: {state.repairs}. "
         + (
             f"Estimated cost: {state.spent:.2f} US dollars."

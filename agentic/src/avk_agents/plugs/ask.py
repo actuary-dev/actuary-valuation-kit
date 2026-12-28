@@ -159,9 +159,9 @@ async def _until(
     back."""
     task = asyncio.create_task(asking)
     ends = time.monotonic() + (math.inf if seconds is None else seconds)
-    while not (await asyncio.wait([task], timeout=0.2))[0]:
+    while not (await asyncio.wait([task], timeout=min(0.2, max(0, ends - time.monotonic()))))[0]:
         stopped = stop is not None and stop.is_set()
-        if stopped or time.monotonic() > ends:
+        if stopped or time.monotonic() >= ends:
             task.cancel()
             await asyncio.wait([task], timeout=10)
             raise ModelError("You stopped this." if stopped else "The time of this job is over.")

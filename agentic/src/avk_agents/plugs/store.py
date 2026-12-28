@@ -53,15 +53,12 @@ KEPT = "Anthropic keeps your requests for 30 days"
 KEEPS = re.compile(r"claude-(opus-5-6|fable|mythos)")
 # Azure has an address for each customer. The one in this variable is trusted as well.
 AZURE_ENDPOINT = "AZURE_OPENAI_ENDPOINT"
-AZURE_HOSTS = tuple(
-    f".{name}"
-    for name in (
-        "openai.azure.com",
-        "services.ai.azure.com",
-        "cognitiveservices.azure.com",
-        "openai.azure.us",
-        "openai.azure.cn",
-    )
+AZURE_HOSTS = (
+    ".openai.azure.com",
+    ".services.ai.azure.com",
+    ".cognitiveservices.azure.com",
+    ".openai.azure.us",
+    ".openai.azure.cn",
 )
 # How the builder was told its model before there were plugs. It still works.
 BUILDER, BUILDER_MODEL = "AVK_BUILDER", "AVK_BUILDER_MODEL"
@@ -489,14 +486,10 @@ class Plugs:
             self.keys.delete(self._place(plug))
         self._again(plug_id)
         jobs = self.jobs()
-        self._keep(
-            Jobs(
-                "" if jobs.write == plug_id else jobs.write,
-                "" if jobs.explain == plug_id else jobs.explain,
-                tuple(name for name in jobs.check if name != plug_id),
-                jobs.second,
-            )
-        )
+        write = "" if jobs.write == plug_id else jobs.write
+        explain = "" if jobs.explain == plug_id else jobs.explain
+        check = tuple(name for name in jobs.check if name != plug_id)
+        self._keep(Jobs(write, explain, check, jobs.second))
 
     def without_tools(self, connection: Connection) -> None:
         """Remember that a model has no tool calls."""
@@ -603,8 +596,10 @@ class Plugs:
 
 def _asked_of(plug: Plug) -> str:
     """What a test is about: another model, address or command has to be tested again."""
-    set_up = fingerprint([plug.command, dict(plug.env), dict(plug.files), plug.mode])
-    return f"{plug.chosen or 'its own model'} at {plug.goes_to} {set_up if plug.tool else ''}"
+    asked = f"{plug.chosen or 'its own model'} at {plug.goes_to}"
+    if not plug.tool:
+        return asked
+    return f"{asked} {fingerprint([plug.command, dict(plug.env), dict(plug.files), plug.mode])}"
 
 
 def _tasks_of(plug: Plug) -> set[str]:

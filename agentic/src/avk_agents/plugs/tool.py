@@ -219,12 +219,13 @@ class AgentModel(ToolModel):
             raise ModelError("An agent is told about tools in words.", no_tools=True)
         async with self._running(system) as (process, folder, log):
             line = Line(self, process, folder, log)
+            client = {"name": "avk", "title": "Actuary Valuation Kit", "version": "1"}
             hello = await line.call(
                 "initialize",
                 {
                     "protocolVersion": VERSION,
-                    "clientCapabilities": {},  # no files and no terminal from AVK
-                    "clientInfo": {"name": "avk", "title": "Actuary Valuation Kit", "version": "1"},
+                    "clientCapabilities": {},
+                    "clientInfo": client,
                 },
             )
             name = self.connection.plug.name

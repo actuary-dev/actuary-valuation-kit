@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict
 from avk_agents.builder.hand import HandError, arithmetic
 from avk_agents.plugs.ask import Make, Malformed, Shaped, model_for
 from avk_agents.plugs.store import REFUSES
-from avk_agents.plugs.talk import Connection, Need, Record, Tool, whole
+from avk_agents.plugs.talk import Connection, Need, Record, Reply, Tool, whole
 from avk_agents.plugs.tool import Declined, Outside
 
 DOLLARS = 1.0  # the most one answer may cost
@@ -89,13 +89,7 @@ def _repair(ask: Ask) -> str:
         "the yearly interest `rate`, with the names years and rate."
     )
     wrong = {"formula": "(1 - (1 + rate) ** years) / rate"}
-    turn: Record = {
-        "role": "assistant",
-        "text": json.dumps(wrong),
-        "calls": [],
-        "raw": None,
-        "by": "",
-    }
+    turn = Reply(json.dumps(wrong)).record()
     fault = "For years 10 and rate 0.05 this gives -12.5779. It must be 7.7217. Correct it."
     talk = [_user(text), {"role": "assistant", "content": turn}, _user(fault)]
     given = ask(FORMULAS, talk, Formula).formula

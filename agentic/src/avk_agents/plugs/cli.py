@@ -104,11 +104,8 @@ def _made(args: argparse.Namespace, plugs: Plugs, agents: Callable[[], dict[str,
             f"Neither AVK nor the public registry offers {args.name} as a download. For your own, "
             "add --address, or install the tool and add --command."
         )
-    given = {
-        name: getattr(args, name)
-        for name in ("model", "address", "format", "key", "minutes", "dollars")
-        if getattr(args, name) is not None
-    }
+    options = ("model", "address", "format", "key", "minutes", "dollars")
+    given = {k: v for k in options if (v := getattr(args, k)) is not None}
     if "format" in given and "address" not in given and base.uses:
         base = speaking(base, given["format"])
     if args.command:

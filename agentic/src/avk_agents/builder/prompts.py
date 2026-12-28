@@ -148,15 +148,11 @@ def spec_request(brief: str, notes: list[str], before: str) -> str:
 
 def columns_of(spec: Spec) -> tuple[engine.PolicyColumn, ...]:
     """The specification's new policy columns as the package declares them."""
+    fields = {"name", "type", "description", "minimum", "maximum", "default"}
     return tuple(
         engine.PolicyColumn(
-            column.name,
-            column.type,
-            column.description,
-            {item.value: item.meaning for item in column.values},
-            column.minimum,
-            column.maximum,
-            column.default,
+            **column.model_dump(include=fields),
+            values={item.value: item.meaning for item in column.values},
         )
         for column in spec.columns
     )

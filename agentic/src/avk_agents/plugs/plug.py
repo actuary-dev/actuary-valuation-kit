@@ -284,13 +284,8 @@ def as_toml(values: Mapping[str, Any]) -> str:
 def written(plug: Plug) -> str:
     """The file of a plug: what differs from the supplied one it started from."""
     base = supplied()[plug.uses] if plug.uses else Plug(plug.id, "")
-    limits = {k: getattr(plug, k) for k in ("minutes", "dollars")}
-    values = {
-        item.name: getattr(plug, item.name)
-        for item in fields(Plug)
-        if item.name not in (*_KEPT, *limits, "uses")
-        and getattr(plug, item.name) != getattr(base, item.name)
-    }
-    changed = {k: v for k, v in limits.items() if v != getattr(base, k)}
+    names = [f.name for f in fields(Plug) if f.name not in (*_KEPT, "uses")]
+    diff = {k: getattr(plug, k) for k in names if getattr(plug, k) != getattr(base, k)}
+    limits = {k: diff.pop(k) for k in ("minutes", "dollars") if k in diff}
     start = {"uses": plug.uses} if plug.uses else {}
-    return as_toml(start | values | ({"limits": changed} if changed else {}))
+    return as_toml(start | diff | ({"limits": limits} if limits else {}))

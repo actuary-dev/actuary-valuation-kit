@@ -247,20 +247,16 @@ def _anthropic(
                 messages.append({"role": "assistant", "content": content})
         else:
             native = _native(history, item, by)
-            messages.append(
+            results = [
                 {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": r["id"] if native else short(r["id"]),
-                            "content": r["content"],
-                            "is_error": r["error"],
-                        }
-                        for r in item["results"]
-                    ],
+                    "type": "tool_result",
+                    "tool_use_id": r["id"] if native else short(r["id"]),
+                    "content": r["content"],
+                    "is_error": r["error"],
                 }
-            )
+                for r in item["results"]
+            ]
+            messages.append({"role": "user", "content": results})
     body: dict[str, Any] = {
         "model": held.model,
         "max_tokens": need.longest,
@@ -362,17 +358,12 @@ def _openai(
                 continue
             message: dict[str, Any] = {"role": "assistant", "content": item["text"] or None}
             if item["calls"]:
-                message["tool_calls"] = [
-                    {
-                        "id": short(c["id"]),
-                        "type": "function",
-                        "function": {
-                            "name": c["name"],
-                            "arguments": json.dumps(c["arguments"] or {}),
-                        },
-                    }
-                    for c in item["calls"]
-                ]
+                calls = []
+                for c in item["calls"]:
+                    name, args = c["name"], json.dumps(c["arguments"] or {})
+                    function = {"name": name, "arguments": args}
+                    calls.append({"id": short(c["id"]), "type": "function", "function": function})
+                message["tool_calls"] = calls
             if item["text"] or item["calls"]:
                 messages.append(message)
         else:
@@ -396,11 +387,7 @@ def _openai(
         body["tools"] = [
             {
                 "type": "function",
-                "function": {
-                    "name": t.name,
-                    "description": t.description,
-                    "parameters": t.schema,
-                },
+                "function": {"name": t.name, "description": t.description, "parameters": t.schema},
             }
             for t in tools
         ]
@@ -437,11 +424,8 @@ async def _read_openai(events: Events, priced: Priced) -> AsyncIterator[str | Re
                 # A service that gives no index starts each call with a new id.
                 key = index if index is not None else part.get("id") or len(calls) - 1
                 if key not in places:
-                    places[key] = {
-                        "id": "",
-                        "type": "function",
-                        "function": {"name": "", "arguments": ""},
-                    }
+                    function = {"name": "", "arguments": ""}
+                    places[key] = {"id": "", "type": "function", "function": function}
                     calls.append(places[key])
                 call, said = places[key], part.get("function") or {}
                 call["id"] = call["id"] or part.get("id") or ""
