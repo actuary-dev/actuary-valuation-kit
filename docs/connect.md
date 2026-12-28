@@ -58,7 +58,8 @@ Your tool's AI writes it, and AVK asks the questions, checks each answer and sen
    cannot see whether the conversation is new, so the label says that this is the tool's own word.
 4. You read the report and put the product in use, on the **New products** page of `avk start` or with
    `avk extend enable NAME --workspace ~/avk-studio`. No tool can do this step for you.
-5. Ask for a run. It values the product's invented example or your own run file.
+5. Ask for a run. It values the product's invented example or your own run file, and gives the totals
+   at the valuation date. The AI can read the totals of the other months as well.
 
 A build has the same limits as one on the New products page: 45 minutes and eight corrections. The
 AI may read a product, compare it with the one it was made from, and check it again after a change.
