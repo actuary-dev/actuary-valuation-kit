@@ -213,9 +213,15 @@ def test_cancel_stops_the_run_and_quarantines_it(engine: Engine) -> None:
     (run_id,) = job.run_ids
     worker = engine.worker(service, cancel_grace_seconds=5.0)
     worker.start(interval=0.2)
+
+    def writes() -> bool:
+        """Whether the run has a folder in the engine's store: before that, nothing is put aside."""
+        started = service.queue.run(job.job_id, 0).engine_job_id
+        jobs = engine.settings.engine_jobs / "jobs"
+        return started is not None and any((jobs / started / "attempts").glob("*"))
+
     try:
-        # Cancel as soon as the run holds the engine lock: the projection is under way.
-        wait_for(lambda: service.queue.run(job.job_id, 0).lock_acquired_at is not None)
+        wait_for(writes)
         service.cancel_job(job.job_id)
         wait_for(lambda: service.queue.get(job.job_id).state in TERMINAL)  # type: ignore[union-attr]
     finally:
