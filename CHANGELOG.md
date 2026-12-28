@@ -40,7 +40,7 @@
 - **Figures change:** stress capital and the IFRS 17 risk adjustment held catastrophe capital for a
   policy months before its cover started. They now count it from the month end before the start, as
   the best estimate does. Only a catastrophe that is taken at once, as a share of the lives, is
-  affected.
+  affected. The demo has none: it raises mortality for a year instead, so its results do not move.
 - **Figures change:** a rider that starts on the 29th, 30th or 31st, valued at the end of a shorter
   month, was one month late: a premium due on 31 March 2026 arrived in April in a valuation at
   28 February. The last day of a month now stands for the days that the month does not have. Every
