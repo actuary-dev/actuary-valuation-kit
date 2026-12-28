@@ -11,6 +11,7 @@ used in a statement. Read [what is not covered](#what-is-not-covered) first.
 | Short name | Document | Version read |
 |---|---|---|
 | VM | [NAIC Valuation Manual](https://content.naic.org/sites/default/files/pbr_data_valuation_manual_future_edition.pdf) | 1 January 2027 edition, NAIC adoptions through 14 August 2026 |
+| VM changes | [Amendments for the 2027 Valuation Manual](https://content.naic.org/sites/default/files/pbr-data-plenary-amendments-future-edition.pdf) | Adopted 14 August 2026: 2025-16 for the mix of bonds |
 | SVL | [Standard Valuation Law, Model 820](https://content.naic.org/sites/default/files/model-law-820.pdf) | July 2010 text |
 | SNFL | [Standard Nonforfeiture Law for Life Insurance, Model 808](https://content.naic.org/sites/default/files/model-law-808.pdf) | January 2014 text |
 
@@ -408,7 +409,13 @@ zero.
 
 **Alternative mix (section 7.E.1.g).** With `Alternative_Spread`, the deterministic and the stochastic
 reserve are each worked out with both spreads, and the higher counts. The exclusion test uses
-`Reinvestment_Spread`.
+`Reinvestment_Spread`. The rule names the bonds behind the spread, and the edition in force on the
+valuation date decides:
+
+| Valuation date | Mix of the bonds |
+|---|---|
+| In 2026 | 50% AA, 50% A |
+| From 1 January 2027 | 5% Treasury, 15% AA, 40% A, 40% BBB |
 
 ### Deterministic exclusion test (section 6.B)
 
