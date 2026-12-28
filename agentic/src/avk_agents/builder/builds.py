@@ -202,8 +202,6 @@ class Builds:
                 model, seconds = self._authors()
             except ModelError as error:
                 raise BuildError(error.told) from error
-        if state.slug:
-            engine.disable(self.package(state))  # its code is about to change
         if note:
             state.notes.append(note)
         state.status, state.report, state.checks = "running", "", []

@@ -224,6 +224,7 @@ class Loop(Build):
         label = Label(report.digest, now, self.model.label, opinions, unchecked)
         label.write(folder)
         self.state.report = report_text(self.state, spec, folder, report, label)
+        engine.disable(folder)  # until here the product before the change stayed in use
         headline = label.shown(report.digest)["headline"]
         self.end("ready", "ready", f"AVK's own checks pass. {headline}. Read the report, then use "
                  "the product if it is right.")  # fmt: skip

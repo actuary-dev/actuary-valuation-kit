@@ -371,12 +371,20 @@ def test_a_change_that_is_stopped_leaves_the_product_as_it_was(
     builds = Builds(tmp_path / "work", model=lambda: model, limits=Limits(repairs=1))
     made = builds.start("A term policy whose cover falls each year.")
     builds.wait(60)
+    builds.enable(made)
     package = tmp_path / "work" / "extensions" / "decreasing-term"
     held = {p: p.read_bytes() for p in package.rglob("*") if p.is_file()}
     builds.revise(made, "Let it fall faster.")
     builds.wait(60)
-    assert builds.shown(made)["status"] == "stopped" and len(checks.compared) == 4
+    shown = builds.shown(made)
+    assert (shown["status"], shown["enabled"]) == ("stopped", True) and len(checks.compared) == 4
     assert {p: p.read_bytes() for p in package.rglob("*") if p.is_file()} == held
+
+    model.answers = [*answers()]
+    builds.revise(made, "Let it fall faster.")
+    builds.wait(60)
+    shown = builds.shown(made)  # a change that is ready waits for the person's yes again
+    assert (shown["status"], shown["enabled"]) == ("ready", False)
 
 
 def test_a_copy_that_cannot_be_kept_does_not_stop_the_build(
