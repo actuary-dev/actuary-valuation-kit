@@ -20,8 +20,10 @@ const providers = [
   { id: "custom", label: "Another endpoint", kind: "openai_compatible", base_url: "", models: [], needs_key: false, configured: false, help_url: null },
 ];
 
+const jobs = { write: "anthropic", explain: "anthropic", check: [] as string[], second: "fresh" };
+
 const builds = [
-  { build_id: "b1", title: "Decreasing term", brief: "A term product whose sum assured falls evenly to zero over the term, with level premiums.", stage: "ready", enabled: false, updated_at: "2026-01-12T10:20:00Z" },
+  { build_id: "b1", title: "Decreasing term", brief: "A term product whose sum assured falls evenly to zero over the term, with level premiums.", stage: "ready", enabled: false, updated_at: "2026-01-12T10:20:00Z", label: { headline: "A second calculation agrees", tone: "ok", lines: ["AVK's own checks passed on 12 January 2026.", "The formulas were written by Anthropic (claude-opus-5-6).", "The same AI, in a fresh conversation, worked the figures out again without seeing the formulas. They agree."] } },
   { build_id: "b2", title: "Whole life with bonus", brief: "Whole life cover with a yearly bonus of 3% on the sum assured.", stage: "compile", enabled: false, updated_at: "2026-01-12T11:00:00Z" },
   { build_id: "b3", title: "Term with return of premium", brief: "Term cover that pays back every premium at maturity.", stage: "failed", enabled: false, updated_at: "2026-01-11T09:00:00Z" },
 ];
@@ -105,6 +107,10 @@ export function mockAssistant(studio: string): Plugin {
       if (method === "DELETE") Object.assign(one, { configured: false }), (live = providers.some((p) => p.configured));
       if (act === "test") return await wait(700), json(one.id === "custom" ? { ok: false, message: "Nothing answers at this address. Check that it ends in /v1.", latency_ms: null } : { ok: true, message: "It answered and can use tools.", latency_ms: 640 });
       return json(one);
+    }
+    if (area === "jobs") {
+      if (method === "PUT") Object.assign(jobs, body);
+      return json({ ...jobs, choices: providers.filter((p) => p.configured).map(({ id, label }) => ({ id, label })) });
     }
     if (area === "threads") {
       if (method === "POST" && !id) return threads.unshift({ id: `t${threads.length + 1}`, title: "", messages: [], updated: new Date().toISOString() }), json({ thread_id: threads[0].id });

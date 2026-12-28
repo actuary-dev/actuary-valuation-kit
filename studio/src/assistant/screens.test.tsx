@@ -87,12 +87,15 @@ describe("new products", () => {
     await press("Use this product");
     expect(sent).toEqual([{ call: "POST /api/assistant/builds/b1/enable", body: {} }]);
   });
-  it("refuses one with a check that fails", async () => {
-    routes["/api/assistant/builds/b1"] = { ...BUILD, checks: [{ name: "Hand calculation", status: "failed" }] };
+  it("lets one be used whose second calculation differs, and its label says so", async () => {
+    const label = { headline: "A second calculation differs", tone: "warn", lines: ["AVK's own checks passed on 12 January 2026.", "Another AI worked the figures out again. They do not agree."] };
+    routes["/api/assistant/builds"] = [{ ...BUILD, label }];
+    routes["/api/assistant/builds/b1"] = { ...BUILD, label, checks: [{ name: "The second calculation agrees", status: "failed" }] };
     await show(<BuildsScreen />);
-    await until(() => expect(button(/^Decreasing term/)).toBeDefined());
+    await until(() => expect(button(/A second calculation differs/)).toBeDefined());
     await press(/^Decreasing term/);
-    await until(() => expect(button("Use this product")?.disabled).toBe(true));
+    await until(() => expect(page()).toContain("They do not agree."));
+    expect(button("Use this product")?.disabled).toBe(false);
   });
   it("starts from a description", async () => {
     routes["POST /api/assistant/builds"] = { build_id: "b1" };
@@ -149,6 +152,30 @@ it("a key is typed hidden, sent once and then forgotten by the page", async () =
   expect(sent.filter((s) => JSON.stringify(s.body).includes("test-key"))).toHaveLength(1);
   await until(() => expect(document.querySelector<HTMLInputElement>('input[type="password"]')?.value ?? "").toBe(""));
   expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("test-key");
+});
+
+describe("who does what", () => {
+  const jobs = { write: "a", explain: "a", check: [], second: "fresh", choices: [{ id: "a", label: "First AI" }] };
+  const select = (label: string) => [...document.querySelectorAll("label")].find((l) => l.textContent?.startsWith(label))!.querySelector("select")!;
+  const choose = (field: HTMLSelectElement, value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  it("one AI may do everything, and nobody has to check it", async () => {
+    routes["/api/assistant/jobs"] = jobs;
+    await show(<AiSettingsScreen />);
+    await until(() => expect(page()).toContain("Who does what"));
+    expect(page()).toContain("Connect a second AI to choose another one here.");
+    await choose(select("Works the figures out again"), "none");
+    expect(sent).toEqual([{ call: "PUT /api/assistant/jobs", body: { write: "a", explain: "a", check: [], second: "none" } }]);
+  });
+  it("others can check, but never the one that writes", async () => {
+    routes["/api/assistant/jobs"] = { ...jobs, check: ["b"], second: "others", choices: [...jobs.choices, { id: "b", label: "Second AI" }, { id: "c", label: "Third AI" }] };
+    await show(<AiSettingsScreen />);
+    await until(() => expect(page()).toContain("Which other AIs"));
+    await choose(select("Writes new products"), "b");
+    expect(sent[0].body).toEqual({ write: "b", explain: "a", check: [], second: "fresh" });
+  });
 });
 
 describe("a tool on this computer", () => {

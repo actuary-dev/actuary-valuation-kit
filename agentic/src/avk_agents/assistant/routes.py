@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from avk_agents.plugs.ask import model_for
 from avk_agents.plugs.plug import PlugError
+from avk_agents.plugs.store import Jobs, Second
 from avk_agents.plugs.talk import ModelError, Need, test_connection
 
 from .cards import Json, NotFound
@@ -37,6 +38,13 @@ class ProviderChoice(Body):
     policies: bool | None = None
     minutes: float | None = Field(None, gt=0, le=240)
     dollars: float | None = Field(None, gt=0, le=1000)
+
+
+class JobChoice(Body):
+    write: str = Field("", max_length=40)
+    explain: str = Field("", max_length=40)
+    check: list[str] = Field([], max_length=8)
+    second: Second = "fresh"
 
 
 class OpenPage(BaseModel):
@@ -104,6 +112,19 @@ def router(assistant: Assistant) -> APIRouter:
         except PlugError as error:
             raise HTTPException(422, str(error)) from error
         return assistant.status()
+
+    @routes.get("/jobs")
+    async def jobs() -> Json:
+        """Who writes, explains and checks, and who can be chosen."""
+        return plugs.sharing()
+
+    @routes.put("/jobs")
+    async def share(body: JobChoice) -> Json:
+        try:
+            plugs.give(Jobs(body.write, body.explain, tuple(body.check), body.second))
+        except PlugError as error:
+            raise HTTPException(422, str(error)) from error
+        return plugs.sharing()
 
     @routes.post("/providers/{provider_id}/test")
     async def test(provider_id: str) -> Json:

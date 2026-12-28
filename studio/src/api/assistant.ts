@@ -171,5 +171,16 @@ export const useProviders = (enabled: boolean) =>
 
 export const saveProvider = (id: string, body: { model: string; base_url?: string; api_key?: string; policies?: boolean; minutes?: number; dollars?: number }) =>
   request<unknown>(`${BASE}/providers/${id}`, { method: "PUT", body: JSON.stringify(body) });
+export interface Jobs {
+  write: string;
+  explain: string;
+  /** The other AIs that work the figures out again, for `others`. */
+  check: string[];
+  second: "none" | "fresh" | "others";
+  choices: { id: string; label: string }[];
+}
+export const useJobs = (enabled: boolean) => useQuery({ queryKey: ["assistant", "jobs"], queryFn: () => request<Jobs>(`${BASE}/jobs`), enabled });
+export const giveJobs = ({ choices: _, ...jobs }: Jobs) => request<Jobs>(`${BASE}/jobs`, { method: "PUT", body: JSON.stringify(jobs) });
+
 export const testProvider = (id: string) => request<{ ok: boolean; message: string; latency_ms: number | null }>(`${BASE}/providers/${id}/test`, { method: "POST", body: "{}" });
 export const forgetProvider = (id: string) => request<unknown>(`${BASE}/providers/${id}`, { method: "DELETE" });

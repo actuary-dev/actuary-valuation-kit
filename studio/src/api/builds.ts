@@ -13,6 +13,8 @@ export interface BuildSummary {
   status?: string;
   enabled?: boolean;
   updated_at?: string | null;
+  /** What was checked, by whom and when. A finished product always has it. */
+  label?: { headline: string; tone: "ok" | "warn" | "neutral"; lines: string[] } | null;
 }
 export interface Build extends BuildSummary {
   detail?: string | null;

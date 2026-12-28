@@ -139,8 +139,8 @@ class BuildingToolbox(Toolbox):
         return self._propose(
             "build",
             title,
-            f"It starts from {', '.join(first).lower()} or {last.lower()}, and is checked "
-            "against a second calculation. Your words and an invented example go to the model. "
+            f"It starts from {', '.join(first).lower()} or {last.lower()}. {state['who']} "
+            "Your words and an invented example go to them. "
             f"It ends after {limits.minutes:g} minutes or an estimated {limits.dollars:g} US "
             "dollars at most.",
             {"mode": "build", "tool": "propose_product", "args": args.model_dump()},
@@ -539,8 +539,8 @@ def _outcome(shown: Json) -> tuple[str, list[str]]:
     name = shown["title"] or "The product"
     if shown["status"] == "ready":
         return (
-            f"{name} is built and every check passes. Open the New products page, read what it "
-            "is, and press Use this product if it is what you meant.",
+            f"{name} is built. {' '.join(shown['label']['lines'])}\n\nOpen the New products page, "
+            "read what it is, and press Use this product if it is what you meant.",
             ["Open the New products page"],
         )
     if shown["status"] == "waiting":

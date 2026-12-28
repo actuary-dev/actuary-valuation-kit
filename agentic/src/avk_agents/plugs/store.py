@@ -199,6 +199,11 @@ class Plugs:
             raise PlugError("Choose at least one other AI for the second check.")
         replace_text(self.home / "jobs.toml", as_toml(asdict(jobs)))
 
+    def sharing(self) -> dict[str, Any]:
+        """For the settings screen: who does what, and who can be chosen."""
+        usable = [plug for plug in self.held().values() if not self._lacking(plug)]
+        return asdict(self.jobs()) | {"choices": [{"id": p.id, "label": p.name} for p in usable]}
+
     # Keys
 
     def _place(self, plug: Plug) -> str:

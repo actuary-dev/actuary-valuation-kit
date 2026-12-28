@@ -50,6 +50,16 @@ def seconds_of(plugs: Plugs, make: Make = model_for) -> list[Model]:
     return [writer(plugs, make, "check", name) for name in names[jobs.second]]
 
 
+def _who(model: Model, seconds: Sequence[Model]) -> str:
+    """Who does what in a build, for the person's yes."""
+    names = [again.label for again in seconds]
+    if not names:
+        return f"{model.label} writes it, and nobody works the figures out again."
+    if names == [model.label]:
+        return f"{model.label} writes it, and works the figures out again in a fresh conversation."
+    return f"{model.label} writes it. {' and '.join(names)} work the figures out again."
+
+
 class BuildError(Exception):
     """The request cannot be done now. The message is for the person."""
 
@@ -100,10 +110,10 @@ class Builds:
     def available(self) -> dict[str, Any]:
         """For the assistant's status: can a build start, and if not, what to do."""
         try:
-            self._authors()
+            model, seconds = self._authors()
         except ModelError as error:
             return {"available": False, "reason": error.told}
-        return {"available": True, "reason": None}
+        return {"available": True, "reason": None, "who": _who(model, seconds)}
 
     def _authors(self) -> tuple[Model, Sequence[Model]]:
         """Who writes, and who works the figures out again: the writer, if nothing else is said."""

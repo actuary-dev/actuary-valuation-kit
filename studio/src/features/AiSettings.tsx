@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, ExternalLink, Laptop, Cloud, MessageSquareText, ShieldCheck, SquareTerminal } from "lucide-react";
 import { useState } from "react";
-import { forgetProvider, saveProvider, testProvider, useAssistantStatus, useProviders, type Provider } from "@/api/assistant";
+import { forgetProvider, giveJobs, saveProvider, testProvider, useAssistantStatus, useJobs, useProviders, type Jobs, type Provider } from "@/api/assistant";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Field, Input, Notice, PageHeader, Select, Spinner, Unread } from "@/components/ui";
 import { cn } from "@/lib/format";
@@ -46,6 +46,7 @@ export function AiSettingsScreen() {
             </p>
             <Button size="sm" onClick={() => useAssistant.getState().show()}>Ask something</Button>
           </div>
+          <WhoDoesWhat />
           {providers.isPending && <Spinner label="Loading the choices" />}
           {providers.error && !providers.data && <Unread what="The list of models" error={providers.error} retry={providers.refetch} busy={providers.isFetching} />}
           {list.length > 0 && (
@@ -87,6 +88,47 @@ export function AiSettingsScreen() {
         </>
       )}
     </div>
+  );
+}
+
+/** One AI may do everything; a second one is always the person's choice. */
+function WhoDoesWhat() {
+  const client = useQueryClient();
+  const jobs = useJobs(true);
+  const give = useMutation({ mutationFn: giveJobs, onSettled: () => client.invalidateQueries({ queryKey: ["assistant"] }) });
+  const held = jobs.data;
+  if (!held?.choices.length) return null;
+  const now: Jobs = give.isPending ? give.variables : held;
+  const others = held.choices.filter((c) => c.id !== now.write);
+  const change = (some: Partial<Jobs>) => {
+    const next = { ...now, ...some };
+    const check = next.check.filter((id) => id !== next.write);
+    give.mutate({ ...next, check, second: next.second === "others" && !check.length ? "fresh" : next.second });
+  };
+  const pick = (job: "explain" | "write") => <Select value={now[job]} onChange={(id) => change({ [job]: id })} options={[...(now[job] ? [] : [["", "Nobody yet"] as [string, string]]), ...held.choices.map((c): [string, string] => [c.id, c.label])]} />;
+  return (
+    <Card title="Who does what" subtitle="One AI can do all of it. AVK's own checks always run and need no AI.">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 @2xl/main:grid-cols-3">
+        <Field label="Answers your questions">{pick("explain")}</Field>
+        <Field label="Writes new products">{pick("write")}</Field>
+        <Field label="Works the figures out again" hint={others.length ? undefined : "Connect a second AI to choose another one here."}>
+          <Select value={now.second} onChange={(second) => change({ second: second as Jobs["second"], ...(second === "others" && !now.check.length ? { check: [others[0].id] } : {}) })} options={[["fresh", "The same AI, in a fresh conversation"], ...(others.length ? [["others", others.length > 1 ? "Other AIs" : others[0].label] as [string, string]] : []), ["none", "Nobody"]]} />
+        </Field>
+      </div>
+      {now.second === "others" && others.length > 1 && (
+        <fieldset className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+          <legend className="type-caption mb-1 text-text-2">Which other AIs</legend>
+          {others.map((c) => (
+            <label key={c.id} className="type-small flex items-center gap-2">
+              <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={now.check.includes(c.id)} disabled={now.check.length === 1 && now.check[0] === c.id} onChange={(e) => change({ check: e.target.checked ? [...now.check, c.id] : now.check.filter((id) => id !== c.id) })} />
+              {c.label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <p className="type-small mt-3 text-text-2">Whoever works the figures out again never sees the formulas. You can use a product whatever comes of it: its label says what was checked, by whom and when.</p>
+      {give.error && <Notice tone="error" className="mt-3">{give.error.message}</Notice>}
+    </Card>
   );
 }
 
