@@ -157,7 +157,7 @@ class Builds:
                 state, events, cut, written = _on_disk(path)
                 if cut:
                     whole = "".join(json.dumps(event) + "\n" for event in events)
-                    (path.parent / "events.jsonl").write_text(whole, encoding="utf-8")
+                    replace_text(path.parent / "events.jsonl", whole)
             self._states[state.id], self._events[state.id] = state, events
             self._seen[state.id] = written
             if free and state.status == "running":
@@ -255,21 +255,37 @@ class Builds:
                 model, seconds = self._authors()
             except ModelError as error:
                 raise BuildError(error.told) from error
-        busy = self._running is not None and self._running[0].is_alive()
-        rights = [] if busy else [self._hold(self.folder)]
-        if None not in rights and not busy:
-            rights.append(self._hold(self.folder / state.id))
-        if busy or None in rights:
-            for right in filter(None, rights):
-                right.close()
-            raise BuildError("Another build is running. Wait until it ends.")
-        if note:
-            state.notes.append(note)
-        state.status, state.report, state.checks = "running", "", []
-        state.model = "" if model is None else model.label
-        self._states[state.id] = state
-        self._events.setdefault(state.id, [])
-        self._save(state)
+        busy = BuildError("Another build is running. Wait until it ends.")
+        if self._running is not None and self._running[0].is_alive():
+            raise busy
+        rights: list[sqlite3.Connection] = []
+        with contextlib.ExitStack() as undo:
+            for folder in (self.folder, self.folder / state.id):
+                right = self._hold(folder)
+                if right is None:
+                    raise busy
+                rights.append(right)
+                undo.callback(right.close)
+            seen = self._seen.get(state.id)
+            if seen and seen != (self.folder / state.id / "state.json").stat().st_mtime_ns:
+                raise BuildError("Another program has just changed this build. Look at it again.")
+            if note:
+                state.notes.append(note)
+            state.status, state.report, state.checks = "running", "", []
+            state.model = "" if model is None else model.label
+            self._save(state)
+            self._states[state.id] = state
+            self._events.setdefault(state.id, [])
+            self._work(state, model, seconds, rights)
+            undo.pop_all()  # the work gives them back when it ends
+
+    def _work(
+        self,
+        state: State,
+        model: Model | None,
+        seconds: Sequence[Model],
+        rights: Sequence[sqlite3.Connection],
+    ) -> None:
         stop = threading.Event()
 
         def told(name: str, data: dict[str, Any]) -> None:
@@ -288,7 +304,7 @@ class Builds:
             try:
                 build.run()
             finally:
-                for right in filter(None, rights):
+                for right in rights:
                     right.close()
 
         thread = threading.Thread(target=work, name=f"build-{state.id}", daemon=True)

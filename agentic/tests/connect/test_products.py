@@ -32,6 +32,7 @@ def quick(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "enabled.json"))
     monkeypatch.setattr(engine, "check_package", Checks())
     monkeypatch.setattr(products, "PATIENCE", 20.0)
+    monkeypatch.setattr("secrets.randbelow", lambda _: 0)  # the first question is number 1
 
 
 @asynccontextmanager
@@ -64,9 +65,8 @@ async def built(call: Call) -> str:
     given = {"question": 2, "answer": code(files).model_dump()}
     asked = await call("continue_build", build_id=made, **given)
     assert "must not have seen the formulas" in asked and "<specification>" not in asked
-    assert (
-        "does not ask question 2" in (await call("continue_build", build_id=made, **given))["error"]
-    )
+    late = await call("continue_build", build_id=made, **given)
+    assert "does not ask question 2" in late["error"] and "stop: its time is over" in late["do"]
     assert "error" in await call("continue_build", build_id=made, question=2, page=1)
     return made
 
@@ -169,14 +169,16 @@ def test_a_run_gives_totals_and_no_policy(tmp_path: Path, monkeypatch: pytest.Mo
     book = tmp_path / "book"
     book.mkdir()
     (book / "valuation.json").write_text("{}", encoding="utf-8")
-    ended, real = [0, 1], subprocess.run
+    ended, real = [0, 1, 1], subprocess.run
 
     def run(command: list[str], **options: Any) -> Any:
-        if command[1:3] != ["run", str(book / "valuation.json")]:
+        if command[1:2] != ["run"]:
             return real(command, **options)
         output = Path(command[-1])
         rows = "Projection_Step,RESERVE,NOTHING\n0,1,0\n1,250.5,0\n2,9,0\n"
         (output / "MINE_Base_aggregate_output.csv").write_text(rows, encoding="utf-8")
+        rows = "Scenario,Projection_Step,RATIO\nup,1,2.5\nup,2,9\ndown,1,NaN\n"
+        (output / "MINE_Paths_aggregate_output.csv").write_text(rows, encoding="utf-8")
         (output / "MINE_Base_seriatim_output.csv").write_text("Policy Number\nP-77012\n")
         told = "Policy Number P-77012: Sum Assured is missing"
         return subprocess.CompletedProcess(command, ended.pop(0), "", told)
@@ -188,11 +190,17 @@ def test_a_run_gives_totals_and_no_policy(tmp_path: Path, monkeypatch: pytest.Mo
     async def go() -> None:
         async with connected(tmp_path) as call:
             given = await call("run_product", name="mine")
-            assert given["valuation.json"]["totals"] == {
-                "MINE_Base_aggregate_output": {"RESERVE": 250.5}
-            }
-            failed = await call("run_product", name="mine")
-            assert "Sum Assured is missing" in failed["error"]
-            assert "77012" not in str(given) + str(failed)
+            paths = {"table": "MINE_Paths_aggregate_output"}
+            assert given["valuation.json"]["totals"] == [
+                {"table": "MINE_Base_aggregate_output", "figures": {"RESERVE": 250.5}},
+                paths | {"Scenario": "up", "figures": {"RATIO": 2.5}},
+                paths | {"Scenario": "down", "figures": {"RATIO": "nan"}},
+            ]
+            assert "77012" not in str(given)
+            example = await call("run_product", name="mine")
+            assert "Sum Assured is missing" in example["error"], "its policies are invented"
+            own = await call("run_product", name="mine", run_file=str(book / "valuation.json"))
+            assert "valuation.json stopped" in own["error"] and "avk run" in own["do"]
+            assert "77012" not in str(own)
 
     asyncio.run(go())

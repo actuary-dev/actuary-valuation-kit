@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 import itertools
 import json
+import math
+import secrets
 import subprocess
 import tempfile
 import threading
@@ -38,7 +40,8 @@ PAGE = 30_000  # characters of one page, about 8,000 tokens
 RUN_SECONDS = 1800.0
 IN_USE = (
     "Only the person puts a product in use, after reading its report: on the New products page of "
-    "`avk start`, or with `avk extend enable {name} --workspace {folder}`."
+    "`avk start`, or with `avk extend enable {name} --workspace {folder}`. Tell them so, but do "
+    "not run that command for them."
 )
 FRESH = (
     "This is the second calculation. Its author must not have seen the formulas, so do not read "
@@ -62,15 +65,21 @@ def pages(text: str) -> list[str]:
     return [*found, held]
 
 
-def totals(output: Path) -> dict[str, dict[str, float]]:
-    """Every total of a run at projection step 1 that is not zero, for each table of totals. These
-    are sums over the run's policies. The tables with a row for each policy are not read."""
-    found = {}
+def totals(output: Path) -> list[Json]:
+    """Every total of a run at projection step 1 that is not zero, for each table of totals and
+    scenario: sums over the run's policies. The tables with a row for each policy are not read."""
+    found = []
     for path in sorted(output.rglob("*_aggregate_output.*")):
         table = pl.read_parquet(path) if path.suffix == ".parquet" else pl.read_csv(path)
-        rows = table.filter(pl.col("Projection_Step") == 1).drop("Projection_Step")
-        figures = rows.select(pl.selectors.numeric()).row(0, named=True) if rows.height else {}
-        found[path.stem] = {name: float(f"{v:.10g}") for name, v in figures.items() if v}
+        at = table.columns.index("Projection_Step")  # the scenario, if there is one, is before it
+        for row in table.filter(pl.col("Projection_Step") == 1).iter_rows():
+            named = list(zip(table.columns, row, strict=True))
+            figures = {
+                name: float(f"{value:.10g}") if math.isfinite(value) else str(value)
+                for name, value in named[at + 1 :]
+                if value
+            }
+            found.append({"table": path.stem, **dict(named[:at]), "figures": figures})
     return found
 
 
@@ -127,13 +136,11 @@ class Author:
 class Products:
     """The tools that describe, build, check, compare and run products of the person's own."""
 
-    def __init__(
-        self, workspace: Path, open_results: Callable[[str], Json], hide: Callable[[str], str]
-    ) -> None:
+    def __init__(self, workspace: Path, open_results: Callable[[str], Json]) -> None:
         self.workspace, self.open_results = workspace, open_results
-        self.hide = hide  # takes policy numbers out of a text
         self.question: Question | None = None
-        self.numbers = itertools.count(1)
+        # An answer to a question from before a restart must not fit one that comes after it.
+        self.numbers = itertools.count(secrets.randbelow(1_000_000) + 1)
         self._builds: Builds | None = None
         self._work: dict[str, asyncio.Task[Any]] = {}
 
@@ -197,7 +204,8 @@ class Products:
             if asked is None or wrong or self.builds.ended(build_id):
                 return {
                     "error": f"The build does not ask question {question} now.",
-                    "do": "Call continue_build with build_id only.",
+                    "do": "If you were given only this question, stop: its time is over. If you "
+                    "began the build, call continue_build with build_id only.",
                 }
             if page:
                 return self._paged(asked.whole, page)
@@ -317,10 +325,11 @@ class Products:
         except (engine.AvkError, OSError) as error:
             return {"error": str(error), "do": "Call check_product, then ask the person."}
         return await self._done(
-            f"run {name} {run_file}", lambda: asyncio.to_thread(lambda: self._run(files))
+            f"run {name} {run_file}",
+            lambda: asyncio.to_thread(lambda: self._run(files, own=bool(run_file))),
         )
 
-    def _run(self, files: Sequence[Path]) -> Json:
+    def _run(self, files: Sequence[Path], own: bool) -> Json:
         found: Json = {}
         for file in files:
             with tempfile.TemporaryDirectory(prefix="avk-run-") as output:
@@ -337,9 +346,14 @@ class Products:
                     )
                 except subprocess.TimeoutExpired:
                     return {"error": f"The run took more than {RUN_SECONDS / 60:.0f} minutes."}
+                if done.returncode and own:
+                    return {
+                        "error": f"The run of {file} stopped.",
+                        "do": "Ask the person to type `avk run` with this file and to read the "
+                        "message. It can name policies, so AVK does not pass it on.",
+                    }
                 if done.returncode:
-                    told = self.hide(done.stderr.strip()[-1500:])
-                    return {"error": told, "do": "Correct this first."}
+                    return {"error": done.stderr.strip()[-1500:], "do": "Correct this first."}
                 found[file.name] = self.open_results(output) | {"totals": totals(Path(output))}
         return found | {
             "do": "The totals are of projection step 1, the valuation date. For other months, "

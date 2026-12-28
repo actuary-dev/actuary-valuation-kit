@@ -714,6 +714,43 @@ def test_a_build_that_ends_while_another_program_looks_stays_ready(
     assert json.loads(path.read_text(encoding="utf-8")) == json.loads(ready)
 
 
+def test_a_change_does_not_bring_back_a_build_that_another_program_discarded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    tool = Builds(tmp_path / "work", model=lambda: Scripted(), seconds=lambda: ())
+    hold = Builds._hold
+
+    def discarded_first(self: Builds, folder: Path) -> Any:
+        monkeypatch.setattr(Builds, "_hold", hold)
+        page.discard(made)
+        return hold(self, folder)
+
+    monkeypatch.setattr(Builds, "_hold", discarded_first)
+    with pytest.raises(BuildError, match="Another program has just changed this build"):
+        tool.revise(made, "Make the cover fall faster.")
+    assert tool.state(made).stage == "discarded"
+
+
+def test_a_build_that_cannot_start_gives_its_rights_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+
+    def full(*_: Any) -> None:
+        raise OSError("The disk is full.")
+
+    with monkeypatch.context() as disk:
+        disk.setattr(Builds, "_save", full)
+        with pytest.raises(OSError, match="disk is full"):
+            builds.revise(made, "Make the cover fall faster.")
+    assert builds.state(made).status == "ready"
+    for folder in (tmp_path / "work" / "builds", tmp_path / "work" / "builds" / made):
+        held = builds._hold(folder)
+        assert held, "nobody has it"
+        held.close()
+
+
 def test_a_build_whose_last_event_is_cut_off_can_go_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
