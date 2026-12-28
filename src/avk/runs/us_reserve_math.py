@@ -29,11 +29,15 @@ class Cashflows:
     end: Array
     benefits: Array
 
-    def to(self, months: int) -> "Cashflows":
-        """The same cashflows with zeros up to `months`."""
-        more = months - len(self.start)
+    def whole_years(self) -> "Cashflows":
+        """The same cashflows to the end of the year of the last one. A shortage can cost more than
+        the rate that discounts it, so later years would raise the reserve although nothing is
+        owed any more."""
+        last = np.flatnonzero((self.start != 0) | (self.end != 0))
+        months = 12 * (int(last[-1]) // 12 + 1) if len(last) else 12
+        more = max(0, months - len(self.start))
         return Cashflows(
-            *(np.pad(part, (0, more)) for part in (self.start, self.end, self.benefits))
+            *(np.pad(part, (0, more))[:months] for part in (self.start, self.end, self.benefits))
         )
 
 

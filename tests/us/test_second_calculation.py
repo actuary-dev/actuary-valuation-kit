@@ -3,7 +3,7 @@
 import math
 from dataclasses import replace
 
-from second_calculation import (
+from tests.us.second_calculation import (
     Policy,
     level_term,
     nonforfeiture_rate,

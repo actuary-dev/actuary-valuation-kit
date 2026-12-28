@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import polars as pl
 import pytest
 
@@ -11,7 +12,15 @@ from avk.api import InputError, check, run
 from avk.demo.generate import generate
 from avk.products.us_life import rates
 from tests.us import second_calculation as second
-from tests.us.engine import VALUATION, Tables, differences, months_in_force, value
+from tests.us.engine import (
+    MONTHLY,
+    VALUATION,
+    Tables,
+    differences,
+    months_in_force,
+    projected,
+    value,
+)
 
 # Projected months to compare, across anniversaries and the end of a level period.
 STEPS = (1, 2, 6, 11, 12, 13, 59, 120, 241, 372)
@@ -136,6 +145,39 @@ def test_reserve_matches_the_second_calculation(books: Any, code: str, row: Any,
             expected = value(tables, policy, month).npr if inside else 0.0
             found = engine["NET_PREMIUM_RESERVE_PP"]
             assert found == pytest.approx(expected, rel=1e-6, abs=1e-5), (policy, step)
+
+
+@pytest.mark.parametrize(
+    ("code", "row", "cases"),
+    [("US_TERM", term_row, TERM_CASES), ("US_WHOLE_LIFE", life_row, LIFE_CASES)],
+)
+def test_projection_matches_the_second_projection(books: Any, code: str, row: Any, cases: Any):
+    """Lives, each cashflow in every month and the opening gross reserve, on both bases, with
+    expenses that depend on the premium."""
+    rows = [row(number, **changes) for number, changes in enumerate(cases)]
+    book = books(code).set(rows)
+    path = book.folder / "basis" / f"expenses_{code.lower()}.csv"
+    share = pl.when(pl.col("field") == "of_prem").then(0.03).otherwise(pl.col("value"))
+    pl.read_csv(path).with_columns(share.alias("value")).write_csv(path)
+    output = book.run()
+
+    tables = Tables(book.folder)
+    monthly = output["output"].partition_by("Policy_Number", as_dict=True)
+    opening = output["seriatim_output"]
+    for number, policy in enumerate(rows):
+        frame = monthly[(policy["Policy Number"],)].sort("Projection_Step")
+        for basis in ("reserving", "be"):
+            expected = projected(tables, policy, basis)
+            for name, listed in MONTHLY.items():
+                values = getattr(expected, listed)
+                found = frame[f"{name}_{basis.upper()}"].to_numpy()[1:]
+                scale = policy["Sum Assured"] if name.startswith("CASHFLOWS") else 1.0
+                exact = {"rtol": 1e-9, "atol": 1e-10 * scale}
+                np.testing.assert_allclose(found[: len(values)], values, **exact, err_msg=name)
+                assert not found[len(values) :].any()
+            assert opening[f"OPENING_GROSS_RESERVE_{basis.upper()}"][number] == pytest.approx(
+                expected.opening_reserve, rel=1e-6, abs=1e-5
+            ), (policy, basis)
 
 
 def test_cases_reach_the_corners_they_name(books: Any):

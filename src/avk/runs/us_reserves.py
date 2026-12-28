@@ -116,10 +116,9 @@ def _group(code: str, folder: Path, test: NetPremiumTest | None) -> Group:
     benefits = sum((column(name) for name in BENEFITS), np.zeros(frame.height))
     start = sum((column(name) for name in START), -column("PREMIUMS"))
     end = benefits + column("CLAIM_EXPENSES")
-    whole = 12 * -(-(frame.height - 1) // 12)
     return Group(
         code,
-        Cashflows(start[1:], end[1:], benefits[1:]).to(whole),
+        Cashflows(start[1:], end[1:], benefits[1:]).whole_years(),
         float(column("NET_PREMIUM_RESERVE")[0]),
         float(column("DEFERRED_PREMIUM")[0]),
         test,
