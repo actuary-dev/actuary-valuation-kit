@@ -6,7 +6,8 @@ so its own files are never edited.
 **With the AVK tools connected**, call `build_product` with the user's words and answer its questions
 with `continue_build`. AVK writes the package, checks it and sends faults back. When it asks for a
 second calculation, let a new conversation answer that has not seen the formulas. Then show the user
-`describe_product` (part `report`) and `compare_product`. Only the user puts the product in use.
+`describe_product` (part `report`) and `compare_product`. Only the user puts the product in use. Do
+not run `avk extend enable` for them.
 
 **With a terminal only:**
 

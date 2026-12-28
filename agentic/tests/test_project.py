@@ -9,7 +9,9 @@ A different wheel, version, source tree or installed build is a pytest warning.
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
+import runpy
 import sys
 import tomllib
 import warnings
@@ -35,6 +37,18 @@ from avk_agents.semantic.registry import capabilities, load
 from tests.conftest import REPOSITORY
 
 AGENTIC = REPOSITORY / "agentic"
+
+
+@pytest.mark.parametrize("tests", [REPOSITORY / "tests", AGENTIC / "tests"], ids=["avk", "agentic"])
+def test_a_product_that_a_test_puts_in_use_is_not_written_to_the_repository(
+    tests: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AVK_EXTENSIONS_FILE", "")  # given back after the test
+    settings = runpy.run_path(str(tests / "conftest.py"))
+    listed = Path(os.environ["AVK_EXTENSIONS_FILE"])
+    assert settings and listed.parent.is_dir() and not listed.exists()
+    assert not listed.resolve().is_relative_to(REPOSITORY)
+    assert not list(tests.glob("*extensions*.json"))
 
 
 def _pins(requirements: list[str]) -> dict[str, str]:

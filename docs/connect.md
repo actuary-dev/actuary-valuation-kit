@@ -57,7 +57,8 @@ Your tool's AI writes it, and AVK asks the questions, checks each answer and sen
 3. A new conversation works the figures out again without seeing the formulas. AVK compares them. AVK
    cannot see whether the conversation is new, so the label says that this is the tool's own word.
 4. You read the report and put the product in use, on the **New products** page of `avk start` or with
-   `avk extend enable NAME --workspace ~/avk-studio`. No tool can do this step for you.
+   `avk extend enable NAME --workspace ~/avk-studio`. AVK's tools cannot do this step. A coding tool
+   with a terminal could type that command, so do not let your tool run it for you.
 5. Ask for a run. It values the product's invented example or your own run file, and gives the totals
    at the valuation date. The AI can read the totals of the other months as well.
 

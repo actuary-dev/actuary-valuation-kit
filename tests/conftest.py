@@ -2,6 +2,7 @@
 
 import json
 import os
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -20,8 +21,10 @@ import pytest  # noqa: E402
 
 HEAVY = Path(__file__).with_name("heavy_tests.txt")
 
-# Products that a developer has enabled on this computer never enter the tests.
-os.environ["AVK_EXTENSIONS_FILE"] = str(Path(__file__).with_name("no-extensions.json"))
+# Products that a developer has enabled on this computer never enter the tests. The file does not
+# exist. A test that makes it writes to a folder that goes away with the session.
+_LISTS = tempfile.TemporaryDirectory(prefix="avk-tests-", ignore_cleanup_errors=True)
+os.environ["AVK_EXTENSIONS_FILE"] = str(Path(_LISTS.name) / "none.json")
 
 
 def _heavy_names() -> set[str]:
