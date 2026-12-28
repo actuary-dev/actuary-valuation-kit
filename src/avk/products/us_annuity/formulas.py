@@ -6,8 +6,7 @@ declared each year, not below a minimum. The holder may surrender it, more often
 earns more. `US_INCOME_ANNUITY`: the immediate annuity with the United States reserve added.
 
 Both hold the reserve of the Standard Valuation Law (`formula_reserve`), which has its own mortality
-and interest. The bases project the cashflows: `reserving` with margins, `be` without. The VM-22 run
-(`avk.runs.us_annuity_reserves`) takes the `reserving` cashflows on each interest scenario.
+and interest. The bases project the cashflows: `reserving` with margins, `be` without.
 """
 
 from avk.model.lang import (
@@ -32,18 +31,67 @@ from avk.products.common.ledger import AccountLedger
 from avk.products.immediate_annuity.formulas import AnnuitantMortality, ImmediateAnnuity
 
 
-class ImprovingMortality(AnnuitantMortality):
-    """The annuitants' own mortality, falling each year after the valuation date."""
+class FutureImprovement(Component):
+    """Mortality that falls each year after the valuation date."""
+
+    REQUIRES = ("mortality_rate",)
 
     improvement = param("future_mortality_improvement")
 
+    def improved_rate(self, t):
+        """The yearly rate, reduced once for each full year since the valuation date. A negative
+        improvement raises it, to 1 at most."""
+        return min(1.0, self.mortality_rate(t) * (1 - self.improvement) ** ((t - 1) // 12))
+
+
+class HolderMortality(RateShocks, FutureImprovement):
+    """The mortality of the holders of a contract that ends after a term and not at an age."""
+
+    holder_mortality = table(
+        "annuitant_mortality",
+        axes=(
+            int_axis("age", below="error", above="clamp"),
+            keymap("Gender_Code", unknown="error", above="error"),
+        ),
+    )
+    mad_mortality = by_basis(reserving=param("prudent_margin_mortality"), be=0.0)
+
+    def policy_month(self, t):
+        """Months since the contract started: those already elapsed plus the projection month."""
+        return self.policy.Duration_in_Months + t
+
+    def age(self, t):
+        """Age at the start plus completed contract years."""
+        return self.policy.Age_at_Entry + (self.policy_month(t) - 1) // 12
+
+    def mortality_rate(self, t):
+        """The yearly table rate with the case shock, loaded by (1 + margin), from 0 to 1."""
+        return min(
+            clip(
+                (
+                    self.holder_mortality[self.age(t), self.policy.Gender_Code]
+                    + self.mortality_add[t]
+                )
+                * self.mortality_mult[t],
+                0.0,
+                1.0,
+            )
+            * (1 + self.mad_mortality),
+            1.0,
+        )
+
+    def q(self, t):
+        """The monthly rate; none at the valuation instant."""
+        return (1 - (1 - self.improved_rate(t)) ** (1 / 12)) * (t > 0)
+
+
+class ImprovingMortality(AnnuitantMortality, FutureImprovement):
+    """The immediate annuity's mortality, falling each year after the valuation date."""
+
     @override
     def q(self, t):
-        """Monthly mortality: the yearly rate, reduced once for each full year since the valuation
-        date; none at the valuation instant."""
-        return (
-            1 - (1 - self.mortality_rate(t) * (1 - self.improvement) ** ((t - 1) // 12)) ** (1 / 12)
-        ) * (t > 0)
+        """The monthly rate; none at the valuation instant."""
+        return (1 - (1 - self.improved_rate(t)) ** (1 / 12)) * (t > 0)
 
 
 class StatutoryBasis(Component):
@@ -69,8 +117,9 @@ class StatutoryBasis(Component):
 
     def statutory_mortality_rate(self, t):
         """The yearly rate of the table, improved to the calendar year in which the contract year
-        starts and rounded to a millionth."""
-        return (
+        starts, rounded to a millionth and never above 1."""
+        return min(
+            1.0,
             floor(
                 self.rates[self.age(t), self.policy.Gender_Code]
                 * (1 - self.scale[self.age(t), self.policy.Gender_Code])
@@ -78,7 +127,7 @@ class StatutoryBasis(Component):
                 * 1e6
                 + 0.5
             )
-            / 1e6
+            / 1e6,
         )
 
     def statutory_q(self, t):
@@ -430,7 +479,7 @@ class FixedReserve(Component):
 
 
 class FixedAnnuity(
-    ImprovingMortality,
+    HolderMortality,
     StatutoryBasis,
     DeclaredRates,
     FixedAccount,
@@ -546,4 +595,8 @@ class IncomeAnnuity(ImprovingMortality, StatutoryBasis, IncomeReserve, Immediate
         ("reserving", "be"),
     )
     FIELDS = (*ImmediateAnnuity.FIELDS, "Issue_Year", "Valuation_Rate")
-    valuation_rates = table("us_income_annuity_valuation_rates", axes=())
+    # Preparation reads the four published rates of the quarter of issue.
+    rate_a = table("us_income_annuity_valuation_rates", axes=())
+    rate_b = table("us_income_annuity_valuation_rates/b", axes=())
+    rate_c = table("us_income_annuity_valuation_rates/c", axes=())
+    rate_d = table("us_income_annuity_valuation_rates/d", axes=())

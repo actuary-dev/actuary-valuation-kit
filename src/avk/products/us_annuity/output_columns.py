@@ -8,7 +8,7 @@ FIXED_STATES = (
     ("contract_ends", "contract_ends"),
     ("contracts_end", "lives_end"),
 )
-# What the VM-22 run reads of both products, as `CASHFLOWS_<name>_<layer>`.
+# The outgo and the reserves of both products, as `CASHFLOWS_<name>_<layer>`.
 GROUP_CASHFLOWS = (
     ("outgo_at_start", "outgo_at_start"),
     ("outgo_at_end", "outgo_at_end"),

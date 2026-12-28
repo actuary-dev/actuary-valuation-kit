@@ -1,6 +1,7 @@
 """Prepares United States annuity contracts: the fields that the formulas read and the valuation
 rate that is fixed when each contract is issued."""
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 import numpy as np
@@ -23,6 +24,7 @@ from avk.products.us_annuity.bindings import (
     GUARANTEE_END_SURRENDERS,
     INCOME_VALUATION_RATES,
     MORTALITY_IMPROVEMENT,
+    RATE_LETTERS,
     SURRENDER_CHARGES,
     SURRENDER_RATES,
     VALUATION_MORTALITY,
@@ -59,10 +61,13 @@ def published_rates(
     name: str,
     frame: pl.DataFrame,
     key: pl.Series,
-    column: npt.NDArray[np.int64] | int,
     what: str,
+    *,
+    fields: Sequence[str] = (),
+    field: npt.NDArray[np.int64] | int = 0,
 ) -> tuple[npt.NDArray[np.float64], list[Issue]]:
-    """Each contract's rate from a table by year of issue and `key`, and the contracts it lacks."""
+    """Each contract's rate from a table by year of issue and `key`, and the contracts it lacks.
+    `field` chooses among the `fields` of the file."""
     table = adapter.tables[name]
     year = dates(START, frame.schema[START])
     years = frame.select(year.dt.year().cast(pl.Int64)).to_series()
@@ -89,8 +94,8 @@ def published_rates(
     )
     rows = np.where(known, years.to_numpy() - first, 0)
     places = np.array([keys.index(k) if k in keys else 0 for k in key.to_list()], dtype=np.int64)
-    values = table.values.reshape(table.axes[0].size, len(keys), -1)
-    return values[rows, places, column], faults
+    values = np.stack([adapter.tables[one].values for one in fields or (name,)])
+    return values[field, rows, places], faults
 
 
 class FixedAnnuityModelPointAdapter(ProductModelPointAdapter):
@@ -114,7 +119,7 @@ class FixedAnnuityModelPointAdapter(ProductModelPointAdapter):
             codes,
         )
         rates, faults = published_rates(
-            self, FIXED_VALUATION_RATES, frame, prepared["Guarantee_Years"], 0, "guarantee"
+            self, FIXED_VALUATION_RATES, frame, prepared["Guarantee_Years"], "guarantee"
         )
         faults += key_faults(
             frame,
@@ -153,7 +158,13 @@ class IncomeAnnuityModelPointAdapter(ImmediateAnnuityModelPointAdapter):
         )
         letters = rate_letter(issued["guarantee"].to_numpy(), issued["age"].to_numpy())
         rates, faults = published_rates(
-            self, INCOME_VALUATION_RATES, frame, issued["quarter"], letters, "quarter"
+            self,
+            INCOME_VALUATION_RATES,
+            frame,
+            issued["quarter"],
+            "quarter",
+            fields=tuple(RATE_LETTERS),
+            field=letters,
         )
         faults += age_faults(frame, self.tables, STATUTORY, issued["age"])
         self.refuse(faults)

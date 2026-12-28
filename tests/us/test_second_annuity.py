@@ -115,11 +115,11 @@ class IncomeTests(unittest.TestCase):
         due = replace(INCOME, in_advance=True)
         arrears = project_income(INCOME, a)
         advance = project_income(due, a)
-        self.assertEqual(arrears.end, [13.0] * 11 + [0.0])
+        self.assertEqual(arrears.end, [13.0] * 12)
         self.assertEqual(advance.start, [13.0] * 12)
         self.assertEqual(arrears.start, advance.end)
         self.assertEqual(advance.ends[-1], 1.0)
-        self.assertEqual(formula_reserve_income(INCOME, a), 110.0)
+        self.assertEqual(formula_reserve_income(INCOME, a), 120.0)
         self.assertEqual(formula_reserve_income(due, a), 120.0)
 
     def test_death_inside_guarantee(self) -> None:
@@ -161,7 +161,7 @@ class IncomeTests(unittest.TestCase):
         self.assertEqual(formula_reserve_income(p, a), 20.0)
 
     def test_round_after_improvement_before_monthly_conversion(self) -> None:
-        # One nonterminal month left. In 2027, 0.2469134 * 0.5 rounds to 0.123457.
+        # Two payments left. In 2027, 0.2469134 * 0.5 rounds to 0.123457.
         p = replace(INCOME, completed_months=22)
         a = Assumptions(
             annuity_terminal_age=72,
@@ -169,15 +169,16 @@ class IncomeTests(unittest.TestCase):
             valuation_mortality=lambda age: {71: 0.2469134}[age],
             improvement_scale=lambda age: 0.5,
         )
-        expected = 10 * (1 - 0.123457) ** (1 / 12)
+        stay = (1 - 0.123457) ** (1 / 12)
+        expected = 10 * (stay + stay**2)
         self.assertAlmostEqual(formula_reserve_income(p, a), expected, places=11)
 
     def test_survival_through_guaranteed_month(self) -> None:
         p = replace(INCOME, completed_months=9, guarantee_months=10)
         a = Assumptions(annuity_terminal_age=71, valuation_mortality=lambda age: 0.999756)
         stay = 0.000244 ** (1 / 12)
-        # Month 10 is certain. Arrears pays survivors at 11, advance at 10 and 11.
-        self.assertAlmostEqual(formula_reserve_income(p, a), 10 * (1 + stay**2))
+        # Month 10 is certain, months 11 and 12 need survival: to their end, or to their start.
+        self.assertAlmostEqual(formula_reserve_income(p, a), 10 * (1 + stay**2 + stay**3))
         due = replace(p, in_advance=True)
         self.assertAlmostEqual(formula_reserve_income(due, a), 10 * (1 + stay + stay**2))
 

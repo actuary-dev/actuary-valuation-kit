@@ -59,7 +59,7 @@ class Assumptions:
     guarantee_end_surrenders_us_fixed_annuity: Table = _zero
     added: float = 0.0
     factor: float = 1.0
-    largest_decrease: float = 0.0
+    largest_decrease: float = 1.0
     surrender_margin: float = 0.0
     crediting_spread: float = 0.0
     rate_threshold: float = 0.0
@@ -126,7 +126,7 @@ class Projection:
 
 def _mortality(a: Assumptions, age: int, t: int) -> float:
     annual = min(1.0, a.own_mortality(age) * (1 + a.mortality_margin))
-    annual *= (1 - a.future_mortality_improvement) ** ((t - 1) // 12)
+    annual = min(1.0, annual * (1 - a.future_mortality_improvement) ** ((t - 1) // 12))
     return 1 - (1 - annual) ** (1 / 12)
 
 
@@ -142,7 +142,7 @@ def _withdrawal(
     if m == 12 * p.contract_years:
         return 0.0
     table = a.surrender_rate((m + 11) // 12)
-    base = min(1.0, max(table - a.largest_decrease, (table + a.added) * a.factor))
+    base = min(1.0, max(0.0, table - a.largest_decrease, (table + a.added) * a.factor))
     excess = max(0.0, new_rate - credited - a.rate_threshold)
     hold = max(0.0, 1 - a.charge_deterrent * charge)
     annual = min(
@@ -218,6 +218,7 @@ def project_income(p: IncomeAnnuity, a: Assumptions, months: int | None = None) 
             age = p.issue_age + (m - 1) // 12
             out.deaths[j] = living * _mortality(a, age, j + 1)
             living -= out.deaths[j]
+        survivors = living
         if m == terminal:
             if m >= p.guarantee_months:
                 out.ends[j] += living
@@ -226,7 +227,7 @@ def project_income(p: IncomeAnnuity, a: Assumptions, months: int | None = None) 
         if p.in_advance or m <= p.guarantee_months:
             paid = out.contracts_start[j]
         else:
-            paid = living
+            paid = survivors
         out.income_payments[j] = paid * p.monthly_income
         cost = a.expense_per_payment * (1 + a.inflation) ** (j / 12)
         out.expenses[j] = paid * cost * (1 + a.expense_margin)
@@ -259,8 +260,9 @@ def _monthly_survival(p: FixedAnnuity | IncomeAnnuity, a: Assumptions, m: int) -
     elapsed = (m - 1) // 12
     age = p.issue_age + elapsed
     years = p.issue_year + elapsed - a.valuation_mortality_year
-    annual = round(a.valuation_mortality(age) * (1 - a.improvement_scale(age)) ** years, 6)
-    return (1 - annual) ** (1 / 12)
+    annual = a.valuation_mortality(age) * (1 - a.improvement_scale(age)) ** years
+    millionths = math.floor(1_000_000 * annual + 0.5)
+    return (1 - min(1.0, millionths / 1_000_000)) ** (1 / 12)
 
 
 def formula_reserve_fixed(
@@ -324,8 +326,8 @@ def formula_reserve_income(
     last = max(p.guarantee_months, terminal if living else 0)
     for m in range(now + 1, last + 1):
         before = living
-        if m >= terminal:
-            living = 0.0
+        if m > terminal:
+            before = living = 0.0
         elif living:
             living *= _monthly_survival(p, a, m)
         if m <= p.guarantee_months:

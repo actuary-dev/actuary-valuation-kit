@@ -34,6 +34,26 @@ NUMBERS = {
     CONTRACT: Number(integer=True, minimum=1, maximum=LARGEST),
 }
 
+# From this date a contract must be valued under VM-22 (Valuation Manual, VM-22 section 2.B).
+VM22_ONLY = date(2029, 1, 1)
+
+
+def issue_rule(prefix: str, frame: pl.DataFrame) -> list[Issue]:
+    """The contracts that the reserve of the valuation law no longer covers."""
+    checks = PolicyChecks(prefix)
+    checks.rows(
+        "error",
+        "fields.issue_rule",
+        f"the contract is issued on or after {VM22_ONLY}: it needs the reserve under VM-22, which "
+        f"AVK does not have; {ROW_COUNT}",
+        frame,
+        checks.dates(frame, START) >= VM22_ONLY,
+        column=START,
+        accepted=f"a start date before {VM22_ONLY}",
+        action="Take these contracts out of the file and value them elsewhere",
+    )
+    return checks.issues
+
 
 class FixedAnnuityPolicyValidator(ProductPolicyValidator):
     def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
@@ -76,7 +96,7 @@ class FixedAnnuityPolicyValidator(ProductPolicyValidator):
             accepted="a yearly rate at or above the guaranteed minimum",
             action="Supply the rate credited at the valuation date",
         )
-        return checks.issues
+        return [*checks.issues, *issue_rule(self.prefix, frame)]
 
     def validate_at(self, frame: pl.DataFrame, valuation_date: date) -> list[Issue]:
         issues = self.validate(frame)
@@ -113,4 +133,10 @@ class FixedAnnuityPolicyValidator(ProductPolicyValidator):
 
 
 class IncomeAnnuityPolicyValidator(ImmediateAnnuityPolicyValidator):
-    """The rules of the immediate annuity."""
+    """The rules of the immediate annuity, for contracts that need no VM-22 reserve."""
+
+    def validate(self, frame: pl.DataFrame) -> list[Issue]:
+        issues = super().validate(frame)
+        if any(issue.severity == "error" for issue in issues):
+            return issues
+        return [*issues, *issue_rule(self.prefix, frame)]

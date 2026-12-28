@@ -1,6 +1,7 @@
 """The factories of the United States fixed annuity and immediate annuity."""
 
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from typing import Literal
 
 import numpy as np
@@ -24,7 +25,7 @@ from avk.products.authoring import (
 from avk.products.horizon import horizon_findings
 from avk.products.immediate_annuity.bindings import MORTALITY_TABLE, SEX
 from avk.products.immediate_annuity.output_columns import STATES
-from avk.products.term.validation import lapse_issues, lapse_shocks, parameter_issues
+from avk.products.term.validation import parameter_issues
 from avk.products.us_annuity.bindings import (
     BASES,
     CAPABILITIES,
@@ -35,7 +36,6 @@ from avk.products.us_annuity.bindings import (
     GUARANTEE_END_SURRENDERS,
     INCOME,
     INCOME_POLICY_TABLE,
-    INCOME_VALUATION_RATES,
     MORTALITY_IMPROVEMENT,
     RATE_LETTERS,
     SURRENDER_CHARGES,
@@ -54,6 +54,7 @@ from avk.products.us_annuity.preparation import (
     IncomeAnnuityModelPointAdapter,
 )
 from avk.products.us_annuity.validation import (
+    CONTRACT,
     FixedAnnuityPolicyValidator,
     IncomeAnnuityPolicyValidator,
 )
@@ -65,11 +66,12 @@ class ContractRateAssumption(TabularAssumption):
     kind: Literal["us_contract_key"]
 
 
-FRACTION = (lambda value: 0 <= value < 1, "a fraction from 0 to below 1")
 POSITIVE = (lambda value: value >= 0, "0 or more")
+SHARE = (lambda value: 0 <= value <= 1, "from 0 to 1")
 MARGIN = (lambda value: value >= -1, "a margin of -1 or more")
 type Rules = Mapping[str, tuple[Callable[[float], bool], str]]
 COMMON_RULES: Rules = {
+    "Inflation": (lambda value: value > -1, "above -1"),
     "prudent_margin_mortality": MARGIN,
     "prudent_margin_expense": MARGIN,
     # A person's mortality can rise as well as fall in the exclusion test.
@@ -86,10 +88,11 @@ FIXED_RULES: Rules = {
     "rate_response": POSITIVE,
     "rate_threshold": POSITIVE,
     "charge_deterrent": POSITIVE,
-    "surrender_rate_maximum": FRACTION,
+    "surrender_rate_maximum": SHARE,
     "maintenance_expense": POSITIVE,
     "account_expense": POSITIVE,
 }
+INCOME_RULES: Rules = {**COMMON_RULES, "expense_per_payment": POSITIVE}
 
 
 class UsAnnuityFactory(DefinedProductFactory):
@@ -101,6 +104,9 @@ class UsAnnuityFactory(DefinedProductFactory):
     case_impact_step = 0
     case_impact_metrics = tuple(output_name("CASHFLOWS_RESERVE", LAYERS[basis]) for basis in BASES)
     rules: Rules
+    # The policy column that decides the last payment, and the product whose end it shares.
+    period: str
+    ends_like: str | None = None
 
     def tables(self) -> AssumptionTables:
         tables = AssumptionTables(self.definition_class)
@@ -112,10 +118,42 @@ class UsAnnuityFactory(DefinedProductFactory):
     def runoff_issues(self, points: pl.DataFrame, months: int) -> list[Issue]:
         """The reserve is the value of every later benefit, so a projection that ends before the
         contracts do is refused."""
-        return horizon_findings(self.code, points, points["Last_Step"], months, required=True)
+        return [
+            replace(issue, column=self.period)
+            for issue in horizon_findings(
+                self.code,
+                points,
+                points["Last_Step"],
+                months,
+                required=True,
+                made_from=self.ends_like,
+            )
+        ]
+
+    def decrement_issues(
+        self,
+        contexts: Mapping[str, AssumptionContext],
+        points: pl.DataFrame,
+        parameters: Mapping[str, float | npt.NDArray[np.float64]],
+        months: int,
+    ) -> list[Issue]:
+        """The formulas cap every probability at 1, so only the parameters and the yearly
+        improvement need a check: with 100% nobody would ever die in an earlier year."""
+        issues = parameter_issues(self.code, contexts, self.rules)
+        scale = next(iter(contexts.values())).tables[MORTALITY_IMPROVEMENT].table.values
+        if (scale >= 1).any():
+            issues.append(
+                Issue(
+                    "error",
+                    f"{MORTALITY_IMPROVEMENT}: an improvement is {scale.max():.6g} a year, but "
+                    "must be below 1",
+                    "basis.invalid_factor",
+                )
+            )
+        return issues
 
     def valuation_rates(
-        self, tables: AssumptionTables, name: str, columns: tuple[str, ...]
+        self, tables: AssumptionTables, name: str, column: str = "Valuation Rate"
     ) -> None:
         """Preparation reads the rate of each contract, so no formula declares the axes."""
         tables.add(
@@ -123,10 +161,11 @@ class UsAnnuityFactory(DefinedProductFactory):
             ContractRateAssumption,
             "us_contract_key",
             "annual_effective",
-            columns=columns,
+            columns=(column,),
             below="error",
             above="error",
-            format_name="avk_ul_year_key_v1",
+            logical_name=name.partition("/")[0],
+            format_name="avk_calendar_key_v1",
         )
 
 
@@ -138,6 +177,7 @@ class FixedAnnuityFactory(UsAnnuityFactory):
     validator_class = FixedAnnuityPolicyValidator
     supported_shocks = frozenset({"mortality", "lapse", "expense", "inflation", "interest"})
     rules = FIXED_RULES
+    period = CONTRACT
 
     def assumption_spec(self) -> AssumptionSpec:
         tables = self.tables()
@@ -151,7 +191,7 @@ class FixedAnnuityFactory(UsAnnuityFactory):
             columns=("Extra Surrender Rate",),
             format_name="avk_ul_year_key_v1",
         )
-        self.valuation_rates(tables, FIXED_VALUATION_RATES, ("Valuation Rate",))
+        self.valuation_rates(tables, FIXED_VALUATION_RATES)
         return AssumptionSpec(
             self.code, tables, MARKET_SCENARIOS, parameter_column=self.parameter_column
         )
@@ -172,29 +212,6 @@ class FixedAnnuityFactory(UsAnnuityFactory):
             ),
         )
 
-    def decrement_issues(
-        self,
-        contexts: Mapping[str, AssumptionContext],
-        points: pl.DataFrame,
-        parameters: Mapping[str, float | npt.NDArray[np.float64]],
-        months: int,
-    ) -> list[Issue]:
-        issues = parameter_issues(self.code, contexts, self.rules)
-        shocks = lapse_shocks(parameters, months)
-        terms = points.with_columns(pl.col("Contract_Years").alias("Policy_Term"))
-        for basis, context in contexts.items():
-            issues += lapse_issues(
-                self.code,
-                self.definition_class,
-                basis,
-                context,
-                terms,
-                shocks,
-                months,
-                lapse_table=SURRENDER_RATES,
-            )
-        return issues
-
 
 class IncomeAnnuityFactory(UsAnnuityFactory):
     code = parameter_column = INCOME
@@ -203,11 +220,13 @@ class IncomeAnnuityFactory(UsAnnuityFactory):
     adapter_class = IncomeAnnuityModelPointAdapter
     validator_class = IncomeAnnuityPolicyValidator
     supported_shocks = frozenset({"mortality", "expense", "inflation", "interest"})
-    rules = COMMON_RULES
+    rules = INCOME_RULES
+    period, ends_like = "Guarantee Period (Months)", "IMMEDIATE_ANNUITY"
 
     def assumption_spec(self) -> AssumptionSpec:
         tables = self.tables()
-        self.valuation_rates(tables, INCOME_VALUATION_RATES, RATE_LETTERS)
+        for name, column in RATE_LETTERS.items():
+            self.valuation_rates(tables, name, column)
         scenarios = tuple(v for v in MARKET_SCENARIOS if v.name in ("vroi", "reference_forward"))
         return AssumptionSpec(self.code, tables, scenarios, parameter_column=self.parameter_column)
 
@@ -220,15 +239,6 @@ class IncomeAnnuityFactory(UsAnnuityFactory):
             ),
             seriatim=(("MONTHLY_INCOME", "payment_amount", None, 0), *opening()),
         )
-
-    def decrement_issues(
-        self,
-        contexts: Mapping[str, AssumptionContext],
-        points: pl.DataFrame,
-        parameters: Mapping[str, float | npt.NDArray[np.float64]],
-        months: int,
-    ) -> list[Issue]:
-        return parameter_issues(self.code, contexts, self.rules)
 
 
 def opening() -> tuple[tuple[str, str, str | None, int], ...]:

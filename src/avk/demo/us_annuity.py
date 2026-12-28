@@ -12,14 +12,13 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from avk.demo import immediate_annuity, us_scenarios
+from avk.demo import immediate_annuity
 from avk.demo.common import (
     CHANNELS,
     Locations,
     Put,
     channel_rows,
     own_tables,
-    save,
     save_valuation_and_cases,
     step,
     streams,
@@ -97,12 +96,12 @@ def fixed_basis(put: Put) -> None:
     put(
         SURRENDER_RATES,
         channel_rows(30, lambda year, channel: step(rates, year) * (1 + 0.1 * channel)),
-        "year_channel",
+        "lapse",
     )
     put(
         SURRENDER_CHARGES,
         channel_rows(30, lambda year, channel: max(0.0, round(0.08 - 0.01 * (year - 1), 4))),
-        "year_channel",
+        "lapse",
     )
     ends = {3: 0.45, 5: 0.5, 7: 0.55, 10: 0.6}
     put(
@@ -119,7 +118,7 @@ def fixed_basis(put: Put) -> None:
                 "valuation_rate": 0.0375 + 0.0025 * (year % 3) - (0.0025 if key > 5 else 0.0)
             },
         ),
-        "ul_year_key",
+        "calendar_key",
     )
 
 
@@ -131,11 +130,14 @@ def income_basis(put: Put) -> None:
             range(FIRST_YEAR, LAST_YEAR + 1),
             range(1, 5),
             lambda year, quarter: {
-                f"rate_{letter}": 0.035 + 0.0025 * ((year + quarter) % 4) + 0.0025 * place
+                # One rate for the year before 2018, then one for each quarter and letter.
+                f"rate_{letter}": 0.035 + 0.0025 * (year % 4)
+                if year < 2018
+                else 0.035 + 0.0025 * ((year + quarter) % 4) + 0.0025 * place
                 for place, letter in enumerate("abcd")
             },
         ),
-        "ul_year_key",
+        "calendar_key",
     )
 
 
@@ -196,23 +198,9 @@ def income_book(count: int, seed: int) -> pl.DataFrame:
 def _save_runs(
     folder: Path,
     config: Mapping[str, Any],
-    horizon: int,
     cases: Mapping[str, tuple[str, dict[str, float]]],
-    **settings: Any,
 ) -> Path:
     config = {**config, "Valuation_Date": VALUED.isoformat()}
-    us_scenarios.exclusion_scenarios(folder / "us_exclusion_scenarios.csv", 12 * horizon)
-    us_scenarios.stochastic_scenarios(folder / "us_scenarios.csv", 12 * horizon)
-    settings = {
-        "Principle_Based_From": "2026-01-01",
-        "Exclusion_Scenario_File": "us_exclusion_scenarios.csv",
-        "Scenario_File": "us_scenarios.csv",
-        "Starting_Yield": 0.045,
-        "Asset_Term_Years": us_scenarios.ASSET_TERM,
-        "Reinvestment_Spread": 0.01,
-        "Alternative_Spread": 0.009,
-    } | settings
-    save(folder, "reserves", config, Run_Type="USAnnuityReserves", US_Annuity_Reserves=settings)
     return save_valuation_and_cases(folder, config, cases)
 
 
@@ -231,7 +219,7 @@ def generate_fixed_annuity(
         "surrenders up": ("lapse", {"Multiplicative": 1.5}),
         "interest down": ("interest", {"Additive": -0.01}),
     }
-    return _save_runs(folder, config, horizon, cases)
+    return _save_runs(folder, config, cases)
 
 
 def generate_income_annuity(
@@ -249,4 +237,4 @@ def generate_income_annuity(
         "mortality decrease": ("mortality", {"Multiplicative": 0.85}),
         "interest down": ("interest", {"Additive": -0.01}),
     }
-    return _save_runs(folder, config, horizon, cases, Single_Scenario_Products=[INCOME])
+    return _save_runs(folder, config, cases)
