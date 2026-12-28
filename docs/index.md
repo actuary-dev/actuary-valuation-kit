@@ -39,6 +39,7 @@ New here? Start with [getting started](getting-started.md).
 | Savings endowment, deferred annuity | [Savings](products/savings.md) |
 | Immediate annuity | [Immediate annuity](products/immediate-annuity.md) |
 | Universal life | [Universal life](products/universal-life.md) |
+| United States level term and whole life | [United States](united-states.md) |
 | Riders, credit life | [Input reference](reference/inputs.md) |
 
 [Product capabilities](reference/capabilities.md) lists the run types each product supports, and the

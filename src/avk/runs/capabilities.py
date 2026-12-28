@@ -21,6 +21,7 @@ from avk.runs.technical_provisions import ELIGIBLE, FRAMEWORK
 from avk.runtime.errors import ConfigError, Finding
 
 TP = "TechnicalProvisions"
+US = "USReserves"
 ROLL = "IFRS17 roll-forward"
 # compile.product_kernel refuses GPU before compilation.
 DEVICE_ERRORS = {"gpu": "GPU execution is not available in this release"}
@@ -84,6 +85,8 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         conditions.append("Supply Stress_Set without Cases.")
     if mode == TP:
         conditions.append("Provide capital settings and valid Technical_Provisions settings.")
+    if mode == US:
+        conditions.append("Supply US_Reserves settings and one interest path, without Cases.")
     if output == "LIABILITY_BASE":
         conditions.append("Supply stress capital modules.")
     if output in METRICS.values():
@@ -228,6 +231,9 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
         names.append("seriatim")
     if mode == "Valuation":
         names.append("scenario_summary")
+    if mode == US:
+        names.extend(("Product", "Item", "Amount", "Note", "Minimum_Reserve"))
+        names.extend(("Scenario", "Scenario_Reserve"))
     if mode == "Cases":
         names.extend(("Product", "Case"))
         for metric in map(column_name, factory.case_impact_metrics):
@@ -265,6 +271,8 @@ def _check_mode(factory: ProductFactory, request: SimpleNamespace, mode: str) ->
         raise ConfigError(
             f"{FRAMEWORK} does not measure {code}; eligible products: {', '.join(ELIGIBLE)}"
         )
+    if mode == US and not (factory.capabilities and factory.capabilities.supports(US)):
+        raise ConfigError(f"{US} does not value {code}: use a United States product")
     if factory.made_from in PREPARATION:
         PREPARATION[factory.made_from].require_run_type(request.run_type)
     if mode == "Cases":
@@ -389,7 +397,7 @@ def _product(registry: ProductRegistry, code: str) -> dict[str, Any]:
     factory = registry.for_code(code)
     bases = product_ir(factory.definition()).bases
     modes = {}
-    for mode in (*RUN_MODES, TP):
+    for mode in (*RUN_MODES, TP, US):
         run_type = {"Cases": "Valuation", ROLL: "IFRS17"}.get(mode, mode)
         answer = _answer(registry, code, run_type, cases=mode == "Cases", roll_forward=mode == ROLL)
         modes[mode] = dict(

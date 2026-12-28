@@ -103,8 +103,8 @@ A test fails when a table is out of date. To rebuild them, run
 
 <!-- matrix: start -->
 
-AVK offers 71 combinations of product, run and basis. A second calculation
-covers 71 of them. A number is the count of tests or saved books, a dash is a gap.
+AVK offers 81 combinations of product, run and basis. A second calculation
+covers 81 of them. A number is the count of tests or saved books, a dash is a gap.
 
 ### ACCIDENTAL_DEATH_RIDER
 
@@ -232,6 +232,26 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | Cases | reserving | 1 | - | - | - | - | 1 |
 | Cases | be | 1 | - | - | - | - | 1 |
 
+### US_TERM
+
+| Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Valuation | reserving | 2 | 1 | - | - | - | - |
+| Valuation | be | 1 | - | - | - | - | - |
+| Cases | reserving | 1 | - | - | - | - | - |
+| Cases | be | 1 | - | - | - | - | - |
+| USReserves | reserving | 1 | - | - | - | - | - |
+
+### US_WHOLE_LIFE
+
+| Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Valuation | reserving | 2 | 1 | - | - | - | - |
+| Valuation | be | 1 | - | - | - | - | - |
+| Cases | reserving | 1 | - | - | - | - | - |
+| Cases | be | 1 | - | - | - | - | - |
+| USReserves | reserving | 1 | - | - | - | - | - |
+
 ### The tests
 
 | Check | Test |
@@ -246,6 +266,12 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | Second calculation | `tests/unit_linked/test_oracle.py` `test_oracle_reconciles_every_output_column` |
 | Second calculation | `tests/participating/test_kernel_parity_p2b.py` `test_valuation_matches_oracle` |
 | Second calculation | `tests/participating/test_named_cases.py` `test_a_named_case_matches_the_independent_model` |
+| Second calculation | `tests/us/test_us_life.py` `test_projection_matches_the_second_projection` |
+| Second calculation | `tests/us/test_us_life.py` `test_reserve_matches_the_second_calculation` |
+| Second calculation | `tests/us/test_us_life.py` `test_a_named_case_matches_the_second_projection` |
+| Second calculation | `tests/us/test_us_reserves.py` `test_reserves_match_the_second_calculation` |
+| Known answer | `tests/us/test_published_examples.py` `test_term_example_of_the_soa_smaller_insurance_company_section` |
+| Known answer | `tests/us/test_published_examples.py` `test_modified_premium_example_of_an_insurance_textbook` |
 | Second calculation | `tests/validation/test_stress_capital.py` `test_capital_of_each_policy_and_of_the_book` |
 | Second calculation | `tests/unit_linked/test_oracle_capital.py` `test_oracle_stress_capital` |
 | Second calculation | `tests/participating/test_stress_capital.py` `test_participating_stress_and_two_stage_run` |

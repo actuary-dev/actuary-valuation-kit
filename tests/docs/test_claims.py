@@ -27,6 +27,8 @@ PRODUCTS = {  # as the README names them
     "immediate annuity": "IMMEDIATE_ANNUITY",
     "deferred annuity": "DEFERRED_ANNUITY",
     "universal life": "UNIVERSAL_LIFE",
+    "United States level term": "US_TERM",
+    "United States whole life": "US_WHOLE_LIFE",
 }
 PROOFS = [
     (page, *claim.values())
@@ -73,6 +75,7 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
             said |= {"Cases"} if "cases" in runs else set()
             said |= {"StressCapital"} if "stress capital" in runs else set()
             said |= {"IFRS17", "IFRS17 roll-forward"} if "IFRS 17" in runs else set()
+            said |= {"USReserves"} if "statutory reserves" in runs else set()
             assert said == can - {"TechnicalProvisions"}, name
             if "IFRS 17" in runs:
                 assert ("variable fee" in runs) == ("VFA" in str(product["measurement_model"])), (
@@ -83,9 +86,9 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
     assert models is not None
     assert models[1].strip() == (
         "Term, three riders, credit life, unit-linked, participating, savings, two annuities, "
-        "universal life"
+        "universal life, United States level term and whole life"
     ), "compare the list with the products of the engine"
-    assert len(offered) == 11
+    assert len(offered) == 13
 
 
 def test_counts_are_the_counts() -> None:

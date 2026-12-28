@@ -1562,3 +1562,135 @@ numerator, where one does (compare those, not the ratio alone).
 | `LEDGER_ACCOUNT_DEPOSIT_PP` | `account_deposit_in_force` | `lives_begin` | +1 | `LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_BE` |
 | `LEDGER_ACCOUNT_END_PP` | `account_end_in_force` | `lives_end` | +1 | `LEDGER_ACCOUNT_END_IN_FORCE_BE` |
 | `LEDGER_ACCOUNT_WITHDRAWAL_PP` | `account_withdrawal_in_force` | `lives_begin` | +1 | `LEDGER_ACCOUNT_WITHDRAWAL_IN_FORCE_BE` |
+
+## US_TERM
+
+| Name | Output | Table | Kind | Units | Sign | Basis | Step | Owner | Evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| Policy number | `Policy_Number` | policy-month | key | identifier | - | - | all | - | declared: schema key |
+| Policy month | `Policy_Month` | policy-month | key | policy month since issue | - | - | all | InsuredRates | declared: schema key |
+| Calendar month | `Calendar_Month` | policy-month | key | calendar month (1 to 12) | - | - | all | - | declared: schema key |
+| Projection step | `Projection_Step` | aggregate, policy-month | key | projection step (0 is the valuation instant, 1 the valuation-date row) | - | - | all | - | declared: schema key |
+| Premium frequency loading | `MODAL_FACTOR` | policy-month | key | factor | - | - | all | InsuredCashflows | declared: schema key |
+| Num alive begin (reserving) | `DECREMENTS_NUM_ALIVE_BEGIN_RESERVING` | aggregate, policy-month | opening stock | lives | never negative | reserving | all | LevelTerm | description: opening |
+| Num alive end (reserving) | `DECREMENTS_NUM_ALIVE_END_RESERVING` | aggregate, policy-month | closing stock | lives | never negative | reserving | all | LivesAndExits | structure: a state carried to the next month |
+| Num deaths (reserving) | `DECREMENTS_NUM_DEATHS_RESERVING` | aggregate, policy-month | flow | lives | never negative | reserving | all | LivesAndExits | name: an amount arising in the month |
+| Num lapses (reserving) | `DECREMENTS_NUM_LAPSES_RESERVING` | aggregate, policy-month | flow | lives | never negative | reserving | all | LivesAndExits | name: an amount arising in the month |
+| Num maturities (reserving) | `DECREMENTS_NUM_MATURITIES_RESERVING` | aggregate, policy-month | flow | lives | never negative | reserving | all | LivesAndExits | name: an amount arising in the month |
+| Claim expenses (reserving) | `CASHFLOWS_CLAIM_EXPENSES_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Commission (reserving) | `CASHFLOWS_COMMISSIONS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Death benefits (reserving) | `CASHFLOWS_DEATH_BENEFITS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Deferred premium (reserving) | `CASHFLOWS_DEFERRED_PREMIUM_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | NetPremiumReserve | name: an amount arising in the month |
+| Gross premium value (reserving) | `CASHFLOWS_GROSS_PREMIUM_VALUE_RESERVING` | aggregate, policy-month | present value | $ | as computed | reserving | all | InsuredCashflows | structure: next month's prospective value |
+| Gross reserve amount (reserving) | `CASHFLOWS_GROSS_RESERVE_AMOUNT_RESERVING` | aggregate, policy-month | present value | $ | never negative | reserving | all | PolicyReserves | structure: sum of present values |
+| Gross reserve per policy (reserving) | `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` | aggregate, policy-month | book ratio | $ | gross reserve amount / eligible reserve lives | reserving | all | PolicyReserves | declared: book ratio |
+| Initial expenses (reserving) | `CASHFLOWS_INITIAL_EXPENSE_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Maturity benefits (reserving) | `CASHFLOWS_MATURITY_BENEFITS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Net cash outflow (reserving) | `CASHFLOWS_NET_CASHFLOWS_RESERVING` | aggregate, policy-month | flow | $ | positive when the reserve pays out | reserving | all | NetCashflows | name: an amount arising in the month |
+| Net premium reserve (reserving) | `CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING` | aggregate, policy-month | closing stock | $ | as computed | reserving | all | NetPremiumReserve | name: a reserve, capital or sum-at-risk stock |
+| Premiums (reserving) | `CASHFLOWS_PREMIUMS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Renewal expenses (reserving) | `CASHFLOWS_RENEWAL_EXPENSES_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Surrender benefits (reserving) | `CASHFLOWS_SURRENDER_BENEFITS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Num alive begin (best estimate) | `DECREMENTS_NUM_ALIVE_BEGIN_BE` | aggregate, policy-month | opening stock | lives | never negative | be | all | LevelTerm | description: opening |
+| Num alive end (best estimate) | `DECREMENTS_NUM_ALIVE_END_BE` | aggregate, policy-month | closing stock | lives | never negative | be | all | LivesAndExits | structure: a state carried to the next month |
+| Num deaths (best estimate) | `DECREMENTS_NUM_DEATHS_BE` | aggregate, policy-month | flow | lives | never negative | be | all | LivesAndExits | name: an amount arising in the month |
+| Num lapses (best estimate) | `DECREMENTS_NUM_LAPSES_BE` | aggregate, policy-month | flow | lives | never negative | be | all | LivesAndExits | name: an amount arising in the month |
+| Num maturities (best estimate) | `DECREMENTS_NUM_MATURITIES_BE` | aggregate, policy-month | flow | lives | never negative | be | all | LivesAndExits | name: an amount arising in the month |
+| Claim expenses (best estimate) | `CASHFLOWS_CLAIM_EXPENSES_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Commission (best estimate) | `CASHFLOWS_COMMISSIONS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Death benefits (best estimate) | `CASHFLOWS_DEATH_BENEFITS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Deferred premium (best estimate) | `CASHFLOWS_DEFERRED_PREMIUM_BE` | aggregate, policy-month | flow | $ | as computed | be | all | NetPremiumReserve | name: an amount arising in the month |
+| Gross premium value (best estimate) | `CASHFLOWS_GROSS_PREMIUM_VALUE_BE` | aggregate, policy-month | present value | $ | as computed | be | all | InsuredCashflows | structure: next month's prospective value |
+| Gross reserve amount (best estimate) | `CASHFLOWS_GROSS_RESERVE_AMOUNT_BE` | aggregate, policy-month | present value | $ | never negative | be | all | PolicyReserves | structure: sum of present values |
+| Gross reserve per policy (best estimate) | `CASHFLOWS_GROSS_RESERVE_PP_BE` | aggregate, policy-month | book ratio | $ | gross reserve amount / eligible reserve lives | be | all | PolicyReserves | declared: book ratio |
+| Initial expenses (best estimate) | `CASHFLOWS_INITIAL_EXPENSE_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Maturity benefits (best estimate) | `CASHFLOWS_MATURITY_BENEFITS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Net cash outflow (best estimate) | `CASHFLOWS_NET_CASHFLOWS_BE` | aggregate, policy-month | flow | $ | positive when the reserve pays out | be | all | NetCashflows | name: an amount arising in the month |
+| Net premium reserve (best estimate) | `CASHFLOWS_NET_PREMIUM_RESERVE_BE` | aggregate, policy-month | closing stock | $ | as computed | be | all | NetPremiumReserve | name: a reserve, capital or sum-at-risk stock |
+| Premiums (best estimate) | `CASHFLOWS_PREMIUMS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Renewal expenses (best estimate) | `CASHFLOWS_RENEWAL_EXPENSES_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Surrender benefits (best estimate) | `CASHFLOWS_SURRENDER_BENEFITS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Net premium reserve per policy | `NET_PREMIUM_RESERVE_PP` | aggregate, policy-month | book ratio | $ | net premium reserve / lives in force, end of month | - | all | NetPremiumReserve | declared: book ratio |
+| Npr before floors | `NPR_BEFORE_FLOORS` | seriatim | per-policy value | $ | never negative | - | 0 | NetPremiumReserve | register (proposed): the net premium reserve of one policy in force at the valuation date and the three amounts it is the largest of |
+| Npr insurance cost floor | `NPR_INSURANCE_COST_FLOOR` | seriatim | per-policy value | $ | never negative | - | 0 | NetPremiumReserve | register (proposed): the net premium reserve of one policy in force at the valuation date and the three amounts it is the largest of |
+| Npr cash value | `NPR_CASH_VALUE` | seriatim | per-policy value | $ | never negative | - | 0 | LevelTermContract | register (proposed): the net premium reserve of one policy in force at the valuation date and the three amounts it is the largest of |
+| Npr | `NPR` | seriatim | per-policy value | $ | never negative | - | 0 | NetPremiumReserve | register (proposed): the net premium reserve of one policy in force at the valuation date and the three amounts it is the largest of |
+| Npr deferred premium | `NPR_DEFERRED_PREMIUM` | seriatim | per-policy value | $ | never negative | - | 0 | NetPremiumReserve | register (proposed): the net premium instalments still to fall due in the policy year |
+| Opening gross reserve (reserving) | `OPENING_GROSS_RESERVE_RESERVING` | seriatim | per-policy value | $ | never negative | reserving | 0 | PolicyReserves | register (proposed): max(value of later benefits and expenses less premiums, 0) at the valuation date |
+| Opening gross reserve (best estimate) | `OPENING_GROSS_RESERVE_BE` | seriatim | per-policy value | $ | never negative | be | 0 | PolicyReserves | register (proposed): max(value of later benefits and expenses less premiums, 0) at the valuation date |
+| Annual premium | `ANNUALISED_PREMIUM` | seriatim | opening stock | $ a year | as computed | - | 1 | InsuredCashflows | register (proposed): premiums@be / modal_factor at step 1: annual premium of the opening expected lives |
+
+Book ratios: the numerator, the denominator and the output that holds the
+numerator, where one does (compare those, not the ratio alone).
+
+| Ratio | Numerator | Denominator | Sign | Numerator output |
+|---|---|---|---|---|
+| `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` | `gross_reserve_amount` | `eligible_reserve_lives` | +1 | `CASHFLOWS_GROSS_RESERVE_AMOUNT_RESERVING` |
+| `CASHFLOWS_GROSS_RESERVE_PP_BE` | `gross_reserve_amount` | `eligible_reserve_lives` | +1 | `CASHFLOWS_GROSS_RESERVE_AMOUNT_BE` |
+| `NET_PREMIUM_RESERVE_PP` | `net_premium_reserve` | `lives_end` | +1 | `CASHFLOWS_NET_PREMIUM_RESERVE_BE` |
+
+## US_WHOLE_LIFE
+
+| Name | Output | Table | Kind | Units | Sign | Basis | Step | Owner | Evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| Policy number | `Policy_Number` | policy-month | key | identifier | - | - | all | - | declared: schema key |
+| Policy month | `Policy_Month` | policy-month | key | policy month since issue | - | - | all | InsuredRates | declared: schema key |
+| Calendar month | `Calendar_Month` | policy-month | key | calendar month (1 to 12) | - | - | all | - | declared: schema key |
+| Projection step | `Projection_Step` | aggregate, policy-month | key | projection step (0 is the valuation instant, 1 the valuation-date row) | - | - | all | - | declared: schema key |
+| Premium frequency loading | `MODAL_FACTOR` | policy-month | key | factor | - | - | all | InsuredCashflows | declared: schema key |
+| Num alive begin (reserving) | `DECREMENTS_NUM_ALIVE_BEGIN_RESERVING` | aggregate, policy-month | opening stock | lives | never negative | reserving | all | LivesAndExits | structure: last month's value |
+| Num alive end (reserving) | `DECREMENTS_NUM_ALIVE_END_RESERVING` | aggregate, policy-month | closing stock | lives | never negative | reserving | all | LivesAndExits | structure: a state carried to the next month |
+| Num deaths (reserving) | `DECREMENTS_NUM_DEATHS_RESERVING` | aggregate, policy-month | flow | lives | never negative | reserving | all | LivesAndExits | name: an amount arising in the month |
+| Num lapses (reserving) | `DECREMENTS_NUM_LAPSES_RESERVING` | aggregate, policy-month | flow | lives | never negative | reserving | all | LivesAndExits | name: an amount arising in the month |
+| Num maturities (reserving) | `DECREMENTS_NUM_MATURITIES_RESERVING` | aggregate, policy-month | flow | lives | never negative | reserving | all | LivesAndExits | name: an amount arising in the month |
+| Claim expenses (reserving) | `CASHFLOWS_CLAIM_EXPENSES_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Commission (reserving) | `CASHFLOWS_COMMISSIONS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Death benefits (reserving) | `CASHFLOWS_DEATH_BENEFITS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Deferred premium (reserving) | `CASHFLOWS_DEFERRED_PREMIUM_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | NetPremiumReserve | name: an amount arising in the month |
+| Gross premium value (reserving) | `CASHFLOWS_GROSS_PREMIUM_VALUE_RESERVING` | aggregate, policy-month | present value | $ | as computed | reserving | all | InsuredCashflows | structure: next month's prospective value |
+| Gross reserve amount (reserving) | `CASHFLOWS_GROSS_RESERVE_AMOUNT_RESERVING` | aggregate, policy-month | present value | $ | never negative | reserving | all | PolicyReserves | structure: sum of present values |
+| Gross reserve per policy (reserving) | `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` | aggregate, policy-month | book ratio | $ | gross reserve amount / eligible reserve lives | reserving | all | PolicyReserves | declared: book ratio |
+| Initial expenses (reserving) | `CASHFLOWS_INITIAL_EXPENSE_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Maturity benefits (reserving) | `CASHFLOWS_MATURITY_BENEFITS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Net cash outflow (reserving) | `CASHFLOWS_NET_CASHFLOWS_RESERVING` | aggregate, policy-month | flow | $ | positive when the reserve pays out | reserving | all | NetCashflows | name: an amount arising in the month |
+| Net premium reserve (reserving) | `CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING` | aggregate, policy-month | closing stock | $ | as computed | reserving | all | NetPremiumReserve | name: a reserve, capital or sum-at-risk stock |
+| Premiums (reserving) | `CASHFLOWS_PREMIUMS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Renewal expenses (reserving) | `CASHFLOWS_RENEWAL_EXPENSES_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Surrender benefits (reserving) | `CASHFLOWS_SURRENDER_BENEFITS_RESERVING` | aggregate, policy-month | flow | $ | as computed | reserving | all | InsuredCashflows | name: an amount arising in the month |
+| Num alive begin (best estimate) | `DECREMENTS_NUM_ALIVE_BEGIN_BE` | aggregate, policy-month | opening stock | lives | never negative | be | all | LivesAndExits | structure: last month's value |
+| Num alive end (best estimate) | `DECREMENTS_NUM_ALIVE_END_BE` | aggregate, policy-month | closing stock | lives | never negative | be | all | LivesAndExits | structure: a state carried to the next month |
+| Num deaths (best estimate) | `DECREMENTS_NUM_DEATHS_BE` | aggregate, policy-month | flow | lives | never negative | be | all | LivesAndExits | name: an amount arising in the month |
+| Num lapses (best estimate) | `DECREMENTS_NUM_LAPSES_BE` | aggregate, policy-month | flow | lives | never negative | be | all | LivesAndExits | name: an amount arising in the month |
+| Num maturities (best estimate) | `DECREMENTS_NUM_MATURITIES_BE` | aggregate, policy-month | flow | lives | never negative | be | all | LivesAndExits | name: an amount arising in the month |
+| Claim expenses (best estimate) | `CASHFLOWS_CLAIM_EXPENSES_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Commission (best estimate) | `CASHFLOWS_COMMISSIONS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Death benefits (best estimate) | `CASHFLOWS_DEATH_BENEFITS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Deferred premium (best estimate) | `CASHFLOWS_DEFERRED_PREMIUM_BE` | aggregate, policy-month | flow | $ | as computed | be | all | NetPremiumReserve | name: an amount arising in the month |
+| Gross premium value (best estimate) | `CASHFLOWS_GROSS_PREMIUM_VALUE_BE` | aggregate, policy-month | present value | $ | as computed | be | all | InsuredCashflows | structure: next month's prospective value |
+| Gross reserve amount (best estimate) | `CASHFLOWS_GROSS_RESERVE_AMOUNT_BE` | aggregate, policy-month | present value | $ | never negative | be | all | PolicyReserves | structure: sum of present values |
+| Gross reserve per policy (best estimate) | `CASHFLOWS_GROSS_RESERVE_PP_BE` | aggregate, policy-month | book ratio | $ | gross reserve amount / eligible reserve lives | be | all | PolicyReserves | declared: book ratio |
+| Initial expenses (best estimate) | `CASHFLOWS_INITIAL_EXPENSE_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Maturity benefits (best estimate) | `CASHFLOWS_MATURITY_BENEFITS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Net cash outflow (best estimate) | `CASHFLOWS_NET_CASHFLOWS_BE` | aggregate, policy-month | flow | $ | positive when the reserve pays out | be | all | NetCashflows | name: an amount arising in the month |
+| Net premium reserve (best estimate) | `CASHFLOWS_NET_PREMIUM_RESERVE_BE` | aggregate, policy-month | closing stock | $ | as computed | be | all | NetPremiumReserve | name: a reserve, capital or sum-at-risk stock |
+| Premiums (best estimate) | `CASHFLOWS_PREMIUMS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Renewal expenses (best estimate) | `CASHFLOWS_RENEWAL_EXPENSES_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Surrender benefits (best estimate) | `CASHFLOWS_SURRENDER_BENEFITS_BE` | aggregate, policy-month | flow | $ | as computed | be | all | InsuredCashflows | name: an amount arising in the month |
+| Net premium reserve per policy | `NET_PREMIUM_RESERVE_PP` | aggregate, policy-month | book ratio | $ | net premium reserve / lives in force, end of month | - | all | NetPremiumReserve | declared: book ratio |
+| Npr before floors | `NPR_BEFORE_FLOORS` | seriatim | per-policy value | $ | never negative | - | 0 | NetPremiumReserve | register (proposed): the net premium reserve of one policy in force at the valuation date and the three amounts it is the largest of |
+| Npr insurance cost floor | `NPR_INSURANCE_COST_FLOOR` | seriatim | per-policy value | $ | never negative | - | 0 | NetPremiumReserve | register (proposed): the net premium reserve of one policy in force at the valuation date and the three amounts it is the largest of |
+| Npr cash value | `NPR_CASH_VALUE` | seriatim | per-policy value | $ | never negative | - | 0 | WholeLifeContract | register (proposed): the net premium reserve of one policy in force at the valuation date and the three amounts it is the largest of |
+| Npr | `NPR` | seriatim | per-policy value | $ | never negative | - | 0 | NetPremiumReserve | register (proposed): the net premium reserve of one policy in force at the valuation date and the three amounts it is the largest of |
+| Npr deferred premium | `NPR_DEFERRED_PREMIUM` | seriatim | per-policy value | $ | never negative | - | 0 | NetPremiumReserve | register (proposed): the net premium instalments still to fall due in the policy year |
+| Opening gross reserve (reserving) | `OPENING_GROSS_RESERVE_RESERVING` | seriatim | per-policy value | $ | never negative | reserving | 0 | PolicyReserves | register (proposed): max(value of later benefits and expenses less premiums, 0) at the valuation date |
+| Opening gross reserve (best estimate) | `OPENING_GROSS_RESERVE_BE` | seriatim | per-policy value | $ | never negative | be | 0 | PolicyReserves | register (proposed): max(value of later benefits and expenses less premiums, 0) at the valuation date |
+| Annual premium | `ANNUALISED_PREMIUM` | seriatim | opening stock | $ a year | as computed | - | 1 | InsuredCashflows | register (proposed): premiums@be / modal_factor at step 1: annual premium of the opening expected lives |
+
+Book ratios: the numerator, the denominator and the output that holds the
+numerator, where one does (compare those, not the ratio alone).
+
+| Ratio | Numerator | Denominator | Sign | Numerator output |
+|---|---|---|---|---|
+| `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` | `gross_reserve_amount` | `eligible_reserve_lives` | +1 | `CASHFLOWS_GROSS_RESERVE_AMOUNT_RESERVING` |
+| `CASHFLOWS_GROSS_RESERVE_PP_BE` | `gross_reserve_amount` | `eligible_reserve_lives` | +1 | `CASHFLOWS_GROSS_RESERVE_AMOUNT_BE` |
+| `NET_PREMIUM_RESERVE_PP` | `net_premium_reserve` | `lives_end` | +1 | `CASHFLOWS_NET_PREMIUM_RESERVE_BE` |

@@ -25,6 +25,7 @@ both versions. See [run files](../run-files.md) for paths and migration.
 | `Stress_Set` | `Stress_Set` | no | `{"anyOf": [{"type": "string"}, {"additionalProperties": true, "type": "object"}, {"type": "null"}], "default": null}` |
 | `IFRS17` | `IFRS17` | no | `{"anyOf": [{"additionalProperties": true, "type": "object"}, {"type": "null"}], "default": null}` |
 | `Technical_Provisions` | `Technical_Provisions` | no | `{"anyOf": [{"additionalProperties": true, "type": "object"}, {"type": "null"}], "default": null}` |
+| `US_Reserves` | `US_Reserves` | no | `{"anyOf": [{"$ref": "#/$defs/UsReserveSettings"}, {"type": "null"}], "default": null}` |
 | `Scenario_Summary` | `Scenario_Summary` | no | `{"anyOf": [{"$ref": "#/$defs/ScenarioSummary"}, {"type": "null"}], "default": null}` |
 | `Output_Request` | `Output_Request` | no | `{"anyOf": [{"$ref": "#/$defs/OutputRequestSpec"}, {"type": "null"}], "default": null}` |
 | `Dynamic_Lapse` | `Dynamic_Lapse` | no | `{"anyOf": [{"$ref": "#/$defs/DynamicLapse"}, {"type": "null"}], "default": null}` |
@@ -348,6 +349,99 @@ Full JSON Schema (including nested definitions):
         "lower"
       ],
       "type": "string"
+    },
+    "UsReserveSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "Additional_Amount": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Additional Amount",
+          "type": "object"
+        },
+        "Alternative_Spread": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "exclusiveMinimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alternative Spread"
+        },
+        "Asset_Term_Years": {
+          "maximum": 30,
+          "minimum": 1,
+          "title": "Asset Term Years",
+          "type": "integer"
+        },
+        "Exclude_Deterministic_Reserve": {
+          "default": false,
+          "title": "Exclude Deterministic Reserve",
+          "type": "boolean"
+        },
+        "Exclusion_Scenario_File": {
+          "format": "path",
+          "title": "Exclusion Scenario File",
+          "type": "string"
+        },
+        "Interest_Maintenance_Reserve": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Interest Maintenance Reserve",
+          "type": "object"
+        },
+        "Reinvestment_Spread": {
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": -1,
+          "title": "Reinvestment Spread",
+          "type": "number"
+        },
+        "Scenario_File": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scenario File"
+        },
+        "Starting_Assets": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "default": {},
+          "title": "Starting Assets",
+          "type": "object"
+        },
+        "Starting_Yield": {
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": -1,
+          "title": "Starting Yield",
+          "type": "number"
+        }
+      },
+      "required": [
+        "Exclusion_Scenario_File",
+        "Starting_Yield",
+        "Asset_Term_Years",
+        "Reinvestment_Spread"
+      ],
+      "title": "UsReserveSettings",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -529,6 +623,17 @@ Full JSON Schema (including nested definitions):
       ],
       "default": null,
       "title": "Technical Provisions"
+    },
+    "US_Reserves": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UsReserveSettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "Valuation_Date": {
       "format": "date",
