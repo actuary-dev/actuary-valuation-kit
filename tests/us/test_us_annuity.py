@@ -89,6 +89,14 @@ INCOME_CASES: tuple[dict[str, Any], ...] = (
     {"Guarantee Period (Months)": 60, "Age at Policy Start": 82},
     {"Guarantee Period (Months)": 66, "Age at Policy Start": 82},  # half a year counts as one
     {"Guarantee Period (Months)": 0, "Age at Policy Start": 92, "Gender": "M"},
+    # On both sides of the limits of age and guarantee that decide the valuation rate.
+    {"Guarantee Period (Months)": 60, "Age at Policy Start": 90},
+    {"Guarantee Period (Months)": 66, "Age at Policy Start": 90},
+    {"Guarantee Period (Months)": 60, "Age at Policy Start": 89},
+    {"Guarantee Period (Months)": 126, "Age at Policy Start": 80},
+    {"Guarantee Period (Months)": 120, "Age at Policy Start": 80},
+    {"Guarantee Period (Months)": 186, "Age at Policy Start": 70},
+    {"Guarantee Period (Months)": 180, "Age at Policy Start": 70},
     {"Age at Policy Start": 107, "Guarantee Period (Months)": 60},  # past the terminal age
     {"Age at Policy Start": 109, "Guarantee Period (Months)": 0, "Policy Start Date": start_for(5)},
 )
