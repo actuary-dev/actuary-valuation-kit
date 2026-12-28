@@ -361,3 +361,12 @@ def test_a_model_whose_requests_are_kept_says_so_and_is_not_the_default(tmp_path
         assert "30 days" not in labels["claude-opus-5-5"]
         kept = [name for name in names[:2] if name in labels]
         assert kept and all("30 days" in labels[name] for name in kept)
+
+
+def test_saving_a_checker_again_does_not_make_it_the_writer(make: Callable[..., Plugs]) -> None:
+    plugs = make()
+    for name in ("mistral", "groq"):
+        plugs.save(name, "m", None, "an-invented-key")
+    plugs.give(Jobs("groq", "groq", ("mistral",), "others"))
+    plugs.save("mistral", "m", None, None, dollars=3.0)
+    assert plugs.jobs() == Jobs("groq", "groq", ("mistral",), "others")

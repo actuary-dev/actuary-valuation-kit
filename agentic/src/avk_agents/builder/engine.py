@@ -19,6 +19,7 @@ from avk.extend.create import base_factory, for_product, new_package, run_types
 from avk.extend.held import moves_in_other_runs, results_that_move
 from avk.extend.own_columns import PolicyColumn
 from avk.extend.packages import (
+    Package,
     disable,
     enable,
     enabled_packages,
@@ -125,7 +126,7 @@ def write_book(folder: Path, books: Path) -> Path:
     """Copy a checked package's example to a book of its own. A second run file values the
     starting product on the same policies, when it can, so that the two can be compared."""
     package = read_package(folder)
-    report = passed(folder)
+    report = passed(package)
     settings = json.loads((folder / "example" / "run.json").read_text(encoding="utf-8"))
     settings["Output_path"] = "output"
     example = folder / "example"
@@ -176,9 +177,8 @@ def own_faults(checks: Iterable[Mapping[str, str]]) -> list[Mapping[str, str]]:
     ]
 
 
-def passed(folder: Path) -> dict[str, Any]:
+def passed(package: Package) -> dict[str, Any]:
     """The report of exactly this code, if it passed AVK's own checks."""
-    package = read_package(folder)
     report = last_report(package)
     if report is None:
         raise ConfigError(f"{package.name} was changed after its checks. Ask for a change")
@@ -189,8 +189,9 @@ def passed(folder: Path) -> dict[str, Any]:
 
 def approve(folder: Path) -> None:
     """Enable a package for the user's runs; only the exact code that passed AVK's own checks."""
-    passed(folder)
-    enable(read_package(folder))
+    package = read_package(folder)  # read once: what was checked is what is enabled
+    passed(package)
+    enable(package)
 
 
 def added_basis(code: str) -> tuple[Basis, str, str] | None:

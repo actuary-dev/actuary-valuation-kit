@@ -241,7 +241,7 @@ class Plugs:
         """What a plug has to do after it was saved or tested: it loses the jobs it is not up to
         and gets those nobody has. Until the person divides them, the one saved last has them."""
         jobs = self.jobs()
-        undivided = saved and jobs.write == jobs.explain
+        undivided = saved and jobs.write == jobs.explain and plug.id not in jobs.check
 
         def who(job: Job, now: str) -> str:
             if self.unsuited(plug, job):

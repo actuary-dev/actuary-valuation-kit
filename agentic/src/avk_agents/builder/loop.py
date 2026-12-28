@@ -318,11 +318,17 @@ class Loop(Build):
         self.good = {path: (folder / path).read_bytes() for path in paths}
 
     def restore(self, folder: Path) -> None:
-        for path in engine.editable(folder):
-            if not path.startswith("checks/") and path not in self.good:
-                (folder / path).unlink()
-        for path, data in self.good.items():
+        """Back to the formulas that passed. They are a new version only if they had changed:
+        otherwise two authors with unusable files would be compared in turn without an end."""
+        good = self.good
+        self.keep(folder)
+        if self.good == good:
+            return
+        for path in self.good.keys() - good.keys():
+            (folder / path).unlink()
+        for path, data in good.items():
             (folder / path).write_bytes(data)
+        self.good = good
         self.version += 1
 
     # The second calculations
