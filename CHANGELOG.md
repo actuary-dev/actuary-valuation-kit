@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Any AI plugs into AVK.** A model behind any web address that speaks one of the usual languages, or
+  a command-line tool such as Codex, Gemini, Claude Code or opencode, can do each of three jobs: the
+  chat, writing a product, and checking what another one wrote. Choose them on the AI settings page or
+  with `avk plug`. One AI is enough, and a second one that checks the first is your choice.
+  [How to choose an AI](agentic/docs/assistant.md).
+- Every product that an AI wrote has a label: which AI wrote it, what AVK checked, and whether a
+  second calculation agrees.
+- Your own AI tool can build, check, compare and run a product through AVK's tools. You put the
+  product in use yourself. `avk connect codex` adds AVK to Codex.
+  [How to connect your tool](docs/connect.md).
+- The AI that writes a product can look facts up in your own servers and web APIs, if you allow it for
+  builds (`avk connect mine on NAME --builds`). It may only read there.
+- **Changes in how things work.** An AI outside this computer gets no rows of single policies unless
+  you switch them on. Claude Code as an AI of AVK needs an Anthropic API key. `avk extend enable` asks
+  for AVK's own checks, and shows an open second calculation on the label. `AVK_BUILDER` and
+  `AVK_BUILDER_MODEL` are not read any more: AVK says which `avk plug add` command replaces them.
 - **United States level term and whole life, with their statutory reserves.** `US_TERM` and
   `US_WHOLE_LIFE` give the net premium reserve of VM-20 for every policy. The new run type
   `USReserves` adds the deterministic and the stochastic reserve, both exclusion tests and the
