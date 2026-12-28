@@ -274,28 +274,88 @@ A tool's own word is taken for whether it only reads, and what a model sends to 
 figures from your runs. Switch on only servers you trust with them. A change to what is switched
 on reaches new conversations; what you switch off stops at once.
 
-## Connect a model
+## Connect an AI
 
-The assistant works without a model: it then understands a fixed set of requests like the ones
-above, also with typing mistakes, and says which words it read as others. To talk freely, choose a provider on the AI settings page.
+The assistant works without an AI: it then understands a fixed set of requests like the ones
+above, also with typing mistakes, and says which words it read as others. To talk freely, add one on
+the AI settings page, or at the command line:
 
-| Kind | Providers |
+```sh
+uv run python -m avk_agents.plugs list            # yours, and those you can add
+uv run python -m avk_agents.plugs add claude-code # says what that means and asks first
+uv run python -m avk_agents.plugs test claude-code
+uv run python -m avk_agents.plugs jobs --write claude-code --explain ollama
+```
+
+| Kind | Supplied |
 | --- | --- |
-| On this computer | Ollama, LM Studio, llama.cpp. They are found when they are running. |
-| Hosted | Anthropic, OpenAI, Google Gemini, Groq, Mistral, OpenRouter, OpenCode Zen, Azure OpenAI |
-| Any other | An address that follows the OpenAI chat format |
+| Models on this computer | Ollama, LM Studio, llama.cpp. They are found when they are running. |
+| Online services | Anthropic, OpenAI, Google Gemini, Groq, Mistral, DeepSeek, Kimi, Seed (BytePlus ModelArk), Qwen, OpenRouter, OpenCode Zen, Azure OpenAI |
+| Tools on this computer, under your own login there | Claude Code, Codex, Gemini CLI, OpenCode, Kimi Code, Qwen Code, Goose |
+| Any other | An address that takes the OpenAI or the Anthropic format, an agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com), a command that reads a question and prints an answer, or a Python package |
 
-A model without tool calls also works: it is asked to answer in JSON.
+The supplied ones follow what each maker documented in December 2026. The tests use recorded and
+invented answers, so test yours after you add it.
 
-An API key is kept in the key store of the operating system. If there is none, it is kept in a
-file that only you can read. The assistant never sends it back to the browser. A key is sent only
+A model or a tool without tool calls also works: it is asked to answer in JSON.
+
+### The file of an AI
+
+Each one is a small text file in `assistant/plugs` in the Studio's folder. It names what differs from
+the supplied one:
+
+```toml
+# deepseek.toml
+uses = "deepseek"
+format = "anthropic"   # or openai
+model = "deepseek-v4-pro"
+
+[limits]
+minutes = 10   # for one answer
+dollars = 2    # for one job, where the service says what it costs
+```
+
+```toml
+# my-agent.toml
+name = "My agent"
+kind = "agent"          # address, agent, command or python
+command = ["my-agent", "--acp"]
+key = "MY_AGENT_KEY"    # the name of its key, never the key
+policies = false        # true allows rows of single policies
+```
+
+When the address, the command or the permissions in a file change, that AI is off until you look at
+it and save it again. A new model or limit needs no new consent.
+
+`python` starts an entry point of the group `avk_agents.plugs`. AVK calls it with the connection and
+the need of the job. It returns an object with the method `stream(system, history, tools)`.
+
+### What a tool may do
+
+AVK wants words from a tool and nothing else.
+
+- Each answer runs in a new empty folder, which is deleted afterwards.
+- The tool gets the system's usual variables and its own settings. It gets no key, unless you saved
+  one for it. A key in your environment is not passed on, because it would change who pays.
+- AVK allows it to read or edit files in that folder and refuses everything else it asks for. An
+  agent that reports an action it did not ask for is stopped.
+- It is stopped with everything it started when its time or its money is used up.
+- Nothing is downloaded before you agree. A download is one exact version from npm.
+
+This is not a sandbox. A tool runs with your own rights, and a program that neither asks nor reports
+cannot be stopped this way. Add only tools you trust.
+
+### Keys
+
+A key is kept in the key store of the operating system. If there is none, it is kept in a file that
+only you can read. The assistant never sends it back to the browser. A key is sent only
 to the address it was saved for, and that address must use HTTPS unless it is on this computer.
 Each folder of settings has its own keys, so a folder from somebody else asks for a key.
 
 A key in `AZURE_OPENAI_API_KEY` goes only to Azure's own addresses. If your organisation reaches Azure
 through another address, set `AZURE_OPENAI_ENDPOINT` to it, or paste the key on the AI settings page.
-A key saved by an earlier version goes on to work for the provider's own address. For any other
-address the chat asks for it once more.
+Settings and keys of an earlier version go on to work. A key that was saved without its address is
+used for the service's own address only. For any other address the chat asks for it once more.
 
 ### Claude models
 
@@ -355,10 +415,14 @@ answer. No live model was measured. Connect a model to speak freely.
 
 ### What leaves this computer
 
-With a model on this computer, nothing does. With a hosted provider, it receives your messages,
-which page is open, the names of your books and runs, and the results the assistant reads for
-you. That can include policy numbers and values by policy. Check the provider's terms before you
-use real data. Some free plans allow the provider to use what you send.
+With a model on this computer, nothing does. An online service, or the service behind a tool,
+receives your messages, which page is open, the names of your books and runs, and the results the
+assistant reads for you. Lists of single policies stay here: you see them, and the AI is told that
+they were left out. You can allow them for each AI on the AI settings page. Check the terms of the
+service before you use real data. Some free plans allow it to use what you send.
+
+`assistant/plugs/sent.jsonl` has one line for each request: when, to whom, for which job, how many
+characters, and whether rows of single policies were in it.
 
 Conversations, proposals and reports are kept in the `assistant` folder of the Studio's home.
 

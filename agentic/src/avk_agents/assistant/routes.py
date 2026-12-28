@@ -31,9 +31,12 @@ class Body(BaseModel):
 
 
 class ProviderChoice(Body):
-    model: str = Field(min_length=1, max_length=200)
+    model: str = Field(max_length=200)  # empty for a tool that chooses its own
     base_url: str | None = Field(None, max_length=500)
     api_key: SecretStr | None = None
+    policies: bool | None = None
+    minutes: float | None = Field(None, gt=0, le=240)
+    dollars: float | None = Field(None, gt=0, le=1000)
 
 
 class OpenPage(BaseModel):
@@ -96,7 +99,8 @@ def router(assistant: Assistant) -> APIRouter:
     async def choose(provider_id: str, body: ProviderChoice) -> Json:
         key = body.api_key.get_secret_value() if body.api_key else None
         try:
-            plugs.save(provider_id, body.model, body.base_url, key)
+            more = body.model_dump(include={"policies", "minutes", "dollars"}, exclude_none=True)
+            plugs.save(provider_id, body.model, body.base_url, key, **more)
         except PlugError as error:
             raise HTTPException(422, str(error)) from error
         return assistant.status()

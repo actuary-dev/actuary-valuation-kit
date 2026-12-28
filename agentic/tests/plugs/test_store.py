@@ -185,6 +185,8 @@ def test_the_builder_can_be_chosen_in_the_environment(make: Callable[..., Plugs]
 
     assert label(AVK_BUILDER="claude") == "claude-code claude-opus-5-6"
     assert label(AVK_BUILDER="opencode").startswith("opencode-cli")
+    given = {"AVK_BUILDER": "anthropic", "ANTHROPIC_API_KEY": SECRET}
+    assert label(**given) == "anthropic claude-opus-5-6"
     assert label(AVK_BUILDER="anthropic", ANTHROPIC_API_KEY=SECRET, AVK_BUILDER_MODEL="m") == (
         "anthropic m"
     )

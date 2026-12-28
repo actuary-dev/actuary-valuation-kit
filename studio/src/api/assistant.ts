@@ -17,13 +17,21 @@ export interface AssistantStatus {
 export interface Provider {
   id: string;
   label: string;
-  kind: "anthropic" | "openai_compatible" | "local";
+  kind: "anthropic" | "openai_compatible" | "local" | "tool";
   base_url: string | null;
   models: { id: string; label: string; tools: boolean; free: boolean }[];
   needs_key: boolean;
   configured: boolean;
   key_saved?: boolean;
   help_url: string | null;
+  /** Why a chosen one cannot be used now, in words. */
+  problem?: string;
+  /** What the person agrees to when a tool is added. */
+  notice?: string[];
+  policies?: boolean;
+  minutes?: number;
+  dollars?: number;
+  tool?: { program: string; installed: boolean; download: string; licence: string } | null;
 }
 
 export interface AskContext {
@@ -161,7 +169,7 @@ export function useAssistantStatus() {
 export const useProviders = (enabled: boolean) =>
   useQuery({ queryKey: ["assistant", "providers"], queryFn: () => request<Provider[]>(`${BASE}/providers`), enabled });
 
-export const saveProvider = (id: string, body: { model: string; base_url?: string; api_key?: string }) =>
+export const saveProvider = (id: string, body: { model: string; base_url?: string; api_key?: string; policies?: boolean; minutes?: number; dollars?: number }) =>
   request<unknown>(`${BASE}/providers/${id}`, { method: "PUT", body: JSON.stringify(body) });
 export const testProvider = (id: string) => request<{ ok: boolean; message: string; latency_ms: number | null }>(`${BASE}/providers/${id}/test`, { method: "POST", body: "{}" });
 export const forgetProvider = (id: string) => request<unknown>(`${BASE}/providers/${id}`, { method: "DELETE" });

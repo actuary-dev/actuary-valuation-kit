@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, ExternalLink, Laptop, Cloud, MessageSquareText, ShieldCheck } from "lucide-react";
+import { Check, ExternalLink, Laptop, Cloud, MessageSquareText, ShieldCheck, SquareTerminal } from "lucide-react";
 import { useState } from "react";
 import { forgetProvider, saveProvider, testProvider, useAssistantStatus, useProviders, type Provider } from "@/api/assistant";
 import { confirmed } from "@/components/confirm";
@@ -8,19 +8,24 @@ import { cn } from "@/lib/format";
 import { useAssistant } from "@/store/assistant";
 
 const local = (p: Provider) => p.kind === "local";
+const tool = (p: Provider) => p.kind === "tool";
 /** The part of an address that a saved key belongs to. */
 const site = (address: string | null) => /^https?:\/\/([^/?#\s]+)/i.exec((address ?? "").trim())?.[0].toLowerCase() ?? "";
 const free = (p: Provider) => local(p) || p.models.some((m) => m.free);
 
 /** Free and local ones first, as nobody should need a card to try it. */
-export function groups(providers: Provider[]) {
+export function groups(all: Provider[]) {
+  const providers = all.filter((p) => !tool(p));
   return [
     { title: "On this computer", detail: "Free. Nothing you ask leaves this computer. The model has to be installed first.", items: providers.filter(local) },
+    { title: "A tool you already use", detail: "A program on this computer that answers under your own login there.", items: all.filter(tool) },
     { title: "Free to start", detail: "An online service with at least one free model. You need a key from its site.", items: providers.filter((p) => !local(p) && free(p)) },
     { title: "Paid by use", detail: "An online service that bills your own account with it. You need a key from its site.", items: providers.filter((p) => !free(p) && p.models.length > 0) },
     { title: "Any other service", detail: "For a service or a company gateway that is not listed. You need its address.", items: providers.filter((p) => !local(p) && !p.models.length) },
   ].filter((g) => g.items.length);
 }
+
+const found = (t: NonNullable<Provider["tool"]>) => (t.download ? "AVK can download it" : t.installed ? "Found on this computer" : "Not found on this computer");
 
 export function AiSettingsScreen() {
   const status = useAssistantStatus();
@@ -37,7 +42,7 @@ export function AiSettingsScreen() {
           <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3", status.provider ? "border-pos/30 bg-pos-soft" : "border-border bg-surface")} role="status">
             {status.provider ? <Check size={18} className="text-pos" aria-hidden="true" /> : <MessageSquareText size={18} className="text-text-2" aria-hidden="true" />}
             <p className="min-w-60 flex-1">
-              {status.provider ? <><strong className="font-semibold">{status.provider.model}</strong> from {status.provider.label} answers your questions.</> : <><strong className="font-semibold">No model is connected.</strong> Plain requests such as “compare the last two runs” still work. Connect a model to talk freely.</>}
+              {status.provider ? <><strong className="font-semibold">{status.provider.model || status.provider.label}</strong>{status.provider.model && ` from ${status.provider.label}`} answers your questions.</> : <><strong className="font-semibold">No model is connected.</strong> Plain requests such as “compare the last two runs” still work. Connect a model to talk freely.</>}
             </p>
             <Button size="sm" onClick={() => useAssistant.getState().show()}>Ask something</Button>
           </div>
@@ -61,12 +66,12 @@ export function AiSettingsScreen() {
                             }}
                             className={cn("flex w-full items-center gap-3 rounded-xl border bg-surface px-3.5 py-3 text-left shadow-[var(--shadow-1)] hover:border-accent/60", open?.id === p.id ? "border-accent ring-1 ring-accent" : "border-border")}
                           >
-                            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">{local(p) ? <Laptop size={17} aria-hidden="true" /> : <Cloud size={17} aria-hidden="true" />}</span>
+                            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">{tool(p) ? <SquareTerminal size={17} aria-hidden="true" /> : local(p) ? <Laptop size={17} aria-hidden="true" /> : <Cloud size={17} aria-hidden="true" />}</span>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate font-semibold">{p.label}</span>
-                              <span className="type-caption block truncate font-normal text-text-2">{p.models.length ? p.models.slice(0, 3).map((m) => m.label).join(", ") + (p.models.length > 3 ? ` and ${p.models.length - 3} more` : "") : local(p) ? "Not found running" : "Any address that speaks the OpenAI format"}</span>
+                              <span className="type-caption block truncate font-normal text-text-2">{p.tool ? found(p.tool) : p.models.length ? p.models.slice(0, 3).map((m) => m.label).join(", ") + (p.models.length > 3 ? ` and ${p.models.length - 3} more` : "") : local(p) ? "Not found running" : "Any address that speaks the OpenAI format"}</span>
                             </span>
-                            {p.id === active?.id ? <Chip tone="ok"><Check size={12} aria-hidden="true" /> In use</Chip> : p.configured && <Chip>Connected</Chip>}
+                            {p.problem ? <Chip tone="warn">Look at it</Chip> : p.id === active?.id ? <Chip tone="ok"><Check size={12} aria-hidden="true" /> In use</Chip> : p.configured && <Chip>Connected</Chip>}
                           </button>
                         </li>
                       ))}
@@ -91,17 +96,20 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
   const [model, setModel] = useState(known ?? p.models.find((m) => m.tools && m.free)?.id ?? p.models[0]?.id ?? "");
   const [key, setKey] = useState("");
   const [address, setAddress] = useState(p.base_url ?? "");
-  const addressed = p.kind !== "anthropic";
+  const [policies, setPolicies] = useState(!!p.policies);
+  const [minutes, setMinutes] = useState(String(p.minutes ?? 20));
+  const [dollars, setDollars] = useState(String(p.dollars ?? 10));
+  const addressed = p.kind !== "anthropic" && !tool(p);
   const own = p.id === "custom" || p.id === "azure"; // no address and no models but the person's own
   const name = p.id === "custom" ? "another address" : p.label;
   const moved = !!p.base_url && site(address) !== site(p.base_url);
   const kept = !moved && (p.key_saved ?? (p.needs_key && p.configured)); // a key is held for this address
-  const keyed = p.needs_key || p.id === "custom";
+  const keyed = p.needs_key || p.id === "custom" || tool(p);
   const picked = p.models.find((m) => m.id === model);
   const again = () => client.invalidateQueries({ queryKey: ["assistant"] });
   const save = useMutation({
     mutationFn: async () => {
-      await saveProvider(p.id, { model, ...(addressed && address.trim() !== (p.base_url ?? "") ? { base_url: address.trim() } : {}), ...(key.trim() ? { api_key: key.trim() } : {}) });
+      await saveProvider(p.id, { model, ...(addressed && address.trim() !== (p.base_url ?? "") ? { base_url: address.trim() } : {}), ...(key.trim() ? { api_key: key.trim() } : {}), ...(policies !== !!p.policies ? { policies } : {}), ...(p.minutes && (Number(minutes) !== p.minutes || Number(dollars) !== p.dollars) ? { minutes: Number(minutes), dollars: Number(dollars) } : {}) });
       setKey(""); // it is with the assistant now; the page does not keep it
       return testProvider(p.id);
     },
@@ -116,10 +124,12 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
     setModel(now?.models[0]?.id ?? "");
   } });
   const askForget = async () => {
-    if (await confirmed({ title: `Remove ${name}?`, body: "Its key and address are deleted from this computer. The key itself stays valid until you delete it on the provider's site.", action: "Remove", danger: true })) forget.mutate();
+    if (await confirmed({ title: `Remove ${name}?`, body: tool(p) ? "AVK forgets it, and a key you saved for it. The tool itself stays on this computer." : "Its key and address are deleted from this computer. The key itself stays valid until you delete it on the provider's site.", action: "Remove", danger: true })) forget.mutate();
   };
   const problem = save.error ?? forget.error;
-  const ready = !!model.trim() && (!p.needs_key || kept || !!key.trim()) && (p.kind !== "openai_compatible" || !!address.trim());
+  const missing = !!p.tool && !p.tool.installed; // for a download it is npx that has to be here
+  const limited = Number(minutes) > 0 && Number(dollars) > 0;
+  const ready = !missing && limited && (!!model.trim() || tool(p)) && (!p.needs_key || kept || !!key.trim()) && (p.kind !== "openai_compatible" || !!address.trim());
   return (
     <Card title={`Connect ${name}`} actions={p.help_url && <a href={p.help_url} target="_blank" rel="noreferrer" className="type-small inline-flex items-center gap-1 font-medium text-accent-text hover:underline">{p.needs_key ? "Get a key" : "Its site"} <ExternalLink size={13} aria-hidden="true" /></a>}>
       <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); if (ready && !save.isPending) save.mutate(); }}>
@@ -127,22 +137,23 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
           <Field label="Address" hint="It usually ends in /v1"><Input type="url" value={address} spellCheck={false} placeholder="https://example.com/v1" onChange={(e) => setAddress(e.target.value)} /></Field>
         )}
         {keyed && (
-          <Field label={kept ? "New key" : "Key"} hint={<span aria-live="polite">{[
-            kept ? "A key is saved for this address. Leave this empty to keep it."
+          <Field label={kept ? "New key" : tool(p) ? "Key (optional)" : "Key"} hint={<span aria-live="polite">{[
+            kept ? `A key is saved for this ${tool(p) ? "tool" : "address"}. Leave this empty to keep it.`
               : moved ? `This is a new address. Paste its key${p.needs_key ? "" : ", or leave this empty if it needs none"}.`
               : p.needs_key ? "Paste the key from the provider's site. It is stored on this computer and is never shown again."
+              : tool(p) ? "Leave this empty to use your login in the tool. With a key, the use is charged to that key. It is stored on this computer and is never shown again."
               : "No key is saved. Leave this empty if the service needs none. A key is stored on this computer and is never shown again.",
-            "A key is only used for the address it was saved for.",
+            tool(p) ? "" : "A key is only used for the address it was saved for.",
           ].join(" ")}</span>}>
             <Input type="password" value={key} autoComplete="off" spellCheck={false} placeholder={kept ? "••••••••••••" : ""} onChange={(e) => setKey(e.target.value)} />
           </Field>
         )}
         {p.models.length > (own ? 1 : 0) && !moved ? (
           <Field label="Model" hint={picked && !picked.tools ? "This model cannot use tools, so its answers are slower and simpler." : undefined}>
-            <Select value={model} onChange={setModel} options={[...p.models].sort((a, b) => Number(b.free) - Number(a.free)).map((m): [string, string] => [m.id, `${m.label}${m.free && !local(p) ? " · free" : ""}`])} />
+            <Select value={model} onChange={setModel} options={[...(tool(p) ? [["", "The tool's own choice"] as [string, string]] : []), ...[...p.models].sort((a, b) => Number(b.free) - Number(a.free)).map((m): [string, string] => [m.id, `${m.label}${m.free && !local(p) ? " · free" : ""}`])]} />
           </Field>
         ) : (
-          <Field label="Model" hint={local(p) && !moved ? "Nothing answered on this computer. Start the program, then reload this page, or type the model's name." : "The name the service uses for the model"}>
+          <Field label="Model" hint={local(p) && !moved ? "Nothing answered on this computer. Start the program, then reload this page, or type the model's name." : tool(p) ? "Leave this empty for the tool's own choice." : "The name the service uses for the model"}>
             <Input value={model} spellCheck={false} onChange={(e) => setModel(e.target.value)} />
           </Field>
         )}
@@ -152,17 +163,35 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
             <Field label="Address" className="mt-2" hint={moved && keyed && !key.trim() ? "Paste the key for this address above." : undefined}><Input type="url" value={address} spellCheck={false} onChange={(e) => setAddress(e.target.value)} /></Field>
           </details>
         )}
+        {!!p.minutes && (
+          <details>
+            <summary className="type-small">Limits</summary>
+            <div className="mt-2 grid grid-cols-2 gap-3">
+              <Field label="Minutes for one answer"><Input type="number" min="0.1" step="any" value={minutes} onChange={(e) => setMinutes(e.target.value)} /></Field>
+              <Field label="US dollars for one job" hint="Holds where the service or tool says what it costs."><Input type="number" min="0.1" step="any" value={dollars} onChange={(e) => setDollars(e.target.value)} /></Field>
+            </div>
+          </details>
+        )}
         <div className="type-small flex gap-2.5 rounded-lg bg-surface-2 px-3 py-2.5 text-text-2">
           <ShieldCheck size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
-          {local(p) ? <p><strong className="font-semibold text-text">Nothing leaves this computer</strong> while the address above is one of its own.</p>
-            : <p><strong className="font-semibold text-text">What leaves this computer:</strong> your questions, and whatever the assistant reads to answer them. That can include results, assumptions and single policies. It goes to {p.id === "custom" ? "the address above" : p.label} under your own agreement with them. For data that must stay here, use a model on this computer.</p>}
+          {tool(p) ? <ul className="flex flex-col gap-1.5">{p.notice?.map((line) => <li key={line}>{line}</li>)}</ul>
+            : local(p) ? <p><strong className="font-semibold text-text">Nothing leaves this computer</strong> while the address above is one of its own.</p>
+            : <p><strong className="font-semibold text-text">What leaves this computer:</strong> your questions, and whatever the assistant reads to answer them. That can include results and assumptions. It goes to {p.id === "custom" ? "the address above" : p.label} under your own agreement with them. For data that must stay here, use a model on this computer.</p>}
         </div>
+        {!local(p) && (
+          <label className="type-small flex items-start gap-2.5">
+            <input type="checkbox" className="mt-0.5 size-4 accent-[var(--accent)]" checked={policies} onChange={(e) => setPolicies(e.target.checked)} />
+            <span><span className="font-medium">Also send rows of single policies.</span> <span className="text-text-2">Without this, the assistant shows them to you and leaves them out of what it sends.</span></span>
+          </label>
+        )}
+        {missing && <Notice tone="warn">{p.tool!.download ? "The download needs Node.js 22 or later, which brings npx. Install it" : `The program ${p.tool!.program} is not on this computer. Install it and sign in there`}, then reload this page.</Notice>}
         <div aria-live="polite">
+          {p.problem && !save.data && <Notice tone="warn">{p.problem}</Notice>}
           {problem && <Notice tone="error">{problem.message}</Notice>}
           {save.data && <Notice tone={save.data.ok ? "ok" : "error"}>{save.data.message}{save.data.ok && save.data.latency_ms ? ` It took ${(save.data.latency_ms / 1000).toFixed(1)} s.` : ""}</Notice>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="primary" disabled={!ready} busy={save.isPending}>{save.isPending ? "Testing" : "Save and test"}</Button>
+          <Button type="submit" variant="primary" disabled={!ready} busy={save.isPending}>{save.isPending ? "Testing" : p.tool?.download && !p.configured ? "Agree, download and test" : tool(p) && !p.configured ? "Agree and test" : "Save and test"}</Button>
           {p.configured && <Button type="button" variant="ghost" busy={forget.isPending} onClick={() => void askForget()}>Remove</Button>}
         </div>
       </form>

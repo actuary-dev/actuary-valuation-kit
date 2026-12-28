@@ -151,6 +151,33 @@ it("a key is typed hidden, sent once and then forgotten by the page", async () =
   expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("test-key");
 });
 
+describe("a tool on this computer", () => {
+  const row = { id: "codex", label: "Codex", kind: "tool", base_url: "", models: [], needs_key: false, configured: false, key_saved: false, help_url: "", policies: false, minutes: 20, dollars: 10, notice: ["AVK downloads codex-acp@2.18.0, this version only, and starts it."], tool: { program: "npx", installed: true, download: "codex-acp@2.18.0", licence: "Apache-2.0" } };
+  const open = async (given: unknown) => {
+    routes["/api/assistant/providers"] = [given];
+    await show(<AiSettingsScreen />);
+    await until(() => expect(button(/^Codex/)).toBeDefined());
+    await press(/^Codex/);
+  };
+  it("is added after the page says what is started, without rows of policies", async () => {
+    routes["POST /api/assistant/providers/codex/test"] = { ok: true, message: "It answered.", latency_ms: 300 };
+    await open(row);
+    expect(page()).toContain("A tool you already use");
+    expect(page()).toContain("this version only, and starts it");
+    await press("Agree, download and test");
+    expect(sent[0]).toEqual({ call: "PUT /api/assistant/providers/codex", body: { model: "" } });
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await press("Agree, download and test");
+    expect(sent.filter((s) => s.call.startsWith("PUT"))[1].body).toEqual({ model: "", policies: true });
+  });
+  it("cannot be added when its program is missing, and says so when its file has changed", async () => {
+    await open({ ...row, problem: "The file of Codex has changed since you agreed to it.", tool: { ...row.tool, installed: false } });
+    expect(button("Agree, download and test")!.disabled).toBe(true);
+    expect(page()).toContain("The download needs Node.js 22");
+    expect(page()).toContain("has changed since you agreed to it");
+  });
+});
+
 describe("a service at another address", () => {
   const custom = { id: "custom", label: "Another address", kind: "openai_compatible", base_url: "", models: [], needs_key: false, configured: false, key_saved: false, help_url: "" };
   const saved = { ...custom, base_url: "https://gateway.example/v1", models: [{ id: "m1", label: "m1", tools: true, free: false }], configured: true, key_saved: true };

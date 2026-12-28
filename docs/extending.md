@@ -231,7 +231,9 @@ the product you meant.
 A build ends after 8 corrections, 45 minutes or an estimated 10 US dollars, whichever comes
 first. It then says what is still wrong, and nothing can be enabled.
 
-### Choose the model on the command line
+### Choose the AI on the command line
+
+The AI that writes products on the AI settings page is used here as well. Without one:
 
 | You have | Do this |
 |---|---|
@@ -239,10 +241,10 @@ first. It then says what is still wrong, and nothing can be enabled.
 | Claude Code, signed in | Set `AVK_BUILDER=claude` |
 | opencode, signed in | Set `AVK_BUILDER=opencode` |
 
-The default model is `claude-opus-5-6`; `AVK_BUILDER_MODEL` names another one. Anthropic keeps
-requests to this model for 30 days. If your organisation has agreed zero data retention, use
-`claude-opus-5-5`. With `opencode` the cost is not known, so only the time and the number of
-corrections are limited.
+The default model for the first two is `claude-opus-5-6`; `AVK_BUILDER_MODEL` names another one.
+Anthropic keeps requests to this model for 30 days. If your organisation has agreed zero data
+retention, use `claude-opus-5-5`. Where a service or tool does not say what an answer costs, only the
+time and the number of corrections are limited.
 
 Your description, the example and the formulas are sent to the model. Do not put real policy data
 or confidential rates in the description or the example.

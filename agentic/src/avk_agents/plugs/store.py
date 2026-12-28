@@ -64,7 +64,11 @@ AZURE_HOSTS = tuple(
 )
 # How the builder was told its model before there were plugs. It still works.
 BUILDER, BUILDER_MODEL = "AVK_BUILDER", "AVK_BUILDER_MODEL"
-EARLIER = {"anthropic": "anthropic", "claude": "claude-code", "opencode": "opencode-cli"}
+EARLIER = {  # the plug and its model, when none is named
+    "anthropic": ("anthropic", "claude-opus-5-6"),
+    "claude": ("claude-code", "claude-opus-5-6"),
+    "opencode": ("opencode-cli", ""),
+}
 
 Job = Literal["write", "check", "explain"]
 Second = Literal["none", "fresh", "others"]
@@ -254,9 +258,9 @@ class Plugs:
         named = self.environment[BUILDER]
         if named not in EARLIER:
             raise PlugError(f"{BUILDER} must be {', '.join(EARLIER)}.")
-        plug = supplied()[EARLIER[named]]
-        model = self.environment.get(BUILDER_MODEL) or ""
-        held = self._connection(checked(replace(plug, model=model)))
+        name, usual = EARLIER[named]
+        plug = replace(supplied()[name], model=self.environment.get(BUILDER_MODEL) or usual)
+        held = self._connection(checked(plug))
         if not plug.needs_key or held.key:
             return held
         login = anthropic_login()
@@ -308,17 +312,22 @@ class Plugs:
     # Changes
 
     def save(
-        self, plug_id: str, model: str, base_url: str | None = None, key: str | None = None
+        self,
+        plug_id: str,
+        model: str,
+        base_url: str | None = None,
+        key: str | None = None,
+        **more: Any,
     ) -> None:
-        """Choose a service on the settings page. A saved key belongs to its address: another
-        address needs its own."""
+        """Choose a plug on the settings page, with its limits and whether it gets rows of single
+        policies. A saved key belongs to its address: another address needs its own."""
         before = self.plug(plug_id)
         url = checked_url(base_url) if base_url and base_url.strip() else before.address
         if before.kind == "address" and not url:
             raise PlugError("Give the address of the service.")
         if before.kind == "address" and not model.strip():
             raise PlugError("Choose a model.")
-        self.add(replace(before, model=model.strip(), address=url), key)
+        self.add(replace(before, model=model.strip(), address=url, **more), key)
 
     def add(self, plug: Plug, key: str | None = None) -> None:
         """Keep a plug, as the person agreed to it now. It gets the jobs that nobody has."""

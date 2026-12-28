@@ -145,12 +145,11 @@ def package(command: tuple[str, ...]) -> str:
 
 def notice(plug: Plug) -> list[str]:
     """What a person agrees to when they add a plug: what is started and what is sent to whom."""
-    rows = "are sent as well" if plug.policies else "are left out"
     sent = "Your questions, what AVK looks up to answer them and your product descriptions go to"
     if plug.local:
         return ["Everything stays on this computer."]
     if plug.kind == "address":
-        return [f"{sent} {plug.goes_to}. Rows of single policies {rows}."]
+        return [f"{sent} {plug.goes_to}."]
     started = f"AVK starts the program {plug.goes_to}."
     if plug.kind == "python":
         started = f"AVK runs the Python code of the installed package that offers {plug.entry}."
@@ -164,8 +163,7 @@ def notice(plug: Plug) -> list[str]:
         "It runs with your own rights, and this is not a sandbox. AVK gives it an empty folder and "
         "no key but its own, and refuses what it asks to do outside that folder. A program that "
         "does not ask cannot always be stopped.",
-        f"{sent} the service behind it, under your login there and its terms. Rows of single "
-        f"policies {rows}.",
+        f"{sent} the service behind it, under your login there and its terms.",
     ]
 
 

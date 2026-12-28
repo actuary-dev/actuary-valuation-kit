@@ -116,7 +116,9 @@ def _add(
     plug = _made(args, plugs, agents)
     if plug.kind == "address" and not plug.chosen:
         raise PlugError(f"Name a model of {plug.name} with --model.")
-    print(f"{plug.name}\n" + "\n".join(f"- {line}" for line in notice(plug)))
+    rows = "are sent as well." if plug.policies else "are left out. --policies allows them."
+    told = notice(plug) if plug.local else [*notice(plug), f"Rows of single policies {rows}"]
+    print(f"{plug.name}\n" + "\n".join(f"- {line}" for line in told))
     if not args.yes and not agrees("Add it?"):
         print("Nothing was added.")
         return 1
