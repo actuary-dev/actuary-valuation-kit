@@ -195,7 +195,8 @@ class LevelTermModelPointAdapter(UsLifeModelPointAdapter):
         rates_after = self.by_age(RENEWAL_PREMIUMS, prepared)
 
         def renewal(year: int | Whole) -> Vector:
-            return rates_after(year) * amount / 1000 + fee
+            result: Vector = rates_after(year) * amount / 1000 + fee
+            return result
 
         level_end = issue.level_end_lapse(first, renewal(level + 1))
         ratio, later = issue.level_term_ratios(
