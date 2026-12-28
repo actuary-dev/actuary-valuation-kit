@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 import time
+import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -93,7 +95,21 @@ def _opencode_entry(command: Command) -> Entry:
     }
 
 
+def _codex_entry(command: Command) -> Entry:
+    entry = {**_plain(command), "startup_timeout_sec": 60}
+    if not command.env:
+        del entry["env"]
+    return entry
+
+
 CLIENTS: dict[str, Client] = {
+    "codex": Client(
+        "Codex",
+        lambda machine: machine.folder("CODEX_HOME", machine.home / ".codex") / "config.toml",
+        _codex_entry,
+        "Start Codex again; /mcp shows the server.",
+        ("mcp_servers",),
+    ),
     "claude-desktop": Client(
         "Claude Desktop", _claude_desktop, _plain, "Quit Claude Desktop fully and open it again."
     ),
@@ -144,16 +160,86 @@ class Plan:
     def changes(self) -> bool:
         return self.before != self.after
 
+    def shown(self) -> str:
+        if self.path.suffix == ".toml":
+            return _toml_block(self.entry["mcp_servers"][ENTRY])
+        return json.dumps(self.entry, indent=2, ensure_ascii=False)
 
-def _parse(raw: bytes, path: Path, wanted: str) -> dict[str, Any]:
+
+# Codex keeps its settings in TOML, with comments that people write. AVK never writes that file
+# anew: it adds one block of text or cuts it out, and `_check_toml` compares the result first.
+
+
+def _toml_block(entry: Entry) -> str:
+    def quoted(value: str) -> str:
+        return json.dumps(value, ensure_ascii=False)
+
+    block = f"[mcp_servers.avk]\ncommand = {quoted(entry['command'])}\nargs = []\n"
+    block += "startup_timeout_sec = 60"
+    if "env" in entry:
+        env = ", ".join(f"{key} = {quoted(value)}" for key, value in entry["env"].items())
+        block += "\nenv = { " + env + " }"
+    return block
+
+
+def _toml_prefix(raw: bytes) -> bytes:
+    """The text with an empty line at its end, for the block to follow."""
+    if not raw.removeprefix(b"\xef\xbb\xbf") or raw.endswith((b"\n\n", b"\n\r\n")):
+        return raw
+    newline = b"\r\n" if b"\r\n" in raw else b"\n"
+    return raw + (newline if raw.endswith(b"\n") else newline * 2)
+
+
+def _cut_toml(raw: bytes, path: Path, wanted: str) -> bytes:
+    """The text without the AVK tables. A comment above the table that follows stays."""
+
+    def boundary(offset: int) -> bool:
+        # Inside a multiline value the text before this line cannot parse on its own.
+        try:
+            tomllib.loads(raw[:offset].decode("utf-8-sig"))
+        except ValueError:
+            return False
+        return True
+
+    start = None
+    for match in re.finditer(rb"(?m)(?:^|\A\xef\xbb\xbf)([ \t]*\[[^\n]*)", raw):
+        offset = match.start(1)
+        if not boundary(offset):
+            continue
+        header = match[1].removesuffix(b"\r").decode()
+        avk = tomllib.loads(header).get("mcp_servers", {}).get(ENTRY)
+        if avk == {}:
+            start = offset
+        elif start is not None and avk is None:
+            comments = re.search(rb"(?m)(?:^[ \t]*\#[^\n]*\n)+\Z", raw[start:offset])
+            end = start + comments.start() if comments else offset
+            while end < offset and not boundary(end):
+                end = raw.index(b"\n", end) + 1
+            return raw[:start] + raw[end:]
+    if start is not None:
+        return raw[:start]
+    raise ConnectError(f"{path} was left alone. {wanted}")
+
+
+def _check_toml(raw: bytes, settings: Entry, path: Path, wanted: str) -> None:
+    """Refuse a new text that says anything else than `settings`."""
+    parsed = _parse(raw, path, wanted, toml=True)
+    if settings.get("mcp_servers") == {} and "mcp_servers" not in parsed:
+        del settings["mcp_servers"]  # The parent may have existed only through the AVK table.
+    if parsed != settings:
+        raise ConnectError(f"{path} was left alone. {wanted}")
+
+
+def _parse(raw: bytes, path: Path, wanted: str, *, toml: bool = False) -> Entry:
     if not raw.strip():
         return {}
     try:
-        settings = json.loads(raw.decode("utf-8-sig"))
-    except (UnicodeDecodeError, ValueError) as error:
-        raise ConnectError(
-            f"{path} has comments or an error in it, so it was left alone. {wanted}"
-        ) from error
+        settings = (tomllib.loads if toml else json.loads)(raw.decode("utf-8-sig"))
+    except ValueError as error:
+        problem = "could not be read" if toml else "has comments or an error in it"
+        raise ConnectError(f"{path} {problem}, so it was left alone. {wanted}") from error
+    if toml and not isinstance(settings.get("mcp_servers", {}), dict):
+        raise ConnectError(f"{path} was left alone. {wanted}")
     if not isinstance(settings, dict):
         raise ConnectError(f"{path} is not a settings file AVK understands. {wanted}")
     return settings
@@ -213,17 +299,28 @@ def plan(name: str, command: Command, machine: Machine) -> Plan:
     path = client.file(machine)
     before = _read(path)
     entry = client.entry(command)
-    by_hand = "Add this yourself:\n" + json.dumps(_nested(client.keys, entry), indent=2)
-    settings = _parse(before or b"", path, by_hand)
+    toml = name == "codex"
+    block = _toml_block(entry) if toml else json.dumps(_nested(client.keys, entry), indent=2)
+    by_hand = "Add this yourself:\n" + block
+    raw = before or b""
+    settings = _parse(raw, path, by_hand, toml=toml)
     keys = _keys(client, settings)
     if keys == ("mcp",):  # OpenCode before version 2: one number, and 5 seconds when left out
         entry = {**entry, "timeout": 60_000, "enabled": True}
     servers = _servers(settings, keys, path)
     held = servers.get(ENTRY)
+    rest = _cut_toml(raw, path, by_hand) if toml and held is not None else raw
     if held == entry and before is not None:
         return Plan(client, path, before, before, _nested(keys, entry), False)
     servers[ENTRY] = entry
-    after = _format(settings, before)
+    if toml:
+        newline = b"\r\n" if b"\r\n" in raw else b"\n"
+        after = _toml_prefix(rest) + block.encode().replace(b"\n", newline)
+        if not raw.removeprefix(b"\xef\xbb\xbf") or raw.endswith(b"\n"):
+            after += newline
+        _check_toml(after, settings, path, by_hand)
+    else:
+        after = _format(settings, before)
     return Plan(client, path, before, after, _nested(keys, entry), held is not None)
 
 
@@ -278,34 +375,43 @@ def disconnect(name: str, machine: Machine) -> str:
     Otherwise only the AVK entry goes, and everything changed since stays."""
     client = CLIENTS[name]
     path = client.file(machine)
+    toml = name == "codex"
+    wanted = f"Remove `{ENTRY}` from it yourself."
     now = _read(path)
-    settings = _parse(now or b"", path, f"Remove `{ENTRY}` from it yourself.")
+    settings = _parse(now or b"", path, wanted, toml=toml)
     keys = _keys(client, settings)
     servers = _servers(settings, keys, path)
     if now is None or ENTRY not in servers:
         return f"{client.label} is not connected to AVK; nothing was changed."
     entry = servers.pop(ENTRY)
+    after = _cut_toml(now, path, wanted) if toml else b""
+    if toml:
+        _check_toml(after, settings, path, wanted)
     for copy in reversed(_backups(path)):
         old = copy.read_bytes()
         try:
-            held = _parse(old, copy, "")
+            held = _parse(old, copy, "", toml=toml)
             before = _servers(held, keys, copy)
         except ConnectError:
             continue
         if ENTRY in before:
             continue  # made when an earlier AVK entry was replaced
         before[ENTRY] = entry
-        if _format(held, old) == now:
+        if toml:
+            unchanged = after == _toml_prefix(old) and now.startswith(after)
+        else:
+            unchanged = _format(held, old) == now
+        if unchanged:
             _write(path, old)
             return f"{path} is as it was before AVK was connected."
         break
-    if not servers:  # leave no empty section that was not there
+    if not toml and not servers:  # leave no empty section that was not there
         _prune(settings, keys)
-    if not settings and not _backups(path):
+    if not settings and not after.removeprefix(b"\xef\xbb\xbf") and not _backups(path):
         path.unlink()
         return f"{path} held only the AVK entry and was removed."
     _backup(path, now)
-    _write(path, _format(settings, now))
+    _write(path, after if toml else _format(settings, now))
     return f"The AVK entry was taken out of {path}. Everything else in it stays."
 
 

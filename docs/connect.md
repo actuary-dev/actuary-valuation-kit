@@ -20,6 +20,7 @@ If the terminal does not find `avk` afterwards, run `uv tool update-shell` and o
 |---|---|---|
 | Claude Desktop | `avk connect claude-desktop` | [Local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers) |
 | Claude Code | `avk connect claude-code` | [MCP](https://code.claude.com/docs/en/mcp) |
+| Codex | `avk connect codex` | [MCP](https://learn.chatgpt.com/docs/extend/mcp) |
 | Cursor | `avk connect cursor` | [MCP](https://cursor.com/docs/mcp) |
 | VS Code with GitHub Copilot | `avk connect vscode` | [MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
 | OpenCode | `avk connect opencode` | [MCP servers](https://opencode.ai/docs/mcp-servers) |
