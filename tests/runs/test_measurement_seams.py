@@ -171,7 +171,7 @@ def test_vfa_ports():
 
 def test_capital_defaults():
     factory = ProductRegistry.default().for_code("TERM")
-    assert factory.capital_sources() == {
+    assert factory.capital_sources() == {"policy_month": ("policy_month", None)} | {
         name: (name, "be")
         for name in (
             "bel_pp",
