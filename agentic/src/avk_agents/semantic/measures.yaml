@@ -1703,3 +1703,29 @@ us.minimum_reserve:
   aggregation: sum
   doc: docs/united-states.md#minimum-reserve-section-2a
   selectors: {Item: MINIMUM_RESERVE}
+us_annuity.formula_reserve:
+  kind: column
+  label: Formula reserve
+  products: [US_FIXED_ANNUITY, US_INCOME_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: CASHFLOWS_FORMULA_RESERVE_RESERVING
+  step: 0
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#reserve-before-vm-22
+us_annuity.be_reserve:
+  kind: column
+  label: Own-assumption value
+  products: [US_FIXED_ANNUITY, US_INCOME_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: CASHFLOWS_RESERVE_BE
+  step: 0
+  basis: be
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#annuities

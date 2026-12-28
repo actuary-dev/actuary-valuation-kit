@@ -93,6 +93,11 @@ USReserves is for US_TERM and US_WHOLE_LIFE alone, so the table has no column fo
 | UNIVERSAL_LIFE | Yes | Yes | No | No | No | No | Yes |
 | US_TERM | Yes | Yes | No | No | No | No | No |
 | US_WHOLE_LIFE | Yes | Yes | No | No | No | No | No |
+| US_FIXED_ANNUITY | Yes | Yes | No | No | No | No | No |
+| US_INCOME_ANNUITY | Yes | Yes | No | No | No | No | No |
+
+The two rows of the United States annuities were checked on generated books of 1,000 contracts and
+against the second calculation in `tests/us`, for Valuation and Valuation with Cases.
 
 UNIT_LINKED lacks a required aggregate measure for the Cases impact report.
 For PARTICIPATING policy capital export, run StressCapital for that product alone

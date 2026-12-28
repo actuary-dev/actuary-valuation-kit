@@ -60,3 +60,27 @@ US_TERM US_WHOLE_LIFE,seriatim,ANNUALISED_PREMIUM,opening stock,$ a year,,premiu
 US_TERM US_WHOLE_LIFE,seriatim,NPR NPR_BEFORE_FLOORS NPR_INSURANCE_COST_FLOOR NPR_CASH_VALUE,per-policy value,$,never negative,the net premium reserve of one policy in force at the valuation date and the three amounts it is the largest of
 US_TERM US_WHOLE_LIFE,seriatim,NPR_DEFERRED_PREMIUM,per-policy value,$,never negative,the net premium instalments still to fall due in the policy year
 US_TERM US_WHOLE_LIFE,seriatim,OPENING_GROSS_RESERVE_RESERVING OPENING_GROSS_RESERVE_BE,per-policy value,$,never negative,"max(value of later benefits and expenses less premiums, 0) at the valuation date"
+US_FIXED_ANNUITY,aggregate,DECREMENTS_CONTRACTS_BEGIN_RESERVING DECREMENTS_CONTRACTS_BEGIN_BE,opening stock,lives,,Contracts in force at the start of the month.
+US_FIXED_ANNUITY,aggregate,DECREMENTS_SURRENDERS_RESERVING DECREMENTS_CONTRACT_ENDS_RESERVING DECREMENTS_SURRENDERS_BE DECREMENTS_CONTRACT_ENDS_BE,flow,lives,,Contracts that surrender or reach the end of their term during the month.
+US_FIXED_ANNUITY,aggregate,DECREMENTS_CONTRACTS_END_RESERVING DECREMENTS_CONTRACTS_END_BE,closing stock,lives,,Contracts in force at the end of the month.
+US_FIXED_ANNUITY US_INCOME_ANNUITY,aggregate,DECREMENTS_DEATHS_RESERVING DECREMENTS_DEATHS_BE,flow,lives,,Deaths during the month.
+US_INCOME_ANNUITY,aggregate,DECREMENTS_ANNUITANTS_BEGIN_RESERVING DECREMENTS_GUARANTEE_BEGIN_RESERVING DECREMENTS_ANNUITANTS_BEGIN_BE DECREMENTS_GUARANTEE_BEGIN_BE,opening stock,lives,,Living annuitants and guarantees continuing after death at the start of the month.
+US_INCOME_ANNUITY,aggregate,DECREMENTS_TERMINAL_EXITS_RESERVING DECREMENTS_CONTRACT_EXITS_RESERVING DECREMENTS_PAID_LIVES_RESERVING DECREMENTS_TERMINAL_EXITS_BE DECREMENTS_CONTRACT_EXITS_BE DECREMENTS_PAID_LIVES_BE,flow,lives,,"Terminal exits, contracts ending and contracts paid during the month."
+US_INCOME_ANNUITY,aggregate,DECREMENTS_ANNUITANTS_END_RESERVING DECREMENTS_GUARANTEE_END_RESERVING DECREMENTS_IN_FORCE_END_RESERVING DECREMENTS_ANNUITANTS_END_BE DECREMENTS_GUARANTEE_END_BE DECREMENTS_IN_FORCE_END_BE,closing stock,lives,,"Living annuitants, guarantees continuing after death and contracts in force at the end of the month."
+US_FIXED_ANNUITY,aggregate,CASHFLOWS_DEATH_BENEFITS_RESERVING CASHFLOWS_SURRENDER_BENEFITS_RESERVING CASHFLOWS_MATURITY_BENEFITS_RESERVING CASHFLOWS_DEATH_BENEFITS_BE CASHFLOWS_SURRENDER_BENEFITS_BE CASHFLOWS_MATURITY_BENEFITS_BE,flow,$,,"Death, surrender and maturity benefits paid during the month."
+US_FIXED_ANNUITY,aggregate,CASHFLOWS_ACCOUNT_RESERVING CASHFLOWS_ACCOUNT_BE,closing stock,$,,Account balances of the contracts in force at the end of the month.
+US_INCOME_ANNUITY,aggregate,CASHFLOWS_PAYMENTS_RESERVING CASHFLOWS_PAYMENTS_BE,flow,$,,Income payments during the month.
+US_FIXED_ANNUITY US_INCOME_ANNUITY,aggregate,CASHFLOWS_EXPENSES_RESERVING CASHFLOWS_OUTGO_AT_START_RESERVING CASHFLOWS_OUTGO_AT_END_RESERVING CASHFLOWS_BENEFITS_RESERVING CASHFLOWS_EXPENSES_BE CASHFLOWS_OUTGO_AT_START_BE CASHFLOWS_OUTGO_AT_END_BE CASHFLOWS_BENEFITS_BE,flow,$,,"Expenses, outgo and benefits during the month."
+US_FIXED_ANNUITY US_INCOME_ANNUITY,aggregate,CASHFLOWS_SURRENDER_VALUE_RESERVING CASHFLOWS_SURRENDER_VALUE_BE,closing stock,$,,What the holders would get today if they all gave up their contracts.
+US_FIXED_ANNUITY US_INCOME_ANNUITY,aggregate,CASHFLOWS_FORMULA_RESERVE_RESERVING CASHFLOWS_FORMULA_RESERVE_BE,present value,$,,"The statutory reserve under the valuation law, for contracts issued before the company moved them to VM-22. The interest rate and the mortality are fixed at issue. Your own assumptions do not change it."
+US_FIXED_ANNUITY US_INCOME_ANNUITY,aggregate,CASHFLOWS_RESERVE_RESERVING,present value,$,,The value today of all later benefits and expenses on the reserving basis.
+US_FIXED_ANNUITY US_INCOME_ANNUITY,aggregate,CASHFLOWS_RESERVE_BE,present value,$,,"The value today of all later benefits and expenses, on your own assumptions."
+US_FIXED_ANNUITY,aggregate,CREDITED_RATE,policy attribute,annual effective rate,,The yearly rate credited in the month.
+US_FIXED_ANNUITY,seriatim,ACCOUNT,contract amount,$,,Account balance at the valuation date.
+US_FIXED_ANNUITY,seriatim,RESERVE_PER_ACCOUNT,policy attribute,factor,,The value of later benefits per unit of account at the valuation date.
+US_INCOME_ANNUITY,seriatim,MONTHLY_INCOME,contract amount,$ a month,,Monthly income of the contract.
+US_FIXED_ANNUITY US_INCOME_ANNUITY,seriatim,VALUATION_RATE,policy attribute,annual effective rate,,"The yearly interest rate of the statutory reserve, fixed when the contract was issued."
+US_FIXED_ANNUITY US_INCOME_ANNUITY,seriatim,SURRENDER_VALUE,closing stock,$,,What the holders would get today if they all gave up their contracts.
+US_FIXED_ANNUITY US_INCOME_ANNUITY,seriatim,FORMULA_RESERVE,present value,$,,"The statutory reserve under the valuation law, for contracts issued before the company moved them to VM-22. The interest rate and the mortality are fixed at issue. Your own assumptions do not change it."
+US_FIXED_ANNUITY US_INCOME_ANNUITY,seriatim,CASHFLOWS_RESERVE_RESERVING,present value,$,,The value today of all later benefits and expenses on the reserving basis.
+US_FIXED_ANNUITY US_INCOME_ANNUITY,seriatim,CASHFLOWS_RESERVE_BE,present value,$,,"The value today of all later benefits and expenses, on your own assumptions."

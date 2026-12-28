@@ -29,6 +29,8 @@ PRODUCTS = {  # as the README names them
     "universal life": "UNIVERSAL_LIFE",
     "United States level term": "US_TERM",
     "United States whole life": "US_WHOLE_LIFE",
+    "United States fixed annuity": "US_FIXED_ANNUITY",
+    "United States income annuity": "US_INCOME_ANNUITY",
 }
 PROOFS = [
     (page, *claim.values())
@@ -86,10 +88,11 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
     models = re.search(r"^\| Models included \| ([^|]+)", raw("docs/comparison.md"), re.M)
     assert models is not None
     assert models[1].strip() == (
-        "Term, three riders, credit life, unit-linked, participating, savings, two annuities, "
-        "universal life, United States level term and whole life"
+        "Term, three riders, credit life, unit-linked, participating, savings, "
+        "two annuities, universal life, United States level term and whole life, "
+        "United States fixed and income annuities (reserve before VM-22)"
     ), "compare the list with the products of the engine"
-    assert len(offered) == 13
+    assert len(offered) == 15
 
 
 def test_counts_are_the_counts() -> None:

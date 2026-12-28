@@ -37,6 +37,8 @@ _PRODUCT_CODES = (
     "DISABILITY_RIDER",
     "US_TERM",
     "US_WHOLE_LIFE",
+    "US_FIXED_ANNUITY",
+    "US_INCOME_ANNUITY",
 )
 _DESIGN_ROOTS = ("docs/superpowers/specs/", "docs/superpowers/plans/", "plans/")
 _ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*)|$)")

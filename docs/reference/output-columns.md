@@ -1529,6 +1529,114 @@ Book ratio columns (held numerator / eligible lives; sign shown):
 | `LEDGER_ACCOUNT_WITHDRAWAL_PP` | `account_withdrawal_in_force` | `lives_begin` | be | 1 |
 | `LEDGER_ACCOUNT_END_PP` | `account_end_in_force` | `lives_end` | be | 1 |
 
+## US_FIXED_ANNUITY
+
+| Output | Source | Basis | Role / step |
+|---|---|---|---|
+| `Policy_Number` | `<policy number>` | - | key |
+| `Policy_Month` | `policy_month` | - | key |
+| `Calendar_Month` | `<calendar month>` | - | key |
+| `Projection_Step` | `<projection step>` | - | key |
+| `DECREMENTS_CONTRACT_ENDS_RESERVING` | `contract_ends` | reserving | aggregate / policy-month |
+| `DECREMENTS_CONTRACTS_BEGIN_RESERVING` | `lives_begin` | reserving | aggregate / policy-month |
+| `DECREMENTS_CONTRACTS_END_RESERVING` | `lives_end` | reserving | aggregate / policy-month |
+| `DECREMENTS_DEATHS_RESERVING` | `deaths` | reserving | aggregate / policy-month |
+| `DECREMENTS_SURRENDERS_RESERVING` | `surrenders` | reserving | aggregate / policy-month |
+| `CASHFLOWS_ACCOUNT_RESERVING` | `account_end_in_force` | reserving | aggregate / policy-month |
+| `CASHFLOWS_BENEFITS_RESERVING` | `benefits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_DEATH_BENEFITS_RESERVING` | `death_benefits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_EXPENSES_RESERVING` | `expenses` | reserving | aggregate / policy-month |
+| `CASHFLOWS_FORMULA_RESERVE_RESERVING` | `formula_reserve` | reserving | aggregate / policy-month |
+| `CASHFLOWS_MATURITY_BENEFITS_RESERVING` | `maturity_benefits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_OUTGO_AT_END_RESERVING` | `outgo_at_end` | reserving | aggregate / policy-month |
+| `CASHFLOWS_OUTGO_AT_START_RESERVING` | `outgo_at_start` | reserving | aggregate / policy-month |
+| `CASHFLOWS_RESERVE_RESERVING` | `reserve` | reserving | aggregate / policy-month |
+| `CASHFLOWS_SURRENDER_BENEFITS_RESERVING` | `surrender_benefits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_SURRENDER_VALUE_RESERVING` | `surrender_value` | reserving | aggregate / policy-month |
+| `DECREMENTS_CONTRACT_ENDS_BE` | `contract_ends` | be | aggregate / policy-month |
+| `DECREMENTS_CONTRACTS_BEGIN_BE` | `lives_begin` | be | aggregate / policy-month |
+| `DECREMENTS_CONTRACTS_END_BE` | `lives_end` | be | aggregate / policy-month |
+| `DECREMENTS_DEATHS_BE` | `deaths` | be | aggregate / policy-month |
+| `DECREMENTS_SURRENDERS_BE` | `surrenders` | be | aggregate / policy-month |
+| `CASHFLOWS_ACCOUNT_BE` | `account_end_in_force` | be | aggregate / policy-month |
+| `CASHFLOWS_BENEFITS_BE` | `benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_DEATH_BENEFITS_BE` | `death_benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_EXPENSES_BE` | `expenses` | be | aggregate / policy-month |
+| `CASHFLOWS_FORMULA_RESERVE_BE` | `formula_reserve` | be | aggregate / policy-month |
+| `CASHFLOWS_MATURITY_BENEFITS_BE` | `maturity_benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_OUTGO_AT_END_BE` | `outgo_at_end` | be | aggregate / policy-month |
+| `CASHFLOWS_OUTGO_AT_START_BE` | `outgo_at_start` | be | aggregate / policy-month |
+| `CASHFLOWS_RESERVE_BE` | `reserve` | be | aggregate / policy-month |
+| `CASHFLOWS_SURRENDER_BENEFITS_BE` | `surrender_benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_SURRENDER_VALUE_BE` | `surrender_value` | be | aggregate / policy-month |
+| `CREDITED_RATE` | `credited_rate` | - | aggregate / policy-month |
+| `ACCOUNT` | `account_end` | - | seriatim step 0 |
+| `VALUATION_RATE` | `valuation_rate_at_issue` | - | seriatim step 0 |
+| `SURRENDER_VALUE` | `surrender_value` | reserving | seriatim step 0 |
+| `FORMULA_RESERVE` | `formula_reserve` | reserving | seriatim step 0 |
+| `CASHFLOWS_RESERVE_RESERVING` | `reserve` | reserving | seriatim step 0 |
+| `CASHFLOWS_RESERVE_BE` | `reserve` | be | seriatim step 0 |
+| `RESERVE_PER_ACCOUNT` | `value_when_declared` | - | seriatim step 0 |
+
+Book ratio columns (held numerator / eligible lives; sign shown):
+
+| Output | Numerator | Denominator | Basis | Sign |
+|---|---|---|---|---|
+
+## US_INCOME_ANNUITY
+
+| Output | Source | Basis | Role / step |
+|---|---|---|---|
+| `Policy_Number` | `<policy number>` | - | key |
+| `Policy_Month` | `policy_month` | - | key |
+| `Calendar_Month` | `<calendar month>` | - | key |
+| `Projection_Step` | `<projection step>` | - | key |
+| `DECREMENTS_ANNUITANTS_BEGIN_RESERVING` | `alive_begin` | reserving | aggregate / policy-month |
+| `DECREMENTS_ANNUITANTS_END_RESERVING` | `alive_end` | reserving | aggregate / policy-month |
+| `DECREMENTS_CONTRACT_EXITS_RESERVING` | `contract_exits` | reserving | aggregate / policy-month |
+| `DECREMENTS_DEATHS_RESERVING` | `deaths` | reserving | aggregate / policy-month |
+| `DECREMENTS_GUARANTEE_BEGIN_RESERVING` | `certain_begin` | reserving | aggregate / policy-month |
+| `DECREMENTS_GUARANTEE_END_RESERVING` | `certain_end` | reserving | aggregate / policy-month |
+| `DECREMENTS_IN_FORCE_END_RESERVING` | `in_force_end` | reserving | aggregate / policy-month |
+| `DECREMENTS_PAID_LIVES_RESERVING` | `paid_lives` | reserving | aggregate / policy-month |
+| `DECREMENTS_TERMINAL_EXITS_RESERVING` | `terminal_exits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_BENEFITS_RESERVING` | `benefits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_EXPENSES_RESERVING` | `expenses` | reserving | aggregate / policy-month |
+| `CASHFLOWS_FORMULA_RESERVE_RESERVING` | `formula_reserve` | reserving | aggregate / policy-month |
+| `CASHFLOWS_OUTGO_AT_END_RESERVING` | `outgo_at_end` | reserving | aggregate / policy-month |
+| `CASHFLOWS_OUTGO_AT_START_RESERVING` | `outgo_at_start` | reserving | aggregate / policy-month |
+| `CASHFLOWS_PAYMENTS_RESERVING` | `payments` | reserving | aggregate / policy-month |
+| `CASHFLOWS_RESERVE_RESERVING` | `reserve` | reserving | aggregate / policy-month |
+| `CASHFLOWS_SURRENDER_VALUE_RESERVING` | `surrender_value` | reserving | aggregate / policy-month |
+| `DECREMENTS_ANNUITANTS_BEGIN_BE` | `alive_begin` | be | aggregate / policy-month |
+| `DECREMENTS_ANNUITANTS_END_BE` | `alive_end` | be | aggregate / policy-month |
+| `DECREMENTS_CONTRACT_EXITS_BE` | `contract_exits` | be | aggregate / policy-month |
+| `DECREMENTS_DEATHS_BE` | `deaths` | be | aggregate / policy-month |
+| `DECREMENTS_GUARANTEE_BEGIN_BE` | `certain_begin` | be | aggregate / policy-month |
+| `DECREMENTS_GUARANTEE_END_BE` | `certain_end` | be | aggregate / policy-month |
+| `DECREMENTS_IN_FORCE_END_BE` | `in_force_end` | be | aggregate / policy-month |
+| `DECREMENTS_PAID_LIVES_BE` | `paid_lives` | be | aggregate / policy-month |
+| `DECREMENTS_TERMINAL_EXITS_BE` | `terminal_exits` | be | aggregate / policy-month |
+| `CASHFLOWS_BENEFITS_BE` | `benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_EXPENSES_BE` | `expenses` | be | aggregate / policy-month |
+| `CASHFLOWS_FORMULA_RESERVE_BE` | `formula_reserve` | be | aggregate / policy-month |
+| `CASHFLOWS_OUTGO_AT_END_BE` | `outgo_at_end` | be | aggregate / policy-month |
+| `CASHFLOWS_OUTGO_AT_START_BE` | `outgo_at_start` | be | aggregate / policy-month |
+| `CASHFLOWS_PAYMENTS_BE` | `payments` | be | aggregate / policy-month |
+| `CASHFLOWS_RESERVE_BE` | `reserve` | be | aggregate / policy-month |
+| `CASHFLOWS_SURRENDER_VALUE_BE` | `surrender_value` | be | aggregate / policy-month |
+| `MONTHLY_INCOME` | `payment_amount` | - | seriatim step 0 |
+| `VALUATION_RATE` | `valuation_rate_at_issue` | - | seriatim step 0 |
+| `SURRENDER_VALUE` | `surrender_value` | reserving | seriatim step 0 |
+| `FORMULA_RESERVE` | `formula_reserve` | reserving | seriatim step 0 |
+| `CASHFLOWS_RESERVE_RESERVING` | `reserve` | reserving | seriatim step 0 |
+| `CASHFLOWS_RESERVE_BE` | `reserve` | be | seriatim step 0 |
+
+Book ratio columns (held numerator / eligible lives; sign shown):
+
+| Output | Numerator | Denominator | Basis | Sign |
+|---|---|---|---|---|
+
 ## US_TERM
 
 | Output | Source | Basis | Role / step |

@@ -447,6 +447,10 @@ class Reader:
             words, absent = reserves.in_valuation(args.term, known)
             if absent:
                 return Result(reserves.meaning(absent))
+        if code in cards.ANNUITY_PRODUCTS and (column := cards.annuity_column(words)):
+            if context.run_id and not args.product and column != "VALUATION_RATE":
+                return await self.trace_figure(FigureArgs(measure=column), context)
+            words = column
         measure = cards.pick(words, info["headline_metrics"], known)
         formula = f" Its formula in the engine is `{measure.formula}`." if measure.formula else ""
         return Result(f"{measure.label}: {measure.description}{formula}")
@@ -550,6 +554,8 @@ class Reader:
             words, absent = reserves.in_valuation(args.measure, known)
             if absent:
                 raise NotFound(reserves.missing(absent))
+        if line["product"] in cards.ANNUITY_PRODUCTS:
+            words = cards.annuity_column(words) or words
         measure = cards.pick(words, list(line["values"]), known)
         return run_id, line, measure, detail["run"]["currency"]
 

@@ -680,7 +680,9 @@
                 "DEFERRED_ANNUITY",
                 "IMMEDIATE_ANNUITY",
                 "US_TERM",
-                "US_WHOLE_LIFE"
+                "US_WHOLE_LIFE",
+                "US_FIXED_ANNUITY",
+                "US_INCOME_ANNUITY"
               ]
             },
             "title": "Products",

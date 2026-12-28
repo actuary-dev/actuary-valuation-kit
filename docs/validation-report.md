@@ -103,8 +103,8 @@ A test fails when a table is out of date. To rebuild them, run
 
 <!-- matrix: start -->
 
-AVK offers 92 combinations of product, run and basis. A second calculation
-covers 92 of them. A number is the count of tests or saved books, a dash is a gap.
+AVK offers 100 combinations of product, run and basis. A second calculation
+covers 100 of them. A number is the count of tests or saved books, a dash is a gap.
 
 ### ACCIDENTAL_DEATH_RIDER
 
@@ -243,6 +243,24 @@ covers 92 of them. A number is the count of tests or saved books, a dash is a ga
 | Cases | be | 1 | - | - | - | - | 1 |
 | SolvencyII | be | 2 | - | - | - | - | - |
 
+### US_FIXED_ANNUITY
+
+| Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Valuation | reserving | 1 | - | - | - | - | - |
+| Valuation | be | 1 | - | - | - | - | - |
+| Cases | reserving | 1 | - | - | - | - | - |
+| Cases | be | 1 | - | - | - | - | - |
+
+### US_INCOME_ANNUITY
+
+| Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Valuation | reserving | 1 | - | - | - | - | - |
+| Valuation | be | 1 | - | - | - | - | - |
+| Cases | reserving | 1 | - | - | - | - | - |
+| Cases | be | 1 | - | - | - | - | - |
+
 ### US_TERM
 
 | Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
@@ -280,6 +298,8 @@ covers 92 of them. A number is the count of tests or saved books, a dash is a ga
 | Second calculation | `tests/us/test_us_life.py` `test_projection_matches_the_second_projection` |
 | Second calculation | `tests/us/test_us_life.py` `test_reserve_matches_the_second_calculation` |
 | Second calculation | `tests/us/test_us_life.py` `test_a_named_case_matches_the_second_projection` |
+| Second calculation | `tests/us/test_us_annuity.py` `test_annuity_matches_the_second_calculation` |
+| Second calculation | `tests/us/test_us_annuity.py` `test_a_named_case_matches_the_second_projection` |
 | Second calculation | `tests/us/test_us_reserves.py` `test_reserves_match_the_second_calculation` |
 | Known answer | `tests/us/test_published_examples.py` `test_term_example_of_the_soa_smaller_insurance_company_section` |
 | Known answer | `tests/us/test_published_examples.py` `test_modified_premium_example_of_an_insurance_textbook` |

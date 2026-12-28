@@ -30,6 +30,16 @@ PRODUCT_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"non[- ]?par(?:ticipating)?(?: savings)?|nonpar", "NONPAR_SAVINGS"),
     (r"universal[- ]life", "UNIVERSAL_LIFE"),
     (r"unit[- ]linked|\bulips?\b|\bul\b", "UNIT_LINKED"),
+    (
+        rf"{_UNITED_STATES}fixed[- _]annuit(?:y|ies)\b"
+        r"|\b(?:mygas?|multi[- ]year guaranteed annuit(?:y|ies))\b",
+        "US_FIXED_ANNUITY",
+    ),
+    (
+        rf"{_UNITED_STATES}(?:income[- _]annuit(?:y|ies)|spias?"
+        r"|single premium immediate annuit(?:y|ies))\b",
+        "US_INCOME_ANNUITY",
+    ),
     (r"deferred annuit(?:y|ies)", "DEFERRED_ANNUITY"),
     (r"immediate annuit(?:y|ies)", "IMMEDIATE_ANNUITY"),
     (r"credit[- ]life", "CREDIT_LIFE"),

@@ -41,6 +41,7 @@ RIDERS = GENERAL[2:]
 FEE = ("PARTICIPATING", "UNIT_LINKED")
 ACCOUNTS = ("NONPAR_SAVINGS", "DEFERRED_ANNUITY", "UNIVERSAL_LIFE")
 US = ("US_TERM", "US_WHOLE_LIFE")
+US_ANNUITIES = ("US_FIXED_ANNUITY", "US_INCOME_ANNUITY")
 EVERY = (*GENERAL, *FEE, *ACCOUNTS, "IMMEDIATE_ANNUITY")
 V, C, S, G, R, T, U, Q = (*SAVED.values(), "TechnicalProvisions", "USReserves", "SolvencyII")
 HERE = "tests/validation/test_"
@@ -80,6 +81,10 @@ EVIDENCE: list[Entry] = [
      "calculator", (V,), US, ("reserving",)),
     ("tests/us/test_us_life.py::test_a_named_case_matches_the_second_projection",
      "calculator", (C,), US, ALL),
+    ("tests/us/test_us_annuity.py::test_annuity_matches_the_second_calculation",
+     "calculator", (V,), US_ANNUITIES, ALL),
+    ("tests/us/test_us_annuity.py::test_a_named_case_matches_the_second_projection",
+     "calculator", (C,), US_ANNUITIES, ALL),
     ("tests/us/test_us_reserves.py::test_reserves_match_the_second_calculation",
      "calculator", (U,), US, ALL),
     ("tests/us/test_published_examples.py::"
