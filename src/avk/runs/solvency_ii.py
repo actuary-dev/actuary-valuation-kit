@@ -44,6 +44,7 @@ from avk.runs.solvency_ii_curve import (
     yearly_forwards,
 )
 from avk.runs.solvency_ii_files import read_curve
+from avk.runs.solvency_ii_formulas import ADDED, with_added_deaths
 from avk.runs.solvency_ii_life import (
     MASS_LAPSE,
     MASS_LAPSE_GROUP,
@@ -349,6 +350,7 @@ class SolvencyII(RunType):
         record_workload(report)
         parameters = {
             **self.parameters,
+            ADDED: np.zeros(ctx.config.projection_term * 12),
             **case_parameters(
                 None, ctx.config.projection_term * 12, dynamic_lapse=ctx.config.dynamic_lapse
             ),
@@ -424,6 +426,8 @@ class SolvencyII(RunType):
 def _kernel(factory: ProductFactory, device: str, *, capital: bool = False) -> Kernel:
     """The product's kernel restricted to its cashflows; its columns keep their numbers."""
     definition = factory.definition()
+    if capital:
+        definition = with_added_deaths(definition, factory.made_from)
     wanted = CASHFLOWS[factory.made_from].columns(capital=capital)
     return product_kernel(definition, device=device, outputs=read_columns(definition, wanted))
 

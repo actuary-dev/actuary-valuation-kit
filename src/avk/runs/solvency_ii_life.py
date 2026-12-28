@@ -26,6 +26,7 @@ from avk.runs.solvency_ii_cashflows import (
     present_values,
     values_at,
 )
+from avk.runs.solvency_ii_formulas import ADDED
 from avk.runs.stages import stage
 from avk.runs.stress_capital import _blocks_per_call, _grids, _lower_batch
 from avk.runs.valuation import kernel_label
@@ -189,7 +190,10 @@ def run_off(
                 losses.add(name, year, net[:, month], gross[:, month])
             before = values_at(factory, grid, rates, month)
             for name, case in life_cases(product, month + 1, months).items():
-                run = _with_parameters(inputs, kernel, changed(case))
+                values = changed(case)
+                if name == "catastrophe" and ADDED in kernel.layout.monthly_params:
+                    values |= {ADDED: values["mortality_add"], "mortality_add": np.zeros(months)}
+                run = _with_parameters(inputs, kernel, values)
                 shocked = _grids(kernel, run, names, batch_size=size)
                 with stage("measurement"):
                     after = values_at(

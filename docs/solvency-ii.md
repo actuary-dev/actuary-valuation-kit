@@ -17,6 +17,9 @@ needs its own review, and its supervisor's approval where the rules ask for it.
 The version follows the valuation date. The run file can name the other version, for example to see
 the effect of the change on today's book. Every output row carries the version used.
 
+The run type is for every built-in product except the two of the United States, which it refuses, and for
+products that you make from the others.
+
 ## Run it
 
 Take a run file that already works as a `Valuation` and change two things: the run type, and a
@@ -338,9 +341,9 @@ them first, so the capital of the run is never more than the sum of the products
 - **Prescribed rates.** The flat mortality rate of credit life is set from outside and does not move, so
   the mortality, longevity and catastrophe capital of a book on that rate is nil. Use a mortality table
   where the insurer bears the risk.
-- **Extra mortality.** The catastrophe is added to the table rate, before a policy's own extra mortality
-  factor. With a factor of 1.3 the rate rises by 0.00195 and not by 0.0015, which is too much. With a
-  factor below 1 it is too little.
+- **Extra mortality.** DR 143 raises the rate that the insurer uses. So the catastrophe is added last, after
+  a policy's extra mortality factor, the support factor of credit life and a rider's share of mortality.
+  The stresses of other run types enter the table rate before these factors. They are unchanged.
 - **Participating business.** Its bonuses on this basis do not answer to experience, which is what DR 83
   asks for here. Its lapse rates after a rise stop at 99%, and after a fall they halve without the limit
   of 20 points.

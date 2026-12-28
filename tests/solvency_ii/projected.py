@@ -16,6 +16,7 @@ from avk.runs.check import run_factory
 from avk.runs.config import load_run_config
 from avk.runs.solvency_ii import SolvencyII, _kernel
 from avk.runs.solvency_ii_cashflows import CASHFLOWS, on_curve
+from avk.runs.solvency_ii_formulas import ADDED
 from avk.runs.stress_capital import _grids, _lower_batch
 from avk.runs.valuation import kernel_label
 
@@ -62,13 +63,46 @@ class Projection:
             for name, source in {**self.flows.sources(), **self.flows.extra_sources()}.items()
         }
         assert self.report.points is not None
-        self.policies = self.report.points.frame.height
+        self.points = self.report.points.frame
+        self.policies = self.points.height
+        self.parameters = {
+            **SolvencyII.parameters,
+            **case_parameters(None, self.months),
+            ADDED: np.zeros(self.months),
+        }
         self.base = self.grid(None)
 
+    def mortality_factor(self, policy: int) -> float | Array:
+        if self.product in ("TERM", "UNIT_LINKED"):
+            return self.points["EMR"][policy]
+        if self.product.endswith("_RIDER"):
+            return self.report.contexts["be"].params["Qx Mortality Proportion"]
+        if self.product == "CREDIT_LIFE":
+            table = self.report.contexts["be"].tables["mortality_loadings_credit_life/be"].table
+            ages, codes = table.axes
+            assert ages.start is not None
+            month = self.points["Duration_in_Months"][policy] + np.arange(self.months)
+            age = self.points["Age_at_Policy_Start"][policy] + (month - 1) // 12
+            column = codes.keys.index(self.points["Support_Code"][policy])
+            return table.values[(age - ages.start).clip(0, ages.size - 1), column]
+        return 1.0
+
     def grid(self, case: Case | None) -> dict[str, Array]:
-        parameters = {**SolvencyII.parameters, **case_parameters(case, self.months)}
-        inputs = _lower_batch(self.child, self.kernel, parameters, 0, self.policies)
-        grid = _grids(self.kernel, inputs, self.names, batch_size=8192)
+        parameters = {**self.parameters, **case_parameters(case, self.months)}
+
+        def project(lo, hi, params):
+            inputs = _lower_batch(self.child, self.kernel, params, lo, hi)
+            return _grids(self.kernel, inputs, self.names, batch_size=8192)
+
+        if case is not None and case.name == "catastrophe":
+            # Undo just the factor on mortality. Accidental death also moves morbidity.
+            rows = []
+            for i in range(self.policies):
+                addition = parameters["mortality_add"] / self.mortality_factor(i)
+                rows.append(project(i, i + 1, {**parameters, "mortality_add": addition}))
+            grid = {name: np.concatenate([row[name] for row in rows]) for name in self.names}
+        else:
+            grid = project(0, self.policies, parameters)
         if case is not None and "reins_premiums" in grid:
             # The treaty keeps its premium and its ceded amount for each policy in force.
             before = self.base["lives_begin"]
