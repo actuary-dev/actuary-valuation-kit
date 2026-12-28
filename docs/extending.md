@@ -218,18 +218,32 @@ What happens:
 
 1. It asks questions, only when an answer changes the model.
 2. One author writes a specification in plain English, and from it the formulas.
-3. A second author gets the specification and the example, never the code, and works out the same
-   figures. AVK does the arithmetic of the hand calculation.
-4. The two sets are compared. A difference goes back to each author in turn.
+3. AVK checks them: the code keeps to the rules, it compiles, amounts and rates are not mixed, and the
+   example runs. These checks need no AI and always run. A fault goes back to the author.
+4. If you want a second check, another author gets the specification and the example, never the code,
+   and works out the same figures. A difference goes back to each author in turn.
 5. You get a report: the checks, the specification, what was decided without asking, the
    corrections and the estimated cost.
 
-**The product is not used until you enable it.** Read the specification in the report first. The
-checks show that two calculations of that specification agree. Only you can say that it describes
-the product you meant.
+You choose who works the figures out again, on the AI settings page or with
+`python -m avk_agents.plugs jobs`:
+
+| Choice | What happens |
+|---|---|
+| `fresh`, the usual one | The same AI does it in a fresh conversation. It never sees the formulas |
+| `others` | One or more other AIs do it. New formulas are compared with all of them |
+| `none` | Nobody does it |
+
+**Every product has a label** that says what was checked, by whom and when. It stays with the product
+in `label.json`. It also says when the second calculation differs or was not finished, and when the
+formulas were changed later. It never stops you from using a product that passes AVK's own checks.
+
+**The product is not used until you say so.** Read the specification in the report first. Only you
+can say that it describes the product you meant.
 
 A build ends after 8 corrections, 45 minutes or an estimated 10 US dollars, whichever comes
-first. It then says what is still wrong, and nothing can be enabled.
+first. If the product does not pass AVK's own checks by then, it says what is still wrong. If only the
+second check is open, the product is ready and its label says so.
 
 ### Choose the AI on the command line
 
