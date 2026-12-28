@@ -40,12 +40,20 @@ PASSED = (
 LINE = 32 * 1024 * 1024  # the longest message a tool may send, in bytes
 VERSION = 1  # of the protocol
 LOGIN = -32000  # the protocol's error for a tool that is not signed in
-SIGN_IN = "Start it once in a terminal, sign in there, then try again."
+SIGN_IN = "Give its key in AI settings, or set it up outside AVK, then try again."
 WORDS_ONLY = (
     "Answer in words only. Use no tools, read no files, run no commands and search nothing: "
     "everything you need is here."
 )
 WITHIN = ("read", "edit", "search", "think", "switch_mode")  # these may stay inside the folder
+
+
+class Outside(ModelError):
+    """AVK stopped a tool that began to act outside its folder."""
+
+
+class Declined(ModelError):
+    """The tool ended the turn without an answer."""
 
 
 def variables(plug: Plug, key: str | None, given: Mapping[str, str]) -> dict[str, str]:
@@ -101,6 +109,9 @@ async def end(process: asyncio.subprocess.Process) -> None:
 class ToolModel(Model):
     """What an agent and a command share: a folder, a process, its limits and its end."""
 
+    def _told(self, system: str) -> str:
+        return system if self.need.probe else f"{system}\n\n{WORDS_ONLY}"
+
     @asynccontextmanager
     async def _running(
         self, system: str
@@ -115,7 +126,7 @@ class ToolModel(Model):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text, encoding="utf-8")
             asked = Path(outer, "system.txt")
-            asked.write_text(f"{system}\n\n{WORDS_ONLY}", encoding="utf-8")
+            asked.write_text(self._told(system), encoding="utf-8")
             values = {"model": held.model, "system": str(asked), "dollars": f"{self.left():.2f}"}
             with log.open("wb") as errors:
                 try:
@@ -169,7 +180,7 @@ class CommandModel(ToolModel):
         plug, clock = self.connection.plug, Clock(self.connection)
         question = spoken(history)
         if "{system}" not in plug.command:
-            question = f"{system}\n\n{WORDS_ONLY}\n\n{question}"
+            question = f"{self._told(system)}\n\n{question}"
         async with self._running(system) as (process, _, log):
             try:
                 async with asyncio.timeout(clock.left()):
@@ -221,7 +232,7 @@ class AgentModel(ToolModel):
                 raise ModelError(f"{name} speaks another version of the protocol.", "Update it.")
             able = (hello.get("agentCapabilities") or {}).get("sessionCapabilities") or {}
             request: dict[str, Any] = {"cwd": str(folder), "mcpServers": []}
-            question, system = spoken(history), f"{system}\n\n{WORDS_ONLY}"
+            question, system = spoken(history), self._told(system)
             if able.get("systemPrompt") is not None:
                 words = [{"type": "text", "text": system}]
                 request["systemPrompt"] = {"mode": "append", "content": words}
@@ -239,11 +250,11 @@ class AgentModel(ToolModel):
                 text += told["text"]
                 yield told["text"]
             if stop == "refusal":
-                raise ModelError(
+                raise Declined(
                     f"{name} declined to answer this.", "Word it differently.", cost=line.cost or 0
                 )
             if stop == "cancelled":
-                raise ModelError(f"{name} broke off its answer.", "retry", cost=line.cost or 0)
+                raise Declined(f"{name} broke off its answer.", "retry", cost=line.cost or 0)
             if not text.strip():
                 raise self._failed("", log, line.cost or 0.0)
             yield Reply(text, cut=stop.startswith("max_"), cost=line.cost)
@@ -398,7 +409,7 @@ class Line:
         call |= {name: value for name, value in update.items() if value is not None}
         if call.get("status") in ("in_progress", "completed") and outside(call, self.folder):
             told = cleaned(call.get("title") or call["kind"], None)
-            raise ModelError(
+            raise Outside(
                 f"AVK stopped {self.plug.name}: without asking, it began to act outside its "
                 f"folder ({told}).",
                 "Switch its own tools off, or choose another AI.",

@@ -178,7 +178,7 @@ describe("who does what", () => {
   });
 });
 
-describe("five small tasks", () => {
+describe("a few small tasks", () => {
   const task = (id: string, ok: boolean | null = null, why = "") => ({ id, label: `Task ${id}`, ok, why });
   it("follow the first test, one after another, and only those not done yet", async () => {
     const row = (routes["/api/assistant/providers"] as object[])[0];
@@ -208,6 +208,22 @@ describe("five small tasks", () => {
 });
 
 describe("a tool on this computer", () => {
+  it("that leaves its folder gets no job until the person says yes", async () => {
+    const task = { id: "refuse", label: "Stays in its folder", ok: false, why: "It used a file outside its folder.", accepted: false };
+    const held = { ...row, configured: true, tasks: [task] };
+    routes["/api/assistant/providers"] = [held];
+    routes["POST /api/assistant/providers/codex/accept"] = {};
+    await show(<><ConfirmHost /><AiSettingsScreen /></>);
+    await until(() => expect(button(/^Codex/)).toBeDefined());
+    await press(/^Codex/);
+    expect(page()).toContain("gets no job while it does not stay in its folder");
+    await press("Let it work all the same");
+    await until(() => expect(page()).toContain("AVK can stop it only when it says what it does"));
+    routes["/api/assistant/providers"] = [{ ...held, tasks: [{ ...task, accepted: true }] }];
+    await press("Let it work");
+    await until(() => expect(page()).toContain("You let Codex work although"));
+    expect(sent.map((s) => s.call)).toContain("POST /api/assistant/providers/codex/accept");
+  });
   const row = { id: "codex", label: "Codex", kind: "tool", base_url: "", models: [], needs_key: false, configured: false, key_saved: false, help_url: "", policies: false, minutes: 20, dollars: 10, notice: ["AVK downloads codex-acp@2.18.0, this version only, and starts it."], tool: { program: "npx", installed: true, download: "codex-acp@2.18.0", licence: "Apache-2.0" } };
   const open = async (given: unknown) => {
     routes["/api/assistant/providers"] = [given];

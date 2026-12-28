@@ -72,6 +72,9 @@ def test_a_service_is_added_tested_and_removed(
     assert "write, explain" in run("list")[1]
     assert run("add", "mine", "--address", "http://localhost:9/v1")[1].startswith("Name a model")
     assert run("add", "mine", "--address", "http://localhost:9/v1", "--model", "m")[0] == 0
+    assert "at least one other AI" in run("jobs", "--second", "others", "--check", "mine")[1]
+    told = run("jobs", "--second", "others", "--check", "groq")[1]
+    assert "Second check: groq" in told and "check" in run("list")[1]
     assert run("remove", "groq")[0] == 0 and plugs.jobs() == Jobs(write="mine", explain="mine")
     assert "There is no plug called groq" in run("jobs", "--write", "groq")[1]
     assert run("add", "deepseek", "--format", "anthropic", key=SECRET)[0] == 0
@@ -79,19 +82,36 @@ def test_a_service_is_added_tested_and_removed(
     assert "not known to take" in run("add", "groq", "--format", "anthropic", key=SECRET)[1]
 
 
-def test_a_tool_of_your_own_is_added_and_answers(run: Callable[..., tuple[int, str]]) -> None:
-    line = f'"{sys.executable}" "{ONE_SHOT}" text'
-    assert run("add", "echo", "--command", line)[0] == 0
+def add_tool(run: Callable[..., tuple[int, str]], name: str, behaviour: str) -> None:
+    line = f'"{sys.executable}" "{ONE_SHOT}" {behaviour}'
+    assert run("add", name, "--command", line)[0] == 0
+
+
+def test_a_tool_of_your_own_gets_no_job_before_its_test(
+    run: Callable[..., tuple[int, str]],
+) -> None:
+    add_tool(run, "echo", "text")
     assert "never sees the code" in run("jobs")[1]
-    assert "at least one other AI" in run("jobs", "--second", "others", "--check", "echo")[1]
-    assert run("add", "again", "--command", line)[0] == 0  # the one saved last has the jobs
-    told = run("jobs", "--second", "others", "--check", "echo")[1]
-    assert "Second check: echo" in told and "check" in run("list")[1]
-    code, told = run("test", "again")
-    assert code == 0 and "again answered. Five small tasks follow." in told
+    assert "gets no job before its short test" in run("jobs", "--write", "echo")[1]
+    code, told = run("test", "echo")
+    assert code == 0 and "echo answered. A few small tasks follow." in told
     assert "did not use a tool" in told and "It did not keep to the form" in told
-    assert "again is not offered to write new products." in told
-    assert "Write: -" in run("jobs")[1] and "Second check: echo" in run("jobs")[1]
+    assert "echo is not offered to write new products." in told
+    assert "Write: -" in run("jobs")[1]
+    assert "nothing to accept" in run("accept", "echo")[1]
+
+
+def test_a_tool_that_leaves_its_folder_works_only_with_a_yes(
+    run: Callable[..., tuple[int, str]],
+) -> None:
+    add_tool(run, "loose", "leaks")
+    told = run("test", "loose")[1]
+    assert told.count("It used a file outside its folder") == 4  # the task and the three jobs
+    assert "until you accept this" in run("jobs", "--explain", "loose")[1]
+    assert run("accept", "loose", agrees=False)[0] == 1
+    code, told = run("accept", "loose")
+    assert code == 0 and "with your own rights" in told
+    assert "is not offered to answer" in run("jobs", "--explain", "loose")[1]  # another reason
 
 
 def test_the_registry_offers_exact_versions_only(run: Callable[..., tuple[int, str]]) -> None:

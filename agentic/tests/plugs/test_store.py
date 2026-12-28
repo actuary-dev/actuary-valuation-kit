@@ -179,10 +179,22 @@ def test_a_tool_gets_no_key_from_the_environment(make: Callable[..., Plugs]) -> 
     plugs = make(environment={"OPENAI_API_KEY": SECRET})
     plugs.add(supplied()["codex"])
     held = plugs.connection("codex")
-    assert held is not None and held.key is None  # its own login pays, as the person chose
+    assert held is not None and held.key is None
     plugs.add(supplied()["codex"], "their-own-key")
     held = plugs.connection("codex")
     assert held is not None and held.key == "their-own-key"
+
+
+def test_claude_code_takes_an_api_key_and_nothing_else(make: Callable[..., Plugs]) -> None:
+    plugs, claude = make(environment={"ANTHROPIC_API_KEY": SECRET}), supplied()["claude-code"]
+    assert "--bare" in claude.command  # in this mode it reads no other login
+    with pytest.raises(PlugError, match="Paste a key for Claude Code"):
+        plugs.add(claude)
+    plugs.add(claude, "their-own-key")
+    held = plugs.connection("claude-code")
+    assert held is not None and held.key == "their-own-key"
+    plugs.keys.delete(plugs._place(held.plug))
+    assert "needs its key" in plugs.missing("claude-code")
 
 
 def test_the_builder_can_be_chosen_in_the_environment(make: Callable[..., Plugs]) -> None:
@@ -191,7 +203,10 @@ def test_the_builder_can_be_chosen_in_the_environment(make: Callable[..., Plugs]
         assert held is not None
         return f"{held.plug.id} {held.model}"
 
-    assert label(AVK_BUILDER="claude") == "claude-code claude-opus-5-6"
+    given = {"AVK_BUILDER": "claude", "ANTHROPIC_API_KEY": SECRET}
+    assert label(**given) == "claude-code claude-opus-5-6"
+    with pytest.raises(PlugError, match="Claude Code needs an API key in ANTHROPIC_API_KEY"):
+        label(AVK_BUILDER="claude")
     assert label(AVK_BUILDER="opencode").startswith("opencode-cli")
     given = {"AVK_BUILDER": "anthropic", "ANTHROPIC_API_KEY": SECRET}
     assert label(**given) == "anthropic claude-opus-5-6"

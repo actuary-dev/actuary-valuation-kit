@@ -17,10 +17,14 @@ import httpx
 from avk_agents.connect.server import studio_home
 from avk_agents.plugs.ask import model_for
 from avk_agents.plugs.plug import PINNED, Format, Plug, PlugError, notice, speaking, supplied
-from avk_agents.plugs.store import DOES, TASKS, Jobs, Plugs, Second
+from avk_agents.plugs.store import DOES, REFUSES, Jobs, Plugs, Second
 from avk_agents.plugs.talk import ModelError, Need, test_connection
 from avk_agents.plugs.tasks import attempt
 
+RISK = (
+    "It runs with your own rights: it could read, change or send your files. AVK can stop it only "
+    "when it says what it does."
+)
 REGISTRY = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json"
 
 
@@ -72,7 +76,8 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--dollars", type=float, help="the most that one job may cost")
     add.add_argument("--yes", action="store_true", help="do not ask")
     for name, text in (
-        ("test", "try it with five small tasks"),
+        ("test", "try it with a few small tasks"),
+        ("accept", "let a tool work although it does not stay in its folder"),
         ("remove", "forget it and its key"),
     ):
         does.add_parser(name, help=text).add_argument("name")
@@ -130,7 +135,7 @@ def _add(
         return 1
     key = None
     if plug.key and not plugs.key(plug):
-        way = "it needs one" if plug.needs_key else "Enter if you signed in there or need none"
+        way = "it needs one" if plug.needs_key else "Enter if it needs none from AVK"
         key = ask_key(f"Paste the key; it is not shown ({way}): ")
     plugs.add(plug, key)
     print(f"Added. Next: avk plug test {plug.id}")
@@ -180,6 +185,17 @@ def main(
             return _add(args, plugs, agrees, ask_key, agents)
         elif args.does == "test":
             _test(args.name, plugs)
+        elif args.does == "accept":
+            plug = plugs.plug(args.name)
+            why = plugs.tried(plug).get(REFUSES, "")
+            if not why:
+                raise PlugError(f"There is nothing to accept. Next: avk plug test {args.name}")
+            print(f"{why}\n{RISK}")
+            if not agrees("Let it work all the same?"):
+                print("Nothing was changed.")
+                return 1
+            plugs.accept(plug)
+            print(f"{plug.name} may work.")
         elif args.does == "remove":
             plugs.forget(args.name)
             print(f"{args.name} and its key are removed.")
@@ -202,11 +218,11 @@ def _test(name: str, plugs: Plugs) -> None:
     if held is None:
         raise PlugError(plugs.missing(name) or f"Add {name} first.")
     asyncio.run(test_connection(model_for(held, Need("test", fetch=True))))
-    print(f"{held.plug.name} answered. Five small tasks follow.")
-    for task, label in TASKS.items():
-        why = attempt(task, held)
-        plugs.note_task(held.plug, task, why)
-        print(f"  {label:<32}{why or 'yes'}")
+    print(f"{held.plug.name} answered. A few small tasks follow.")
+    for task in plugs.tasks(held.plug):
+        why = attempt(task["id"], held)
+        plugs.note_task(held.plug, task["id"], why)
+        print(f"  {task['label']:<52}{why or 'yes'}")
     for job, does in DOES.items():
         print(plugs.unsuited(held.plug, job) or f"You can let it {does}.")
 

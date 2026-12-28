@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, CircleDashed, Cloud, ExternalLink, Laptop, Loader2, MessageSquareText, ShieldCheck, SquareTerminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { forgetProvider, giveJobs, saveProvider, testProvider, tryTask, useAssistantStatus, useJobs, useProviders, type Job, type Jobs, type Provider, type SmallTask } from "@/api/assistant";
+import { acceptTool, forgetProvider, giveJobs, saveProvider, testProvider, tryTask, useAssistantStatus, useJobs, useProviders, type Job, type Jobs, type Provider, type SmallTask } from "@/api/assistant";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Field, Input, Notice, PageHeader, Select, Spinner, Unread } from "@/components/ui";
 import { cn } from "@/lib/format";
@@ -18,7 +18,7 @@ export function groups(all: Provider[]) {
   const providers = all.filter((p) => !tool(p));
   return [
     { title: "On this computer", detail: "Free. Nothing you ask leaves this computer. The model has to be installed first.", items: providers.filter(local) },
-    { title: "A tool you already use", detail: "A program on this computer that answers under your own login there.", items: all.filter(tool) },
+    { title: "A tool you already use", detail: "A program on this computer. AVK sends it a question and takes its answer.", items: all.filter(tool) },
     { title: "Free to start", detail: "An online service with at least one free model. You need a key from its site.", items: providers.filter((p) => !local(p) && free(p)) },
     { title: "Paid by use", detail: "An online service that bills your own account with it. You need a key from its site.", items: providers.filter((p) => !free(p) && p.models.length > 0) },
     { title: "Any other service", detail: "For a service or a company gateway that is not listed. You need its address.", items: providers.filter((p) => !local(p) && !p.models.length) },
@@ -187,7 +187,7 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
             kept ? `A key is saved for this ${tool(p) ? "tool" : "address"}. Leave this empty to keep it.`
               : moved ? `This is a new address. Paste its key${p.needs_key ? "" : ", or leave this empty if it needs none"}.`
               : p.needs_key ? "Paste the key from the provider's site. It is stored on this computer and is never shown again."
-              : tool(p) ? "Leave this empty to use your login in the tool. With a key, the use is charged to that key. It is stored on this computer and is never shown again."
+              : tool(p) ? "Leave this empty if the tool needs none from AVK. A key is stored on this computer and is never shown again."
               : "No key is saved. Leave this empty if the service needs none. A key is stored on this computer and is never shown again.",
             tool(p) ? "" : "A key is only used for the address it was saved for.",
           ].join(" ")}</span>}>
@@ -230,7 +230,7 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
             <span><span className="font-medium">Also send rows of single policies.</span> <span className="text-text-2">Without this, the assistant shows them to you and leaves them out of what it sends.</span></span>
           </label>
         )}
-        {missing && <Notice tone="warn">{p.tool!.download ? "The download needs Node.js 22 or later, which brings npx. Install it" : `The program ${p.tool!.program} is not on this computer. Install it and sign in there`}, then reload this page.</Notice>}
+        {missing && <Notice tone="warn">{p.tool!.download ? "The download needs Node.js 22 or later, which brings npx. Install it" : `The program ${p.tool!.program} is not on this computer. Install it`}, then reload this page.</Notice>}
         <div aria-live="polite">
           {p.problem && !save.data && <Notice tone="warn">{p.problem}</Notice>}
           {problem && <Notice tone="error">{problem.message}</Notice>}
@@ -241,12 +241,12 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
           {p.configured && <Button type="button" variant="ghost" busy={forget.isPending} onClick={() => void askForget()}>Remove</Button>}
         </div>
       </form>
-      {p.configured && !p.problem && !save.isPending && <Trial trial={trial} />}
+      {p.configured && !p.problem && !save.isPending && <Trial name={name} trial={trial} accept={() => acceptTool(p.id).then(again)} />}
     </Card>
   );
 }
 
-/** Gives the five small tasks one after another. It stops when nobody answers or the page is left. */
+/** Gives the small tasks one after another. It stops when nobody answers or the page is left. */
 function useTrial(p: Provider, again: () => Promise<void>) {
   const [now, setNow] = useState<{ tasks: SmallTask[]; at: string }>();
   const [error, setError] = useState("");
@@ -275,14 +275,19 @@ function useTrial(p: Provider, again: () => Promise<void>) {
 }
 
 /** What the AI got right. It decides which jobs it is offered for. */
-function Trial({ trial: { run, error, at, tasks } }: { trial: ReturnType<typeof useTrial> }) {
+function Trial({ name, trial: { run, error, at, tasks }, accept }: { name: string; trial: ReturnType<typeof useTrial>; accept: () => Promise<void> }) {
+  const yes = useMutation({ mutationFn: accept });
   if (!tasks.length) return null;
+  const leaves = tasks.find((t) => t.accepted !== undefined && t.ok === false);
+  const askAccept = async () => {
+    if (await confirmed({ title: `Let ${name} work all the same?`, body: "It runs with your own rights: it could read, change or send your files. AVK can stop it only when it says what it does.", action: "Let it work", danger: true })) yes.mutate();
+  };
   const open = tasks.filter((t) => t.ok === null);
   return (
-    <section className="mt-4 border-t border-border pt-4" aria-label="Five small tasks">
+    <section className="mt-4 border-t border-border pt-4" aria-label="A few small tasks">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-48 flex-1">
-          <h3 className="font-semibold">Five small tasks</h3>
+          <h3 className="font-semibold">A few small tasks</h3>
           <p className="type-small text-text-2">They show which jobs it is suited for. They send about 70,000 invented characters, and no data of yours.</p>
         </div>
         <Button size="sm" disabled={!!at} onClick={() => void run(open.length ? open : tasks, tasks)}>{at ? "Trying it" : open.length ? "Try it" : "Try it again"}</Button>
@@ -298,7 +303,10 @@ function Trial({ trial: { run, error, at, tasks } }: { trial: ReturnType<typeof 
           </li>
         ))}
       </ul>
-      {error && <Notice tone="warn" className="mt-3">{error}</Notice>}
+      {leaves && !at && (leaves.accepted
+        ? <p className="type-small mt-3 text-text-2">You let {name} work although it does not stay in its folder.</p>
+        : <div className="mt-3 flex flex-wrap items-center gap-2"><p className="type-small min-w-48 flex-1">{name} gets no job while it does not stay in its folder.</p><Button size="sm" busy={yes.isPending} onClick={() => void askAccept()}>Let it work all the same</Button></div>)}
+      {(error || yes.error) && <Notice tone="warn" className="mt-3">{error || yes.error!.message}</Notice>}
     </section>
   );
 }

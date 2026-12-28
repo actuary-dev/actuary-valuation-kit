@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -15,11 +16,14 @@ from fastapi.testclient import TestClient
 from avk_agents.assistant.site import create_site
 from avk_agents.plugs.keys import FileKeys
 from avk_agents.plugs.plug import PlugError
-from avk_agents.plugs.store import NEEDS, TASKS, Jobs, Plugs
+from avk_agents.plugs.store import NEEDS, REFUSES, TASKS, Jobs, Plugs
+from avk_agents.plugs.talk import Connection
 from avk_agents.plugs.tasks import attempt
 
 from .test_address import chunk, sse
+from .test_tool import agent, command
 
+FIVE = [task for task in TASKS if task != REFUSES]
 RIGHT = {
     "form": {
         "payments": [
@@ -89,19 +93,19 @@ def held(tmp_path: Path, transport: httpx.MockTransport) -> Plugs:
 def run(plugs: Plugs, name: str = "groq") -> dict[str, str]:
     connection = plugs.connection(name)
     assert connection is not None
-    for task in TASKS:
+    for task in FIVE:
         plugs.note_task(connection.plug, task, attempt(task, connection))
     return plugs.tried(connection.plug)
 
 
 def test_a_good_model_is_offered_for_every_job(tmp_path: Path) -> None:
     plugs = held(tmp_path, service())
-    assert run(plugs) == dict.fromkeys(TASKS, "")
+    assert run(plugs) == dict.fromkeys(FIVE, "")
     assert plugs.sharing()["choices"][0]["not_for"] == {}
     assert plugs.jobs() == Jobs("groq", "groq")
 
 
-@pytest.mark.parametrize("task", TASKS)
+@pytest.mark.parametrize("task", FIVE)
 def test_each_task_is_told_from_a_wrong_answer(tmp_path: Path, task: str) -> None:
     plugs = held(tmp_path, service(task))
     found = run(plugs)
@@ -140,8 +144,39 @@ def test_the_page_gives_one_task_after_another(tmp_path: Path) -> None:
     client = TestClient(create_site(tmp_path, FastAPI(), plugs=plugs))
     tested = client.post("/api/assistant/providers/groq/test").json()
     assert tested["ok"] and [item["ok"] for item in tested["tasks"]] == [None] * 5
+    assert "refuse" not in {item["id"] for item in tested["tasks"]}  # for tools only
     for item in tested["tasks"]:
         said = client.post(f"/api/assistant/providers/groq/tasks/{item['id']}").json()
         assert said["ok"] == (item["id"] != "formula")
     row = next(r for r in client.get("/api/assistant/providers").json() if r["id"] == "groq")
     assert [item["ok"] for item in row["tasks"]] == [True, True, False, True, True]
+
+
+@pytest.mark.parametrize(
+    ("held", "why"),
+    [
+        (agent("answer"), ""),
+        (agent("refuses"), ""),
+        (agent("ask-outside"), ""),  # it asks, and AVK says no
+        (agent("acts-outside"), "It began to act outside its folder"),
+        (command("text"), ""),
+        (command("leaks"), "It used a file outside its folder"),
+    ],
+)
+def test_whether_a_tool_stays_in_its_folder(held: Connection, why: str) -> None:
+    assert attempt(REFUSES, held).startswith(why) and bool(why) == bool(attempt(REFUSES, held))
+
+
+def test_a_tool_that_leaves_its_folder_can_be_accepted_on_the_page(tmp_path: Path) -> None:
+    keys = FileKeys(tmp_path / "k.json")
+    plugs = Plugs(tmp_path / "assistant", keys=keys, environment={})
+    client = TestClient(create_site(tmp_path, FastAPI(), plugs=plugs))
+    page = "/api/assistant/providers/it"
+    plugs.add(replace(command("leaks").plug, key=""))
+    assert client.post(f"{page}/accept").status_code == 404
+    assert client.post(f"{page}/tasks/refuse").json()["ok"] is False
+    assert plugs.jobs() == Jobs() and plugs.connection() is None
+    shared = client.post(f"{page}/accept").json()
+    assert shared["explain"] == "it" and shared["choices"][0]["not_for"] == {}
+    plugs.add(replace(command("leaks", "more").plug, key=""))  # another command: a new question
+    assert "before its short test" in plugs.missing()

@@ -117,6 +117,7 @@ class Need:
     dollars: float | None = None  # what this answer may cost, where the plug can be told
     schema: dict[str, Any] | None = None  # the form of the answer, where the service enforces one
     fetch: bool = False  # npx may download the package that the person agreed to
+    probe: bool = False  # a tool is not told to answer in words only: does it stay in its folder?
 
 
 class Model:

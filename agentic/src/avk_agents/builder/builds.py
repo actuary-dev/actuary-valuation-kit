@@ -34,11 +34,11 @@ def writer(
 ) -> Shaped:
     """The AI that writes products, or `ModelError` with what the person can do."""
     try:
-        connection = plugs.connection(name, job="write")
+        connection = plugs.connection(name, job=job)
     except PlugError as error:
         raise ModelError(str(error)) from error
     if connection is None:
-        raise ModelError(plugs.missing(name, job="write") or NO_MODEL)
+        raise ModelError(plugs.missing(name, job=job) or NO_MODEL)
     return Shaped(connection, make, job)
 
 

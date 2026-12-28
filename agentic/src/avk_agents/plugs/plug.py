@@ -164,7 +164,7 @@ def notice(plug: Plug) -> list[str]:
         "It runs with your own rights, and this is not a sandbox. AVK gives it an empty folder and "
         "no key but its own, and refuses what it asks to do outside that folder. A program that "
         "does not ask cannot always be stopped.",
-        f"{sent} the service behind it, under your login there and its terms.",
+        f"{sent} the service behind it, under its terms.",
     ]
 
 

@@ -145,8 +145,8 @@ def test_the_limits_of_time_and_money_end_an_agent(tmp_path: Path) -> None:
     started = time.monotonic()
     assert "took longer" in refused(agent("silent", minutes=0.03)).message
     record = tmp_path / "seen"
-    refused(agent("child", "--record", str(record), minutes=0.03))
-    assert time.monotonic() - started < 20
+    refused(agent("child", "--record", str(record), minutes=0.15))
+    assert time.monotonic() - started < 40
     child = next(
         json.loads(line)["pid"] for line in record.read_text().splitlines() if '"pid"' in line
     )

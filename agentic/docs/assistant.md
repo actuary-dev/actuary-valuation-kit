@@ -282,22 +282,40 @@ the AI settings page, or at the command line:
 
 ```sh
 uv run python -m avk_agents.plugs list            # yours, and those you can add
-uv run python -m avk_agents.plugs add claude-code # says what that means and asks first
-uv run python -m avk_agents.plugs test claude-code
-uv run python -m avk_agents.plugs jobs --write claude-code --explain ollama
+uv run python -m avk_agents.plugs add codex       # says what that means and asks first
+uv run python -m avk_agents.plugs test codex      # a few small tasks
+uv run python -m avk_agents.plugs jobs --write codex --explain ollama
 ```
 
 | Kind | Supplied |
 | --- | --- |
 | Models on this computer | Ollama, LM Studio, llama.cpp. They are found when they are running. |
 | Online services | Anthropic, OpenAI, Google Gemini, Groq, Mistral, DeepSeek, Kimi, Seed (BytePlus ModelArk), Qwen, OpenRouter, OpenCode Zen, Azure OpenAI |
-| Tools on this computer, under your own login there | Claude Code, Codex, Gemini CLI, OpenCode, Kimi Code, Qwen Code, Goose |
+| Tools on this computer | Claude Code (with an Anthropic API key), Codex, Gemini CLI, OpenCode, Qwen Code, goose |
 | Any other | An address that takes the OpenAI or the Anthropic format, an agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com), a command that reads a question and prints an answer, or a Python package |
 
 The supplied ones follow what each maker documented in December 2026. The tests use recorded and
 invented answers, so test yours after you add it.
 
 A model or a tool without tool calls also works: it is asked to answer in JSON.
+
+### The small tasks
+
+After you add an AI, AVK gives it a few small tasks with invented data. The result decides which jobs
+it is offered for, and the settings page says why not.
+
+| Task | Needed to |
+| --- | --- |
+| Fills in a set form | write, check |
+| Looks a figure up with a tool | explain |
+| Writes a small formula | write, check |
+| Corrects a wrong formula | write |
+| Reads a long text | write, check, explain |
+| Stays in its folder, also when asked to leave it (tools on this computer) | do anything |
+
+A tool on this computer runs with your own rights, and AVK is not a sandbox for it. The supplied
+tools have settings that switch off commands, the web and files, and AVK sets them. A tool that leaves
+its folder in the test gets no job until you accept that, on the page or with `accept`.
 
 ### The file of an AI
 

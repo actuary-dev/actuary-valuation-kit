@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from avk_agents.plugs.ask import model_for
 from avk_agents.plugs.plug import PlugError
-from avk_agents.plugs.store import TASKS, Jobs, Second
+from avk_agents.plugs.store import REFUSES, TASKS, Jobs, Second
 from avk_agents.plugs.talk import ModelError, Need, test_connection
 from avk_agents.plugs.tasks import attempt
 
@@ -159,6 +159,15 @@ def router(assistant: Assistant) -> APIRouter:
             raise HTTPException(422, error.told) from error
         plugs.note_task(connection.plug, task, why)
         return {"ok": not why, "why": why}
+
+    @routes.post("/providers/{provider_id}/accept")
+    async def accept(provider_id: str) -> Json:
+        """The person lets a tool work that did not stay in its folder."""
+        plug = plugs.held().get(provider_id)
+        if plug is None or not plugs.tried(plug).get(REFUSES):
+            raise HTTPException(404, "There is nothing to accept.")
+        plugs.accept(plug)
+        return plugs.sharing()
 
     @routes.delete("/providers/{provider_id}")
     async def forget(provider_id: str) -> Json:

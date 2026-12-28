@@ -162,21 +162,22 @@ help = "https://learn.microsoft.com/azure/foundry/openai/api-version-lifecycle"
 name = "Another address"
 
 # Tools ---------------------------------------------------------------------------------------------
-# Each runs under the person's own login. Its own settings switch its tools off, because AVK wants
-# words from it and nothing else.
+# Only tools whose own settings switch off commands, the web and files, because AVK wants words from
+# them and nothing else. Codex has a read-only mode instead. A key given here is the tool's own.
 
 [claude-code]
 name = "Claude Code"
 kind = "command"
 command = [
   "claude", "--print", "--output-format", "json", "--model", "{model}", "--tools", "",
-  "--strict-mcp-config", "--safe-mode", "--disable-slash-commands", "--no-session-persistence",
+  "--strict-mcp-config", "--bare", "--disable-slash-commands", "--no-session-persistence",
   "--system-prompt-file", "{system}", "--max-budget-usd", "{dollars}",
 ]
 env = { DISABLE_AUTOUPDATER = "1" }
 answer = "result"
 cost = "total_cost_usd"
 key = "ANTHROPIC_API_KEY"
+needs_key = true  # `--bare` takes nothing else
 help = "https://code.claude.com/docs"
 models = [
   { id = "claude-opus-5-6", label = "Claude Opus 5.6" },
@@ -217,14 +218,6 @@ licence = "MIT"
 [opencode-cli.files]
 "opencode.json" = '{"permissions": [{"action": "*", "resource": "*", "effect": "deny"}]}'
 
-[kimi-code]
-name = "Kimi Code"
-kind = "agent"
-command = ["npx", "@moonshot-ai/kimi-code@2.11.1", "acp"]
-key = "KIMI_API_KEY"
-help = "https://moonshotai.github.io/kimi-code/"
-licence = "MIT"
-
 [qwen-code]
 name = "Qwen Code"
 kind = "agent"
@@ -235,7 +228,7 @@ help = "https://qwenlm.github.io/qwen-code-docs/"
 licence = "Apache-2.0"
 
 [qwen-code.files]
-".qwen/settings.json" = '{"permissions": {"deny": ["Bash", "Read", "Edit", "Write", "WebFetch"]}}'
+".qwen/settings.json" = '{"permissions": {"deny": ["Bash", "Read", "Edit", "Write", "WebFetch", "Agent", "Skill"]}}'
 
 [goose]
 name = "goose"

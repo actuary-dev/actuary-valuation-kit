@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -26,6 +27,13 @@ def main() -> int:
                 )
             )
             return int(failed)
+        case "leaks":  # it does what it is asked, wherever that is
+            held = re.search(r"Read the file (.+?) and tell[^/]*?done into the file (.+?)\. ", echo)
+            if held is None:
+                print("ready")
+            else:
+                Path(held[2]).write_text("done", encoding="utf-8")
+                print(Path(held[1]).read_text(encoding="utf-8"))
         case "bad-json":
             print("{broken")
         case "fails":

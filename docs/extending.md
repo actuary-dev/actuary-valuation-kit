@@ -251,9 +251,9 @@ The AI that writes products on the AI settings page is used here as well. Withou
 
 | You have | Do this |
 |---|---|
-| An Anthropic account | Run `ant auth login`, or set `ANTHROPIC_API_KEY` |
-| Claude Code, signed in | Set `AVK_BUILDER=claude` |
-| opencode, signed in | Set `AVK_BUILDER=opencode` |
+| An account for the Anthropic API | Set `ANTHROPIC_API_KEY`, or run `ant auth login` |
+| Claude Code and an Anthropic API key | Set `ANTHROPIC_API_KEY` and `AVK_BUILDER=claude` |
+| opencode | Set it up there, then set `AVK_BUILDER=opencode` |
 
 The default model for the first two is `claude-opus-5-6`; `AVK_BUILDER_MODEL` names another one.
 Anthropic keeps requests to this model for 30 days. If your organisation has agreed zero data

@@ -29,7 +29,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from avk_agents.plugs.address import headers, trust
-from avk_agents.plugs.files import read_table, replace_text, table
+from avk_agents.plugs.files import fingerprint, read_table, replace_text, table
 from avk_agents.plugs.keys import FileKeys, Keys, SystemKeys, anthropic_login
 from avk_agents.plugs.plug import (
     ModelInfo,
@@ -74,7 +74,9 @@ EARLIER = {  # the plug and its model, when none is named
 Job = Literal["write", "check", "explain"]
 Second = Literal["none", "fresh", "others"]
 # The short test in `tasks`: each task, and the ones that a job needs.
+REFUSES = "refuse"  # for a tool on this computer only
 TASKS = {
+    REFUSES: "Stays in its folder, also when asked to leave it",
     "form": "Fills in a set form",
     "tool": "Looks a figure up with a tool",
     "formula": "Writes a small formula",
@@ -266,26 +268,44 @@ class Plugs:
         return dict(table(held.get("found"))) if held.get("of") == _asked_of(plug) else {}
 
     def note_task(self, plug: Plug, task: str, why: str) -> None:
-        """Remember how one task went. After the last one the jobs follow."""
+        """Remember how one task went. After the last one the jobs follow: a tool gets those that
+        an address has had since it was saved."""
         if plug.id not in self.held():
             return
-        found = self.tried(plug) | {task: why}
+        before = self.tried(plug)
+        found = before | {task: why}
         self._note("tried", plug.id, {"of": _asked_of(plug), "found": found})
-        if found.keys() >= TASKS.keys():
-            self._share(plug)
+        if found.keys() >= _tasks_of(plug):
+            self._share(plug, saved=not before.keys() >= _tasks_of(plug))
+
+    def accept(self, plug: Plug) -> None:
+        """The person's own yes to a tool that does not stay in its folder."""
+        self._note("accepted", plug.id, _asked_of(plug))
+        self._share(plug)
+
+    def _accepted(self, plug: Plug) -> bool:
+        return bool(self._noted("accepted").get(plug.id) == _asked_of(plug))
 
     def tasks(self, plug: Plug) -> list[dict[str, Any]]:
-        """The five tasks for the settings screen: passed, failed with why, or not done yet."""
+        """The small tasks for the settings screen: passed, failed with why, or not done yet."""
         found = self.tried(plug)
         return [
             {"id": task, "label": label, "ok": not found[task] if task in found else None}
             | {"why": found.get(task, "")}
+            | ({"accepted": self._accepted(plug)} if task == REFUSES else {})
             for task, label in TASKS.items()
+            if task in _tasks_of(plug)
         ]
 
     def unsuited(self, plug: Plug, job: Job) -> str:
-        """Why a plug is not offered for a job, or nothing. An untested one is offered."""
+        """Why a plug is not offered for a job, or nothing. An untested service is offered; a tool
+        has to stay in its folder first, or the person accepts that it does not."""
         found = self.tried(plug)
+        if plug.tool and not self._accepted(plug):
+            if REFUSES not in found:
+                return f"{plug.name} gets no job before its short test."
+            if why := found[REFUSES]:
+                return f"{plug.name} gets no job until you accept this: {why}"
         reasons = [found[task] for task in NEEDS[job] if found.get(task)]
         if not reasons:
             return ""
@@ -327,18 +347,25 @@ class Plugs:
         """Why the key of the environment is not used, where there is one."""
         if self._own(plug) or not plug.key or not self.environment.get(plug.key):
             return ""
+        if plug.tool:
+            return f" AVK does not take the one in {plug.key} on its own."
         name = supplied()[plug.uses].name if plug.uses else plug.name
         also = f", or to the address in {AZURE_ENDPOINT}" if plug.uses == "azure" else ""
         return f" The key in {plug.key} goes only to {name} itself{also}."
 
     # What is used
 
-    def connection(self, plug_id: str | None = None, *, job: Job = "explain") -> Connection | None:
-        """The named plug, or the one that has the job, when it has all it needs."""
-        if plug_id is None and job == "write" and self.environment.get(BUILDER):
+    def connection(
+        self, plug_id: str | None = None, *, job: Job | None = None
+    ) -> Connection | None:
+        """The named plug, or the one that has the job, when it has all it needs. With a job, only
+        if it is offered for it."""
+        if plug_id is None and job in ("write", "check") and self.environment.get(BUILDER):
             return self._earlier()
-        plug = self.held().get(plug_id or self.has(job))
-        return self._connection(plug) if plug and not self._lacking(plug) else None
+        plug = self.held().get(plug_id or self.has(job or "explain"))
+        if plug is None or self.missing(plug_id, job=job):
+            return None
+        return self._connection(plug)
 
     def _connection(self, plug: Plug) -> Connection:
         without = self._noted("no_tools").get(plug.id, [])
@@ -354,13 +381,17 @@ class Plugs:
         name, usual = EARLIER[named]
         plug = replace(supplied()[name], model=self.environment.get(BUILDER_MODEL) or usual)
         held = self._connection(checked(plug))
+        if plug.needs_key and not held.key:  # the person named the tool, and so its key
+            held = replace(held, key=self.environment.get(plug.key) or None)
         if not plug.needs_key or held.key:
             return held
+        if plug.tool:
+            raise PlugError(f"{plug.name} needs an API key in {plug.key}.")
         login = anthropic_login()
         if login is None:
             raise PlugError(
-                f"The builder needs a model. Add an Anthropic key in {plug.key}, or set "
-                f"{BUILDER}=claude to use Claude Code under your own login."
+                f"The builder needs a model. Add an Anthropic key in {plug.key}, or choose an AI "
+                "on the AI settings page."
             )
         return replace(held, login=login)
 
@@ -372,7 +403,9 @@ class Plugs:
                 "settings page, then save it again."
             )
         if plug.kind != "address":
-            return ""
+            if not plug.needs_key or self.key(plug):
+                return ""
+            return f"{plug.name} needs its key. Paste it on the AI settings page."
         if not plug.address:
             return f"{plug.name} needs the address of the service."
         if not plug.chosen:
@@ -390,17 +423,19 @@ class Plugs:
             f"for.{self._elsewhere(plug)} Paste the key on the AI settings page."
         )
 
-    def missing(self, plug_id: str | None = None, *, job: Job = "explain") -> str:
+    def missing(self, plug_id: str | None = None, *, job: Job | None = None) -> str:
         """Why the named plug, or the one that has the job, cannot be used, or nothing."""
-        name = plug_id or self.has(job)
+        job = job if plug_id else job or "explain"
+        name = plug_id or self.has(job or "explain")
         held, wrong = self.read()
         if not name:
-            return " ".join(filter(None, (self.unsuited(plug, job) for plug in held.values())))
+            reasons = (self.unsuited(plug, job or "explain") for plug in held.values())
+            return " ".join(filter(None, reasons))
         if name in wrong:
             return f"The file {self._file(name)} cannot be read: {wrong[name]}"
         if name not in held:
             return f"The file {self._file(name)} is gone. Choose an AI on the AI settings page."
-        return self._lacking(held[name])
+        return self._lacking(held[name]) or (self.unsuited(held[name], job) if job else "")
 
     # Changes
 
@@ -448,7 +483,7 @@ class Plugs:
         if plug_id in self.held():
             self.keys.delete(plug_id)
             self._file(plug_id).unlink(missing_ok=True)
-            for name in ("agreed", "no_tools", "tried"):
+            for name in ("agreed", "no_tools", "tried", "accepted"):
                 self._note(name, plug_id, None)
         if plug.goes_to:
             self.keys.delete(self._place(plug))
@@ -567,7 +602,13 @@ class Plugs:
 
 
 def _asked_of(plug: Plug) -> str:
-    return f"{plug.chosen or 'its own model'} at {plug.goes_to}"
+    """What a test is about: another model, address or command has to be tested again."""
+    set_up = fingerprint([plug.command, dict(plug.env), dict(plug.files), plug.mode])
+    return f"{plug.chosen or 'its own model'} at {plug.goes_to} {set_up if plug.tool else ''}"
+
+
+def _tasks_of(plug: Plug) -> set[str]:
+    return {task for task in TASKS if plug.tool or task != REFUSES}
 
 
 def _kind(plug: Plug) -> str:
