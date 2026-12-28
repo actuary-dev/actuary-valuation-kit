@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,12 @@ def replace_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     new = path.with_name(f"{path.name}.new")
     new.write_text(text, encoding="utf-8", newline="\n")
+    for wait in (0.02, 0.1, 0.5, 1.0):
+        try:
+            new.replace(path)
+            return
+        except PermissionError:  # Windows, while another program reads the file
+            time.sleep(wait)
     new.replace(path)
 
 

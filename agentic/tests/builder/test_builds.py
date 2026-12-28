@@ -626,6 +626,38 @@ def test_a_build_survives_a_restart(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert Builds(tmp_path / "work").shown(made)["status"] == "stopped"
 
 
+def test_two_programs_share_a_folder_and_one_builds_at_a_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    going, release = threading.Event(), threading.Event()
+
+    class Slow(Checks):
+        def __call__(self, *given: Any, **named: Any) -> engine.Report:
+            going.set()
+            release.wait(30)
+            return super().__call__(*given, **named)
+
+    monkeypatch.setattr(engine, "check_package", Slow())
+    monkeypatch.setattr("avk_agents.builder.builds.PATIENCE", 0.1)
+    page = Builds(tmp_path / "work", model=lambda: Scripted(*answers()))
+    tool = Builds(tmp_path / "work", model=lambda: Scripted(*answers()))
+    made = tool.start("A plan")
+    assert going.wait(30)
+    assert page.shown(made)["status"] == "running" and not page.ended(made)
+    assert Builds(tmp_path / "work").shown(made)["status"] == "running"
+    with pytest.raises(BuildError, match="Another build is running"):
+        page.start("Another plan")
+    with pytest.raises(BuildError, match="stop it there"):
+        page.discard(made)
+    release.set()
+    tool.wait(30)
+    assert page.shown(made) == tool.shown(made) and page.shown(made)["status"] == "ready"
+    assert page.events(made) == tool.events(made)
+    page.start("Another plan")
+    page.wait(30)
+    assert len(tool.listed()) == 2
+
+
 def test_a_build_whose_last_event_is_cut_off_can_go_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
