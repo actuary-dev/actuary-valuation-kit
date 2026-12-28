@@ -104,9 +104,9 @@ M = sum over t of [ (t/12) R(t) v(t) / (1 + z(t)) - ((t-1)/12) H(t) v(t-1) / (1 
 z(t) = v(t)^(-12/t) - 1,   the t = 1 term of H is 0
 ```
 
-`M` is the recoverable times its modified duration. `PD` is the reinsurer's probability of default
-over 12 months and comes from the run file. Without a `PD` the adjustment is zero and the output says
-so.
+`M` is the recoverable times its modified duration, summed over the policies of a product: each product
+is one group with one reinsurer. `PD` is the reinsurer's probability of default over 12 months and
+comes from the run file. Without a `PD` the adjustment is zero and the output says so.
 
 ### What the best estimate leaves out
 
