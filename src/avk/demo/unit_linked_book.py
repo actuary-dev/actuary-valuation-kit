@@ -4,6 +4,7 @@ Vectorised over policies with prefix-stable seeded streams from SeedSequence([se
 History fields are approximate invented values, consistent in sign and order only.
 """
 
+import math
 from datetime import date
 from importlib.resources import files
 from pathlib import Path
@@ -309,6 +310,12 @@ def _holdings(
     )
 
 
+def _totals(frame: pl.DataFrame, keys: list[str], column: str) -> pl.DataFrame:
+    """The total by group. `fsum` is exact, so the order of the rows cannot move the last digit."""
+    groups = frame.group_by(keys, maintain_order=True).agg(column)
+    return groups.with_columns(pl.Series(column, [math.fsum(v) for v in groups[column].to_list()]))
+
+
 def _write_ifrs17(
     folder: Path, config: dict[str, Any], count: int, seed: int, *, features: bool
 ) -> None:
@@ -321,14 +328,15 @@ def _write_ifrs17(
     opening.write_csv(folder / "opening_policies.csv")
     opening_funds.write_csv(folder / "opening_policy_funds.csv")
     prices = {code: fund["unit_price"] for code, fund in FUNDS.items()}
-    opening_amounts = opening_funds.group_by("Policy Number").agg(
-        (pl.col("Units") * pl.col("Fund Code").replace_strict(prices, return_dtype=pl.Float64))
-        .sum()
-        .alias("fund_value")
+    price = pl.col("Fund Code").replace_strict(prices, return_dtype=pl.Float64)
+    opening_amounts = _totals(
+        opening_funds.select("Policy Number", (pl.col("Units") * price).alias("fund_value")),
+        ["Policy Number"],
+        "fund_value",
     )
-    balances = (
-        opening.join(opening_amounts, on="Policy Number")
-        .select(
+    groups = ["Product", "portfolio", "cohort", "profitability"]
+    balances = _totals(
+        opening.join(opening_amounts, on="Policy Number").select(
             pl.lit(CODE).alias("Product"),
             pl.col("Portfolio").alias("portfolio"),
             pl.col("Issue Cohort").alias("cohort"),
@@ -336,11 +344,10 @@ def _write_ifrs17(
             .replace_strict({0: "onerous", 1: "no_significant_possibility", 2: "other"})
             .alias("profitability"),
             "fund_value",
-        )
-        .group_by("Product", "portfolio", "cohort", "profitability")
-        .agg(pl.col("fund_value").sum())
-        .sort("Product", "portfolio", "cohort", "profitability")
-    )
+        ),
+        groups,
+        "fund_value",
+    ).sort(groups)
     onerous = pl.col("profitability") == "onerous"
     balances.with_columns(
         # Invented carried balances, scaled to the opening underlying items.

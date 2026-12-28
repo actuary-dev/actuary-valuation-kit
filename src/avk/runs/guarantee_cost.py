@@ -49,6 +49,7 @@ from avk.outputs.names import column_name, with_column_names
 from avk.outputs.schema import SCENARIO
 from avk.runs.check import CheckReport, check
 from avk.runs.config import OutputRequestSpec, RunConfig
+from avk.runs.measurement import group_sum
 from avk.runs.registry import run
 from avk.runs.scenario_statistics import mean_estimate
 from avk.runtime.errors import ConfigError, InputError, OutputError
@@ -206,10 +207,14 @@ def _leg(
     if SCENARIO not in frame.columns:
         frame = frame.with_columns(pl.lit(DETERMINISTIC).alias(SCENARIO))
     frame = frame.with_columns(pl.col(SCENARIO).cast(pl.String))
-    return frame.group_by(SCENARIO, maintain_order=True).agg(
-        pl.col(LIABILITY).filter(pl.col(STEP) == 0).first().alias("bel"),
-        pl.col(FLOOR_CREDIT).sum().alias("floor_credit"),
-        (pl.col(FLOOR_CREDIT) > 0).sum().alias("binding_months"),
+    credit = group_sum(frame, [SCENARIO], [FLOOR_CREDIT])[FLOOR_CREDIT]
+    return (
+        frame.group_by(SCENARIO, maintain_order=True)
+        .agg(
+            pl.col(LIABILITY).filter(pl.col(STEP) == 0).first().alias("bel"),
+            (pl.col(FLOOR_CREDIT) > 0).sum().alias("binding_months"),
+        )
+        .insert_column(2, credit.alias("floor_credit"))
     )
 
 

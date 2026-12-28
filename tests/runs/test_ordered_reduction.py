@@ -37,6 +37,7 @@ from avk.model.kernel import Kernel
 from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, run_factory
 from avk.runs.compile import product_kernel
+from avk.runs.measurement import group_sum
 from avk.runs.valuation import Valuation
 
 POLICIES = 2049
@@ -297,3 +298,17 @@ def test_project_rejects_paths_outside_the_set(book):
         project(book.kernel, inputs, book.request, paths=PathTile(0, 2, 4))
     with pytest.raises(ValueError, match="window"):
         project(book.kernel, inputs, book.request, window=0)
+
+
+def test_group_totals_add_the_policies_in_row_order():
+    """Threads must not change the order: the totals of 60,000 policies are exact equals."""
+    draw = np.random.default_rng(5)
+    cohort, paid = draw.integers(0, 7, 60_000), draw.normal(0, 1e6, 60_000)
+    book = pl.DataFrame({"cohort": cohort, "paid": paid, "policies": np.ones(60_000)})
+    expected = dict.fromkeys(cohort.tolist(), 0.0)
+    for key, value in zip(cohort.tolist(), paid.tolist(), strict=True):
+        expected[key] += value
+    totals = group_sum(book, ["cohort"], ["paid", "policies"], count="rows")
+    assert dict(totals.select("cohort", "paid").iter_rows()) == expected
+    assert totals["cohort"].to_list() == list(expected)  # the order in which they first appear
+    assert totals["policies"].to_list() == totals["rows"].to_list()

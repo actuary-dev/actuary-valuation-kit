@@ -41,6 +41,9 @@
   than the cover.
 - A case that changes a setting of one product no longer changes it for another product of the run
   that reads the same settings, such as term and a product made from it.
+- IFRS 17 group totals and the scenario totals of the guarantee cost add their rows in a fixed order.
+  Before, the last digit could depend on the number of threads of the computer. The invented
+  unit-linked book now has the same opening balances each time that it is made.
 
 - Start: the browser opens at once, and less is downloaded and installed. The packages for the
   notebooks and for measuring are no longer installed with AVK.
