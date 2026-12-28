@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.types import Receive, Scope, Send
 
 from avk_agents.builder.api import router as builder_router
-from avk_agents.builder.builds import Builds, writer
+from avk_agents.builder.builds import Builds, seconds_of, writer
 from avk_agents.builder.chat import BuildingAssistant
 from avk_agents.builder.loop import Model
 from avk_agents.plugs.ask import Make, model_for
@@ -73,7 +73,14 @@ def create_site(
     drafts.make_private(folder)
     held = plugs or Plugs(folder)
     drafts.make_private(studio_home / "builds")
-    builds = Builds(studio_home, model=builder or (lambda: writer(held, model)))
+    if builder is None:
+        builds = Builds(
+            studio_home,
+            model=lambda: writer(held, model),
+            seconds=lambda: seconds_of(held, model),
+        )
+    else:
+        builds = Builds(studio_home, model=builder)
     shared = _Studio(studio, studio_home, access_key)
     assistant = BuildingAssistant(shared, folder, builds, plugs=held, model=model)
 

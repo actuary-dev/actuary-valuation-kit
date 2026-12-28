@@ -1,17 +1,21 @@
-"""From a brief to a proven package: specification, code, checks, a second calculation by an
-author who never sees the code, comparison, repair within limits, and a report of the facts."""
+"""From a brief to a package: specification, code, AVK's own checks, repair within limits, and a
+report of the facts. Where the person wants it, others who never see the code work the figures out
+again, and a label says what came of it."""
 
 import logging
 import shutil
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from avk_agents.builder import engine, prompts
 from avk_agents.builder.hand import HandError, work_out
+from avk_agents.builder.label import Label, Outcome
+from avk_agents.builder.label import Second as Opinion
 from avk_agents.builder.shapes import Code, Second, Shape, Spec
 from avk_agents.plugs.ask import Answer
 from avk_agents.plugs.talk import ModelError
@@ -131,16 +135,33 @@ class Build:
         raise NotImplementedError
 
 
-class Loop(Build):
-    """A build whose specification, formulas and second calculation a model writes."""
+@dataclass
+class Author:
+    """Somebody who works the figures out from the specification and never sees the formulas."""
 
-    def __init__(self, state: State, model: Model, *given: Any) -> None:
+    model: Model
+    talk: list[dict[str, Any]]
+    files: dict[str, str] = field(default_factory=dict)  # what is written to checks/
+    outcome: Outcome = "open"
+    told: str = ""
+    of: int = -1  # the version of the formulas that the outcome is about
+
+
+class Loop(Build):
+    """A build whose specification and formulas a model writes. `seconds` work the figures out
+    again; without them the product has AVK's own checks only."""
+
+    def __init__(self, state: State, model: Model, seconds: Sequence[Model], *given: Any) -> None:
         super().__init__(state, *given)
-        self.model = model
+        self.model, self.seconds = model, seconds
+        self.version = 0  # of the formulas
+        self.good: dict[str, bytes] = {}  # the last files that passed AVK's own checks
         self.spent_before, self.repairs_before = state.spent, state.repairs
         self.ends = time.monotonic() + self.limits.minutes * 60
 
-    def ask[T: Shape](self, system: str, talk: list[dict[str, Any]], shape: type[T]) -> T:
+    def ask[T: Shape](
+        self, system: str, talk: list[dict[str, Any]], shape: type[T], model: Model | None = None
+    ) -> T:
         """The next answer of a conversation, which is only ever added to."""
         for attempt in (1, 2):
             if self.stop.is_set():
@@ -149,7 +170,7 @@ class Loop(Build):
                 raise Stopped(f"The time limit of {self.limits.minutes:g} minutes is reached.")
             left = self.limits.dollars - (self.state.spent - self.spent_before)
             try:
-                reply = self.model.ask(system, talk, shape, left)
+                reply = (model or self.model).ask(system, talk, shape, left)
             except ModelError as error:
                 self.state.spent += error.cost
                 if attempt == 1 and error.again:
@@ -174,12 +195,17 @@ class Loop(Build):
         if spec is None or folder is None:
             return
         code_talk = [{"role": "user", "content": prompts.code_request(spec, folder)}]
-        self.write_code(folder, code_talk)
-        second_talk = [{"role": "user", "content": prompts.second_request(spec, folder)}]
-        report = self.prove(spec, folder, code_talk, second_talk)
-        self.state.report = report_text(self.state, spec, folder, report)
-        detail = "Every check passes. Read the report, then enable the product if it is right."
-        self.end("ready", "ready", detail)
+        self.write_code(spec, folder, code_talk)
+        authors = self.second_checks(spec, folder, code_talk)
+        report = self.report
+        opinions = tuple(Opinion(a.model.label, a.outcome, a.told) for a in authors)
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        label = Label(report.digest, now, self.model.label, opinions)
+        label.write(folder)
+        self.state.report = report_text(self.state, spec, folder, report, label)
+        headline = label.shown(report.digest)["headline"]
+        self.end("ready", "ready", f"AVK's own checks pass. {headline}. Read the report, then use "
+                 "the product if it is right.")  # fmt: skip
         self.told("ready", {"code": report.code, "proven": report.proven})
 
     def specify(self) -> tuple[Spec | None, Path | None]:
@@ -244,15 +270,17 @@ class Loop(Build):
         shutil.copytree(folder, self.original)
         return folder
 
-    def write_code(self, folder: Path, talk: list[dict[str, Any]]) -> None:
+    def write_code(self, spec: Spec, folder: Path, talk: list[dict[str, Any]]) -> None:
         """Ask for the formulas until the package passes every check that needs no figures."""
         self.stage("code", "Writing the formulas")
         while True:
             fault = self.take_code(folder, self.ask(prompts.CODE, talk, Code))
             if not fault:
                 self.stage("compile", "Checking and compiling the formulas")
-                fault = faults(self.check(folder, compare=False))
+                self.check(folder, compare=False)
+                fault = self.own_faults(spec)
             if not fault:
+                self.keep(folder)
                 return
             self.repair(talk, f"The package does not pass yet:\n{fault}")
             self.stage("code", "Correcting the formulas")
@@ -265,57 +293,130 @@ class Loop(Build):
         except (OSError, ValueError) as error:
             return str(error)
         engine.set_projection(folder, code.projection_years)
+        self.version += 1
         self.state.log.append(f"Product: {code.note}")
         self.told("file", {"files": sorted(files), "note": code.note})
         return ""
 
-    def take_second(self, folder: Path, spec: Spec, second: Second) -> str:
+    def check(self, folder: Path, *, compare: bool) -> engine.Report:
+        self.report = super().check(folder, compare=compare)
+        return self.report
+
+    def own_faults(self, spec: Spec) -> str:
+        """What AVK's own checks found in the formulas, or nothing."""
+        return lines_of(engine.own_faults(self.report.checks)) or missing(spec, self.report)
+
+    def keep(self, folder: Path) -> None:
+        paths = [p for p in engine.editable(folder) if not p.startswith("checks/")]
+        self.good = {path: (folder / path).read_bytes() for path in paths}
+
+    def restore(self, folder: Path) -> None:
+        for path in engine.editable(folder):
+            if not path.startswith("checks/") and path not in self.good:
+                (folder / path).unlink()
+        for path, data in self.good.items():
+            (folder / path).write_bytes(data)
+        self.version += 1
+
+    # The second calculations
+
+    def second_checks(
+        self, spec: Spec, folder: Path, code_talk: list[dict[str, Any]]
+    ) -> list[Author]:
+        """Let each author work the figures out and compare them. This never holds the product
+        back: what came of it goes on the label. New formulas are compared with every author's
+        figures again."""
+        if not self.seconds:
+            return []
+        request = prompts.second_request(spec, folder)
+        authors = [Author(m, [{"role": "user", "content": request}]) for m in self.seconds]
+        while author := next((a for a in authors if a.of != self.version), None):
+            try:
+                self.compare(spec, folder, code_talk, author)
+            except Cancelled:
+                raise
+            except Stopped as reason:
+                if self.own_faults(spec):  # the last correction made it worse: undo that
+                    self.restore(folder)
+                    self.judge(author, self.check(folder, compare=True))
+                if author.outcome == "open":
+                    author.told = str(reason)
+            author.of = self.version
+        for number, author in enumerate(authors, 1):
+            for name, text in author.files.items():
+                _write(self.original.parent / "second" / str(number) / name, text)
+        return authors
+
+    def take_second(self, folder: Path, spec: Spec, author: Author, second: Second) -> str:
         try:
             if second.hand is not None:
                 tables = engine.example_tables(folder)
                 figures, shown = work_out(second.hand, tables, spec.name)
-                _write(folder / "checks" / "hand.csv", figures)
-                _write(folder / "checks" / "hand.md", shown)
+                author.files |= {"hand.csv": figures, "hand.md": shown}
         except HandError as error:
             return f"The hand calculation cannot be worked out: {error}"
         if second.independent.strip():
-            _write(folder / "checks" / "independent.py", second.independent)
+            author.files["independent.py"] = second.independent
+        self.put(folder, author)
         self.state.log.append(f"Second calculation: {second.note}")
         self.told("file", {"files": ["checks/"], "note": second.note})
         return ""
 
-    def prove(
-        self,
-        spec: Spec,
-        folder: Path,
-        code_talk: list[dict[str, Any]],
-        second_talk: list[dict[str, Any]],
-    ) -> engine.Report:
-        """Compare two sets of figures. A difference goes to the author of the product first and
-        then to the other author, in turn; each sees figures only, never the other's work."""
-        self.stage("second_calculation", "Working out the figures a second time")
-        fault = self.take_second(folder, spec, self.ask(prompts.SECOND, second_talk, Second))
+    def put(self, folder: Path, author: Author) -> None:
+        """Make this author's files the ones that the product is compared with."""
+        for name in ("hand.csv", "hand.md", "independent.py"):
+            (folder / "checks" / name).unlink(missing_ok=True)
+        for name, text in author.files.items():
+            _write(folder / "checks" / name, text)
+
+    def judge(self, author: Author, report: engine.Report) -> None:
+        """What a comparison says about the figures of an author."""
+        wrong = failed(report)
+        author.outcome = "agrees" if not wrong else "open" if second_is_wrong(report) else "differs"
+        author.told = wrong[0]["detail"][:300] if wrong else ""
+
+    def compare(
+        self, spec: Spec, folder: Path, code_talk: list[dict[str, Any]], author: Author
+    ) -> None:
+        """Compare two sets of figures until they agree. A difference goes to the author of the
+        product first and then to the other author, in turn; each sees figures only, never the
+        other's work."""
+
+        def ask() -> Second:
+            return self.ask(prompts.SECOND, author.talk, Second, author.model)
+
+        fault = ""
+        if author.files:
+            self.put(folder, author)
+        else:
+            self.stage("second_calculation", "Working out the figures a second time")
+            fault = self.take_second(folder, spec, author, ask())
         product_next, stands = True, ""
         while True:
-            own = bool(fault)  # the second calculation could not even be written down
+            theirs = bool(fault)  # the second calculation could not even be written down
             if not fault:
                 self.stage("comparison", "Comparing the two sets of figures")
                 report = self.check(folder, compare=True)
-                fault = faults(report) or missing(spec, report)
+                own, differs = self.own_faults(spec), faults(report)
+                fault = own or differs
+                if not own:
+                    self.keep(folder)
+                    self.judge(author, report)
                 if not fault:
-                    return report
-                own = second_is_wrong(report)
-            if own or not product_next:
+                    return
+                theirs = author.outcome == "open" and not own
+                product_next = product_next or bool(own)
+            if theirs or not product_next:
                 self.stage("second_calculation", "Checking the second calculation")
                 told = "If the example changed, use it as it is now."
-                self.repair(second_talk, f"The figures are not proven yet:\n{fault}\n{told}")
-                second = self.ask(prompts.SECOND, second_talk, Second)
+                self.repair(author.talk, f"The figures do not agree yet:\n{fault}\n{told}")
+                second = ask()
                 note, stood = second.note, second.stands
-                fault = "" if stood else self.take_second(folder, spec, second)
-                product_next = product_next if own else True
+                fault = "" if stood else self.take_second(folder, spec, author, second)
+                product_next = product_next if theirs else True
             else:
                 self.stage("code", "The figures differ: checking the product")
-                self.repair(code_talk, f"The figures are not proven yet:\n{fault}")
+                self.repair(code_talk, f"The product does not pass yet:\n{fault}")
                 code = self.ask(prompts.CODE, code_talk, Code)
                 note, stood = code.note, code.stands
                 wrong = "" if stood else self.take_code(folder, code)
@@ -324,10 +425,11 @@ class Loop(Build):
                 product_next = bool(wrong)
                 fault = ""
             if stood and stands:
-                raise Stopped(
-                    "The two authors read the specification differently, so nothing is proven. "
+                author.told += (
+                    " They read the specification differently. "
                     f"One says: {stands} The other says: {note}"
                 )
+                raise Stopped(author.told)
             stands = note if stood else ""
 
 
@@ -344,7 +446,11 @@ def failed(report: engine.Report) -> list[dict[str, str]]:
 
 
 def faults(report: engine.Report) -> str:
-    return "\n".join(f"- {item['name']}: {item['detail'][:1500]}" for item in failed(report))
+    return lines_of(failed(report))
+
+
+def lines_of(checks: Sequence[Mapping[str, str]]) -> str:
+    return "\n".join(f"- {item['name']}: {item['detail'][:1500]}" for item in checks)
 
 
 def second_is_wrong(report: engine.Report) -> bool:
@@ -369,7 +475,7 @@ def missing(spec: Spec, report: engine.Report) -> str:
 
 
 def _write(path: Path, text: str) -> None:
-    path.parent.mkdir(exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
@@ -377,14 +483,14 @@ def check_lines(report: engine.Report) -> list[str]:
     return [f"- {item['status']}: {item['name']}. {item['detail']}" for item in report.checks]
 
 
-def report_text(state: State, spec: Spec, folder: Path, report: engine.Report) -> str:
+def report_text(state: State, spec: Spec, folder: Path, report: engine.Report, label: Label) -> str:
     """The report, written from what happened and not by the model."""
     lines = [
         f"# {spec.name} ({report.code})",
         "",
-        "Every check passes." if report.proven else "Not proven.",
-        "Two authors worked from the same specification and never saw each other's work. Read the "
-        "specification below: nobody but you can say that it is the product you meant.",
+        *(f"- {line}" for line in label.lines()),
+        "",
+        "Read the specification below: nobody but you can say that it is the product you meant.",
         "",
         "## Checks",
         "",
@@ -407,7 +513,8 @@ def report_text(state: State, spec: Spec, folder: Path, report: engine.Report) -
         "",
         "- The example policies and rates are invented. Test your own data and basis before use.",
         "- It runs only in the kinds of run that the checks name.",
-        "",
-        (folder / "checks" / "hand.md").read_text(encoding="utf-8").replace("# ", "## ", 1),
     ]
+    hand = folder / "checks" / "hand.md"
+    if hand.is_file():
+        lines += ["", hand.read_text(encoding="utf-8").replace("# ", "## ", 1)]
     return "\n".join(lines)

@@ -8,12 +8,14 @@ import json
 import re
 import shutil
 import sys
+from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import Any
 
+from avk.conformance.checks import FIGURES
 from avk.extend.bases import Basis, fitted, formulas, parse_basis, read_basis
 from avk.extend.basis_checks import write_basis_checks
-from avk.extend.checks import Report, check_package, last_report
-from avk.extend.commands import require_proof
+from avk.extend.checks import HAND, Report, check_package, last_report
 from avk.extend.create import base_factory, for_product, new_package, run_types
 from avk.extend.held import moves_in_other_runs, results_that_move
 from avk.extend.own_columns import PolicyColumn
@@ -26,9 +28,12 @@ from avk.extend.packages import (
     package_folder,
     read_package,
 )
-from avk.runtime.errors import AvkError
+from avk.runtime.errors import AvkError, ConfigError
 
-SECOND = "The second calculation agrees"  # the name of that check
+# The names of checks. The first four need figures of somebody else; the rest are AVK's own.
+SECOND = "The second calculation agrees"
+OPINIONS = (HAND, FIGURES, SECOND, "What changed from ")
+COLUMNS = "Its own policy columns are read"
 
 __all__ = [
     "SECOND",
@@ -51,7 +56,6 @@ __all__ = [
     "parse_basis",
     "read_basis",
     "read_package",
-    "require_proof",
     "results_that_move",
     "run_types",
     "write_basis_checks",
@@ -118,10 +122,10 @@ def put_aside(folder: Path, target: Path) -> None:
 
 
 def write_book(folder: Path, books: Path) -> Path:
-    """Copy a proven package's example to a book of its own. A second run file values the
+    """Copy a checked package's example to a book of its own. A second run file values the
     starting product on the same policies, when it can, so that the two can be compared."""
     package = read_package(folder)
-    proof = require_proof(package)
+    report = passed(folder)
     settings = json.loads((folder / "example" / "run.json").read_text(encoding="utf-8"))
     settings["Output_path"] = "output"
     example = folder / "example"
@@ -136,7 +140,7 @@ def write_book(folder: Path, books: Path) -> Path:
         number += 1
     shutil.copytree(example, book, ignore=shutil.ignore_patterns("run.json"))
     (book / "valuation.json").write_text(run, encoding="utf-8", newline="\n")
-    if proof["changed"]:
+    if report["changed"] or not report["compared"]:  # without figures nobody looked
         usual = json.dumps(for_product(settings, book, package.base, book), indent=2) + "\n"
         # The app offers the first run file by name: this one has to sort after valuation.json.
         path = book / f"valuation_{package.base.lower()}.json"
@@ -162,11 +166,31 @@ def is_enabled(folder: Path) -> bool:
     return any(item.folder == folder and found for item, found in enabled_packages())
 
 
-def approve(folder: Path) -> None:
-    """Enable a package for the user's runs; only the exact code that passed its tests."""
+def own_faults(checks: Iterable[Mapping[str, str]]) -> list[Mapping[str, str]]:
+    """What AVK's own checks found. A second calculation that differs is not among them."""
+    return [
+        item
+        for item in checks
+        if (item["status"] == "failed" and not item["name"].startswith(OPINIONS))
+        or (item["name"] == COLUMNS and item["status"] != "passed")
+    ]
+
+
+def passed(folder: Path) -> dict[str, Any]:
+    """The report of exactly this code, if it passed AVK's own checks."""
     package = read_package(folder)
-    require_proof(package)
-    enable(package)
+    report = last_report(package)
+    if report is None:
+        raise ConfigError(f"{package.name} was changed after its checks. Ask for a change")
+    if not report["checks"] or own_faults(report["checks"]):
+        raise ConfigError(f"{package.name} did not pass AVK's own checks")
+    return report
+
+
+def approve(folder: Path) -> None:
+    """Enable a package for the user's runs; only the exact code that passed AVK's own checks."""
+    passed(folder)
+    enable(read_package(folder))
 
 
 def added_basis(code: str) -> tuple[Basis, str, str] | None:

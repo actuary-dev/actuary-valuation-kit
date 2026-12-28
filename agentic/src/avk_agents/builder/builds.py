@@ -13,12 +13,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from avk_agents.builder import engine
+from avk_agents.builder import engine, label
 from avk_agents.builder.described import Described
 from avk_agents.builder.loop import Build, Limits, Loop, Model, State
 from avk_agents.plugs.ask import Make, Shaped, model_for
 from avk_agents.plugs.plug import PlugError
-from avk_agents.plugs.store import Plugs
+from avk_agents.plugs.store import Job, Plugs
 from avk_agents.plugs.talk import ModelError
 
 LONGEST_BRIEF = 20_000  # characters
@@ -29,15 +29,25 @@ NO_MODEL = (
 )
 
 
-def writer(plugs: Plugs, make: Make = model_for) -> Shaped:
+def writer(
+    plugs: Plugs, make: Make = model_for, job: Job = "write", name: str | None = None
+) -> Shaped:
     """The AI that writes products, or `ModelError` with what the person can do."""
     try:
-        connection = plugs.connection(job="write")
+        connection = plugs.connection(name, job="write")
     except PlugError as error:
         raise ModelError(str(error)) from error
     if connection is None:
-        raise ModelError(plugs.missing(job="write") or NO_MODEL)
-    return Shaped(connection, make)
+        raise ModelError(plugs.missing(name, job="write") or NO_MODEL)
+    return Shaped(connection, make, job)
+
+
+def seconds_of(plugs: Plugs, make: Make = model_for) -> list[Model]:
+    """Who works the figures out again, as the person chose: nobody, the writer in a fresh
+    conversation, or other AIs."""
+    jobs = plugs.jobs()
+    names: dict[str, tuple[str | None, ...]] = {"none": (), "fresh": (None,), "others": jobs.check}
+    return [writer(plugs, make, "check", name) for name in names[jobs.second]]
 
 
 class BuildError(Exception):
@@ -54,10 +64,13 @@ class Builds:
         workspace: Path,
         *,
         model: Callable[[], Model] | None = None,
+        seconds: Callable[[], Sequence[Model]] | None = None,
         limits: Limits | None = None,
     ) -> None:
         self.workspace = Path(workspace).resolve()
-        self.model = model or (lambda: writer(Plugs(self.workspace / "assistant")))
+        plugs = Plugs(self.workspace / "assistant")
+        self.model = model or (lambda: writer(plugs))
+        self.seconds = seconds or (None if model else lambda: seconds_of(plugs))
         self.limits = limits or Limits()
         self.folder = self.workspace / "builds"
         self._lock = threading.RLock()
@@ -87,10 +100,15 @@ class Builds:
     def available(self) -> dict[str, Any]:
         """For the assistant's status: can a build start, and if not, what to do."""
         try:
-            self.model()
+            self._authors()
         except ModelError as error:
             return {"available": False, "reason": error.told}
         return {"available": True, "reason": None}
+
+    def _authors(self) -> tuple[Model, Sequence[Model]]:
+        """Who writes, and who works the figures out again: the writer, if nothing else is said."""
+        model = self.model()
+        return model, [model] if self.seconds is None else self.seconds()
 
     # What a build does.
 
@@ -145,10 +163,11 @@ class Builds:
     def _run(self, state: State, note: str = "") -> None:
         if self._running is not None and self._running[0].is_alive():
             raise BuildError("Another build is running. Wait until it ends.")
-        model = None
+        model: Model | None = None
+        seconds: Sequence[Model] = ()
         if not state.basis:
             try:
-                model = self.model()
+                model, seconds = self._authors()
             except ModelError as error:
                 raise BuildError(error.told) from error
         if state.slug:
@@ -167,7 +186,9 @@ class Builds:
 
         original = self.folder / state.id / "original"
         given = (self.workspace, original, told, stop, self.limits)
-        build: Build = Described(state, *given) if model is None else Loop(state, model, *given)
+        build: Build = (
+            Described(state, *given) if model is None else Loop(state, model, seconds, *given)
+        )
         thread = threading.Thread(target=build.run, name=f"build-{state.id}", daemon=True)
         self._running = (thread, stop)
         thread.start()
@@ -186,7 +207,7 @@ class Builds:
         with self._lock:
             state = self.state(build_id)
             if state.status != "ready" or state.stage == "discarded":
-                raise BuildError("Only a finished build whose checks all pass can be enabled.")
+                raise BuildError("Only a finished build can be used.")
             try:
                 engine.approve(self.package(state))
             except engine.AvkError as error:
@@ -249,9 +270,27 @@ class Builds:
             "status": state.status,
             "detail": state.detail,
             "enabled": bool(state.slug) and engine.is_enabled(self.package(state)),
+            "label": self._label(state),
             "created": state.created,
             "updated_at": datetime.fromtimestamp(state.updated, UTC).isoformat(timespec="seconds"),
         }
+
+    def _label(self, state: State) -> dict[str, Any] | None:
+        """What was checked, by whom and when: shown wherever the product is."""
+        if state.status != "ready":
+            return None
+        try:
+            package = engine.read_package(self.package(state))
+        except engine.AvkError:
+            return None
+        held = label.read(package.folder)
+        if held is None:  # built before products had labels: the same AI always made both
+            if not (engine.last_report(package) or {}).get("proven"):
+                return None
+            when = datetime.fromtimestamp(state.updated, UTC).isoformat(timespec="seconds")
+            made, again = state.model or label.AVK, state.model or label.AVK_AGAIN
+            held = label.Label(package.digest, when, made, (label.Second(again, "agrees"),))
+        return held.shown(package.digest)
 
     def shown(self, build_id: str) -> dict[str, Any]:
         state = self.state(build_id)

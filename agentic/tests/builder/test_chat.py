@@ -194,7 +194,8 @@ def test_a_new_product_brings_a_book_of_its_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     folder = engine.new_package(tmp_path, "my-term", "TERM", policies=6)
-    monkeypatch.setattr(engine, "require_proof", lambda _: {"changed": [{"name": "X"}]})
+    report = {"changed": [{"name": "X"}], "compared": True}
+    monkeypatch.setattr(engine, "passed", lambda _: report)
     book = engine.write_book(folder, tmp_path / "books")
     settings = json.loads((book / "valuation.json").read_text())
     assert settings["Products_to_run"] == ["MY_TERM"]

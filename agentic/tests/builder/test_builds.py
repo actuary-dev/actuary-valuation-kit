@@ -54,9 +54,13 @@ class Checks:
     def __call__(self, folder: Path, *, compare: bool, told: Any, **_: Any) -> engine.Report:
         self.compared.append(compare)
         fault = self.faults.pop(0) if self.faults else ""
-        item = {"name": "Figures", "status": "failed" if fault else "passed", "detail": fault}
+        usual = engine.SECOND if compare else "The product loads"
+        name, _bar, detail = fault.rpartition("|")
+        status = "failed" if fault else "passed"
+        item = {"name": name or usual, "status": status, "detail": detail}
         told(item)
-        report = engine.Report("DECREASING_TERM", "digest", compare)
+        digest = engine.read_package(folder).digest
+        report = engine.Report("DECREASING_TERM", digest, compare)
         report.checks = [item]
         report.added = ["CASHFLOWS_COVER_IN_FORCE_BE"]
         return report
@@ -68,9 +72,11 @@ def build(
     model: Scripted,
     checks: Checks | None = None,
     limits: Limits | None = None,
+    seconds: list[Scripted] | None = None,
 ) -> tuple[Builds, str]:
     monkeypatch.setattr(engine, "check_package", checks or Checks())
-    builds = Builds(tmp_path / "work", model=lambda: model, limits=limits)
+    others = None if seconds is None else lambda: [*seconds]
+    builds = Builds(tmp_path / "work", model=lambda: model, seconds=others, limits=limits)
     made = builds.start("A term policy whose cover falls each year.")
     builds.wait(60)
     return builds, made
@@ -181,17 +187,86 @@ def test_figures_left_out_go_to_the_author_of_the_second_calculation(
     assert "leaves out 4 values" in str(model.asked[3][1][-1])
 
 
-def test_nothing_is_proven_when_both_authors_stand_by_their_figures(
+def label_of(builds: Builds, made: str) -> tuple[str, str]:
+    shown = builds.shown(made)
+    assert shown["status"] == "ready", shown["detail"]
+    assert all(line in shown["report_md"] for line in shown["label"]["lines"][:3])
+    return shown["label"]["headline"], " ".join(shown["label"]["lines"])
+
+
+def test_a_difference_goes_on_the_label_and_does_not_hold_the_product_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = Scripted(*answers(), code(stands=True, note="Year end."), second(stands=True, note="X"))
     checks = Checks("", "A differs", "A differs")
     builds, made = build(tmp_path, monkeypatch, model, checks)
-    shown = builds.shown(made)
-    assert shown["status"] == "stopped"
-    assert "nothing is proven" in shown["detail"] and "Year end." in shown["detail"]
-    with pytest.raises(BuildError, match="Only a finished build"):
-        builds.enable(made)
+    headline, told = label_of(builds, made)
+    assert headline == "A second calculation differs"
+    assert "do not agree. A differs" in told and "One says: Year end." in told
+    assert engine.own_faults(builds.shown(made)["checks"]) == []
+
+
+def test_without_a_second_check_nobody_is_asked_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model, checks = Scripted(*answers()[:2]), Checks()
+    builds, made = build(tmp_path, monkeypatch, model, checks, seconds=[])
+    headline, told = label_of(builds, made)
+    assert headline == "No second calculation"
+    assert "AVK's own checks passed on" in told and "written by scripted" in told
+    assert checks.compared == [False] and not model.answers
+
+
+def test_other_ais_check_too_and_new_formulas_are_compared_with_all_of_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writer = Scripted(*answers()[:2], code({SOURCE: "# 2\n"}))
+    first, other = Scripted(second("# one\n", HAND)), Scripted(second("# two\n", HAND))
+    first.label, other.label = "First AI", "Other AI"
+    # The first agrees, the other does not; the product is corrected, and both agree with it.
+    checks = Checks("", "", "A differs", "", "")
+    builds, made = build(tmp_path, monkeypatch, writer, checks, seconds=[first, other])
+    headline, told = label_of(builds, made)
+    assert headline == "A second calculation agrees" and len(checks.compared) == 5
+    assert "First AI worked the figures out again" in told and "Other AI worked" in told
+    held = tmp_path / "work" / "builds" / made / "second"
+    assert (held / "1" / "independent.py").read_text() == "# one\n"
+    assert (held / "2" / "independent.py").read_text() == "# two\n"
+    assert "# product" not in str(first.asked) + str(other.asked)
+
+
+def test_a_second_ai_that_fails_does_not_stop_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = Scripted(ModelError("Its credit is used up."))
+    other.label = "Other AI"
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()[:2]), seconds=[other])
+    headline, told = label_of(builds, made)
+    assert headline == "The second calculation is not finished"
+    assert "Other AI did not finish" in told and "credit is used up" in told
+
+
+def test_a_correction_that_breaks_the_product_is_undone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Scripted(*answers(), code({SOURCE: "# broken\n", SOURCE[:-11] + "extra.py": "#\n"}))
+    checks = Checks("", "A differs", "The product loads|It does not compile", "A differs")
+    builds, made = build(tmp_path, monkeypatch, model, checks, Limits(repairs=1))
+    assert label_of(builds, made)[0] == "A second calculation differs"
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    assert (package / SOURCE).read_text() == "# product\n"
+    assert not (package / SOURCE).with_name("extra.py").exists()
+
+
+def test_the_label_tells_when_the_formulas_were_changed_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    assert label_of(builds, made)[0] == "A second calculation agrees"
+    (package / SOURCE).write_text("# by hand\n")
+    headline, told = label_of(builds, made)
+    assert headline == "Changed since it was checked" and "Check the product again." in told
 
 
 @pytest.mark.parametrize(
@@ -248,11 +323,11 @@ def test_an_impossible_product_says_why(tmp_path: Path, monkeypatch: pytest.Monk
     assert builds.shown(made)["detail"] == "This cannot be built yet: It needs unit funds."
 
 
-def test_an_unproven_package_cannot_be_enabled(
+def test_a_package_changed_after_its_checks_cannot_be_enabled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
-    with pytest.raises(BuildError, match="has not been tested as it is now"):
+    with pytest.raises(BuildError, match="was changed after its checks"):
         builds.enable(made)
     assert not builds.shown(made)["enabled"]
 
