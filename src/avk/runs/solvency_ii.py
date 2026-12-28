@@ -1,11 +1,11 @@
-"""The Solvency II run: the best estimate of any built-in product on a published curve.
+"""The Solvency II run: the best estimate and the capital of any built-in product.
 
 docs/solvency-ii.md is the method, with the article behind each step. AVK is not an approved
 regulatory tool.
 """
 
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -36,6 +36,14 @@ from avk.runs.solvency_ii_cashflows import (
 )
 from avk.runs.solvency_ii_curve import Curve, discount_factors, run_curve, yearly_forwards
 from avk.runs.solvency_ii_files import read_curve
+from avk.runs.solvency_ii_life import (
+    LOSSES,
+    MASS_LAPSE,
+    MASS_LAPSE_GROUP,
+    Losses,
+    life_capital,
+    life_losses,
+)
 from avk.runs.solvency_ii_risk_margin import margin_table, read_capital
 from avk.runs.solvency_ii_settings import RuleVersion, SolvencySettings
 from avk.runs.stages import clocked, stage
@@ -45,6 +53,7 @@ from avk.runtime.errors import ConfigError, OutputError
 
 NAME = "SolvencyII"
 ALL = "All"
+ANNUITIES = ("IMMEDIATE_ANNUITY", "DEFERRED_ANNUITY")
 # The result columns, for the capability list.
 OUTPUTS = (
     "aggregate",
@@ -66,6 +75,14 @@ OUTPUTS = (
     "COST_OF_CAPITAL",
 )
 NOT_APPROVED = "Solvency II: AVK is not an approved regulatory tool. See docs/solvency-ii.md."
+LIFE_ONLY = (
+    "Solvency II: the capital covers the life underwriting risks alone. It is not a Solvency "
+    "Capital Requirement."
+)
+PRESCRIBED_RATE = (
+    "Solvency II: the flat mortality rate of CREDIT_LIFE is prescribed, so the mortality, "
+    "longevity and catastrophe changes do not move it."
+)
 ONE_PATH = (
     "Solvency II: the best estimate uses one path, so the time value of options and guarantees "
     "is not included."
@@ -150,7 +167,21 @@ def basis(config: RunConfig, root: Path) -> Basis:
     else:
         file = (folder / settings.risk_margin_capital).resolve()
         capital = read_capital(file, len(curve.basic))
+    if settings.capital is not None:
+        _named(settings.capital.revision, "Annuities_Open_To_Revision", ANNUITIES)
+        _named(settings.capital.group_business, "Group_Business", config.products_to_run)
+        notes.append(LIFE_ONLY)
+        if "CREDIT_LIFE" in config.products_to_run:
+            notes.append(PRESCRIBED_RATE)
     return Basis(settings, version, curve, capital, tuple(notes))
+
+
+def _named(products: Sequence[str], field: str, allowed: Sequence[str]) -> None:
+    for product in products:
+        if product not in allowed:
+            raise ConfigError(
+                f"Solvency_II.Capital.{field}: {product} is not one of {', '.join(allowed)}"
+            )
 
 
 def check_inputs(
@@ -209,13 +240,26 @@ class SolvencyII(RunType):
         kernels: dict[str, Kernel] = {}
         provisions: dict[str, Provision] = {}
         policies: list[pl.DataFrame] = []
+        losses: dict[str, Losses] = {}
+        asked = found.settings.capital
         ceded = False
         for code, child in _products(report).items():
             factory = run_factory(child.config)
-            kernels[code] = _kernel(factory, child.config.device)
+            kernels[code] = _kernel(factory, child.config.device, capital=asked is not None)
             ceded = ceded or CASHFLOWS[factory.made_from].ceded is not None
             provisions[code], frame = _provision(child, factory, kernels[code], parameters, found)
             policies.append(frame)
+            if asked is not None:
+                losses[code] = life_losses(
+                    child,
+                    factory,
+                    kernels[code],
+                    found.curve.best_estimate,
+                    parameters,
+                    years=1,
+                    mass_lapse=MASS_LAPSE_GROUP if code in asked.group_business else MASS_LAPSE,
+                    revision=code in asked.revision,
+                )
         notes = [*report.notes, *found.notes]
         if ceded and found.settings.reinsurer_default_probability is None:
             notes.append(NO_PROBABILITY)
@@ -228,6 +272,8 @@ class SolvencyII(RunType):
         tables["solvency_ii_technical_provisions"] = _provision_table(
             ctx.config, found, provisions, margin
         )
+        if losses:
+            tables["solvency_ii_capital"] = _capital_table(ctx.config, found, losses)
         if ctx.config.output_seriatim_cf_flag:
             tables["solvency_ii_policies"] = pl.concat(policies)
         with stage("writing"):
@@ -246,10 +292,10 @@ class SolvencyII(RunType):
         )
 
 
-def _kernel(factory: ProductFactory, device: str) -> Kernel:
+def _kernel(factory: ProductFactory, device: str, *, capital: bool = False) -> Kernel:
     """The product's kernel restricted to its cashflows; its columns keep their numbers."""
     definition = factory.definition()
-    wanted = CASHFLOWS[factory.made_from].sources().values()
+    wanted = CASHFLOWS[factory.made_from].columns(capital=capital)
     return product_kernel(definition, device=device, outputs=read_columns(definition, wanted))
 
 
@@ -332,23 +378,51 @@ def _provision_table(
         whole["risk_margin"] = margin
         whole["technical_provisions"] = total.gross + margin
         whole["net_technical_provisions"] = total.net + margin
+    items = {code: provision.items() for code, provision in provisions.items()}
+    table = _items(config, found, {**items, ALL: whole})
+    policies = {**{code: item.policies for code, item in provisions.items()}, ALL: total.policies}
+    return table.insert_column(
+        table.columns.index("Item"),
+        table["Product"].replace_strict(policies, return_dtype=pl.Int64).alias("Policies"),
+    )
+
+
+def _items(
+    config: RunConfig, found: Basis, items: Mapping[str, Mapping[str, float]]
+) -> pl.DataFrame:
+    """One amount for each product and item."""
     rows: list[dict[str, Any]] = [
         {
             "Rule_Version": found.version,
             "Currency": found.settings.currency,
             "As_Of": config.valuation_date.isoformat(),
             "Product": code,
-            "Policies": provision.policies,
             "Item": item,
             "Amount": amount,
         }
-        for code, provision, items in (
-            *((code, item, item.items()) for code, item in provisions.items()),
-            (ALL, total, whole),
-        )
-        for item, amount in items.items()
+        for code, amounts in items.items()
+        for item, amount in amounts.items()
     ]
     return pl.DataFrame(rows)
+
+
+def _capital_table(config: RunConfig, found: Basis, losses: Mapping[str, Losses]) -> pl.DataFrame:
+    """Each product alone, and all of them as one insurer: the products do not add up."""
+    whole = {name: _total([part.net[name] for part in losses.values()]) for name in LOSSES}
+    parts = {**{code: part.net for code, part in losses.items()}, ALL: whole}
+    return _items(
+        config,
+        found,
+        {
+            code: {name: float(amount[0]) for name, amount in life_capital(part).items()}
+            for code, part in parts.items()
+        },
+    )
+
+
+def _total(parts: Sequence[Array]) -> Array:
+    result: Array = np.sum(parts, axis=0)
+    return result
 
 
 def _curve_table(config: RunConfig, curve: Curve) -> pl.DataFrame:

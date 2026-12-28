@@ -37,6 +37,15 @@ class VolatilityAdjustment(FrozenSpec):
     convergence_speed: float | None = Field(None, alias="Convergence_Speed", gt=0, le=1)
 
 
+class CapitalSettings(FrozenSpec):
+    """What the standard formula needs to know beyond the policies. An empty block will do."""
+
+    # The annuities that law or the insured's health can raise (DR 141).
+    revision: tuple[str, ...] = Field((), alias="Annuities_Open_To_Revision")
+    # The products sold to groups of the kind in DR 142(6)(a).
+    group_business: tuple[str, ...] = Field((), alias="Group_Business")
+
+
 class SolvencySettings(FrozenSpec):
     currency: str = Field(alias="Currency", pattern=r"^[A-Z]{3}$")
     curve: CurveFile = Field(alias="Curve")
@@ -49,6 +58,8 @@ class SolvencySettings(FrozenSpec):
     )
     # A CSV of year and capital: the capital of DR 38 at the end of each future year.
     risk_margin_capital: str | None = Field(None, alias="Risk_Margin_Capital", min_length=1)
+
+    capital: CapitalSettings | None = Field(None, alias="Capital")
 
     def version(self, valuation_date: date) -> RuleVersion:
         """The version the run file names, else the one in force on the valuation date."""

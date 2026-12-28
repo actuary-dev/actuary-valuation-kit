@@ -42,8 +42,9 @@ def _outputs(
     if run_type == "SolvencyII":
         from avk.runs.solvency_ii_cashflows import CASHFLOWS
 
-        sources = CASHFLOWS[factory.made_from].sources().values()
-        return read_columns(factory.definition(), sources)
+        flows = CASHFLOWS[factory.made_from]
+        capital = config.solvency_ii is not None and config.solvency_ii.capital is not None
+        return read_columns(factory.definition(), flows.columns(capital=capital))
     raise ConfigError(f"Run type {run_type} does not say which kernels it uses")
 
 

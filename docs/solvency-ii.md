@@ -40,6 +40,7 @@ Solvency_II:
 |---|---|
 | `solvency_ii_technical_provisions.csv` | One amount per product and item, and the total of the run |
 | `solvency_ii_curve.csv` | The rates used: basic, adjusted, forward and discount factor for each year |
+| `solvency_ii_capital.csv` | With a `Capital` block: the capital for each risk, by product and for the run |
 | `solvency_ii_policies.csv` | Each policy's part of the best estimate, when `Output_seriatim_cf_flag` is 1 |
 
 `Curve.Path` can also name a CSV with the columns `maturity`, `rate` and, for an adjusted curve,
@@ -60,6 +61,14 @@ EIOPA's workbook states the spread and the liquid forward rate. With a CSV, give
 `Risk_Corrected_Spread`, `Last_Liquid_Forward_Rate` and `Last_Forward_Weight` as well. AVK first rebuilds
 the published basic curve from these settings and stops if the two differ by more than 0.002
 percentage points.
+
+For the capital requirement add a `Capital` block. Every line in it is optional:
+
+```yaml
+  Capital:
+    Annuities_Open_To_Revision: [IMMEDIATE_ANNUITY]  # annuities that law or health can raise
+    Group_Business: [TERM]                           # mass lapse of 70% instead of 40%
+```
 
 "DR" below is Delegated Regulation 2015/35 and "Dir" is Directive 2009/138/EC. A rule without a
 version is the same in both.
@@ -243,19 +252,22 @@ is net of reinsurance, because own funds are.
 ### The same risks in later years
 
 The risk margin needs each capital amount at the end of year `y` as well. The change then starts at
-that date, on the policies expected to be there. Changes that last for good need nothing more, since
-the value of a policy in force looks forward only.
+that date, on the policies expected to be there. AVK projects each of them again: experience is
+unchanged up to month `12 y`, changed from month `12 y + 1`, and the losses are values at the end of
+month `12 y`. A change for 12 months ends with month `12 y + 12`.
 
-A 12-month change must start again each year. With `W(y)` the value at the end of year `y` when the
-12-month level applies for good, `Z(y)` the value when the later level applies for good, and `q(y)`
-the probability, under the 12-month level, of staying in force during the next year:
+Where a policy in force is in one state, the same figure follows from changes that start today. For a
+change that lasts for good, take the value per policy still in force at the end of year `y` and
+multiply it by the unchanged number of policies. A 12-month change must start again. With `W(y)` that
+value when the 12-month level applies for good, `Z(y)` when the later level applies for good, and
+`q(y)` the probability, under the 12-month level, of staying in force during the next year:
 
 ```text
 value(y) = W(y) - q(y) x [ v(12 y + 12) / v(12 y) ] x ( W(y+1) - Z(y+1) )
 ```
 
-The first term charges the 12-month level for ever and the second takes it back after a year. This is
-exact when a policy in force is in one state. For a catastrophe, `Z` is the value without a change.
+The first term charges the 12-month level for ever and the second takes it back after a year. For a
+catastrophe, `Z` is the value without a change. AVK's tests compare the two ways.
 
 ### Putting the life risks together
 
@@ -264,10 +276,22 @@ Life capital = square root of [ sum over i, j of corr(i, j) x capital(i) x capit
 ```
 
 The seven risks are mortality, longevity, disability, expenses, revision, lapse and catastrophe. The
-coefficients are those of DR 136(3), kept in the preset file with the article beside them.
+coefficients are those of DR 136(3). With several products in one run, each loss is added up over all of
+them first, so the capital of the run is less than the sum of the products.
 
 ### Readings that change a figure
 
+- **Expenses.** Commission is fixed by contract and does not change. Prices grow faster from the first
+  monthly increase after the change.
+- **Reinsurance.** The treaty fixes the premium and the ceded amount for each policy in force. A change
+  moves the number of policies that pay the premium and the number of claims that are recovered, not
+  the rate or the ceded amount.
+- **Prescribed rates.** The flat mortality rate of credit life is set from outside and does not move, so
+  the mortality, longevity and catastrophe capital of a book on that rate is nil. Use a mortality table
+  where the insurer bears the risk.
+- **Participating business.** Its bonuses on this basis do not answer to experience, which is what DR 83
+  asks for here. Its lapse rates after a rise stop at 99%, and after a fall they halve without the limit
+  of 20 points.
 - **Riders.** Accidental death, critical illness and disability riders are treated as part of the life
   contract they belong to: accidental death under mortality, the other two under disability. A rider
   sold as health insurance belongs to the health module (DR 151 to 156), which AVK does not have.

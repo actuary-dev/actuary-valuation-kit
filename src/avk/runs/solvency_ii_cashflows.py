@@ -36,6 +36,8 @@ class Cashflows:
         default_factory=lambda: {"benefit_outgo": 1, "claim_expenses": 1}
     )
     ceded: tuple[str, str] | None = ("reins_premiums", "reins_recoveries")
+    # The count of insured events that the reinsurer pays on.
+    events: str = "deaths"
     units: str | None = None
     # Who can surrender and what each is paid, for a mass lapse. Units come on top.
     surrender: tuple[tuple[str, str | None], ...] = (("lives_end", None),)
@@ -44,6 +46,10 @@ class Cashflows:
     expenses: tuple[tuple[str, ...], tuple[str, ...]] | None = None
     # Columns that only the life risks read.
     other: tuple[str, ...] = ()
+
+    def columns(self, *, capital: bool) -> tuple[tuple[str, str | None], ...]:
+        """Every column that a run reads."""
+        return tuple({**self.sources(), **(self.extra_sources() if capital else {})}.values())
 
     def sources(self) -> dict[str, tuple[str, str | None]]:
         names = (
@@ -54,22 +60,26 @@ class Cashflows:
         )
         return {name: (name, self.basis) for name in names}
 
+    def treaty(self) -> tuple[str, str]:
+        """What a treaty's premiums and recoveries follow after a change."""
+        return "lives_begin", self.events
+
     def extra_sources(self) -> dict[str, tuple[str, str | None]]:
         """What the life risks read besides the cashflows, from the unchanged projection."""
         pairs = (*self.surrender, *(self.expenses or ()))
         names = [name for pair in pairs for name in pair if name is not None]
         if self.ceded is not None:
-            names.append("lives_begin")
+            names += [*self.treaty(), "reins_sum_assured"]
         return {name: (name, self.basis) for name in dict.fromkeys((*names, *self.other))}
 
 
 SAVINGS = (("lives_end", "surrender_value_pp"),)
-CLAIMS_IN_PAYMENT = Cashflows(other=("claim_stock", "q", "base_premium_due"))
+CLAIMS_IN_PAYMENT = Cashflows(events="rider_event", other=("claim_stock", "q", "base_premium_due"))
 
 
 CASHFLOWS: Mapping[str, Cashflows] = {
     "TERM": Cashflows(),
-    "ACCIDENTAL_DEATH_RIDER": Cashflows(),
+    "ACCIDENTAL_DEATH_RIDER": Cashflows(events="rider_event"),
     "CREDIT_LIFE": Cashflows(surrender=(("lives_end", "sv"),)),
     "NONPAR_SAVINGS": Cashflows(surrender=SAVINGS),
     "UNIVERSAL_LIFE": Cashflows(surrender=SAVINGS),
@@ -179,6 +189,31 @@ def present_values(factory: ProductFactory, grid: Mapping[str, Array], rates: Ar
     duration = (recoveries[:, 1:] * weights[1:]).sum(axis=1)
     duration -= (premiums[:, 1:] * weights[:-1]).sum(axis=1)
     return Value(gross, recoverable, duration)
+
+
+def values_at(
+    factory: ProductFactory, grid: Mapping[str, Array], rates: Array, month: int
+) -> tuple[Array, Array]:
+    """G(s) and N(s) of the method page at one month end, without the other months."""
+    flows = CASHFLOWS[factory.made_from]
+    ends = np.cumprod(1 / (1 + rates[month + 1 :]))
+    starts = np.append(1.0, ends[:-1])
+
+    def worth(name: str, factors: Array) -> Array:
+        value: Array = np.einsum("pt,t->p", grid[name][:, month + 1 :], factors)
+        return value
+
+    gross = np.zeros(len(next(iter(grid.values()))))
+    for name, sign in flows.end.items():
+        gross += sign * worth(name, ends)
+    for name, sign in flows.start.items():
+        gross += sign * worth(name, starts)
+    if flows.units is not None:
+        gross += grid[flows.units][:, month]
+    if flows.ceded is None:
+        return gross, gross
+    premiums, recoveries = flows.ceded
+    return gross, gross - worth(recoveries, ends) + worth(premiums, starts)
 
 
 def _duration_weights(rates: Array) -> Array:
