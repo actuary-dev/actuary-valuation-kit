@@ -56,3 +56,7 @@ UNIT_LINKED,aggregate,CASHFLOWS_BENEFITS_NON_UNIT_PFB_LUMP_SUM_RESERVING CASHFLO
 UNIT_LINKED,aggregate,CASHFLOWS_CHARGES_FMC_PAID_UP_RESERVING CASHFLOWS_CHARGES_FMC_PAID_UP_BE,flow,$,,the sum of the five paid-up fund management charges (its description says funds)
 UNIT_LINKED,aggregate,CASHFLOWS_PFB_REMAINING_PREMIUM_ANNUITY_PP_RESERVING CASHFLOWS_PFB_REMAINING_PREMIUM_ANNUITY_PP_BE CASHFLOWS_PFB_REMAINING_PREMIUM_ANNUITY_PP_MC,per-policy value,$,,an annuity-due value of the remaining premiums for one eligible life
 UNIT_LINKED,aggregate,MCEV_BEL_MC,present value,$,,unit_reserve + gf_bel: the best-estimate liability at the month end
+US_TERM US_WHOLE_LIFE,seriatim,ANNUALISED_PREMIUM,opening stock,$ a year,,premiums@be / modal_factor at step 1: annual premium of the opening expected lives
+US_TERM US_WHOLE_LIFE,seriatim,NPR NPR_BEFORE_FLOORS NPR_INSURANCE_COST_FLOOR NPR_CASH_VALUE,per-policy value,$,never negative,the net premium reserve of one policy in force at the valuation date and the three amounts it is the largest of
+US_TERM US_WHOLE_LIFE,seriatim,NPR_DEFERRED_PREMIUM,per-policy value,$,never negative,the net premium instalments still to fall due in the policy year
+US_TERM US_WHOLE_LIFE,seriatim,OPENING_GROSS_RESERVE_RESERVING OPENING_GROSS_RESERVE_BE,per-policy value,$,never negative,"max(value of later benefits and expenses less premiums, 0) at the valuation date"

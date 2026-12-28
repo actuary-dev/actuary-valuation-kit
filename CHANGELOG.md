@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **United States level term and whole life, with their statutory reserves.** `US_TERM` and
+  `US_WHOLE_LIFE` give the net premium reserve of VM-20 for every policy. The new run type
+  `USReserves` adds the deterministic and the stochastic reserve, both exclusion tests and the
+  minimum reserve, on scenario files that you supply. An independent calculation gives the same
+  figures. Policies issued before 2020 are refused.
+  [What is covered, and what is not](docs/united-states.md).
 - **Figures change: three faults that the second calculation found are mended.** The
   [validation report](docs/validation-report.md) has the smallest case of each. The amounts are for
   the invented demo of 10,000 policies.

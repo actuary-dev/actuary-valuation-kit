@@ -40,8 +40,9 @@ GENERAL = (
 RIDERS = GENERAL[2:]
 FEE = ("PARTICIPATING", "UNIT_LINKED")
 ACCOUNTS = ("NONPAR_SAVINGS", "DEFERRED_ANNUITY", "UNIVERSAL_LIFE")
+US = ("US_TERM", "US_WHOLE_LIFE")
 EVERY = (*GENERAL, *FEE, *ACCOUNTS, "IMMEDIATE_ANNUITY")
-V, C, S, G, R, T = (*SAVED.values(), "TechnicalProvisions")
+V, C, S, G, R, T, U = (*SAVED.values(), "TechnicalProvisions", "USReserves")
 HERE = "tests/validation/test_"
 PROPERTY = f"{HERE}properties.py::test_"
 MEASURE = f"{HERE}general_measurement.py::test_"
@@ -73,6 +74,20 @@ EVIDENCE: list[Entry] = [
      "calculator", (V,), ("PARTICIPATING",), ALL),
     (f"{PAR}named_cases.py::test_a_named_case_matches_the_independent_model",
      "calculator", (C,), ("PARTICIPATING",), ALL),
+    ("tests/us/test_us_life.py::test_projection_matches_the_second_projection",
+     "calculator", (V,), US, ALL),
+    ("tests/us/test_us_life.py::test_reserve_matches_the_second_calculation",
+     "calculator", (V,), US, ("reserving",)),
+    ("tests/us/test_us_life.py::test_a_named_case_matches_the_second_projection",
+     "calculator", (C,), US, ALL),
+    ("tests/us/test_us_reserves.py::test_reserves_match_the_second_calculation",
+     "calculator", (U,), US, ALL),
+    ("tests/us/test_published_examples.py::"
+     "test_term_example_of_the_soa_smaller_insurance_company_section",
+     "example", (V,), ("US_TERM",), ("reserving",)),
+    ("tests/us/test_published_examples.py::"
+     "test_modified_premium_example_of_an_insurance_textbook",
+     "example", (V,), ("US_WHOLE_LIFE",), ("reserving",)),
     (f"{HERE}stress_capital.py::test_capital_of_each_policy_and_of_the_book",
      "calculator", (S,), GENERAL, ALL),
     (f"{UL}oracle_capital.py::test_oracle_stress_capital",

@@ -939,6 +939,10 @@ def _check_analyses(
         from avk.runs.technical_provisions import check_provisions
 
         check_provisions(report)
+    if cfg.run_type == "USReserves":
+        from avk.runs.us_reserves import check_reserves
+
+        check_reserves(report, base_root)
     if cfg.cases is None:
         return
     if any(

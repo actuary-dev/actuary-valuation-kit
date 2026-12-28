@@ -1529,6 +1529,136 @@ Book ratio columns (held numerator / eligible lives; sign shown):
 | `LEDGER_ACCOUNT_WITHDRAWAL_PP` | `account_withdrawal_in_force` | `lives_begin` | be | 1 |
 | `LEDGER_ACCOUNT_END_PP` | `account_end_in_force` | `lives_end` | be | 1 |
 
+## US_TERM
+
+| Output | Source | Basis | Role / step |
+|---|---|---|---|
+| `Policy_Number` | `<policy number>` | - | key |
+| `Policy_Month` | `policy_month` | - | key |
+| `Calendar_Month` | `<calendar month>` | - | key |
+| `Projection_Step` | `<projection step>` | - | key |
+| `MODAL_FACTOR` | `modal_factor` | - | key |
+| `DECREMENTS_NUM_ALIVE_BEGIN_RESERVING` | `lives_begin` | reserving | aggregate / policy-month |
+| `DECREMENTS_NUM_ALIVE_END_RESERVING` | `lives_end` | reserving | aggregate / policy-month |
+| `DECREMENTS_NUM_DEATHS_RESERVING` | `deaths` | reserving | aggregate / policy-month |
+| `DECREMENTS_NUM_LAPSES_RESERVING` | `lapses` | reserving | aggregate / policy-month |
+| `DECREMENTS_NUM_MATURITIES_RESERVING` | `maturities` | reserving | aggregate / policy-month |
+| `CASHFLOWS_CLAIM_EXPENSES_RESERVING` | `claim_expenses` | reserving | aggregate / policy-month |
+| `CASHFLOWS_COMMISSIONS_RESERVING` | `commissions` | reserving | aggregate / policy-month |
+| `CASHFLOWS_DEATH_BENEFITS_RESERVING` | `death_benefits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_DEFERRED_PREMIUM_RESERVING` | `deferred_premium` | reserving | aggregate / policy-month |
+| `CASHFLOWS_GROSS_PREMIUM_VALUE_RESERVING` | `gross_premium_value` | reserving | aggregate / policy-month |
+| `CASHFLOWS_GROSS_RESERVE_AMOUNT_RESERVING` | `gross_reserve_amount` | reserving | aggregate / policy-month |
+| `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` | `gross_reserve_pp` | reserving | aggregate / policy-month |
+| `CASHFLOWS_INITIAL_EXPENSE_RESERVING` | `initial_expense` | reserving | aggregate / policy-month |
+| `CASHFLOWS_MATURITY_BENEFITS_RESERVING` | `maturity_benefits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_NET_CASHFLOWS_RESERVING` | `net_cashflows` | reserving | aggregate / policy-month |
+| `CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING` | `net_premium_reserve` | reserving | aggregate / policy-month |
+| `CASHFLOWS_PREMIUMS_RESERVING` | `premiums` | reserving | aggregate / policy-month |
+| `CASHFLOWS_RENEWAL_EXPENSES_RESERVING` | `renewal_expenses` | reserving | aggregate / policy-month |
+| `CASHFLOWS_SURRENDER_BENEFITS_RESERVING` | `surrender_benefits` | reserving | aggregate / policy-month |
+| `DECREMENTS_NUM_ALIVE_BEGIN_BE` | `lives_begin` | be | aggregate / policy-month |
+| `DECREMENTS_NUM_ALIVE_END_BE` | `lives_end` | be | aggregate / policy-month |
+| `DECREMENTS_NUM_DEATHS_BE` | `deaths` | be | aggregate / policy-month |
+| `DECREMENTS_NUM_LAPSES_BE` | `lapses` | be | aggregate / policy-month |
+| `DECREMENTS_NUM_MATURITIES_BE` | `maturities` | be | aggregate / policy-month |
+| `CASHFLOWS_CLAIM_EXPENSES_BE` | `claim_expenses` | be | aggregate / policy-month |
+| `CASHFLOWS_COMMISSIONS_BE` | `commissions` | be | aggregate / policy-month |
+| `CASHFLOWS_DEATH_BENEFITS_BE` | `death_benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_DEFERRED_PREMIUM_BE` | `deferred_premium` | be | aggregate / policy-month |
+| `CASHFLOWS_GROSS_PREMIUM_VALUE_BE` | `gross_premium_value` | be | aggregate / policy-month |
+| `CASHFLOWS_GROSS_RESERVE_AMOUNT_BE` | `gross_reserve_amount` | be | aggregate / policy-month |
+| `CASHFLOWS_GROSS_RESERVE_PP_BE` | `gross_reserve_pp` | be | aggregate / policy-month |
+| `CASHFLOWS_INITIAL_EXPENSE_BE` | `initial_expense` | be | aggregate / policy-month |
+| `CASHFLOWS_MATURITY_BENEFITS_BE` | `maturity_benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_NET_CASHFLOWS_BE` | `net_cashflows` | be | aggregate / policy-month |
+| `CASHFLOWS_NET_PREMIUM_RESERVE_BE` | `net_premium_reserve` | be | aggregate / policy-month |
+| `CASHFLOWS_PREMIUMS_BE` | `premiums` | be | aggregate / policy-month |
+| `CASHFLOWS_RENEWAL_EXPENSES_BE` | `renewal_expenses` | be | aggregate / policy-month |
+| `CASHFLOWS_SURRENDER_BENEFITS_BE` | `surrender_benefits` | be | aggregate / policy-month |
+| `NET_PREMIUM_RESERVE_PP` | `net_premium_reserve_pp` | - | aggregate / policy-month |
+| `NPR_BEFORE_FLOORS` | `reserve_before_floors` | - | seriatim step 0 |
+| `NPR_INSURANCE_COST_FLOOR` | `insurance_cost_floor` | - | seriatim step 0 |
+| `NPR_CASH_VALUE` | `cash_value_pp` | - | seriatim step 0 |
+| `NPR` | `net_premium_reserve_pp` | - | seriatim step 0 |
+| `NPR_DEFERRED_PREMIUM` | `deferred_premium_pp` | - | seriatim step 0 |
+| `OPENING_GROSS_RESERVE_RESERVING` | `ceding_reserve_pp` | reserving | seriatim step 0 |
+| `OPENING_GROSS_RESERVE_BE` | `ceding_reserve_pp` | be | seriatim step 0 |
+| `ANNUALISED_PREMIUM` | `annualised_premium` | - | seriatim step 1 |
+
+Book ratio columns (held numerator / eligible lives; sign shown):
+
+| Output | Numerator | Denominator | Basis | Sign |
+|---|---|---|---|---|
+| `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` | `gross_reserve_amount` | `eligible_reserve_lives` | reserving | 1 |
+| `CASHFLOWS_GROSS_RESERVE_PP_BE` | `gross_reserve_amount` | `eligible_reserve_lives` | be | 1 |
+| `NET_PREMIUM_RESERVE_PP` | `net_premium_reserve` | `lives_end` | be | 1 |
+
+## US_WHOLE_LIFE
+
+| Output | Source | Basis | Role / step |
+|---|---|---|---|
+| `Policy_Number` | `<policy number>` | - | key |
+| `Policy_Month` | `policy_month` | - | key |
+| `Calendar_Month` | `<calendar month>` | - | key |
+| `Projection_Step` | `<projection step>` | - | key |
+| `MODAL_FACTOR` | `modal_factor` | - | key |
+| `DECREMENTS_NUM_ALIVE_BEGIN_RESERVING` | `lives_begin` | reserving | aggregate / policy-month |
+| `DECREMENTS_NUM_ALIVE_END_RESERVING` | `lives_end` | reserving | aggregate / policy-month |
+| `DECREMENTS_NUM_DEATHS_RESERVING` | `deaths` | reserving | aggregate / policy-month |
+| `DECREMENTS_NUM_LAPSES_RESERVING` | `lapses` | reserving | aggregate / policy-month |
+| `DECREMENTS_NUM_MATURITIES_RESERVING` | `maturities` | reserving | aggregate / policy-month |
+| `CASHFLOWS_CLAIM_EXPENSES_RESERVING` | `claim_expenses` | reserving | aggregate / policy-month |
+| `CASHFLOWS_COMMISSIONS_RESERVING` | `commissions` | reserving | aggregate / policy-month |
+| `CASHFLOWS_DEATH_BENEFITS_RESERVING` | `death_benefits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_DEFERRED_PREMIUM_RESERVING` | `deferred_premium` | reserving | aggregate / policy-month |
+| `CASHFLOWS_GROSS_PREMIUM_VALUE_RESERVING` | `gross_premium_value` | reserving | aggregate / policy-month |
+| `CASHFLOWS_GROSS_RESERVE_AMOUNT_RESERVING` | `gross_reserve_amount` | reserving | aggregate / policy-month |
+| `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` | `gross_reserve_pp` | reserving | aggregate / policy-month |
+| `CASHFLOWS_INITIAL_EXPENSE_RESERVING` | `initial_expense` | reserving | aggregate / policy-month |
+| `CASHFLOWS_MATURITY_BENEFITS_RESERVING` | `maturity_benefits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_NET_CASHFLOWS_RESERVING` | `net_cashflows` | reserving | aggregate / policy-month |
+| `CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING` | `net_premium_reserve` | reserving | aggregate / policy-month |
+| `CASHFLOWS_PREMIUMS_RESERVING` | `premiums` | reserving | aggregate / policy-month |
+| `CASHFLOWS_RENEWAL_EXPENSES_RESERVING` | `renewal_expenses` | reserving | aggregate / policy-month |
+| `CASHFLOWS_SURRENDER_BENEFITS_RESERVING` | `surrender_benefits` | reserving | aggregate / policy-month |
+| `DECREMENTS_NUM_ALIVE_BEGIN_BE` | `lives_begin` | be | aggregate / policy-month |
+| `DECREMENTS_NUM_ALIVE_END_BE` | `lives_end` | be | aggregate / policy-month |
+| `DECREMENTS_NUM_DEATHS_BE` | `deaths` | be | aggregate / policy-month |
+| `DECREMENTS_NUM_LAPSES_BE` | `lapses` | be | aggregate / policy-month |
+| `DECREMENTS_NUM_MATURITIES_BE` | `maturities` | be | aggregate / policy-month |
+| `CASHFLOWS_CLAIM_EXPENSES_BE` | `claim_expenses` | be | aggregate / policy-month |
+| `CASHFLOWS_COMMISSIONS_BE` | `commissions` | be | aggregate / policy-month |
+| `CASHFLOWS_DEATH_BENEFITS_BE` | `death_benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_DEFERRED_PREMIUM_BE` | `deferred_premium` | be | aggregate / policy-month |
+| `CASHFLOWS_GROSS_PREMIUM_VALUE_BE` | `gross_premium_value` | be | aggregate / policy-month |
+| `CASHFLOWS_GROSS_RESERVE_AMOUNT_BE` | `gross_reserve_amount` | be | aggregate / policy-month |
+| `CASHFLOWS_GROSS_RESERVE_PP_BE` | `gross_reserve_pp` | be | aggregate / policy-month |
+| `CASHFLOWS_INITIAL_EXPENSE_BE` | `initial_expense` | be | aggregate / policy-month |
+| `CASHFLOWS_MATURITY_BENEFITS_BE` | `maturity_benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_NET_CASHFLOWS_BE` | `net_cashflows` | be | aggregate / policy-month |
+| `CASHFLOWS_NET_PREMIUM_RESERVE_BE` | `net_premium_reserve` | be | aggregate / policy-month |
+| `CASHFLOWS_PREMIUMS_BE` | `premiums` | be | aggregate / policy-month |
+| `CASHFLOWS_RENEWAL_EXPENSES_BE` | `renewal_expenses` | be | aggregate / policy-month |
+| `CASHFLOWS_SURRENDER_BENEFITS_BE` | `surrender_benefits` | be | aggregate / policy-month |
+| `NET_PREMIUM_RESERVE_PP` | `net_premium_reserve_pp` | - | aggregate / policy-month |
+| `NPR_BEFORE_FLOORS` | `reserve_before_floors` | - | seriatim step 0 |
+| `NPR_INSURANCE_COST_FLOOR` | `insurance_cost_floor` | - | seriatim step 0 |
+| `NPR_CASH_VALUE` | `cash_value_pp` | - | seriatim step 0 |
+| `NPR` | `net_premium_reserve_pp` | - | seriatim step 0 |
+| `NPR_DEFERRED_PREMIUM` | `deferred_premium_pp` | - | seriatim step 0 |
+| `OPENING_GROSS_RESERVE_RESERVING` | `ceding_reserve_pp` | reserving | seriatim step 0 |
+| `OPENING_GROSS_RESERVE_BE` | `ceding_reserve_pp` | be | seriatim step 0 |
+| `ANNUALISED_PREMIUM` | `annualised_premium` | - | seriatim step 1 |
+
+Book ratio columns (held numerator / eligible lives; sign shown):
+
+| Output | Numerator | Denominator | Basis | Sign |
+|---|---|---|---|---|
+| `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` | `gross_reserve_amount` | `eligible_reserve_lives` | reserving | 1 |
+| `CASHFLOWS_GROSS_RESERVE_PP_BE` | `gross_reserve_amount` | `eligible_reserve_lives` | be | 1 |
+| `NET_PREMIUM_RESERVE_PP` | `net_premium_reserve` | `lives_end` | be | 1 |
+
 ## Term cases reporting tables
 
 ### TERM_Base_aggregate_output.parquet
