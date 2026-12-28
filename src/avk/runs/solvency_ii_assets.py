@@ -135,7 +135,7 @@ def read_assets(path: Path, valuation_date: date, years: int) -> tuple[Asset, ..
             raise refuse(f"line {number}: {exc}") from exc
     names = [asset.name for asset in assets]
     if len(set(names)) < len(names):
-        raise refuse("give every asset a name of its own")
+        raise refuse("give every asset a name of its own, and all cash at one bank one row")
     return tuple(assets)
 
 

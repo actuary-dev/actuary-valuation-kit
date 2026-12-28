@@ -64,6 +64,9 @@ def requirement(
     before = {risk: _sum([part.gross[risk] for part in parts.values()], years) for risk in LOSSES}
     cut, bonuses = asked.bonus_cut, exposure["bonuses"]
     after = {risk: after_bonuses(whole[risk], shared.net[risk], cut, bonuses) for risk in LOSSES}
+    uninsured = {
+        risk: after_bonuses(before[risk], shared.gross[risk], cut, bonuses) for risk in LOSSES
+    }
 
     life = life_capital(whole, after)
     items = dict(life)
@@ -80,7 +83,9 @@ def requirement(
             for asset in today.assets
             if asset.kind == "cash"
         ]
-    lost = reinsurer_loss(exposure["recoverable"], life_capital(before)["life"], life["life"])
+    lost = reinsurer_loss(
+        exposure["recoverable"], life_capital(before, uninsured)["life"], life["life"]
+    )
     reinsurer = [] if probability is None else [(lost, probability)]
     default_risk = default([*reinsurer, *banks], years)
     basic = basic_requirement(market_risk, default_risk, life["life"])
@@ -110,15 +115,18 @@ def shared_margin(
     basic: Array,
 ) -> tuple[Array, dict[str, float]]:
     """The run's capital at each year end, and its risk margin shared among the products in
-    proportion to the margin of each alone."""
+    proportion to the margin of each alone. There, each has the premiums and expenses of its own
+    projection, because those of the past are given for the whole business."""
 
-    def capital(some: Mapping[str, RunOff]) -> Array:
+    def capital(some: Mapping[str, RunOff], asked: CapitalSettings) -> Array:
         return requirement(some, asked, version, probability)["requirement"]
 
-    whole = capital(parts)
+    whole = capital(parts, asked)
+    own = asked.model_copy(update={"past": None})
     margin = risk_margin(whole, basic, version)
     alone = {
-        code: risk_margin(capital({code: part}), basic, version) for code, part in parts.items()
+        code: risk_margin(capital({code: part}, own), basic, version)
+        for code, part in parts.items()
     }
     total = sum(alone.values())
     return whole, {code: margin * part / total if total else 0.0 for code, part in alone.items()}

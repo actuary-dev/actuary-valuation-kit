@@ -48,7 +48,12 @@ def run_file(tmp_path_factory: pytest.TempPathFactory, curve: Path) -> RunFile:
         config.update(
             Run_Type="SolvencyII",
             Output_path=str(folder / label),
-            Solvency_II={"Currency": "INR", "Curve": {"Path": str(curve)}, **block},
+            Solvency_II={
+                "Currency": "INR",
+                "Curve": {"Path": str(curve)},
+                "Reinsurer_Default_Probability": 0.0,
+                **block,
+            },
         )
         path = folder / f"{label}.json"
         path.write_text(json.dumps(config), encoding="utf-8")

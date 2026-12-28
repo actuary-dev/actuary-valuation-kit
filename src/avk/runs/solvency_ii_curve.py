@@ -20,6 +20,18 @@ SPEED, SPEED_SEK = 0.11, 0.40  # Delegated Regulation 46(1b), from 2027
 # EIOPA publishes rates to five decimals. A curve rebuilt from the stated smoothing point and
 # ultimate forward rate must return the published one to that rounding.
 REBUILT = 2e-5
+# EIOPA's parameter file of November 2026 for the rules from 2027 states the first number of years.
+# Its curves of that month, and its workbook in the old layout, use the second.
+TWO_SMOOTHING_POINTS = {
+    "AUD": (10, 30),
+    "CAD": (10, 30),
+    "CNY": (5, 10),
+    "CZK": (10, 15),
+    "GBP": (30, 50),
+    "HUF": (10, 15),
+    "JPY": (20, 30),
+    "USD": (20, 30),
+}
 
 
 @dataclass(frozen=True)
@@ -149,6 +161,11 @@ def _rebuilt(published: PublishedCurve, asked: VolatilityAdjustment, currency: s
         None if spread is None else SPREAD_SHARE * spread,
         published.adjustment,
     )
+    if asked.macro_adjustment and currency != "EUR":
+        raise ConfigError(
+            "Solvency_II.Volatility_Adjustment.Macro_Adjustment is for the euro only "
+            "(Directive 2009/138/EC, article 77d(4)). Leave it out"
+        )
     amount = asked.sensitivity_ratio * notional + asked.macro_adjustment
     point = int(
         known("First_Smoothing_Point", asked.first_smoothing_point, published.smoothing_point)

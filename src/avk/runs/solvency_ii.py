@@ -29,14 +29,20 @@ from avk.runs.estimates import record_workload
 from avk.runs.registry import RunType
 from avk.runs.scope import book_currency
 from avk.runs.solvency_ii_assets import Asset, held, read_assets
-from avk.runs.solvency_ii_capital import EQUITY_TYPE_1, symmetric_adjustment
+from avk.runs.solvency_ii_capital import EQUITY_TYPE_1, MCR_FLOOR_EUR, symmetric_adjustment
 from avk.runs.solvency_ii_cashflows import (
     CASHFLOWS,
     default_adjustment,
     on_curve,
     present_values,
 )
-from avk.runs.solvency_ii_curve import Curve, discount_factors, run_curve, yearly_forwards
+from avk.runs.solvency_ii_curve import (
+    TWO_SMOOTHING_POINTS,
+    Curve,
+    discount_factors,
+    run_curve,
+    yearly_forwards,
+)
 from avk.runs.solvency_ii_files import read_curve
 from avk.runs.solvency_ii_life import (
     MASS_LAPSE,
@@ -55,7 +61,12 @@ from avk.runs.solvency_ii_requirement import (
     shared_margin,
 )
 from avk.runs.solvency_ii_risk_margin import margin_table, read_capital
-from avk.runs.solvency_ii_settings import CapitalSettings, RuleVersion, SolvencySettings
+from avk.runs.solvency_ii_settings import (
+    CapitalSettings,
+    RuleVersion,
+    SolvencySettings,
+    VolatilityAdjustment,
+)
 from avk.runs.stages import clocked, stage
 from avk.runs.stress_capital import _blocks_per_call, _grids, _lower_batch
 from avk.runs.valuation import kernel_label
@@ -75,6 +86,7 @@ OUTPUTS = (
     "POLICIES",
     "Item",
     "AMOUNT",
+    "Remark",
     "Policy_Number",
     "GROSS_BEST_ESTIMATE",
     "RECOVERABLES_BEFORE_DEFAULT",
@@ -88,6 +100,10 @@ NOT_APPROVED = "Solvency II: AVK is not an approved regulatory tool. See docs/so
 NOT_COVERED = (
     "Solvency II: the capital leaves out property, currency and concentration risk, and health and "
     "non-life business."
+)
+RIDERS = (
+    "Solvency II: the capital of the riders is calculated with the life risks. The health module, "
+    "which covers accident, illness and disability, is not calculated."
 )
 NO_ASSETS = (
     "Solvency II: no Assets are given, so falls in the value of assets and defaults of banks are "
@@ -110,10 +126,27 @@ NO_MARGIN = (
     "Solvency II: neither Capital nor Risk_Margin_Capital is given, so no risk margin is added and "
     "the best estimate is not the whole of the technical provisions."
 )
-NO_PROBABILITY = (
-    "Solvency II: no Reinsurer_Default_Probability is given, so the recoverables are not reduced "
-    "for the reinsurer's default, and its default needs no capital."
+NO_DEFAULT = (
+    "Solvency II: Reinsurer_Default_Probability is 0, so the recoverables are not reduced for the "
+    "reinsurer's default, and its default needs no capital."
 )
+NO_PROBABILITY = (
+    "Solvency_II.Reinsurer_Default_Probability is missing, and the basis of {} reinsures part of "
+    "the cover. Give the probability that the reinsurer defaults within a year, or 0 for no "
+    "adjustment"
+)
+CEDED_SHARE = "Reinsurance Retention Limit proportion"
+# What a figure of these products leaves out or counts elsewhere, written beside it.
+TIME_VALUE = "without the time value of options and guarantees"
+AS_LIFE = "health cover, counted with the life risks"
+REMARKS = {
+    "UNIT_LINKED": TIME_VALUE,
+    "UNIVERSAL_LIFE": TIME_VALUE,
+    "PARTICIPATING": TIME_VALUE,
+    "ACCIDENTAL_DEATH_RIDER": AS_LIFE,
+    "CRITICAL_ILLNESS_RIDER": AS_LIFE,
+    "DISABILITY_RIDER": AS_LIFE,
+}
 
 
 @dataclass(frozen=True)
@@ -166,6 +199,7 @@ def basis(config: RunConfig, root: Path) -> Basis:
     published = read_curve(
         (folder / settings.curve.path).resolve(),
         settings.curve.column,
+        currency=settings.currency,
         phasing_in=settings.curve.phasing_in,
     )
     version = settings.version(config.valuation_date)
@@ -181,6 +215,15 @@ def basis(config: RunConfig, root: Path) -> Basis:
             f"Solvency II: the curve is of {published.as_of.isoformat()} and the valuation date is "
             f"{config.valuation_date.isoformat()}."
         )
+    if isinstance(settings.volatility_adjustment, VolatilityAdjustment):
+        points = TWO_SMOOTHING_POINTS.get(settings.currency)
+        if version == "from_2027" and points is not None:
+            notes.append(
+                f"Solvency II: for {settings.currency}, EIOPA's parameter file of November 2026 "
+                f"states a first smoothing point of {points[0]} years, and its curve of that month "
+                f"was built with {points[1]}. The adjusted curve of this run depends on the point "
+                "given. Check it for the curve's own date."
+            )
     capital = None
     assets: tuple[Asset, ...] = ()
     if settings.risk_margin_capital is None:
@@ -214,16 +257,22 @@ def _capital_notes(
         symmetric_adjustment(asked.symmetric_adjustment or 0.0, version)
     except ValueError as exc:
         raise ConfigError(f"Solvency_II.Capital.{exc}") from exc
+    floor = asked.mcr_floor
+    if settings.currency == "EUR" and floor is not None and floor < MCR_FLOOR_EUR:
+        raise ConfigError(
+            f"Solvency_II.Capital.Minimum_Capital_Floor is at least {MCR_FLOOR_EUR:,.0f} euro for "
+            "a life insurer (Directive 2009/138/EC, article 129(1)(d))"
+        )
     shares = held(assets, "equity_type_1") + held(assets, "equity_type_2")
     notes = {
         NOT_COVERED: True,
         PRESCRIBED_RATE: "CREDIT_LIFE" in products,
+        RIDERS: any(REMARKS.get(code) == AS_LIFE for code in products),
         NO_ASSETS: not assets,
         NO_PAST: asked.past is None,
         NO_SYMMETRIC: asked.symmetric_adjustment is None and (shares > 0 or LINKED in products),
         f"Solvency II: no Minimum_Capital_Floor in {settings.currency} is given, so the Minimum "
-        "Capital Requirement has no absolute floor.": asked.mcr_floor is None
-        and settings.currency != "EUR",
+        "Capital Requirement has no absolute floor.": floor is None and settings.currency != "EUR",
     }
     return [note for note, applies in notes.items() if applies]
 
@@ -258,8 +307,21 @@ def check_inputs(
         if len(child.scenarios.ids) > 1:
             raise ConfigError(f"{code}: {NAME} requires a single scenario path")
         book_currency(child)
+        _stated_default(code, child, found.settings)
+        for finding in child.findings:
+            if finding.code == "horizon.truncated":
+                raise ConfigError(f"{finding.message}. {NAME} needs every cashflow")
     report.config = config
     return report, found
+
+
+def _stated_default(code: str, child: CheckReport, settings: SolvencySettings) -> None:
+    """A treaty needs the reinsurer's probability of default: leaving it out is never silent."""
+    if CASHFLOWS[run_factory(child.config).made_from].ceded is None:
+        return
+    reinsured = any(context.params.get(CEDED_SHARE, 0.0) > 0 for context in child.contexts.values())
+    if reinsured and settings.reinsurer_default_probability is None:
+        raise ConfigError(NO_PROBABILITY.format(code))
 
 
 def _products(report: CheckReport) -> dict[str, CheckReport]:
@@ -296,13 +358,13 @@ class SolvencyII(RunType):
         margins: dict[str, RunOff] = {}  # for the risk margin
         changes: dict[str, dict[str, float]] = {}
         asked = found.settings.capital
-        ceded = False
         for code, child in _products(report).items():
             factory = run_factory(child.config)
             kernels[code] = _kernel(factory, child.config.device, capital=asked is not None)
-            ceded = ceded or CASHFLOWS[factory.made_from].ceded is not None
             provisions[code], frame = _provision(child, factory, kernels[code], parameters, found)
             policies.append(frame)
+            if provisions[code].duration and found.settings.reinsurer_default_probability is None:
+                raise ConfigError(NO_PROBABILITY.format(code))  # a treaty of the user's own product
             if asked is not None:
                 parts[code], margins[code] = _run_offs(
                     child, factory, kernels[code], parameters, found, asked
@@ -310,9 +372,13 @@ class SolvencyII(RunType):
                 changes[code] = _market_changes(
                     child, factory, kernels[code], parameters, found, asked
                 )
+        # In one order, so that the order in the run file never decides between two equal losses.
+        parts, margins = dict(sorted(parts.items())), dict(sorted(margins.items()))
+        changes = dict(sorted(changes.items()))
         notes = [*report.notes, *found.notes]
-        if ceded and found.settings.reinsurer_default_probability is None:
-            notes.append(NO_PROBABILITY)
+        reinsured = any(provision.duration for provision in provisions.values())
+        if reinsured and not found.settings.reinsurer_default_probability:
+            notes.append(NO_DEFAULT)
         tables = {"solvency_ii_curve": _curve_table(ctx.config, found.curve)}
         margin, shares = None, dict[str, float]()
         capital = found.capital
@@ -522,7 +588,14 @@ def _provision_table(
 def _items(
     config: RunConfig, found: Basis, items: Mapping[str, Mapping[str, float]]
 ) -> pl.DataFrame:
-    """One amount for each product and item."""
+    """One amount for each product and item, with what it leaves out."""
+    remarks = {code: REMARKS.get(code, "") for code in items}
+    named = {
+        text: [c for c, own in remarks.items() if own == text] for text in (TIME_VALUE, AS_LIFE)
+    }
+    remarks[ALL] = "; ".join(
+        f"{', '.join(codes)}: {text}" for text, codes in named.items() if codes
+    )
     rows: list[dict[str, Any]] = [
         {
             "Rule_Version": found.version,
@@ -531,6 +604,7 @@ def _items(
             "Product": code,
             "Item": item,
             "Amount": amount,
+            "Remark": remarks[code],
         }
         for code, amounts in items.items()
         for item, amount in amounts.items()

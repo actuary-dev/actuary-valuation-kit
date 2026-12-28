@@ -96,7 +96,9 @@ CLAIMS_IN_PAYMENT = Cashflows(
 CASHFLOWS: Mapping[str, Cashflows] = {
     "TERM": Cashflows(),
     "ACCIDENTAL_DEATH_RIDER": Cashflows(events="rider_event", at_risk=INSURED_EVENT),
-    "CREDIT_LIFE": Cashflows(surrender=(("lives_end", "sv"),)),
+    "CREDIT_LIFE": Cashflows(
+        surrender=(("lives_end", "sv"),), other=("term_months", "policy_month")
+    ),
     "NONPAR_SAVINGS": Cashflows(surrender=SAVINGS, at_risk=ACCOUNT),
     "UNIVERSAL_LIFE": Cashflows(surrender=SAVINGS, at_risk=ACCOUNT),
     "CRITICAL_ILLNESS_RIDER": CLAIMS_IN_PAYMENT,
@@ -128,7 +130,7 @@ CASHFLOWS: Mapping[str, Cashflows] = {
         units="unit_reserve",
         surrender=(("eligible_reserve_lives", "sv_non_unit_pp"),),
         at_risk=(("eligible_reserve_lives", "death_strain_pp", 1),),
-        linked_expenses=("acquisition_cost", "expense_outgo"),
+        linked_expenses=("acquisition_cost", "expense_outgo", "claim_expenses"),
     ),
     # Its bonuses on this basis do not answer to experience, so a change leaves them as they are.
     "PARTICIPATING": Cashflows(

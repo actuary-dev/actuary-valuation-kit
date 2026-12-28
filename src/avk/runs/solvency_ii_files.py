@@ -212,7 +212,7 @@ def _overview(book: ZipFile, part: str, strings: list[str]) -> date | None:
 
 
 def read_curve(
-    path: Path, column: str | None = None, *, phasing_in: bool = False
+    path: Path, column: str | None = None, *, currency: str = "EUR", phasing_in: bool = False
 ) -> PublishedCurve:
     sheet = "workbook"
     try:
@@ -244,7 +244,9 @@ def read_curve(
             prefix = "Phasing-In_" if phasing_in else "No Phasing-In_"
             pair = _CLASSIC if classic else (prefix + "Basic RFR", prefix + "RFR with VA")
             if column is None:
-                column = "Euro" if classic else "EUR"
+                if classic and currency != "EUR":
+                    raise InputError("Give the Column: this workbook has one for each country.")
+                column = "Euro" if classic else currency
             curves = []
             for sheet in pair:
                 if sheet not in sheets:

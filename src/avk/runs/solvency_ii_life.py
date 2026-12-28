@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from avk.inputs.policies import dates
 from avk.model.emit.common import BLOCK
 from avk.model.executor import KernelInputs
 from avk.model.kernel import Kernel
@@ -162,7 +163,7 @@ def run_off(
 
     for case in life_cases(product, 1, months).values():
         check_decrements(child, changed(case))
-    policies = child.points.frame.height
+    policies, started = child.points.frame.height, _started(child)
     chunk = BLOCK * _blocks_per_call(2 * len(names) + len(extra) + 4, months)
     for lo in range(0, policies, chunk):
         inputs = _lower_batch(report, kernel, parameters, lo, min(lo + chunk, policies))
@@ -175,7 +176,8 @@ def run_off(
             if flows.expenses is not None:
                 inflation = report.contexts[flows.basis].params["expense_inflation"]
                 direct["expense"] = (_expense_rise(flows.expenses, grid, rates, inflation),) * 2
-            exposures = _exposures(factory, grid, base, rates)
+            own = started[lo : lo + len(base.gross)]
+            exposures = _exposures(factory, grid, base, rates, own)
         for year in range(years):
             month = 12 * year
             for name, values in exposures.items():
@@ -254,6 +256,8 @@ def _mass_lapse(
     for lives, amount in flows.surrender:
         if amount is not None:
             paid += np.nan_to_num(grid[lives] * grid[amount])  # no amount once nobody is left
+            if amount == "sv":
+                paid[:, 0] = grid[lives][:, 0] * _credit_life_today(grid)
         count += grid[lives]
     if flows.units is not None:
         paid += grid[flows.units]
@@ -264,8 +268,26 @@ def _mass_lapse(
     return net, gross
 
 
+def _credit_life_today(grid: Mapping[str, Array]) -> Array:
+    """CREDIT_LIFE's surrender value at the valuation date. The product's own column pays on the
+    cover of the month, which begins a month later, so it falls back from the next month's value."""
+    left = grid["term_months"][:, 0] - grid["policy_month"][:, 0]
+    month_later = grid["sv"][:, 1] / np.maximum(left - 1, 1)
+    return np.where(grid["policy_month"][:, 0] > 0, left * month_later, 0.0)
+
+
+def _started(child: CheckReport) -> Array:
+    """Whether each policy has begun by the valuation date."""
+    assert child.points is not None
+    frame = child.points.frame
+    column = next(c for c in ("Policy_start_date", "Policy Start Date") if c in frame.columns)
+    start = dates(column, frame.schema[column])
+    started: Array = frame.select(start <= child.config.valuation_date).to_series().to_numpy()
+    return started
+
+
 def _exposures(
-    factory: ProductFactory, grid: Mapping[str, Array], base: Value, rates: Array
+    factory: ProductFactory, grid: Mapping[str, Array], base: Value, rates: Array, started: Array
 ) -> dict[str, Array]:
     """The exposures of each policy at each month end."""
     flows, shape = CASHFLOWS[factory.made_from], base.gross.shape
@@ -276,7 +298,9 @@ def _exposures(
         amount += grid[flows.units]
     premiums = np.zeros(shape) if flows.premiums is None else grid[flows.premiums]
     expenses = sum((grid[name] for name in flows.linked_expenses), np.zeros(shape))
-    left = np.maximum.accumulate((base.gross != 0)[:, ::-1], axis=1)[:, ::-1]
+    # A policy may be worth nothing and still have a benefit to insure.
+    left = np.maximum.accumulate(((base.gross != 0) | (amount > 0))[:, ::-1], axis=1)[:, ::-1]
+    amount[:, 0] *= started  # nothing is payable today on a policy that starts later
     return {
         "policies": left.astype(np.float64),
         "best_estimate": base.gross,
@@ -289,11 +313,11 @@ def _exposures(
 
 
 def _last_year(flows: Array) -> Array:
-    """The sum of the last 12 months at each month end; at the start, of the first 12."""
+    """The sum of the last 12 months at each month end; at the start, of the 12 to come."""
     running = np.cumsum(flows, axis=1)
     total = running.copy()
     total[:, 12:] -= running[:, :-12]
-    total[:, 0] = running[:, min(12, running.shape[1] - 1)]
+    total[:, 0] = running[:, min(12, running.shape[1] - 1)] - flows[:, 0]
     return total
 
 

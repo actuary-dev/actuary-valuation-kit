@@ -34,6 +34,7 @@ ROW_LABELS = frozenset(
         "Rule_Version",
         "Curve",
         "Maturity",
+        "Remark",
         "portfolio",
         "cohort",
         "profitability",

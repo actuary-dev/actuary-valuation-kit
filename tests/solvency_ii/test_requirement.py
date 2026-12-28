@@ -119,8 +119,12 @@ def capital_at_risk(book: Projection) -> float:
         amounts = amounts - grid["lives_end"][:, 0] * grid["reins_sum_assured"][:, 1]
     if book.product == "UNIT_LINKED":
         amounts = amounts + grid["unit_reserve"][:, 0]
-    for amount, (_, N) in zip(amounts, book.values(book.base), strict=True):
-        if amount > 0:
+    assert book.report.points is not None
+    policies = book.report.points.frame
+    start = next(name for name in policies.columns if name.lower() == "policy start date")
+    started = (policies[start].cast(pl.Date) <= book.report.config.valuation_date).to_list()
+    for amount, (_, N), now in zip(amounts, book.values(book.base), started, strict=True):
+        if amount > 0 and now:
             total += max(float(amount) - N, 0.0)
     return total
 
@@ -218,7 +222,11 @@ def test_every_figure_agrees_with_the_second_calculation(run_file, curve, assets
     else:
         P = Q = next_year(book, "premium_income", "premiums")
         Pu = Qu = P if linked else 0.0
-        X = next_year(book, "acquisition_cost", "expense_outgo") if linked else 0.0
+        X = (
+            next_year(book, "acquisition_cost", "expense_outgo", "claim_expenses")
+            if linked
+            else 0.0
+        )
     operational = cap.operational(BSCR, P, Pu, Q, Qu, G, G if linked else 0.0, X)
     tax = cap.tax_relief(BSCR, bonus, operational, TAX, 1e4 if old else 1e12)
     SCR = BSCR - bonus + operational - tax

@@ -131,7 +131,12 @@ def surrender_values(book: Projection) -> tuple[list[float], list[float]]:
         paid = now["active_end"] * now["sv_pp"] + now["paid_up_end"] * now["pup_sv_payable"]
     else:
         lives = now.get("lives_end", np.zeros(book.policies))
-        paid = lives * now.get("sv", now.get("surrender_value_pp", np.zeros(book.policies)))
+        paid = lives * now.get("surrender_value_pp", np.zeros(book.policies))
+    if book.product == "CREDIT_LIFE":  # back from next month's value, over the months left
+        left = now["term_months"] - now["policy_month"]
+        for policy in np.flatnonzero((left > 1) & (now["policy_month"] > 0)):
+            later = book.base["sv"][policy, 1]
+            paid[policy] = lives[policy] * later * left[policy] / (left[policy] - 1)
     each = np.divide(paid, lives, out=np.zeros_like(paid), where=lives > 0)
     return lives.tolist(), each.tolist()
 

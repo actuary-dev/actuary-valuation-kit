@@ -18,8 +18,9 @@ from avk.runs.cases import case_parameters
 from avk.runs.check import run_factory
 from avk.runs.compile import product_kernel, read_columns
 from avk.runs.config import load_run_config
-from avk.runs.solvency_ii import SolvencyII, _kernel
+from avk.runs.solvency_ii import SolvencyII, _kernel, basis
 from avk.runs.solvency_ii_cashflows import CASHFLOWS, on_curve, present_values
+from avk.runs.solvency_ii_settings import VolatilityAdjustment
 from avk.runs.stress_capital import _grids, _lower_batch
 from avk.runs.valuation import kernel_label
 
@@ -27,7 +28,6 @@ DEFAULT = 0.004
 MACRO = {
     "Sensitivity_Ratio": 0.8,
     "Risk_Corrected_Spread": 0.005,
-    "Macro_Adjustment": 0.0002,
     "First_Smoothing_Point": 20,
     "Ultimate_Forward_Rate": 0.033,
     "Last_Liquid_Forward_Rate": 0.036,
@@ -83,7 +83,7 @@ def test_every_product_agrees_with_the_second_calculation(run_file, curve, produ
     file = pl.read_csv(curve)
     basic, used = file["rate"].to_list(), file["rate_with_adjustment"].to_list()
     if version == "from_2027":
-        amount = 0.85 * 0.8 * 0.005 + 0.0002
+        amount = 0.85 * 0.8 * 0.005
         used = second.adjusted_rates_from_2027(basic, 20, 0.033, 0.036, 0.3, 0.11, amount)
     totals = {}
     for name, spots in (("used", used), ("basic", basic)):
@@ -192,4 +192,54 @@ def test_the_output_says_what_it_leaves_out(run_file):
     notes = " ".join(run(run_file("TERM", "notes")).notes)
     assert "not an approved regulatory tool" in notes
     assert "time value of options and guarantees is not included" in notes
-    assert "no Reinsurer_Default_Probability" in notes
+    assert "Reinsurer_Default_Probability is 0" in notes
+
+
+def test_a_treaty_needs_the_probability_of_default(run_file):
+    """Every product with a treaty is refused without it, and no other product."""
+    refused = set()
+    for product in CASHFLOWS:
+        try:
+            check(run_file(product, "unstated", Reinsurer_Default_Probability=None))
+        except ConfigError as error:
+            assert f"basis of {product} reinsures" in str(error) and "or 0 for no" in str(error)
+            refused.add(product)
+    riders = {"ACCIDENTAL_DEATH_RIDER", "CRITICAL_ILLNESS_RIDER", "DISABILITY_RIDER"}
+    assert refused == {"TERM", "CREDIT_LIFE", *riders}
+
+
+def test_a_treaty_with_settings_of_its_own_needs_it_too(run_file, monkeypatch):
+    """The check before the projection knows one name. The ceded cashflows show any other treaty."""
+    monkeypatch.setattr("avk.runs.solvency_ii.CEDED_SHARE", "a name that no basis has")
+    path = run_file("TERM", "own_treaty", Reinsurer_Default_Probability=None)
+    check(path)
+    with pytest.raises(ConfigError, match="basis of TERM reinsures"):
+        run(path)
+    assert not list((path.parent / "own_treaty").glob("*.csv"))
+
+
+def test_the_figures_say_what_they_leave_out(run_file):
+    for product, words in (
+        ("UNIVERSAL_LIFE", "without the time value of options and guarantees"),
+        ("DISABILITY_RIDER", "health cover, counted with the life risks"),
+        ("TERM", ""),
+    ):
+        path = run_file(product, "remarks", Capital={})
+        notes = " ".join(run(path).notes)
+        assert ("health module" in notes) == (product == "DISABILITY_RIDER")
+        for name in ("technical_provisions", "capital"):
+            frame = pl.read_csv(path.parent / "remarks" / f"solvency_ii_{name}.csv")
+            each = dict(frame.select("Product", "Remark").iter_rows())
+            assert each[product] == words
+            assert each["All"] == (f"{product}: {words}" if words else "")
+
+
+def test_a_currency_with_two_smoothing_points_is_named(run_file):
+    config = load_run_config(run_file("TERM", "points", Rule_Version="from_2027"))
+    settings = config.solvency_ii.model_copy(
+        update={"currency": "USD", "volatility_adjustment": VolatilityAdjustment(**MACRO)}
+    )
+    for currency, named in (("USD", True), ("EUR", False)):
+        asked = settings.model_copy(update={"currency": currency})
+        found = basis(config.model_copy(update={"solvency_ii": asked}), Path())
+        assert any("20 years, and its curve" in note for note in found.notes) == named
