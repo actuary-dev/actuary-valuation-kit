@@ -200,7 +200,10 @@ def test_parameters_are_explained_from_the_formulas(talk: Talk) -> None:
 
 def test_the_pages_linked_to_exist() -> None:
     docs = Path(__file__).parents[3] / "docs"
-    assert all((docs / path).is_file() for _, path in [*PAGES.values(), *COMMON])
+    for _, link in [*PAGES.values(), *COMMON]:
+        page, _, heading = link.partition("#")
+        lines = (docs / page).read_text(encoding="utf-8").lower().splitlines()
+        assert not heading or f"## {heading.replace('-', ' ')}" in lines, link
 
 
 @pytest.mark.parametrize(
