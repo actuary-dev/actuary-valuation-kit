@@ -23,7 +23,6 @@ from avk_agents.plugs.talk import ModelError
 LOG = logging.getLogger(__name__)
 SECOND_FILES = ("hand.csv", "hand.md", "independent.py")  # in checks/, by a second author
 # How the engine begins to tell a fault that lies in these files.
-INDEPENDENT, FIGURES = "checks/independent.py", "Figures, "
 Status = Literal["running", "waiting", "ready", "stopped"]
 Told = Callable[[str, dict[str, Any]], None]  # event name and data
 
@@ -117,6 +116,7 @@ class Build:
 
     def check(self, folder: Path, *, compare: bool) -> engine.Report:
         self.state.checks = []
+        self.report = engine.Report("", "", compare)  # nothing is known until these checks end
 
         def told(item: dict[str, str]) -> None:
             self.state.checks.append(item)
@@ -316,17 +316,15 @@ class Loop(Build):
         return ""
 
     def own_faults(self, spec: Spec) -> str:
-        """What AVK's own checks found, or nothing."""
-        return lines_of(engine.own_faults(self.report.checks)) or missing(spec, self.report)
-
-    def in_formulas(self, spec: Spec) -> str:
-        """The same without what lies in the files of a second author. While `independent.py` may
-        not run, nothing else was looked at."""
-        own = engine.own_faults(self.report.checks)
-        if any(item["detail"].startswith(INDEPENDENT) for item in own):
-            return ""
-        own = [item for item in own if not item["detail"].startswith(FIGURES)]
-        return lines_of(own) or missing(spec, self.report)
+        """What AVK's own checks found, or nothing. A policy column that no formula reads yet is a
+        fault here: the specification asks for it."""
+        faults = engine.own_faults(self.report.checks)
+        faults += [
+            item
+            for item in self.report.checks
+            if item["name"] == engine.COLUMNS and item["status"] == "not checked"
+        ]
+        return lines_of(faults) or missing(spec, self.report)
 
     def keep(self, folder: Path) -> None:
         paths = [p for p in engine.editable(folder) if not p.startswith("checks/")]
@@ -359,15 +357,9 @@ class Loop(Build):
         while author := next((a for a in authors if a.of != self.version), None):
             try:
                 self.compare(spec, folder, code_talk, author)
-            except Cancelled:
-                raise
             except Exception as reason:  # a second author never ends a good build
-                if not isinstance(reason, Stopped):
-                    LOG.exception("A second calculation of build %s broke off", self.state.id)
                 self.restore(folder)  # a last correction that was not checked, or made it worse
-                if author.outcome == "open":
-                    known = isinstance(reason, Stopped)
-                    author.told = str(reason) if known else f"It broke off ({reason!r})."[:300]
+                self.broke_off(author, reason)
             author.of = self.version
         for number, author in enumerate(authors, 1):
             for name, text in author.files.items():
@@ -375,6 +367,16 @@ class Loop(Build):
         if authors:
             self.settle(spec, folder, authors)
         return authors
+
+    def broke_off(self, author: Author, reason: Exception) -> None:
+        """Note why an author did not finish. Only the person ends the build."""
+        if isinstance(reason, Cancelled):
+            raise reason
+        if not isinstance(reason, Stopped):
+            LOG.error("A second calculation of build %s broke off", self.state.id, exc_info=reason)
+        if author.outcome == "open":
+            known = isinstance(reason, Stopped)
+            author.told = str(reason) if known else f"It broke off ({reason!r})."[:300]
 
     def settle(self, spec: Spec, folder: Path, authors: Sequence[Author]) -> None:
         """Leave the good formulas with figures they were compared with, or with none, and with
@@ -385,7 +387,17 @@ class Loop(Build):
             if self.installed is not author or not looked:
                 self.stage("comparison", "Checking the product once more")
                 self.put(folder, author)
-                self.check(folder, compare=author is not None)
+                try:
+                    self.check(folder, compare=author is not None)
+                except Exception as reason:
+                    if author is None:
+                        raise
+                    self.broke_off(author, reason)
+                    continue
+                if author is not None:  # its figures may be newer than what was said of them
+                    outcome, told = author.outcome, author.told
+                    self.judge(author)
+                    author.told = told if author.outcome == outcome else author.told
             if not self.own_faults(spec):
                 return
         raise Stopped(f"The product does not pass AVK's own checks:\n{self.own_faults(spec)}")
@@ -416,18 +428,9 @@ class Loop(Build):
         self.installed = author
 
     def judge(self, author: Author) -> None:
-        """What the last comparison says about the figures of an author."""
-        wrong = failed(self.report)
-        looked = any(
-            item["name"].startswith(engine.OPINIONS) and item["status"] == "passed"
-            for item in self.report.checks
-        )
-        if wrong:
-            author.outcome = "open" if second_is_wrong(self.report) else "differs"
-            author.told = wrong[0]["detail"][:300]
-        else:
-            author.outcome = "agrees" if looked else "open"
-            author.told = "" if looked else "Nothing was compared."
+        """Take over what the last comparison says about the figures of an author."""
+        if found := engine.comparison(self.report.checks):
+            author.outcome, author.told = found.outcome, found.told
 
     def compare(
         self, spec: Spec, folder: Path, code_talk: list[dict[str, Any]], author: Author
@@ -450,11 +453,10 @@ class Loop(Build):
                 self.stage("comparison", "Comparing the two sets of figures")
                 self.put(folder, author)
                 self.check(folder, compare=True)
-                own, fault = self.in_formulas(spec), lines_of(failed(self.report))
+                own, fault = self.own_faults(spec), lines_of(failed(self.report))
                 if not own:
                     self.judge(author)
-                    if not self.own_faults(spec):
-                        self.keep(folder)
+                    self.keep(folder)
                 if not (fault := own or fault):
                     return
                 theirs = author.outcome == "open" and not own
@@ -500,16 +502,6 @@ def failed(report: engine.Report) -> list[dict[str, str]]:
 
 def lines_of(checks: Sequence[Mapping[str, str]]) -> str:
     return "\n".join(f"- {item['name']}: {item['detail'][:1500]}" for item in checks)
-
-
-def second_is_wrong(report: engine.Report) -> bool:
-    """Whether the fault lies in the second author's files: the file cannot be used, or only the
-    hand figures differ while the full second calculation agrees with the product."""
-    broken = (INDEPENDENT, FIGURES, "calculate ", "The second calculation ")
-    if any(item["detail"].startswith(broken) for item in failed(report)):
-        return True
-    agrees = any(i["name"] == engine.SECOND and i["status"] == "passed" for i in report.checks)
-    return agrees and all("igure" in item["name"] for item in failed(report))
 
 
 def kept(spec: dict[str, Any]) -> Spec:

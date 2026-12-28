@@ -8,9 +8,10 @@ import pytest
 
 from avk.cli import main
 from avk.extend import label
-from avk.extend.checks import SECOND, check_package, last_report, passed
-from avk.extend.child import FAILED, PASSED, _second
+from avk.extend.checks import check_package, passed
+from avk.extend.child import FAILED, FIGURES, HAND, NOT_CHECKED, PASSED, SECOND, _second, check
 from avk.extend.create import BASES, for_product, new_package
+from avk.extend.label import Label, Second, after_checks, comparison, last_report
 from avk.extend.packages import disable, enable, find_packages, on_trial, read_package
 from avk.products.registry import ProductRegistry
 from avk.runtime.errors import ConfigError
@@ -152,9 +153,50 @@ def test_a_second_calculation_is_the_persons_choice(package, tmp_path, capsys):
     assert reported(True, own=PASSED, second=PASSED)[:2] == (0, "A second calculation agrees")
     code, headline, told = reported(True, own=PASSED, second=FAILED)
     assert (code, headline) == (0, "A second calculation differs")
-    assert f"{SECOND}: failed. x" in told.out
-    assert reported(True, own=FAILED, second=PASSED)[0] == 1
+    assert "The figures in checks/ differ from the product. x" in told.out
+    code, headline, told = reported(True, own=FAILED, second=PASSED)
+    assert (code, headline) == (1, "AVK's own checks found a fault")
+    assert "The product loads: x" in told.err
     assert main(["extend", "list", "--workspace", str(tmp_path)]) == 0
+
+
+def test_a_label_keeps_what_is_still_true_and_tells_the_latest_comparison(package):
+    held = read_package(package)
+    by = (Second("One AI", "agrees"), Second("Other AI", "differs", "The premium differs."))
+    Label(held.digest, "2026-12-28T10:00:00+05:30", "Writer AI", by).write(package)
+    loads, units = check("The product loads", PASSED, ""), check("Units", NOT_CHECKED, "Unknown.")
+
+    after_checks(held, [loads, units]).write(package)  # avk extend check
+    kept = label.read(package)
+    assert (kept.writer, kept.second, kept.unchecked) == ("Writer AI", by, ("Units: Unknown.",))
+
+    after_checks(held, [loads, check(SECOND, FAILED, "The reserve differs.")]).write(package)
+    told = label.of(held)
+    assert told["headline"] == "A second calculation differs"
+    assert "The figures in checks/ differ from the product. The reserve differs." in told["lines"]
+    after_checks(held, [loads, check(SECOND, PASSED, "")]).write(package)
+    assert [item.by for item in label.read(package).second] == ["One AI", "Other AI", ""]
+
+    formulas(package).write_text(formulas(package).read_text() + "\n")
+    after_checks(read_package(package), [loads]).write(package)  # other formulas
+    assert (label.read(package).writer, label.read(package).second) == ("Writer AI", ())
+
+
+@pytest.mark.parametrize(
+    ("checks", "outcome"),
+    [
+        ([], None),
+        ([check(HAND, FAILED, "Add it.", True)], "open"),
+        ([check(HAND, FAILED, "Add it.", True), check(SECOND, FAILED, "x")], "differs"),
+        ([check(SECOND, FAILED, "It took too long.", True), check(FIGURES, PASSED, "")], "open"),
+        ([check(SECOND, PASSED, ""), check(FIGURES, FAILED, "1 of 2 figures differ")], "open"),
+        ([check(SECOND, NOT_CHECKED, ""), check("What changed from TERM", PASSED, "")], "open"),
+        ([check(SECOND, NOT_CHECKED, ""), check(FIGURES, PASSED, "")], "agrees"),
+    ],
+)
+def test_only_a_figure_that_can_be_used_can_differ_or_agree(checks, outcome):
+    found = comparison(checks)
+    assert (found.outcome if found else None) == outcome
 
 
 def test_checks_that_stopped_early_prove_nothing(package):
@@ -185,6 +227,7 @@ def test_checks_that_stopped_early_prove_nothing(package):
 def test_without_the_base_product_the_second_calculation_is_needed():
     """Else nothing would show that a result of the base product moved."""
     assert _second(None, None, [], "x", compared=False)["status"] == FAILED
+    assert _second(None, "It took too long.", [], "x")["fault"]
     assert _second(None, None, [], "x", compared=True)["status"] != FAILED
 
 

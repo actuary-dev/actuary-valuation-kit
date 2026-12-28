@@ -8,25 +8,15 @@ import json
 import re
 import shutil
 import sys
-from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from avk.extend.bases import Basis, fitted, formulas, parse_basis, read_basis
 from avk.extend.basis_checks import write_basis_checks
-from avk.extend.checks import (
-    COLUMNS,
-    FIGURES,
-    OPINIONS,
-    SECOND,
-    Report,
-    check_package,
-    last_report,
-    own_faults,
-    passed,
-)
+from avk.extend.checks import Report, check_package, passed
+from avk.extend.child import COLUMNS, SECOND
 from avk.extend.create import base_factory, for_product, new_package, run_types
 from avk.extend.held import moves_in_other_runs, results_that_move
-from avk.extend.label import Label, Outcome, Second
+from avk.extend.label import Label, Outcome, Second, comparison, last_report, own_faults, unchecked
 from avk.extend.label import of as label_of
 from avk.extend.own_columns import PolicyColumn
 from avk.extend.packages import (
@@ -41,38 +31,13 @@ from avk.extend.packages import (
 from avk.runtime.errors import AvkError, ConfigError
 
 __all__ = [
-    "COLUMNS",
-    "FIGURES",
-    "Label",
-    "OPINIONS",
-    "Outcome",
-    "SECOND",
-    "Second",
-    "AvkError",
-    "Basis",
-    "PolicyColumn",
-    "Report",
-    "check_package",
-    "disable",
-    "enable",
-    "enabled_packages",
-    "find_packages",
-    "fitted",
-    "formulas",
-    "label_of",
-    "last_report",
-    "module_name",
-    "moves_in_other_runs",
-    "new_package",
-    "own_faults",
-    "package_folder",
-    "parse_basis",
-    "read_basis",
-    "read_package",
-    "results_that_move",
-    "run_types",
+    "COLUMNS", "SECOND", "AvkError", "Basis", "Label", "Outcome", "PolicyColumn", "Report",
+    "Second", "check_package", "comparison", "disable", "enable", "enabled_packages",
+    "find_packages", "fitted", "formulas", "label_of", "last_report", "module_name",
+    "moves_in_other_runs", "new_package", "own_faults", "package_folder", "parse_basis",
+    "read_basis", "read_package", "results_that_move", "run_types", "unchecked",
     "write_basis_checks",
-]
+]  # fmt: skip
 
 
 def base_source(base: str) -> str:
@@ -177,15 +142,6 @@ def _same_book(example: Path, book: Path, run: str) -> bool:
 
 def is_enabled(folder: Path) -> bool:
     return any(item.folder == folder and found for item, found in enabled_packages())
-
-
-def unchecked(checks: Iterable[Mapping[str, str]]) -> tuple[str, ...]:
-    """AVK's own checks that said nothing either way, for the label."""
-    return tuple(
-        f"{item['name']}: {item['detail']}"
-        for item in checks
-        if item["status"] not in ("passed", "failed") and not item["name"].startswith(OPINIONS)
-    )
 
 
 def approve(folder: Path) -> None:

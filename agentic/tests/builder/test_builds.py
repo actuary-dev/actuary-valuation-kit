@@ -58,6 +58,8 @@ class Checks:
         name, _bar, detail = fault.rpartition("|")
         status = "failed" if fault else "passed"
         item = {"name": name or usual, "status": status, "detail": detail}
+        if detail.startswith(("checks/", "The second calculation ")):
+            item["fault"] = "in checks/"  # the engine says so of files that cannot be used
         told(item)
         digest = engine.read_package(folder).digest
         report = engine.Report("DECREASING_TERM", digest, compare)
@@ -189,12 +191,11 @@ def test_figures_left_out_go_to_the_author_of_the_second_calculation(
 
 def test_the_names_of_the_checks_are_those_of_the_engine() -> None:
     from avk.conformance import checks
-    from avk.extend import child
+    from avk.extend import child, label
 
     source = Path(child.__file__).read_text(encoding="utf-8")
-    assert checks.FIGURES == engine.FIGURES
-    for name in (engine.SECOND, engine.COLUMNS, "What changed from "):
-        assert f'"{name}' in source
+    assert checks.FIGURES == child.FIGURES
+    assert all(name in source for name in label.OPINIONS)
 
 
 def label_of(builds: Builds, made: str) -> tuple[str, str]:
@@ -208,7 +209,7 @@ def test_a_difference_goes_on_the_label_and_does_not_hold_the_product_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = Scripted(*answers(), code(stands=True, note="Year end."), second(stands=True, note="X"))
-    checks = Checks("", "A differs", "A differs")
+    checks = Checks("", "B differs", "A differs")
     builds, made = build(tmp_path, monkeypatch, model, checks)
     headline, told = label_of(builds, made)
     assert headline == "A second calculation differs"
@@ -280,11 +281,100 @@ def test_a_second_ai_that_breaks_or_is_missing_does_not_stop_the_build(
     assert checks.compared == [False]
 
 
+class Faulty(Checks):
+    """Checks that themselves break off at the given turns, after a report was saved."""
+
+    def __init__(self, at: dict[int, Exception], *faults: str) -> None:
+        super().__init__(*faults)
+        self.at = at
+
+    def __call__(self, folder: Path, **given: Any) -> engine.Report:
+        report = super().__call__(folder, **given)
+        if error := self.at.get(len(self.compared)):
+            raise error
+        return report
+
+
+@pytest.mark.parametrize(
+    ("breaks", "headline", "compared"),
+    [
+        ([3], "A second calculation agrees", [False, True, True, True]),
+        ([3, 4], "A second calculation differs", [False, True, True, True, False]),
+    ],
+)
+def test_a_comparison_that_breaks_off_leaves_a_checked_product(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    breaks: list[int],
+    headline: str,
+    compared: list[bool],
+) -> None:
+    """The second author corrects its figures, and looking at those breaks off. The product is
+    checked once more, with them or else without."""
+    model = Scripted(*answers(), code(stands=True, note="Year end."), second("# 2\n", HAND))
+    checks = Faulty(dict.fromkeys(breaks, OSError("the disk is full")), "", "A differs")
+    builds, made = build(tmp_path, monkeypatch, model, checks)
+    assert label_of(builds, made)[0] == headline
+    assert checks.compared == compared
+
+
+def test_the_last_look_at_a_comparison_may_break_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, other = Scripted(second("# one\n", HAND)), Scripted(second("import os\n"))
+    first.label, other.label = "First AI", "Other AI"
+    unusable = "checks/independent.py:1 imports os"
+    checks = Faulty({4: OSError("the disk is full")}, "", "", unusable)
+    writer, limits = Scripted(*answers()[:2]), Limits(repairs=0)
+    builds, made = build(tmp_path, monkeypatch, writer, checks, limits, seconds=[first, other])
+    headline, told = label_of(builds, made)
+    assert headline == "The second calculation is not finished" and "First AI worked" in told
+    assert checks.compared == [False, True, True, True, False]
+
+
+def test_stopping_during_a_correction_brings_the_good_formulas_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Scripted(*answers(), code({SOURCE: "# unfinished\n"}))
+    checks = Checks("", "A differs")
+    held: dict[str, Any] = {}
+
+    def stopping(folder: Path, *, stop: Any, **given: Any) -> engine.Report:
+        report = checks(folder, **given)
+        if len(checks.compared) == 3:
+            held["source"] = (folder / SOURCE).read_text()
+            stop.set()
+        return report
+
+    builds, made = build(tmp_path, monkeypatch, model, stopping)  # type: ignore[arg-type]
+    assert held["source"] == "# unfinished\n"
+    assert builds.shown(made)["status"] == "stopped"
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    assert (package / SOURCE).read_text() == "# product\n"
+
+
+def test_a_policy_column_that_no_formula_reads_goes_back_to_its_author(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checks = Checks()
+
+    def idle(*args: Any, **given: Any) -> engine.Report:
+        report = checks(*args, **given)
+        if len(checks.compared) == 1:
+            item = {"name": engine.COLUMNS, "status": "not checked", "detail": "No formula reads X"}
+            report.checks.append(item)
+        return report
+
+    model = Scripted(*answers()[:2], code({SOURCE: "# 2\n"}))
+    builds, made = build(tmp_path, monkeypatch, model, idle, seconds=[])  # type: ignore[arg-type]
+    assert builds.shown(made)["status"] == "ready" and "No formula reads X" in str(model.asked[2])
+
+
 def test_two_unusable_second_calculations_end_and_leave_the_product_usable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     others = [Scripted(second("import os\n")), Scripted(second("import os\n"))]
-    refused = "The code keeps to the rules|checks/independent.py:1 imports os"
+    refused = "checks/independent.py:1 imports os"
     checks = Checks("", refused, refused)
     builds, made = build(
         tmp_path, monkeypatch, Scripted(*answers()[:2]), checks, Limits(repairs=0), seconds=others
