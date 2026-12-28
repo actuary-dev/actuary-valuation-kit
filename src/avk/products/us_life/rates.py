@@ -8,14 +8,14 @@ Rates = npt.NDArray[np.float64]
 
 
 def quarter_up(rate: npt.ArrayLike) -> Rates:
-    """The nearest quarter of 1%; a rate halfway between two quarters goes up. Rounding to nine
+    """The nearest quarter of 1%; a rate halfway between two quarters goes up. Rounding to twelve
     places first makes 4.375% a tie although it has no exact binary value."""
-    return np.floor(np.round(np.asarray(rate, dtype=np.float64) * 400, 9) + 0.5) / 400
+    return np.floor(np.round(np.asarray(rate, dtype=np.float64) * 400, 12) + 0.5) / 400
 
 
 def quarter_down(rate: npt.ArrayLike) -> Rates:
     """The nearest quarter of 1%; a rate halfway between two quarters goes down."""
-    return np.ceil(np.round(np.asarray(rate, dtype=np.float64) * 400, 9) - 0.5) / 400
+    return np.ceil(np.round(np.asarray(rate, dtype=np.float64) * 400, 12) - 0.5) / 400
 
 
 def statutory_rate(

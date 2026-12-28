@@ -28,8 +28,25 @@ def immediate_payment(interest: Vector) -> Vector:
 
 def level_end_lapse(level_premium: Vector, next_premium: Vector) -> Vector:
     """The prescribed lapse at the end of the level period: 80% when the next premium is at
-    least 400% higher, which is five times the level premium, otherwise 70%."""
-    return np.where(next_premium >= 5 * level_premium, 0.8, 0.7)
+    least 400% higher, which is five times the level premium, otherwise 70%. An increase of
+    exactly 400% counts whatever the binary value of the two premiums."""
+    return np.where(next_premium >= 5 * level_premium * (1 - 1e-12), 0.8, 0.7)
+
+
+def limited_ratios(
+    benefits: Vector, premiums: Vector, allowance: Vector, renews: npt.NDArray[np.bool_]
+) -> tuple[Vector, Vector]:
+    """The two shares of the adjusted gross premium. `benefits` and `premiums` hold the values at
+    issue in two rows: the level period and the years after it, which only some policies have."""
+    needed = benefits.sum(axis=0) + allowance
+    ratio = needed / premiums.sum(axis=0)
+    limited = ratio * premiums[1] > RENEWAL_LIMIT * benefits[1]
+    renewal = np.where(
+        limited,
+        RENEWAL_LIMIT * benefits[1] / np.where(premiums[1] > 0, premiums[1], 1.0),
+        np.where(renews, ratio, 0.0),
+    )
+    return np.where(limited, (needed - renewal * premiums[1]) / premiums[0], ratio), renewal
 
 
 def level_term_ratios(
@@ -58,15 +75,7 @@ def level_term_ratios(
             premiums[part] += np.where(insured & inside, alive * gross * share, 0.0)
         lapse = np.where(year < level, 0.06, np.where(year > level, 0.10, level_end))
         alive = alive * (1 - death) * (1 - lapse) * discount
-    needed = benefits.sum(axis=0) + ISSUE_ALLOWANCE * amount
-    ratio = needed / premiums.sum(axis=0)
-    limited = ratio * premiums[1] > RENEWAL_LIMIT * benefits[1]
-    renewal = np.where(
-        limited,
-        RENEWAL_LIMIT * benefits[1] / np.where(premiums[1] > 0, premiums[1], 1.0),
-        np.where(term > level, ratio, 0.0),
-    )
-    return np.where(limited, (needed - renewal * premiums[1]) / premiums[0], ratio), renewal
+    return limited_ratios(benefits, premiums, ISSUE_ALLOWANCE * amount, term > level)
 
 
 def whole_life_values(
@@ -90,6 +99,18 @@ def whole_life_values(
     return benefits + alive * amount, first, annuity
 
 
+def with_first_year_allowance(
+    values: Vector, first: Vector, annuity: Vector, limit: Vector, payments: Whole
+) -> Vector:
+    """The level premium that pays for all benefits and the first-year expense allowance. `limit`
+    is the net premium of the 19-payment policy issued one year older."""
+    later = np.where(payments > 1, annuity - 1, 1.0)
+    renewal = np.minimum((values - first) / later, limit)
+    allowance = np.where(payments > 1, np.maximum(renewal - first, 0.0), 0.0)
+    result: Vector = (values + allowance) / annuity
+    return result
+
+
 def modified_net_premium(
     *, years: Whole, payments: Whole, amount: Vector, rate: ByYear, interest: Vector
 ) -> Vector:
@@ -105,11 +126,7 @@ def modified_net_premium(
         interest=interest,
         at_once=True,
     )
-    later = np.where(payments > 1, annuity - 1, 1.0)
-    renewal = np.minimum((values - first) / later, nineteen / nineteen_annuity)
-    allowance = np.where(payments > 1, np.maximum(renewal - first, 0.0), 0.0)
-    result: Vector = (values + allowance) / annuity
-    return result
+    return with_first_year_allowance(values, first, annuity, nineteen / nineteen_annuity, payments)
 
 
 def adjusted_premium(

@@ -2,6 +2,7 @@
 calculation, which reads the same tables but shares no formula with the engine."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
@@ -43,7 +44,7 @@ class Tables:
 
     def statutory(self, year: int, years: int) -> float:
         band = 10 if years <= 10 else 20 if years <= 20 else 30
-        return self.read("us_valuation_rates")[year, band, "valuation_rate"]
+        return self.read("invented_us_valuation_rates")[year, band, "valuation_rate"]
 
     def parameter(self, product: str, name: str) -> float:
         return self.read("product_parameters")[product, name]
@@ -71,7 +72,7 @@ def value(tables: Tables, row: dict[str, Any], completed_months: int) -> second.
         policy_fee=row.get("Policy Fee", 0.0),
         premium_years=None if term else row["Premium Payment Term"],
     )
-    deaths = tables.by_age("us_valuation_mortality", column)
+    deaths = tables.by_age("invented_us_valuation_mortality", column)
     rate = tables.statutory(date.fromisoformat(row["Policy Start Date"]).year, years)
     if term:
         renewal = tables.by_age("renewal_premiums_us_term", column)
@@ -117,8 +118,14 @@ MONTHLY = {
 }
 
 
-def projected(tables: Tables, row: dict[str, Any], basis: Basis) -> projection.Projection:
-    """The second projection of one row of a policy file, on one basis."""
+type Changed = Callable[[projection.Assumptions], dict[str, Any]]
+
+
+def projected(
+    tables: Tables, row: dict[str, Any], basis: Basis, changed: Changed | None = None
+) -> projection.Projection:
+    """The second projection of one row of a policy file, on one basis. `changed` gives the
+    assumptions of a case that differ."""
     level = row.get("Level Period (Years)")
     code, lapses = (
         ("US_TERM", "lapse_rates_us_term")
@@ -180,4 +187,6 @@ def projected(tables: Tables, row: dict[str, Any], basis: Basis) -> projection.P
         lapse_margin=tables.parameter(code, "prudent_margin_lapse"),
         expense_margin=tables.parameter(code, "prudent_margin_expense"),
     )
+    if changed is not None:
+        assumptions = replace(assumptions, **changed(assumptions))
     return projection.project(policy, assumptions, basis)

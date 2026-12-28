@@ -12,6 +12,7 @@ import numpy as np
 import numpy.typing as npt
 
 from avk.outputs.scenario_statistics import summarize
+from avk.runtime.errors import InputError
 
 type Array = npt.NDArray[np.float64]
 
@@ -51,8 +52,14 @@ def growth(term_rates: Array, starting_yield: float, years: int, spread: float) 
     bought = np.cumsum(term_rates[:, 1:] + spread, axis=1)
     bought = np.pad(bought, ((0, 0), (1, 0)))  # column t - 1: the sum over parts bought by month t
     held = bought.copy()
-    held[:, parts:] -= bought[:, : bought.shape[1] - parts]
+    if parts < bought.shape[1]:
+        held[:, parts:] -= bought[:, :-parts]
     rate = np.maximum(0.0, 1 - (month - 1) / parts) * starting_yield + held / parts
+    if (1 + rate < 1e-9).any():
+        raise InputError(
+            "The assets lose their whole value in a scenario: correct the yields of the scenario "
+            "file, the spread or Starting_Yield"
+        )
     result: Array = (1 + rate) ** (1 / 12)
     return result
 

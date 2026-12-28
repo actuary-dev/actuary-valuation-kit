@@ -1,6 +1,8 @@
 """Prepares the United States life policies: the codes that the formulas read, the statutory
 interest rates of the year of issue, and the net premiums that are solved at issue."""
 
+import math
+
 import numpy as np
 import polars as pl
 
@@ -36,6 +38,7 @@ from avk.products.us_life.bindings import (
 )
 from avk.products.us_life.issue import ByYear, Vector, Whole
 from avk.products.us_life.validation import FEE, LEVEL, PAYMENT, RATING, TERM, optional
+from avk.runtime.errors import InputError
 
 INTEGER_FIELDS = frozenset(
     {
@@ -99,9 +102,10 @@ class UsLifeModelPointAdapter(ProductModelPointAdapter):
                 self.tables[f"{self.expenses}/renewal"].values, "claim_expense_rate"
             )
         )
-        prepared = prepared.with_columns(
-            pl.Series(name, values) for name, values in self.solve(prepared).items()
-        )
+        with np.errstate(divide="ignore", invalid="ignore"):  # refused below
+            solved = self.solve(prepared)
+        self.refuse(self.solved_faults(frame, solved))
+        prepared = prepared.with_columns(pl.Series(name, values) for name, values in solved.items())
         prepared = prepared.with_columns(
             pl.col(name).cast(pl.Int64 if name in INTEGER_FIELDS else pl.Float64)
             for name in self.fields
@@ -113,6 +117,43 @@ class UsLifeModelPointAdapter(ProductModelPointAdapter):
 
     def solve(self, prepared: pl.DataFrame) -> dict[str, Vector]:
         raise NotImplementedError
+
+    def solved_faults(self, frame: pl.DataFrame, solved: dict[str, Vector]) -> list[Issue]:
+        """The policies whose values at issue do not exist."""
+        no_rate = solved["Valuation_Interest"] <= 0
+        no_premium = ~np.isfinite(np.stack(list(solved.values()))).all(axis=0) & ~no_rate
+        return [
+            row_finding(
+                "error",
+                code,
+                f"{self.table}: {message} for {{count}} policies, first at data row {{row}}",
+                frame,
+                pl.Series(rows),
+                column=column,
+                accepted=accepted,
+                action=action,
+                stage=Stage.BASIS,
+            )
+            for code, message, rows, column, accepted, action in (
+                (
+                    "basis.valuation_rate",
+                    f"{VALUATION_RATES} gives a rate of 0 or less",
+                    no_rate,
+                    "Policy Start Date",
+                    "a rate above 0",
+                    f"Correct the rate of the year of issue in {VALUATION_RATES}",
+                ),
+                (
+                    "basis.no_net_premium",
+                    "nobody is left to pay the net premium after the first year",
+                    no_premium,
+                    RATING,
+                    "a prescribed death rate below 1 in the first year",
+                    f"Correct the rating or {VALUATION_MORTALITY}",
+                ),
+            )
+            if rows.any()
+        ]
 
     def issue_year_faults(self, frame: pl.DataFrame, year: pl.Series) -> list[Issue]:
         axis = self.tables[VALUATION_RATES].axes[0]
@@ -210,6 +251,7 @@ class LevelTermModelPointAdapter(UsLifeModelPointAdapter):
         )
         return {
             "Valuation_Interest": interest,
+            "Valuation_Death_Payment": issue.immediate_payment(interest),
             "Level_End_Valuation_Lapse": level_end,
             "Net_Premium_Ratio": ratio,
             "Net_Premium_Ratio_Renewal": later,
@@ -228,6 +270,7 @@ class WholeLifeModelPointAdapter(UsLifeModelPointAdapter):
         amount, rate = prepared["Sum_Assured"].to_numpy(), self.valuation_deaths(prepared)
         return {
             "Valuation_Interest": interest,
+            "Valuation_Death_Payment": issue.immediate_payment(interest),
             "Cash_Value_Interest": cash,
             "Modified_Net_Premium": issue.modified_net_premium(
                 years=years, payments=payments, amount=amount, rate=rate, interest=interest
@@ -259,22 +302,28 @@ class WholeLifeModelPointAdapter(UsLifeModelPointAdapter):
             values = issue.later_death_claims(
                 elapsed=elapsed, years=years, amount=amount, rate=rate, interest=interest.to_numpy()
             )
-            return float(values.sum())
+            return math.fsum(values)
 
         use_own = claims(own) > claims(prescribed)
-        net = (
-            issue.modified_net_premium(
-                years=years,
-                payments=payments,
-                amount=amount,
-                rate=own,
-                interest=interest.to_numpy(),
+        with np.errstate(divide="ignore", invalid="ignore"):  # refused below
+            net = (
+                issue.modified_net_premium(
+                    years=years,
+                    payments=payments,
+                    amount=amount,
+                    rate=own,
+                    interest=interest.to_numpy(),
+                )
+                if use_own
+                else prepared["Modified_Net_Premium"].to_numpy()
             )
-            if use_own
-            else prepared["Modified_Net_Premium"].to_numpy()
-        )
+        if not np.isfinite(net).all():
+            raise InputError(
+                f"{self.table}: with your own mortality nobody is left to pay the net premium "
+                "after the first year, first at data row "
+                f"{int(np.argmin(np.isfinite(net))) + 1}. Correct {INSURED_MORTALITY}, its margin "
+                "or the rating"
+            )
         later = np.maximum(payments - (elapsed + 11) // 12, 0)
         gross = prepared["Premium_Amount"].to_numpy()
-        return issue.NetPremiumTest(
-            float((net * later).sum()), float((gross * later).sum()), use_own
-        )
+        return issue.NetPremiumTest(math.fsum(net * later), math.fsum(gross * later), use_own)

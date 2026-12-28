@@ -204,6 +204,26 @@ class LevelTermFactory(UsLifeFactory):
             )
         return tables
 
+    def decrement_issues(
+        self,
+        contexts: Mapping[str, AssumptionContext],
+        points: pl.DataFrame,
+        parameters: Mapping[str, float | npt.NDArray[np.float64]],
+        months: int,
+    ) -> list[Issue]:
+        issues = super().decrement_issues(contexts, points, parameters, months)
+        factors = next(iter(contexts.values())).tables[LEVEL_END_MORTALITY].table.values
+        if (factors < 0).any():
+            issues.append(
+                Issue(
+                    "error",
+                    f"{LEVEL_END_MORTALITY}: a mortality factor is {factors.min():.6g}, but must "
+                    "be 0 or more",
+                    "basis.invalid_factor",
+                )
+            )
+        return issues
+
 
 class WholeLifeFactory(UsLifeFactory):
     code = parameter_column = WHOLE_LIFE

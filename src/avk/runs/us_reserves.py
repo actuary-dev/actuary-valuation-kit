@@ -86,6 +86,16 @@ def check_reserves(report: CheckReport, root: Path) -> None:
             "USReserves needs one interest path in the inputs. Put the scenarios in "
             "US_Reserves Scenario_File"
         )
+    for code, child in products.items():
+        assert child.points is not None
+        months = child.points.frame["Duration_in_Months"]
+        outside = (months < 1) | (months >= 12 * child.points.frame["Policy_Term"])
+        if outside.any():
+            raise InputError(
+                f"{code}: {outside.sum()} policies are not in force at the valuation date, first "
+                f"at data row {(outside.arg_max() or 0) + 1}. USReserves values the policies in "
+                "force: take policies that start later or have ended out of the file"
+            )
     _tested(config, root)
     if settings.scenarios is not None:
         path = _path(config, root, settings.scenarios)
@@ -335,7 +345,12 @@ class USReserves(Valuation):
                 by_scenario += [] if reserves.by_scenario is None else [reserves.by_scenario]
                 minimum, reason = reserves.minimum()
                 notes.append(f"{code}: {reason}")
-                if minimum is not None:
+                if minimum is not None and reserves.group.net_premium == 0:
+                    notes.append(
+                        f"{code}: no reserve by policy, because the minimum reserve is shared like "
+                        "the net premium reserve and that is zero for every policy"
+                    )
+                elif minimum is not None:
                     files.append(self._by_policy(sink, code, reserves.group.net_premium, minimum))
             files.append(sink.write_table("us_reserves", pl.DataFrame(rows)))
             if by_scenario:
@@ -353,9 +368,13 @@ class USReserves(Valuation):
     def _by_policy(sink: CsvSink, code: str, net_premium: float, minimum: float) -> Path:
         """Share the minimum reserve like the net premium reserve (VM-20 section 2.C)."""
         policies = with_column_names(
-            pl.read_csv(sink.path(f"{code}_Base_seriatim_output"), infer_schema_length=None)
+            pl.read_csv(
+                sink.path(f"{code}_Base_seriatim_output"),
+                infer_schema_length=None,
+                schema_overrides={"Policy_Number": pl.String},  # 0001 is not 1
+            )
         ).select("Policy_Number", "NPR")
-        share = minimum / net_premium if net_premium > 0 else 0.0
+        share = minimum / net_premium
         return sink.write_table(
             f"{code}_reserve_by_policy",
             policies.with_columns((pl.col("NPR") * share).alias("Minimum_Reserve")),

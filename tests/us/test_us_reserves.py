@@ -6,10 +6,12 @@ import math
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import polars as pl
 import pytest
 
 from avk.api import InputError, check, run
+from avk.runs import us_reserve_math
 from tests.us import second_calculation, second_vm20
 from tests.us.engine import CLASS, Tables, months_in_force, projected, value
 from tests.us.test_us_life import LIFE_CASES, TERM_CASES, Book, life_row, term_row
@@ -126,7 +128,7 @@ class Expected:
                 second_vm20.NetPremiumPolicy(
                     policy,
                     self.tables.statutory(year, years),
-                    self.tables.by_age("us_valuation_mortality", column),
+                    self.tables.by_age("invented_us_valuation_mortality", column),
                     lambda age, own=own: margin * own(age),
                 )
             )
@@ -265,3 +267,69 @@ def test_a_group_that_fails_the_test_needs_scenarios(tmp_path: Path):
     assert ratio is not None and ratio > 0.06
     assert found["MINIMUM_RESERVE"] is None
     assert not (output / "US_WHOLE_LIFE_reserve_by_policy.csv").exists()
+
+
+@pytest.mark.parametrize("start", ["2026-01-01", "2020-01-01"])
+def test_a_policy_that_is_not_in_force_is_refused(tmp_path: Path, start: str):
+    """One starts after the valuation date, the other ended before it."""
+    book = Book(tmp_path / "book", "US_TERM")
+    change = {"Policy Start Date": start, "Level Period (Years)": 6}
+    if start < "2025":
+        change |= {"Policy Term (Years)": 6, "Premium Payment Term": 6}
+    lapses = book.folder / "basis"
+    for name in ("level_end_lapses_us_term", "level_end_mortality_us_term"):
+        table = pl.read_csv(lapses / f"{name}.csv")
+        extra = table.filter(pl.col("key") == 10).with_columns(pl.lit(6, pl.Int64).alias("key"))
+        pl.concat([table, extra]).write_csv(lapses / f"{name}.csv")
+    path = lapses / "invented_us_valuation_rates.csv"
+    rates = pl.read_csv(path)
+    later = rates.filter(pl.col("year") == 2025).with_columns(pl.lit(2026, pl.Int64).alias("year"))
+    pl.concat([rates, later]).write_csv(path)
+    book.set([term_row(0), term_row(1, **change)])
+    with pytest.raises(InputError, match="1 policies are not in force .* data row 2"):
+        check(book.folder / "reserves.json")
+
+
+def test_policy_numbers_stay_text(tmp_path: Path):
+    book = Book(tmp_path / "book", "US_WHOLE_LIFE")
+    book.set([life_row(0, **{"Policy Number": "0001"}), life_row(1, **{"Policy Number": "1"})])
+    run(book.folder / "reserves.json")
+    shares = pl.read_csv(
+        book.folder / "output" / "reserves" / "US_WHOLE_LIFE_reserve_by_policy.csv",
+        infer_schema=False,
+    )
+    assert shares["Policy_Number"].to_list() == ["0001", "1"]
+
+
+def test_growth_when_the_assets_last_longer_than_the_cashflows():
+    """Three-year assets and two years of cashflows: the parts bought at 4% leave one by one."""
+    grown = us_reserve_math.growth(np.zeros((1, 24)), 0.04, 3, 0.0)
+    assert grown.shape == (1, 24)
+    assert grown[0, -1] ** 12 - 1 == pytest.approx(13 / 36 * 0.04, rel=1e-12)
+
+
+def test_assets_that_lose_their_whole_value_are_refused():
+    with pytest.raises(InputError, match="lose their whole value"):
+        us_reserve_math.growth(np.full((1, 24), -0.64), 0.0, 1, -0.4)
+
+
+def test_nothing_to_share_by(tmp_path: Path):
+    """Without prescribed deaths every net premium reserve is zero. The group keeps its minimum
+    reserve, and the run says why there is none by policy."""
+    book = Book(tmp_path / "book", "US_TERM")
+    book.set([term_row(0)])
+    path = book.folder / "basis" / "invented_us_valuation_mortality.csv"
+    pl.read_csv(path).with_columns(pl.lit(0.0).alias("value")).write_csv(path)
+    result = run(book.folder / "reserves.json")
+    assert any("no reserve by policy" in note for note in result.notes)
+    assert not [file for file in result.files if "by_policy" in file.name]
+
+
+def test_own_mortality_that_leaves_nobody_is_refused(tmp_path: Path):
+    """The exclusion test turns to your own mortality when it gives the higher claims."""
+    book = Book(tmp_path / "book", "US_WHOLE_LIFE")
+    book.set([life_row(0)])
+    path = book.folder / "basis" / "us_mortality.csv"
+    pl.read_csv(path).with_columns(pl.lit(1.0).alias("value")).write_csv(path)
+    with pytest.raises(InputError, match="nobody is left to pay"):
+        run(book.folder / "reserves.json")

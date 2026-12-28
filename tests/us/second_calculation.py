@@ -213,7 +213,12 @@ def level_term(
         lapses.append(0.0)
     else:
         # A 400% increase makes the first renewal five times the level premium.
-        lapses.append(0.80 if gross[n] >= 5 * gross[n - 1] else 0.70)
+        lapses.append(
+            0.80
+            if gross[n] > 5 * gross[n - 1]
+            or math.isclose(gross[n], 5 * gross[n - 1], rel_tol=1e-12)
+            else 0.70
+        )
         lapses.extend([0.10] * (years - n))
     p = _survival(rates, lapses)
 

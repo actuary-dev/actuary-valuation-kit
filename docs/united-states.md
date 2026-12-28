@@ -20,7 +20,8 @@ right: please report it.
 **Mortality tables.** The Society of Actuaries publishes the 2017 CSO tables at
 [mort.soa.org](https://mort.soa.org), but its terms of use (7 April 2011) give no right to pass them
 on. AVK therefore ships no official table. It reads the files you download there, and its examples
-use invented rates.
+use invented rates. The two invented tables that stand for published ones have `invented_` in their file
+name.
 
 ## Try it
 
@@ -397,7 +398,9 @@ The worst 30% are the largest. When 30% of the number of scenarios is not whole,
 counts with the part that remains.
 
 **Starting assets.** Without `Starting_Assets`, AVK uses the amount that equals the average of the
-worst 30% itself, so the result meets the range of section 7.D.3. There is one such amount. With
+worst 30% itself. There is one such amount. It meets the range of section 7.D.3, except when a large
+`Additional_Amount` moves the stochastic reserve out of reach: the run says so, and you give your own
+amount. With
 your own amount, the run shows whether that amount less the interest maintenance reserve is inside the
 range: not below 98% of the stochastic reserve (102% when that is negative), and not above the
 largest of 102% of the stochastic reserve, the net premium reserve less the deferred premium, and
@@ -450,15 +453,32 @@ minimum reserve = NPR + max(0, model - (NPR - B))
 - **`Exclude_Deterministic_Reserve`**: whole life that passes both tests and has no `Scenario_File`
   holds `NPR` alone.
 
-Each policy gets the same share of the minimum reserve as of the net premium reserve (section 2.C).
+Each policy gets the same share of the minimum reserve as of the net premium reserve (section 2.C). When
+the net premium reserve is zero for every policy, there is nothing to share by: the run gives the group's
+reserve and says that there is none by policy.
+
+## Published examples
+
+AVK's net premiums agree with two examples that are free to read. Neither prints its whole mortality
+table, so the values at issue are taken from the example and AVK works out what follows.
+
+| Example | What AVK reproduces |
+|---|---|
+| [Term net premium reserve calculation](https://www.soa.org/globalassets/assets/files/static-pages/sections/small-insurance/sic-2014-03-tnpr-calc.pdf), T. Cardinal, Society of Actuaries, March 2014: 20-year level term to age 95 | The 80% lapse, the 135% limit, both ratios and the net premiums of years 2, 6, 21 and 22 |
+| [Modified reserves](https://www2.imms.com/members/3rdparty/AmerCol/lifebook/chap18a.htm), a life insurance textbook: 20-year endowment and ordinary life at age 32 | The premium with the first-year allowance where the 19-payment limit applies and where it does not, and the reserve after one year |
+
+Both examples pay deaths at the end of the year. AVK pays them at once, so its reserves for the same
+policy are higher. The term example follows the 2012 text of VM-20; the steps compared are unchanged.
 
 ## Choices that change a figure
 
+The percentages are for the 1,000 policies of the commands above, at the valuation date.
+
 | Choice | AVK | Effect |
 |---|---|---|
-| Lapses and the reserve at an anniversary | `V(k)` is held after the lapses of year `k`; the value within a year is a straight line between `V(k-1) + P(k)` and `V(k)` | Lower than counting policies before the lapses when `V(k)` is negative or falls sharply, chiefly in the last level year |
-| Paid at the moment of death | Deaths are uniform over the year: `(1 - v) / ln(1 + i)` | About half a year's interest more than payment at the end of the year |
-| Mortality table | The ultimate form, by attained age | Higher early rates than the select form, which the rules also allow |
+| Lapses and the reserve at an anniversary | `V(k)` is held after the lapses of year `k`; the value within a year is a straight line between `V(k-1) + P(k)` and `V(k)` | Level term: 1.2% more net premium reserve on the demo book than counting policies before that day's lapses. Whole life: none, because no lapses are prescribed |
+| Paid at the moment of death | Deaths are uniform over the year: `(1 - v) / ln(1 + i)` | About half a year's interest more than payment at the end of the year: 2.2% more net premium reserve on the level term demo book, 1.6% on whole life |
+| Mortality table | The ultimate form, by attained age | Higher early rates than the select form, which the rules also allow and AVK does not read |
 | Cost of insurance floor | Not discounted | At most one year's interest higher |
 | Cash values | The legal minimum. Your contract may guarantee more | A higher cash value raises the floor and the surrender payments |
 | Assets | One portfolio of equal parts, bought and sold at book value, that does not depend on the cashflows | A shortage early in the run is invested again at the portfolio rate rather than at the rate of that month |
@@ -480,4 +500,6 @@ Each policy gets the same share of the minimum reserve as of the net premium res
 - Riders, joint lives, group certificates, guaranteed issue, preneed and industrial policies.
 - The adjustment of the CSO table for a book whose own mortality is higher (VM-20 section 3.C.1.g).
 - Preferred-class tables: supply the rates for the class yourself, as a separate run.
+- The select form of the CSO table, with lower rates in the first years after issue. AVK reads the
+  ultimate form only.
 - State variations of the model laws.

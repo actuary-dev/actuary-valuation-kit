@@ -25,7 +25,6 @@ from avk.model.lang import (
     if_,
     int_axis,
     keymap,
-    log,
     nxt,
     override,
     param,
@@ -277,12 +276,11 @@ class NetPremiumReserve(Component):
 
     def year_death_cost(self, t):
         """The value at the start of the policy year of its death benefits: deaths spread evenly
-        over the year and paid at once."""
+        over the year and paid at once (`issue.immediate_payment`)."""
         return (
             self.valuation_death_rate(t)
             * self.policy.Sum_Assured
-            * (1 - self.valuation_discount(t))
-            / log(1 + self.policy.Valuation_Interest)
+            * self.policy.Valuation_Death_Payment
         )
 
     def opening_terminal_reserve(self, t):
@@ -594,6 +592,7 @@ FIELDS = (
     "Mortality_Rating",
     "Duration_in_Months",
     "Valuation_Interest",
+    "Valuation_Death_Payment",
     "initial_fixed_expense_rate",
     "initial_percent_prem_expense_rate",
     "initial_percent_sa_expense_rate",
@@ -648,8 +647,8 @@ class LevelTerm(
 
     @override
     def lives_begin(self, t):
-        """Last month's closing lives. On the reserving basis a policy that is past its level
-        period at the valuation date and would bring a profit is left out from month 1."""
+        """Opening lives: last month's closing lives. On the reserving basis a policy that is past
+        its level period at the valuation date and would bring a profit is left out from month 1."""
         return prev(self.lives_end, 1.0) * (
             1
             - self.count_losses_only

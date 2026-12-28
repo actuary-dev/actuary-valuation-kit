@@ -162,6 +162,18 @@ def whole_life_basis(put: Put) -> None:
     contract_basis(put, WHOLE_LIFE_LAPSES, WHOLE_LIFE_COMMISSIONS, WHOLE_LIFE_EXPENSES)
 
 
+def named_as_invented(locations: Locations) -> Locations:
+    """The two tables that stand for published ones say in their file name that they are not. A
+    table file has no room for a note: its reader refuses any other column."""
+    renamed = dict(locations)
+    for name in (VALUATION_MORTALITY, VALUATION_RATES):
+        path = Path(locations[name]["Path"])
+        renamed[name] = locations[name] | {
+            "Path": str(path.replace(path.with_stem(f"invented_{name}")))
+        }
+    return renamed
+
+
 def lives(draws: list[np.random.Generator], count: int, oldest: int) -> dict[str, Any]:
     """What both books draw alike: age, class, amount, instalments, channel and start."""
     duration = draws[6].integers(1, 72, count)
@@ -277,7 +289,7 @@ def save_runs(folder: Path, config: dict[str, Any], horizon: int) -> Path:
 def generate_level_term(
     folder: Path, count: int, seed: int, locations: Locations, horizon: int
 ) -> Path:
-    locations = own_tables(folder, locations, term_basis, LEVEL_TERM, PARAMETERS)
+    locations = named_as_invented(own_tables(folder, locations, term_basis, LEVEL_TERM, PARAMETERS))
     level_term_book(count, seed).write_csv(folder / "policies.csv")
     books = {TERM_POLICY_TABLE: "policies.csv"}
     config = valuation_config(folder, LEVEL_TERM, horizon, locations, **books)
@@ -288,7 +300,9 @@ def generate_whole_life(
     folder: Path, count: int, seed: int, locations: Locations, horizon: int
 ) -> Path:
     parameters = PARAMETERS | {CASH_VALUE_RATE_FLOOR: 0.02}
-    locations = own_tables(folder, locations, whole_life_basis, WHOLE_LIFE, parameters)
+    locations = named_as_invented(
+        own_tables(folder, locations, whole_life_basis, WHOLE_LIFE, parameters)
+    )
     whole_life_book(count, seed).write_csv(folder / "policies.csv")
     books = {WHOLE_LIFE_POLICY_TABLE: "policies.csv"}
     config = valuation_config(folder, WHOLE_LIFE, horizon, locations, **books)

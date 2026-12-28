@@ -11,6 +11,7 @@ import polars as pl
 
 from avk.runs.us_scenarios import MONTH, SCENARIO, yield_column
 
+NOTE = "Invented for this demo"  # a column that no reader uses
 ASSET_TERM = 10
 LONG, SLOPE, LOWEST = 0.042, 0.005, 0.0005  # the 10-year yield, less the 1-year yield, the floor
 # How far each test scenario moves the 10-year yield, over how many years, and whether it returns.
@@ -38,6 +39,7 @@ def _write(path: Path, long: npt.NDArray[np.float64], short: npt.NDArray[np.floa
     count, months = long.shape
     pl.DataFrame(
         {
+            NOTE: pl.Series(["yes"] + [None] * (count * months - 1), dtype=pl.String),
             SCENARIO: np.repeat(np.arange(1, count + 1), months),
             MONTH: np.tile(np.arange(months), count),
             yield_column(1): np.maximum(short, LOWEST).ravel().round(6),
