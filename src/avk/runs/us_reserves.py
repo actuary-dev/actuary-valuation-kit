@@ -27,6 +27,7 @@ from avk.runs.us_scenarios import Scenarios, read_scenarios
 from avk.runs.us_settings import UsReserveSettings
 from avk.runs.valuation import Valuation
 from avk.runtime.errors import ConfigError, InputError, OutputError
+from avk.runtime.progress import fingerprint
 
 CATEGORIES = {LEVEL_TERM: "Term", WHOLE_LIFE: "All Other"}
 BASELINE, DETERMINISTIC = 9, 12
@@ -101,6 +102,7 @@ def check_reserves(report: CheckReport, root: Path) -> None:
         path = _path(config, root, settings.scenarios)
         if not path.is_file():
             raise InputError(f"Cannot read the scenario file {path}: it does not exist")
+        fingerprint(path)  # the approval of a run covers this file too
 
 
 @dataclass(frozen=True)

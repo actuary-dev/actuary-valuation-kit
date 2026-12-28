@@ -10,7 +10,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from avk.api import InputError, check, run
+from avk.api import InputError, check, resolve_scope, run
 from avk.runs import us_reserve_math
 from tests.us import second_calculation, second_vm20
 from tests.us.engine import CLASS, Tables, months_in_force, projected, value
@@ -257,6 +257,16 @@ def test_wrong_settings_are_refused(tmp_path: Path, settings: dict[str, Any], me
     file, _ = set_settings(book, settings)
     with pytest.raises(Exception, match=message):
         check(file)
+
+
+def test_an_approved_run_covers_the_scenarios(tmp_path: Path):
+    """The run is what was approved, and other scenarios need a new approval."""
+    book = Book(tmp_path / "book", "US_TERM")
+    file = book.folder / "reserves.json"
+    approved = resolve_scope(file).digest
+    run(file, output=book.folder / "approved", expected_scope=approved)
+    lower_yields(book.folder / "us_scenarios.csv", 20, 0.1)
+    assert resolve_scope(file).digest != approved
 
 
 def test_a_group_that_fails_the_test_needs_scenarios(tmp_path: Path):
