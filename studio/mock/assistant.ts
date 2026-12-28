@@ -20,6 +20,8 @@ const providers = [
   { id: "custom", label: "Another endpoint", kind: "openai_compatible", base_url: "", models: [], needs_key: false, configured: false, help_url: null },
 ];
 
+const small = [["form", "Fills in a set form"], ["tool", "Looks a figure up with a tool"], ["formula", "Writes a small formula"], ["repair", "Corrects a wrong formula"], ["long", "Reads a long text"]];
+const tried: Record<string, { id: string; label: string; ok: boolean | null; why: string }[]> = {};
 const jobs = { write: "anthropic", explain: "anthropic", check: [] as string[], second: "fresh" };
 
 const builds = [
@@ -102,15 +104,22 @@ export function mockAssistant(studio: string): Plugin {
     if (area === "status") return json({ available: true, mode: live ? "live" : "offline", provider: live ? { id: "anthropic", label: "Anthropic", model: "Claude Opus 5.6", local: false } : null, builder: { available: true, reason: null } });
     if (area === "providers") {
       const one = providers.find((p) => p.id === id);
-      if (!one) return json(providers);
+      if (!one) return json(providers.map((p) => ({ ...p, tasks: tried[p.id] ?? small.map(([id, label]) => ({ id, label, ok: null, why: "" })) })));
       if (method === "PUT") Object.assign(one, { configured: true }), (live = true);
       if (method === "DELETE") Object.assign(one, { configured: false }), (live = providers.some((p) => p.configured));
-      if (act === "test") return await wait(700), json(one.id === "custom" ? { ok: false, message: "Nothing answers at this address. Check that it ends in /v1.", latency_ms: null } : { ok: true, message: "It answered and can use tools.", latency_ms: 640 });
+      const tasks = tried[one.id] ??= small.map(([id, label]) => ({ id, label, ok: null, why: "" }));
+      if (act === "tasks") {
+        const task = tasks.find((t) => t.id === url.split("/")[4])!;
+        const wrong = one.id === "ollama" && task.id === "repair";
+        Object.assign(task, { ok: !wrong, why: wrong ? "It could not correct a formula after being told the right figure." : "" });
+        return await wait(900), json(task);
+      }
+      if (act === "test") return await wait(700), json(one.id === "custom" ? { ok: false, message: "Nothing answers at this address. Check that it ends in /v1.", latency_ms: null } : { ok: true, message: "It answered.", latency_ms: 640, tasks });
       return json(one);
     }
     if (area === "jobs") {
       if (method === "PUT") Object.assign(jobs, body);
-      return json({ ...jobs, choices: providers.filter((p) => p.configured).map(({ id, label }) => ({ id, label })) });
+      return json({ ...jobs, choices: providers.filter((p) => p.configured).map(({ id, label }) => ({ id, label, not_for: tried[id]?.some((t) => t.ok === false) ? { write: `${label} is not offered to write new products. It could not correct a formula after being told the right figure.` } : {} })) });
     }
     if (area === "threads") {
       if (method === "POST" && !id) return threads.unshift({ id: `t${threads.length + 1}`, title: "", messages: [], updated: new Date().toISOString() }), json({ thread_id: threads[0].id });

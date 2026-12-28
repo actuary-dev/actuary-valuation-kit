@@ -82,10 +82,14 @@ def test_a_service_is_added_tested_and_removed(
 def test_a_tool_of_your_own_is_added_and_answers(run: Callable[..., tuple[int, str]]) -> None:
     line = f'"{sys.executable}" "{ONE_SHOT}" text'
     assert run("add", "echo", "--command", line)[0] == 0
-    assert run("test", "echo") == (0, "echo answered.\n")
     assert "never sees the code" in run("jobs")[1]
     told = run("jobs", "--second", "others", "--check", "echo")[1]
     assert "Second check: echo" in told and "check" in run("list")[1]
+    code, told = run("test", "echo")
+    assert code == 0 and "echo answered. Five small tasks follow." in told
+    assert "did not use a tool" in told and "It did not keep to the form" in told
+    assert "echo is not offered to write new products." in told
+    assert "Write: -" in run("jobs")[1] and "never sees the code" in run("jobs")[1]
 
 
 def test_the_registry_offers_exact_versions_only(run: Callable[..., tuple[int, str]]) -> None:

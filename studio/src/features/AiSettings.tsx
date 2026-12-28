@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, ExternalLink, Laptop, Cloud, MessageSquareText, ShieldCheck, SquareTerminal } from "lucide-react";
-import { useState } from "react";
-import { forgetProvider, giveJobs, saveProvider, testProvider, useAssistantStatus, useJobs, useProviders, type Jobs, type Provider } from "@/api/assistant";
+import { Check, CircleDashed, Cloud, ExternalLink, Laptop, Loader2, MessageSquareText, ShieldCheck, SquareTerminal, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { forgetProvider, giveJobs, saveProvider, testProvider, tryTask, useAssistantStatus, useJobs, useProviders, type Job, type Jobs, type Provider, type SmallTask } from "@/api/assistant";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Field, Input, Notice, PageHeader, Select, Spinner, Unread } from "@/components/ui";
 import { cn } from "@/lib/format";
@@ -99,13 +99,14 @@ function WhoDoesWhat() {
   const held = jobs.data;
   if (!held?.choices.length) return null;
   const now: Jobs = give.isPending ? give.variables : held;
-  const others = held.choices.filter((c) => c.id !== now.write);
+  const others = held.choices.filter((c) => c.id !== now.write && (!c.not_for?.check || now.check.includes(c.id)));
+  const refused = [...new Set(held.choices.flatMap((c) => Object.values(c.not_for ?? {})))];
   const change = (some: Partial<Jobs>) => {
     const next = { ...now, ...some };
     const check = next.check.filter((id) => id !== next.write);
     give.mutate({ ...next, check, second: next.second === "others" && !check.length ? "fresh" : next.second });
   };
-  const pick = (job: "explain" | "write") => <Select value={now[job]} onChange={(id) => change({ [job]: id })} options={[...(now[job] ? [] : [["", "Nobody yet"] as [string, string]]), ...held.choices.map((c): [string, string] => [c.id, c.label])]} />;
+  const pick = (job: Exclude<Job, "check">) => <Select value={now[job]} onChange={(id) => change({ [job]: id })} options={[...(now[job] ? [] : [["", "Nobody yet"] as [string, string]]), ...held.choices.filter((c) => !c.not_for?.[job] || now[job] === c.id).map((c): [string, string] => [c.id, c.label])]} />;
   return (
     <Card title="Who does what" subtitle="One AI can do all of it. AVK's own checks always run and need no AI.">
       <div className="grid grid-cols-1 gap-x-4 gap-y-3 @2xl/main:grid-cols-3">
@@ -127,6 +128,7 @@ function WhoDoesWhat() {
         </fieldset>
       )}
       <p className="type-small mt-3 text-text-2">Whoever works the figures out again never sees the formulas. You can use a product whatever comes of it: its label says what was checked, by whom and when.</p>
+      {refused.length > 0 && <ul className="type-small mt-2 flex flex-col gap-1 text-text-2">{refused.map((why) => <li key={why}>{why}</li>)}</ul>}
       {give.error && <Notice tone="error" className="mt-3">{give.error.message}</Notice>}
     </Card>
   );
@@ -155,8 +157,10 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
       setKey(""); // it is with the assistant now; the page does not keep it
       return testProvider(p.id);
     },
+    onSuccess: ({ ok, tasks }) => { if (ok && tasks) void trial.run(tasks.filter((t) => t.ok === null), tasks); },
     onSettled: again,
   });
+  const trial = useTrial(p, again);
   const forget = useMutation({ mutationFn: () => forgetProvider(p.id), onSuccess: async () => {
     save.reset();
     setKey("");
@@ -233,11 +237,69 @@ function Connect({ provider: p, current }: { provider: Provider; current: string
           {save.data && <Notice tone={save.data.ok ? "ok" : "error"}>{save.data.message}{save.data.ok && save.data.latency_ms ? ` It took ${(save.data.latency_ms / 1000).toFixed(1)} s.` : ""}</Notice>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="primary" disabled={!ready} busy={save.isPending}>{save.isPending ? "Testing" : p.tool?.download && !p.configured ? "Agree, download and test" : tool(p) && !p.configured ? "Agree and test" : "Save and test"}</Button>
+          <Button type="submit" variant="primary" disabled={!ready || !!trial.at} busy={save.isPending}>{save.isPending ? "Testing" : p.tool?.download && !p.configured ? "Agree, download and test" : tool(p) && !p.configured ? "Agree and test" : "Save and test"}</Button>
           {p.configured && <Button type="button" variant="ghost" busy={forget.isPending} onClick={() => void askForget()}>Remove</Button>}
         </div>
       </form>
+      {p.configured && !p.problem && !save.isPending && <Trial trial={trial} />}
     </Card>
+  );
+}
+
+/** Gives the five small tasks one after another. It stops when nobody answers or the page is left. */
+function useTrial(p: Provider, again: () => Promise<void>) {
+  const [now, setNow] = useState<{ tasks: SmallTask[]; at: string }>();
+  const [error, setError] = useState("");
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
+  const run = async (open: SmallTask[], all: SmallTask[]) => {
+    let tasks = all.map((t) => (open.some((o) => o.id === t.id) ? { ...t, ok: null, why: "" } : t));
+    setError("");
+    try {
+      for (const { id } of open) {
+        if (!here.current) return;
+        setNow({ tasks, at: id });
+        const said = await tryTask(p.id, id);
+        tasks = tasks.map((t) => (t.id === id ? { ...t, ...said } : t));
+      }
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : String(problem));
+    }
+    await again();
+    setNow(undefined);
+  };
+  return { run, error, at: now?.at ?? "", tasks: now?.tasks ?? p.tasks ?? [] };
+}
+
+/** What the AI got right. It decides which jobs it is offered for. */
+function Trial({ trial: { run, error, at, tasks } }: { trial: ReturnType<typeof useTrial> }) {
+  if (!tasks.length) return null;
+  const open = tasks.filter((t) => t.ok === null);
+  return (
+    <section className="mt-4 border-t border-border pt-4" aria-label="Five small tasks">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-48 flex-1">
+          <h3 className="font-semibold">Five small tasks</h3>
+          <p className="type-small text-text-2">They show which jobs it is suited for. They send about 70,000 invented characters, and no data of yours.</p>
+        </div>
+        <Button size="sm" disabled={!!at} onClick={() => void run(open.length ? open : tasks, tasks)}>{at ? "Trying it" : open.length ? "Try it" : "Try it again"}</Button>
+      </div>
+      <ul className="mt-3 flex flex-col gap-1.5" aria-live="polite">
+        {tasks.map((t) => (
+          <li key={t.id} className="type-small flex gap-2">
+            {t.id === at ? <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-accent" aria-label="Running" />
+              : t.ok === null ? <CircleDashed size={16} className="mt-0.5 shrink-0 text-text-3" aria-label="Not tried yet" />
+              : t.ok ? <Check size={16} className="mt-0.5 shrink-0 text-pos" aria-label="Right" />
+              : <X size={16} className="mt-0.5 shrink-0 text-warn" aria-label="Wrong" />}
+            <span>{t.label}{t.why && <span className="block text-text-2">{t.why}</span>}</span>
+          </li>
+        ))}
+      </ul>
+      {error && <Notice tone="warn" className="mt-3">{error}</Notice>}
+    </section>
   );
 }
 

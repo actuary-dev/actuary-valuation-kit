@@ -178,6 +178,35 @@ describe("who does what", () => {
   });
 });
 
+describe("five small tasks", () => {
+  const task = (id: string, ok: boolean | null = null, why = "") => ({ id, label: `Task ${id}`, ok, why });
+  it("follow the first test, one after another, and only those not done yet", async () => {
+    const row = (routes["/api/assistant/providers"] as object[])[0];
+    const tasks = [task("a", true), task("b"), task("c")];
+    routes["/api/assistant/providers"] = [{ ...row, configured: true, key_saved: true, tasks }];
+    routes["POST /api/assistant/providers/cloud/test"] = { ok: true, message: "It answered.", latency_ms: 300, tasks };
+    routes["POST /api/assistant/providers/cloud/tasks/b"] = { ok: false, why: "It lost part of a text." };
+    routes["POST /api/assistant/providers/cloud/tasks/c"] = { ok: true, why: "" };
+    await show(<AiSettingsScreen />);
+    await until(() => expect(button(/^A service/)).toBeDefined());
+    await press(/^A service/);
+    await press("Save and test");
+    await until(() => expect(sent.map((s) => s.call).filter((c) => c.includes("/tasks/"))).toEqual(["POST /api/assistant/providers/cloud/tasks/b", "POST /api/assistant/providers/cloud/tasks/c"]));
+    routes["/api/assistant/providers"] = [{ ...row, configured: true, key_saved: true, tasks: [task("a", true), task("b", false, "It lost part of a text."), task("c", true)] }];
+    await act(async () => client.invalidateQueries());
+    await until(() => expect(page()).toContain("It lost part of a text."));
+    expect(button("Try it again")).toBeDefined();
+  });
+  it("an AI that failed one is not offered for that job, and the page says why", async () => {
+    routes["/api/assistant/jobs"] = { write: "a", explain: "a", check: [], second: "fresh", choices: [{ id: "a", label: "First AI", not_for: {} }, { id: "b", label: "Second AI", not_for: { write: "Second AI is not offered to write new products." } }] };
+    await show(<AiSettingsScreen />);
+    await until(() => expect(page()).toContain("Second AI is not offered to write new products."));
+    const names = (label: string) => [...[...document.querySelectorAll("label")].find((l) => l.textContent?.startsWith(label))!.querySelectorAll("option")].map((o) => o.textContent);
+    expect(names("Writes new products")).toEqual(["First AI"]);
+    expect(names("Answers your questions")).toEqual(["First AI", "Second AI"]);
+  });
+});
+
 describe("a tool on this computer", () => {
   const row = { id: "codex", label: "Codex", kind: "tool", base_url: "", models: [], needs_key: false, configured: false, key_saved: false, help_url: "", policies: false, minutes: 20, dollars: 10, notice: ["AVK downloads codex-acp@2.18.0, this version only, and starts it."], tool: { program: "npx", installed: true, download: "codex-acp@2.18.0", licence: "Apache-2.0" } };
   const open = async (given: unknown) => {

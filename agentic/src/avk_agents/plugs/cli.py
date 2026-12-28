@@ -17,8 +17,9 @@ import httpx
 from avk_agents.connect.server import studio_home
 from avk_agents.plugs.ask import model_for
 from avk_agents.plugs.plug import PINNED, Format, Plug, PlugError, notice, speaking, supplied
-from avk_agents.plugs.store import Jobs, Plugs, Second
+from avk_agents.plugs.store import DOES, TASKS, Jobs, Plugs, Second
 from avk_agents.plugs.talk import ModelError, Need, test_connection
+from avk_agents.plugs.tasks import attempt
 
 REGISTRY = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json"
 
@@ -70,7 +71,10 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--minutes", type=float, help="the longest time for one answer")
     add.add_argument("--dollars", type=float, help="the most that one job may cost")
     add.add_argument("--yes", action="store_true", help="do not ask")
-    for name, text in (("test", "ask it one question"), ("remove", "forget it and its key")):
+    for name, text in (
+        ("test", "try it with five small tasks"),
+        ("remove", "forget it and its key"),
+    ):
         does.add_parser(name, help=text).add_argument("name")
     jobs = does.add_parser("jobs", help="say which AI writes, checks and explains")
     jobs.add_argument("--write", metavar="NAME", help="writes the formulas of a product")
@@ -175,11 +179,7 @@ def main(
         elif args.does == "add":
             return _add(args, plugs, agrees, ask_key, agents)
         elif args.does == "test":
-            held = plugs.connection(args.name)
-            if held is None:
-                raise PlugError(plugs.missing(args.name) or f"Add {args.name} first.")
-            asyncio.run(test_connection(model_for(held, Need("test", fetch=True))))
-            print(f"{held.plug.name} answered.")
+            _test(args.name, plugs)
         elif args.does == "remove":
             plugs.forget(args.name)
             print(f"{args.name} and its key are removed.")
@@ -195,6 +195,20 @@ def main(
         print(getattr(error, "told", str(error)), file=sys.stderr)
         return 1
     return 0
+
+
+def _test(name: str, plugs: Plugs) -> None:
+    held = plugs.connection(name)
+    if held is None:
+        raise PlugError(plugs.missing(name) or f"Add {name} first.")
+    asyncio.run(test_connection(model_for(held, Need("test", fetch=True))))
+    print(f"{held.plug.name} answered. Five small tasks follow.")
+    for task, label in TASKS.items():
+        why = attempt(task, held)
+        plugs.note_task(held.plug, task, why)
+        print(f"  {label:<32}{why or 'yes'}")
+    for job, does in DOES.items():
+        print(plugs.unsuited(held.plug, job) or f"You can let it {does}.")
 
 
 def _shared(jobs: Jobs) -> str:

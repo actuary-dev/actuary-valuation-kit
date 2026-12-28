@@ -73,6 +73,24 @@ EARLIER = {  # the plug and its model, when none is named
 
 Job = Literal["write", "check", "explain"]
 Second = Literal["none", "fresh", "others"]
+# The short test in `tasks`: each task, and the ones that a job needs.
+TASKS = {
+    "form": "Fills in a set form",
+    "tool": "Looks a figure up with a tool",
+    "formula": "Writes a small formula",
+    "repair": "Corrects a wrong formula",
+    "long": "Reads a long text",
+}
+NEEDS: Mapping[Job, tuple[str, ...]] = {
+    "write": ("form", "formula", "repair", "long"),
+    "check": ("form", "formula", "long"),
+    "explain": ("tool", "long"),
+}
+DOES: Mapping[Job, str] = {
+    "write": "write new products",
+    "check": "work figures out again",
+    "explain": "answer your questions",
+}
 
 
 @dataclass(frozen=True)
@@ -195,14 +213,81 @@ class Plugs:
             raise PlugError(f"There is no plug called {', '.join(unknown)}. Add it first.")
         if jobs.second not in get_args(Second):
             raise PlugError("The second check is none, fresh or others.")
+        before = self.jobs()
+        new: dict[Job, set[str]] = {
+            "write": {jobs.write} - {before.write, ""},
+            "explain": {jobs.explain} - {before.explain, ""},
+            "check": {*jobs.check} - {*before.check},
+        }
+        for job, names in new.items():
+            for name in names:
+                if why := self.unsuited(self.plug(name), job):
+                    raise PlugError(why)
         if jobs.second == "others" and not jobs.check:
             raise PlugError("Choose at least one other AI for the second check.")
-        replace_text(self.home / "jobs.toml", as_toml(asdict(jobs)))
+        self._keep(jobs)
 
     def sharing(self) -> dict[str, Any]:
         """For the settings screen: who does what, and who can be chosen."""
-        usable = [plug for plug in self.held().values() if not self._lacking(plug)]
-        return asdict(self.jobs()) | {"choices": [{"id": p.id, "label": p.name} for p in usable]}
+        choices = [
+            {"id": plug.id, "label": plug.name}
+            | {"not_for": {job: why for job in NEEDS if (why := self.unsuited(plug, job))}}
+            for plug in self.held().values()
+            if not self._lacking(plug)
+        ]
+        return asdict(self.jobs()) | {"choices": choices}
+
+    def _share(self, plug: Plug, *, saved: bool = False) -> None:
+        """What a plug has to do after it was saved or tested: it loses the jobs it is not up to
+        and gets those nobody has. Until the person divides them, the one saved last has them."""
+        jobs = self.jobs()
+        undivided = saved and jobs.write == jobs.explain
+
+        def who(job: Job, now: str) -> str:
+            if self.unsuited(plug, job):
+                return "" if now == plug.id else now
+            return plug.id if undivided or not now else now
+
+        check = tuple(n for n in jobs.check if n != plug.id or not self.unsuited(plug, "check"))
+        self._keep(Jobs(who("write", jobs.write), who("explain", jobs.explain), check, jobs.second))
+
+    def _keep(self, jobs: Jobs) -> None:
+        if jobs.second == "others" and not jobs.check:
+            jobs = replace(jobs, second="fresh")
+        replace_text(self.home / "jobs.toml", as_toml(asdict(jobs)))
+
+    # The short test
+
+    def tried(self, plug: Plug) -> dict[str, str]:
+        """The tasks this plug was given with its model of now: why it failed, or nothing."""
+        held = table(self._noted("tried").get(plug.id))
+        return dict(table(held.get("found"))) if held.get("of") == _asked_of(plug) else {}
+
+    def note_task(self, plug: Plug, task: str, why: str) -> None:
+        """Remember how one task went. After the last one the jobs follow."""
+        if plug.id not in self.held():
+            return
+        found = self.tried(plug) | {task: why}
+        self._note("tried", plug.id, {"of": _asked_of(plug), "found": found})
+        if found.keys() >= TASKS.keys():
+            self._share(plug)
+
+    def tasks(self, plug: Plug) -> list[dict[str, Any]]:
+        """The five tasks for the settings screen: passed, failed with why, or not done yet."""
+        found = self.tried(plug)
+        return [
+            {"id": task, "label": label, "ok": not found[task] if task in found else None}
+            | {"why": found.get(task, "")}
+            for task, label in TASKS.items()
+        ]
+
+    def unsuited(self, plug: Plug, job: Job) -> str:
+        """Why a plug is not offered for a job, or nothing. An untested one is offered."""
+        found = self.tried(plug)
+        reasons = [found[task] for task in NEEDS[job] if found.get(task)]
+        if not reasons:
+            return ""
+        return f"{plug.name} is not offered to {DOES[job]}. {' '.join(dict.fromkeys(reasons))}"
 
     # Keys
 
@@ -306,9 +391,9 @@ class Plugs:
     def missing(self, plug_id: str | None = None, *, job: Job = "explain") -> str:
         """Why the named plug, or the one that has the job, cannot be used, or nothing."""
         name = plug_id or self.has(job)
-        if not name:
-            return ""
         held, wrong = self.read()
+        if not name:
+            return " ".join(filter(None, (self.unsuited(plug, job) for plug in held.values())))
         if name in wrong:
             return f"The file {self._file(name)} cannot be read: {wrong[name]}"
         if name not in held:
@@ -354,28 +439,25 @@ class Plugs:
                 self.keys.delete(plug.id)
         self._again(plug.id)
         self._write(plug)
-        jobs = self.jobs()
-        if jobs.write == jobs.explain:  # nobody has divided the jobs: the plug saved last has them
-            self.give(replace(jobs, write=plug.id, explain=plug.id))
+        self._share(plug, saved=True)
 
     def forget(self, plug_id: str) -> None:
         plug = self.plug(plug_id)
         if plug_id in self.held():
             self.keys.delete(plug_id)
             self._file(plug_id).unlink(missing_ok=True)
-            for name in ("agreed", "no_tools"):
+            for name in ("agreed", "no_tools", "tried"):
                 self._note(name, plug_id, None)
         if plug.goes_to:
             self.keys.delete(self._place(plug))
         self._again(plug_id)
         jobs = self.jobs()
-        others = tuple(name for name in jobs.check if name != plug_id)
-        self.give(
+        self._keep(
             Jobs(
                 "" if jobs.write == plug_id else jobs.write,
                 "" if jobs.explain == plug_id else jobs.explain,
-                others,
-                "fresh" if jobs.second == "others" and not others else jobs.second,
+                tuple(name for name in jobs.check if name != plug_id),
+                jobs.second,
             )
         )
 
@@ -433,6 +515,7 @@ class Plugs:
                     "policies": plug.policies,
                     "minutes": plug.minutes,
                     "dollars": plug.dollars,
+                    "tasks": self.tasks(plug),
                     "tool": _tool(plug) if plug.tool else None,
                 }
             )
@@ -479,6 +562,10 @@ class Plugs:
             models = ()
         self._listed[plug.id] = (time.monotonic(), models)
         return models
+
+
+def _asked_of(plug: Plug) -> str:
+    return f"{plug.chosen or 'its own model'} at {plug.goes_to}"
 
 
 def _kind(plug: Plug) -> str:

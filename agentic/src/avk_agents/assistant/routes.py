@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import AsyncIterator
 from typing import Any, Literal
@@ -12,8 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from avk_agents.plugs.ask import model_for
 from avk_agents.plugs.plug import PlugError
-from avk_agents.plugs.store import Jobs, Second
+from avk_agents.plugs.store import TASKS, Jobs, Second
 from avk_agents.plugs.talk import ModelError, Need, test_connection
+from avk_agents.plugs.tasks import attempt
 
 from .cards import Json, NotFound
 from .loop import Assistant, Busy, Event, encode
@@ -142,7 +144,21 @@ def router(assistant: Assistant) -> APIRouter:
         message = "It answered."
         if not connection.tools:
             message += " This model has no tool calls, so the assistant asks it in plain text."
-        return {"ok": True, "message": message, "latency_ms": took}
+        tasks = plugs.tasks(connection.plug)
+        return {"ok": True, "message": message, "latency_ms": took, "tasks": tasks}
+
+    @routes.post("/providers/{provider_id}/tasks/{task}")
+    async def try_task(provider_id: str, task: str) -> Json:
+        """One of the five small tasks that decide which jobs an AI is offered for."""
+        connection = plugs.connection(provider_id)
+        if connection is None or task not in TASKS:
+            raise HTTPException(404, plugs.missing(provider_id) or "There is no such task.")
+        try:
+            why = await asyncio.to_thread(attempt, task, connection)
+        except ModelError as error:
+            raise HTTPException(422, error.told) from error
+        plugs.note_task(connection.plug, task, why)
+        return {"ok": not why, "why": why}
 
     @routes.delete("/providers/{provider_id}")
     async def forget(provider_id: str) -> Json:

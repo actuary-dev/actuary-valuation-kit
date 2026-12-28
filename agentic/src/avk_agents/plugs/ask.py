@@ -65,6 +65,10 @@ def model_for(connection: Connection, need: Need | None = None) -> ChatModel:
     return KINDS[connection.plug.kind](connection, need)
 
 
+class Malformed(ModelError):
+    """The AI answered, but not in the agreed form."""
+
+
 @dataclass(frozen=True)
 class Answer[T: BaseModel]:
     answer: T
@@ -120,7 +124,7 @@ class Shaped:
         self.spent += cost
         if reply.cut:
             told = "The model stopped before its answer was complete."
-            raise ModelError(told, "retry", cost=cost)
+            raise Malformed(told, "retry", cost=cost)
         given = next((call.arguments for call in reply.calls if call.name == ANSWER), None)
         if given is not None:  # said again in words, for a tool call would need a result
             reply = Reply(json.dumps(given))
@@ -131,7 +135,7 @@ class Shaped:
             first = error.errors(include_input=False, include_url=False)[0]
             place = ".".join(map(str, first["loc"])) or "the answer"
             told = f"The model's answer does not have the agreed form ({place}: {first['msg']})."
-            raise ModelError(told, "retry", cost=cost) from error
+            raise Malformed(told, "retry", cost=cost) from error
 
     def _longest(self, dollars: float, size: int, most: int) -> int:
         """How many tokens the money allows, or `ModelError` when it is used up."""

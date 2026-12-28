@@ -32,6 +32,8 @@ export interface Provider {
   minutes?: number;
   dollars?: number;
   tool?: { program: string; installed: boolean; download: string; licence: string } | null;
+  /** How the five small tasks went with the model it has now. */
+  tasks?: SmallTask[];
 }
 
 export interface AskContext {
@@ -171,16 +173,26 @@ export const useProviders = (enabled: boolean) =>
 
 export const saveProvider = (id: string, body: { model: string; base_url?: string; api_key?: string; policies?: boolean; minutes?: number; dollars?: number }) =>
   request<unknown>(`${BASE}/providers/${id}`, { method: "PUT", body: JSON.stringify(body) });
+export type Job = "write" | "explain" | "check";
+/** One of the five small tasks: passed, failed with why, or not done yet. */
+export interface SmallTask {
+  id: string;
+  label: string;
+  ok: boolean | null;
+  why: string;
+}
 export interface Jobs {
   write: string;
   explain: string;
   /** The other AIs that work the figures out again, for `others`. */
   check: string[];
   second: "none" | "fresh" | "others";
-  choices: { id: string; label: string }[];
+  /** `not_for` says why an AI is not offered for a job. */
+  choices: { id: string; label: string; not_for?: Partial<Record<Job, string>> }[];
 }
 export const useJobs = (enabled: boolean) => useQuery({ queryKey: ["assistant", "jobs"], queryFn: () => request<Jobs>(`${BASE}/jobs`), enabled });
 export const giveJobs = ({ choices: _, ...jobs }: Jobs) => request<Jobs>(`${BASE}/jobs`, { method: "PUT", body: JSON.stringify(jobs) });
 
-export const testProvider = (id: string) => request<{ ok: boolean; message: string; latency_ms: number | null }>(`${BASE}/providers/${id}/test`, { method: "POST", body: "{}" });
+export const testProvider = (id: string) => request<{ ok: boolean; message: string; latency_ms: number | null; tasks?: SmallTask[] }>(`${BASE}/providers/${id}/test`, { method: "POST", body: "{}" });
+export const tryTask = (id: string, task: string) => request<{ ok: boolean; why: string }>(`${BASE}/providers/${id}/tasks/${task}`, { method: "POST", body: "{}" });
 export const forgetProvider = (id: string) => request<unknown>(`${BASE}/providers/${id}`, { method: "DELETE" });
