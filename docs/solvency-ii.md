@@ -29,12 +29,14 @@ Solvency_II:
   Currency: EUR
   Curve:
     Path: EIOPA_RFR_20261231_Term_Structures.xlsx   # the workbook as EIOPA publishes it
-    Column: EUR                                      # a currency or country of the workbook
+    Column: EUR                                      # a currency or country of the workbook; optional
   Volatility_Adjustment: published                   # leave out for none
-  Reinsurer_Default_Probability: 0.002               # leave out for none
+  Reinsurer_Default_Probability: 0.002               # needed with a reinsurance treaty, 0 for none
 ```
 
-`avk check` reads the curve and every policy before anything is projected. The run writes:
+`avk check` reads the curve and every policy before anything is projected. It refuses a `Projection_Term`
+that ends before the last policy does. Where a figure leaves something
+out, the column `Remark` beside it says what. The run writes:
 
 | File | Contents |
 |---|---|
@@ -46,7 +48,8 @@ Solvency_II:
 
 `Curve.Path` can also name a CSV with the columns `maturity`, `rate` and, for an adjusted curve,
 `rate_with_adjustment`. A `Capital` block also needs `rate_up` and `rate_down`. Rates are fractions:
-`0.025` is 2.5%. `Curve.Phasing_In: true` picks the phasing-in sheets of the workbook that EIOPA
+`0.025` is 2.5%. Without a `Column` AVK reads the column of the run's currency. The workbook with one
+column per country needs it for every currency but the euro. `Curve.Phasing_In: true` picks the phasing-in sheets of the workbook that EIOPA
 publishes for the rules from 2027.
 
 From 30 January 2027 the adjustment depends on the insurer's own bonds, so it takes a block:
@@ -82,7 +85,7 @@ For the capital requirement add a `Capital` block. Every line in it is optional:
     Tax_Rate: 0.25
     Net_Deferred_Tax_Liability: 100000               # these two limit the relief from tax
     Supported_Future_Tax_Relief: 0
-    Minimum_Capital_Floor: 4000000                   # needed when the currency is not EUR
+    Minimum_Capital_Floor: 4000000                   # give it when the currency is not EUR
 ```
 
 With this block the run projects the capital of every later year too, and the technical provisions
@@ -141,6 +144,24 @@ beyond S:   L' = L + w ln(1 + VA)
             r'(S + h) = ((1 + r'(S))^S exp(h f(h)))^(1 / (S + h)) - 1
 ```
 
+For eight currencies EIOPA's files of November 2026 give two different first smoothing points. The curves
+from 2027 follow from the second one, which is also the point in EIOPA's workbook with the old layout:
+
+| Currency | Parameter file | Published curve |
+|---|---|---|
+| Australian dollar | 10 | 30 |
+| Canadian dollar | 10 | 30 |
+| Chinese yuan | 5 | 10 |
+| Czech koruna | 10 | 15 |
+| Hungarian forint | 10 | 15 |
+| Japanese yen | 20 | 30 |
+| Pound sterling | 30 | 50 |
+| US dollar | 20 | 30 |
+
+For the yuan the ultimate forward rate differs too: 4.05% in the parameter file and 4.2% in the curve. A run
+with a volatility adjustment in one of these currencies says so. AVK stops when the point in the run file
+does not rebuild the published curve.
+
 `w` is the weight, inside `L`, of the last forward rate before `S`: only that part of `L` carries the
 adjustment (DR 46(1c)). With `VA = 0` the same formula gives the basic curve.
 `L` is continuously compounded, as EIOPA publishes it. `VA` is the whole adjustment: the macro part is
@@ -179,7 +200,8 @@ z(t) = v(t)^(-12/t) - 1,   the t = 1 term of H is 0
 
 `M` is the recoverable times its modified duration, summed over the policies of a product: each product
 is one group with one reinsurer. `PD` is the reinsurer's probability of default over 12 months and
-comes from the run file. Without a `PD` the adjustment is zero and the output says so.
+comes from the run file. A run refuses a product whose basis has a reinsurance treaty when the file gives
+no `PD`. A `PD` of 0 means no adjustment, and the output says so.
 
 ### Policies that have not started
 
@@ -233,7 +255,8 @@ Two points to know about:
 
 The margin is calculated for the whole run, as one insurer. It is then shared among the products in
 proportion to the margin that each would need alone (DR 37(3) asks for a fair share and does not fix
-the method).
+the method). For these shares each product has the premiums and expenses of its own projection: those of
+the past years are given for the whole business.
 
 ## 3. Life underwriting risks
 
@@ -267,6 +290,10 @@ capital, lapse   = the largest of lapse up, lapse down and mass lapse, each for 
 
 A policy is chosen on its gross best estimate, as the articles say ("technical provisions"). The loss
 is net of reinsurance, because own funds are.
+
+The surrender value of credit life falls by one part for each month left in its term, and the product's
+own figure starts a month after the valuation date. For the mass lapse of today AVK goes back from there:
+with `n` months left, `n / (n - 1)` times next month's value, and nothing in the last month.
 
 `StressCapital` differs: it takes the largest lapse risk policy by policy. It is unchanged.
 
@@ -310,6 +337,9 @@ them first, so the capital of the run is never more than the sum of the products
 - **Prescribed rates.** The flat mortality rate of credit life is set from outside and does not move, so
   the mortality, longevity and catastrophe capital of a book on that rate is nil. Use a mortality table
   where the insurer bears the risk.
+- **Extra mortality.** The catastrophe is added to the table rate, before a policy's own extra mortality
+  factor. With a factor of 1.3 the rate rises by 0.00195 and not by 0.0015, which is too much. With a
+  factor below 1 it is too little.
 - **Participating business.** Its bonuses on this basis do not answer to experience, which is what DR 83
   asks for here. Its lapse rates after a rise stop at 99%, and after a fall they halve without the limit
   of 20 points.
@@ -422,7 +452,7 @@ default = 3 sigma  where sigma is at most  7% of the total LGD
 the pair (k, j) both count. A counterparty with `PD = 0` adds to the total `LGD` only. `A(0)` is the
 recoverable before the adjustment of section 1. There is one reinsurer for the whole run, with the
 `PD` of the run file. The life capital without reinsurance uses the loss in `G` instead of `N`, for the
-same policies. The `PD` of a bank follows its credit quality step (DR 199(2)), or is 0.5% without one
+same policies, and chooses its lapse risk after its own relief from bonuses. The `PD` of a bank follows its credit quality step (DR 199(2)), or is 0.5% without one
 (DR 199(7)).
 
 ### Operational risk
@@ -489,7 +519,8 @@ linear   = 0.037 T1 - 0.052 T2 + 0.007 T3 + 0.021 T4 + 0.0007 CAR        (DR 251
 estimate of unit-linked and `T4` of all other business, each not below 0 and without risk margin.
 `CAR` is the sum over policies of `max( D - N, 0 )`, where `D` is what the insurer would pay today on
 death or on the insured event, after reinsurance, for the policies in force. The absolute floor is
-4,000,000 euro for a life insurer (Dir 129(1)(d)). In another currency the run file gives it.
+4,000,000 euro for a life insurer (Dir 129(1)(d)), and AVK refuses a lower one. In another currency the
+run file gives it. Without it the requirement has no absolute floor, and the output says so.
 
 ### The assets
 
@@ -497,7 +528,7 @@ One CSV row for each holding:
 
 | Column | Meaning |
 |---|---|
-| `asset` | A name of its own |
+| `asset` | A name of its own. Cash is one row for each bank, because a bank is one counterparty (DR 199(1)) |
 | `class` | `cash`, `government_bond`, `bond`, `equity_type_1` or `equity_type_2` |
 | `market_value` | In the currency of the run |
 | `credit_quality_step` | 0 to 6, for `bond` and `cash`. Empty means not rated |

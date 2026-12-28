@@ -62,6 +62,7 @@ New here? Start with [getting started](getting-started.md).
 - [Convergence](convergence.md): how precise a multi-path result is.
 - [Projection horizon](projection-horizon.md): when a projection stops before its policies end.
 - [Technical provisions](technical-provisions.md): an illustrative risk margin on the cash flows.
+- [Solvency II](solvency-ii.md): best estimate, risk margin and capital requirement, before and from 2027.
 
 ## Run it regularly
 
