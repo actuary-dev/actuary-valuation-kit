@@ -126,8 +126,9 @@ def test_a_workbook_names_the_policy_it_cannot_find(
     def ask(*policies: str) -> Result:
         return asyncio.run(tools.call("propose_workbook", {"policies": policies}, Context()))
 
-    with pytest.raises(NotFound, match='no policy "T-999" in .*such as T-001'):
-        ask("T-001", "T-999")
+    with pytest.raises(NotFound, match='no policy "T-999" in ') as refused:
+        ask("T-999")
+    assert "T-001" not in str(refused.value)  # an AI elsewhere may read it
     with pytest.raises(NotFound) as refused:
         ask(f"the block whose liability is {FIGURE}")
     assert FIGURE not in str(refused.value)

@@ -28,8 +28,8 @@ uv run avk extend enable my-term
    passed AVK's own checks, and it prints the product's label: whether a second calculation agrees,
    differs or was not made.
 
-`avk extend list` shows the label of each product and whether it is enabled. `avk extend disable my-term` stops the use of a product
-and keeps its files.
+`avk extend list` shows the label of each product and whether it is enabled. `avk extend disable
+my-term` stops the use of a product and keeps its files.
 
 ### What is in the package
 
@@ -237,8 +237,8 @@ You choose who works the figures out again, on the AI settings page or with
 | `none` | Nobody does it |
 
 **Every product has a label** that says what was checked, by whom and when. It stays with the product
-in `label.json`. It also says when the second calculation differs or was not finished, and when the
-formulas were changed later. It never stops you from using a product that passes AVK's own checks.
+in `label.json`, and `avk extend check` and `test` bring it up to date. It also says when the second
+calculation differs or was not finished, and when the formulas were changed later. It never stops you from using a product that passes AVK's own checks.
 
 **The product is not used until you say so.** Read the specification in the report first. Only you
 can say that it describes the product you meant.
