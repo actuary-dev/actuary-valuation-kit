@@ -14,8 +14,9 @@ from fastapi.testclient import TestClient
 from avk_agents.agents.offline.intake import classify
 from avk_agents.assistant import cards, reserves
 from avk_agents.assistant.language import understand
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
 
 from .conftest import TERM, FakeStudio, Json, Talk, of, said
 from .test_site import console
@@ -147,8 +148,8 @@ def test_a_premium_is_not_the_value_of_the_premiums() -> None:
 def test_a_us_book_on_the_real_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.undo()
     api.generate_demo(tmp_path / "book", "US_TERM", 40)
-    providers = Providers(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    site = create_site(tmp_path / "home", console(), access_key="k" * 40, providers=providers)
+    plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
+    site = create_site(tmp_path / "home", console(), access_key="k" * 40, plugs=plugs)
     with TestClient(site, base_url="http://127.0.0.1") as client:
         client.post("/api/access", json={"key": "k" * 40})
         client.get("/api/session")
