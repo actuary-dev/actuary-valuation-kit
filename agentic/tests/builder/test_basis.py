@@ -89,7 +89,7 @@ def test_an_annuity_gets_a_basis_that_cannot_be_the_reserve_held(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(engine, "check_package", Checks())
-    monkeypatch.setattr(engine, "require_proof", lambda _: {"changed": []})
+    monkeypatch.setattr(engine, "passed", lambda _: {"changed": [], "compared": True})
     hold = ("propose_held_basis", {"product": "ANNUITY_STAT"})
     with opened(tmp_path, Chat(("propose_basis", ANNUITY), hold, "It cannot."), None) as client:
         app = App(client)
@@ -108,7 +108,7 @@ def test_the_reserve_held_changes_only_after_its_own_approval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(engine, "check_package", Checks())
-    monkeypatch.setattr(engine, "require_proof", lambda _: {"changed": []})
+    monkeypatch.setattr(engine, "passed", lambda _: {"changed": [], "compared": True})
     hold = ("propose_held_basis", {"product": "TERM_GPR"})
     wanted = GROSS | {"reinsurance": True, "capital": True}
     chat = Chat(("propose_basis", wanted), hold, "Use it first.", hold)
