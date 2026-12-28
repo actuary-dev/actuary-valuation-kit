@@ -13,6 +13,7 @@ from avk.products.registry import made_from
 from avk.runs.run_file import describe_errors, normalize, read_run_file
 from avk.runs.scenario_statistics import Tail
 from avk.runs.solvency_ii_settings import SolvencySettings
+from avk.runs.us_annuity_settings import AnnuitySettings
 from avk.runs.us_settings import UsReserveSettings
 from avk.runtime.errors import ConfigError
 
@@ -26,6 +27,7 @@ RUN_TYPES = (
     "TechnicalProvisions",
     "USReserves",
     "SolvencyII",
+    "USAnnuityReserves",
 )
 
 
@@ -109,6 +111,9 @@ class RunConfig(FrozenSpec):
     solvency_ii: SolvencySettings | None = Field(
         None, alias="Solvency_II", exclude_if=lambda value: value is None
     )
+    us_annuity_reserves: AnnuitySettings | None = Field(
+        None, alias="US_Annuity_Reserves", exclude_if=lambda value: value is None
+    )
     scenario_summary: ScenarioSummary | None = Field(None, alias="Scenario_Summary")
     output_request: OutputRequestSpec | None = Field(None, alias="Output_Request")
     dynamic_lapse: DynamicLapse | None = Field(None, alias="Dynamic_Lapse")
@@ -145,6 +150,13 @@ class RunConfig(FrozenSpec):
             raise ValueError("Products_to_run must not contain duplicates")
         if (self.technical_provisions is not None) != (self.run_type == "TechnicalProvisions"):
             raise ValueError("Run_Type TechnicalProvisions requires Technical_Provisions settings")
+        if (self.us_annuity_reserves is not None) != (self.run_type == "USAnnuityReserves"):
+            raise ValueError("Run_Type USAnnuityReserves requires US_Annuity_Reserves settings")
+        if self.us_annuity_reserves is not None:
+            if self.valuation_date.year < 2026:
+                raise ValueError("For VM-22 set Valuation_Date to 1 January 2026 or later")
+            if self.cases is not None:
+                raise ValueError("Remove Cases from USAnnuityReserves")
         if (self.us_reserves is not None) != (self.run_type == "USReserves"):
             raise ValueError("Run_Type USReserves requires US_Reserves settings")
         if self.run_type == "USReserves" and self.cases is not None:

@@ -12,13 +12,14 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from avk.demo import immediate_annuity
+from avk.demo import immediate_annuity, us_scenarios
 from avk.demo.common import (
     CHANNELS,
     Locations,
     Put,
     channel_rows,
     own_tables,
+    save,
     save_valuation_and_cases,
     step,
     streams,
@@ -201,6 +202,21 @@ def _save_runs(
     cases: Mapping[str, tuple[str, dict[str, float]]],
 ) -> Path:
     config = {**config, "Valuation_Date": VALUED.isoformat()}
+    months = 12 * config["Projection_Term"]
+    (folder / "INVENTED.txt").write_text(
+        "Every rate and scenario in reserves.json and the files it names is invented.\n"
+    )
+    settings = {
+        "Principle_Based_From": "2026-01-01",
+        **us_scenarios.reserve_settings(
+            folder, months, "invented_exclusion.csv", "invented_scenarios.csv"
+        ),
+        "Exclusion_Test": True,
+        # A smaller invented materiality limit exercises the fixed stochastic reserve.
+        "Exclusion_Limit": 0.01 if config["Products_to_run"] == [FIXED] else 0.06,
+        "Improvement_Change": 0.01,
+    }
+    save(folder, "reserves", config, Run_Type="USAnnuityReserves", US_Annuity_Reserves=settings)
     return save_valuation_and_cases(folder, config, cases)
 
 

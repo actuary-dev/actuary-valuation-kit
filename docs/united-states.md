@@ -714,8 +714,8 @@ ends before the last contract.
 
 **Stochastic reserve** (section 3.D.2): the average of the worst 30% of the `S`, as for life insurance.
 
-**Alternative mix.** With `Alternative_Spread`, AVK works out the reserve of the group with both spreads and holds
-the higher. Only the growth `g(t)` changes. The credited rate and the surrenders keep `Reinvestment_Spread`,
+**Alternative mix.** With `Alternative_Spread`, AVK works out the stochastic reserve, and the deterministic reserve
+below, with both spreads and holds the higher. When they are equal, `Reinvestment_Spread` decides. Only the growth `g(t)` changes. The credited rate and the surrenders keep `Reinvestment_Spread`,
 because the holders see your real policy. Both tests use `Reinvestment_Spread`.
 
 **Exclusion test** (section 7.C), for each product alone. AVK takes the 16 scenarios three times: with
@@ -727,8 +727,9 @@ ratio = (largest S of the 48 - S on scenario 9) / value of benefits on scenario 
 
 Scenario 9 is taken with your own improvement. The value of benefits is `P` over all years without expenses. A
 product passes when the ratio is below `Exclusion_Limit`. Its contracts then keep the reserve of the
-valuation law (section 3.G), which can be higher or lower than the stochastic reserve. AVK refuses the test when
-those contracts have no valuation rate.
+valuation law (section 3.G), which can be higher or lower than the stochastic reserve. The year of issue does not
+matter here, so AVK refuses the test when one of those contracts has no valuation rate. A product without
+benefits to divide by does not pass.
 
 **One scenario** (section 7.E). For products in `Single_Scenario_Products` you certify that the cashflows are
 stable and do not answer to interest rates. AVK takes the 16 scenarios once, with your own improvement:
@@ -737,15 +738,16 @@ stable and do not answer to interest rates. AVK takes the 16 scenarios once, wit
 ratio = (largest S of the 16 - S on scenario 12) / value of benefits on scenario 12
 ```
 
-Below `Exclusion_Limit` the product holds `S` on scenario 12, the deterministic reserve. Otherwise it needs
-the stochastic reserve. When both tests are asked for, the exclusion test comes first.
+Below `Exclusion_Limit` the product holds `S` on scenario 12, the deterministic reserve, with the higher of the two
+mixes. Otherwise it needs the stochastic reserve. When both tests are asked for, the exclusion test comes first.
 
 **Together** (section 3.F). `Aggregate` adds the outgo, the surrender values and the interest maintenance reserves of
 both products before `S`. It is a statement of your company: see the table of editions. Gains on one product then
 cover losses on the other, so the total can only fall. A product that passes one of the tests stays outside.
 
 **Each contract** (section 13). Take the scenario whose `S` is the largest that is not above the stochastic
-reserve, or scenario 12 for a deterministic reserve, with the spread that decided. `APV` is the value of the
+reserve, the first one when several are equal, or scenario 12 for a deterministic reserve, with the spread that
+decided. `APV` is the value of the
 contract's outgo in all years at the growth `X` of that scenario. The least amount `MAV` is the surrender
 value of a fixed annuity, and `max(APV, 0)` for an income annuity.
 
@@ -753,13 +755,17 @@ value of a fixed annuity, and `max(APV, 0)` for an income annuity.
 excess  = group reserve - sum of MAV
 reserve = MAV + excess x max(APV - MAV, 0) / sum of max(APV - MAV, 0)
         = MAV + excess x MAV / sum of MAV          when every APV - MAV is 0 or less
+        = excess / number of contracts             when every MAV is 0 as well
 ```
 
 A negative excess lowers the income annuities alone, in proportion to their `MAV`.
 
-**Results.** `us_reserves.csv` has the rows below for each product, or for `US_FIXED_ANNUITY + US_INCOME_ANNUITY`
+All amounts under VM-22 use your own assumptions with your margins, the reserving basis.
+
+**Results.** This run does not write the files of an ordinary valuation. `us_reserves.csv` has the rows below for each product, or for `US_FIXED_ANNUITY + US_INCOME_ANNUITY`
 with `Aggregate`. `us_scenario_reserves.csv` has `S` for each scenario, and `<product>_reserve_by_policy.csv` the
-reserve of each contract and the rule that it is under.
+`Minimum_Reserve` of each contract and its `Rule`: `FORMULA_RESERVE`, `STOCHASTIC_RESERVE` or `DETERMINISTIC_RESERVE`.
+When a product needs the stochastic reserve and `Scenario_File` is missing, the minimum reserve stays empty.
 
 | `Item` | Amount | `Note` says |
 |---|---|---|

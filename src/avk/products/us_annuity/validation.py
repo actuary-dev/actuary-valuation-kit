@@ -44,13 +44,13 @@ def issue_rule(prefix: str, frame: pl.DataFrame) -> list[Issue]:
     checks.rows(
         "error",
         "fields.issue_rule",
-        f"the contract is issued on or after {VM22_ONLY}: it needs the reserve under VM-22, which "
-        f"AVK does not have; {ROW_COUNT}",
+        f"the contract is issued on or after {VM22_ONLY}. It needs the reserve under VM-22. "
+        f"Use USAnnuityReserves. {ROW_COUNT}",
         frame,
         checks.dates(frame, START) >= VM22_ONLY,
         column=START,
         accepted=f"a start date before {VM22_ONLY}",
-        action="Take these contracts out of the file and value them elsewhere",
+        action="Use USAnnuityReserves",
     )
     return checks.issues
 
@@ -63,6 +63,8 @@ class FixedAnnuityPolicyValidator(ProductPolicyValidator):
     def maturity_rule(self) -> MaturityRule:
         """`validate_at` checks the end of the contract instead."""
         raise NotImplementedError("US_FIXED_ANNUITY policies have no maturity date")
+
+    allow_vm22 = False
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)
@@ -96,7 +98,9 @@ class FixedAnnuityPolicyValidator(ProductPolicyValidator):
             accepted="a yearly rate at or above the guaranteed minimum",
             action="Supply the rate credited at the valuation date",
         )
-        return [*checks.issues, *issue_rule(self.prefix, frame)]
+        return (
+            checks.issues if self.allow_vm22 else [*checks.issues, *issue_rule(self.prefix, frame)]
+        )
 
     def validate_at(self, frame: pl.DataFrame, valuation_date: date) -> list[Issue]:
         issues = self.validate(frame)
@@ -133,10 +137,12 @@ class FixedAnnuityPolicyValidator(ProductPolicyValidator):
 
 
 class IncomeAnnuityPolicyValidator(ImmediateAnnuityPolicyValidator):
-    """The rules of the immediate annuity, for contracts that need no VM-22 reserve."""
+    """The rules of the immediate annuity and the issue date for the valuation law."""
+
+    allow_vm22 = False
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         issues = super().validate(frame)
         if any(issue.severity == "error" for issue in issues):
             return issues
-        return [*issues, *issue_rule(self.prefix, frame)]
+        return issues if self.allow_vm22 else [*issues, *issue_rule(self.prefix, frame)]

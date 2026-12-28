@@ -23,15 +23,14 @@ from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.config import RunConfig
 from avk.runs.context import RunContext, RunResult
 from avk.runs.us_reserve_math import Array, Cashflows, YearEnds
-from avk.runs.us_scenarios import Scenarios, read_scenarios
+from avk.runs.us_scenarios import BASELINE, DETERMINISTIC, Scenarios, read_scenarios, test_paths
 from avk.runs.us_settings import UsReserveSettings
+from avk.runs.us_tables import scenario_table, write_tables
 from avk.runs.valuation import Valuation
 from avk.runtime.errors import ConfigError, InputError, OutputError
 from avk.runtime.progress import fingerprint
 
 CATEGORIES = {LEVEL_TERM: "Term", WHOLE_LIFE: "All Other"}
-BASELINE, DETERMINISTIC = 9, 12
-TESTED = tuple(range(1, 17))
 BLOCK = 1000  # scenarios worked out together
 START = ("COMMISSIONS", "INITIAL_EXPENSE", "RENEWAL_EXPENSES")
 BENEFITS = ("DEATH_BENEFITS", "SURRENDER_BENEFITS", "MATURITY_BENEFITS")
@@ -64,12 +63,7 @@ def _tested(config: RunConfig, root: Path) -> Scenarios:
     """The 16 scenarios of the exclusion test."""
     settings = _settings(config)
     path = _path(config, root, settings.exclusion_scenarios)
-    scenarios = read_scenarios(path, settings.asset_term, _months(config))
-    if scenarios.ids != TESTED:
-        raise InputError(
-            f"{path.name} must hold the 16 scenarios of the exclusion test, numbered 1 to 16"
-        )
-    return scenarios
+    return test_paths(path, settings.asset_term, _months(config))
 
 
 def check_reserves(report: CheckReport, root: Path) -> None:
@@ -202,13 +196,7 @@ class Reserves:
             total = reserve_math.worst_average(reserves) + extra
             if self.stochastic is None or total > self.stochastic:
                 self.stochastic, self.assets = total, assets
-                self.by_scenario = pl.DataFrame(
-                    {
-                        "Product": [code] * len(scenarios.ids),
-                        "Scenario": scenarios.ids,
-                        "Scenario_Reserve": reserves,
-                    }
-                )
+                self.by_scenario = scenario_table(code, scenarios.ids, reserves)
 
     def _year_ends(self, scenarios: Scenarios, spread: float) -> YearEnds:
         parts = []
@@ -354,9 +342,7 @@ class USReserves(Valuation):
                     )
                 elif minimum is not None:
                     files.append(self._by_policy(sink, code, reserves.group.net_premium, minimum))
-            files.append(sink.write_table("us_reserves", pl.DataFrame(rows)))
-            if by_scenario:
-                files.append(sink.write_table("us_scenario_reserves", pl.concat(by_scenario)))
+            files.extend(write_tables(sink, pl.DataFrame(rows), by_scenario))
         except OSError as exc:
             raise OutputError(f"Cannot write the reserves: {exc}") from exc
         return replace(
