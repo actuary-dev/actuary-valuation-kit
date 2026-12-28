@@ -30,7 +30,9 @@ OPTIONS = {1: "ACCIDENTAL_DEATH_RIDER", 2: "CRITICAL_ILLNESS_RIDER", 3: "DISABIL
 
 
 class RiderPolicyValidator(TermPolicyValidator):
-    maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)", adjust_day=True)
+    maturity_rule = MaturityRule(
+        "Policy Start Date", "Policy Term (Years)", adjust_day=True, month_end=True
+    )
 
     def __init__(self, code: str, rider: str | None = None) -> None:
         """`rider` is the built-in rider that a product of another code is made from."""

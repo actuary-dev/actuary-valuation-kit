@@ -5,6 +5,7 @@ from datetime import date
 import polars as pl
 
 from avk.inputs.policies import PreparationConfig, numeric
+from avk.inputs.validation import day_to_come
 from avk.model.data import ModelPoints
 from avk.products.authoring import initial_expense_rates, renewal_expense_rates
 from avk.products.rider.validation import OPTIONS
@@ -25,9 +26,9 @@ class RiderModelPointAdapter(TermModelPointAdapter):
         ).to_series()
 
     def duration(self, start: pl.Expr, valuation_date: date) -> pl.Expr:
-        """A month counts only from its day in the start date."""
-        early = (valuation_date.day < start.dt.day()).cast(pl.Int64)
-        return super().duration(start, valuation_date) - early
+        """A month counts from its day in the start date, or from its last day if that is
+        earlier."""
+        return super().duration(start, valuation_date) - day_to_come(start, valuation_date)
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
         faults = self.key_faults(frame)

@@ -383,11 +383,15 @@ def _check_runoff(factory: ProductFactory, report: CheckReport) -> None:
 def check_decrements(report: CheckReport, parameters: Mapping[str, Any]) -> None:
     """Final decrement probabilities of every product for one projection's run parameters
     (the base's, a case's or a stress's), before that projection."""
+    from avk.products.horizon import expense_year_findings
+
     for child in (report.products or {report.config.products_to_run[0]: report}).values():
         assert child.points is not None
         months = child.config.projection_term * 12
         factory = run_factory(child.config)
-        issues = factory.decrement_issues(child.contexts, child.points.frame, parameters, months)
+        frame = child.points.frame
+        issues = factory.decrement_issues(child.contexts, frame, parameters, months)
+        issues += expense_year_findings(factory.code, frame, child.contexts, months)
         before = len(child.findings)
         _raise_errors(issues, child, factory)
         if child is not report:

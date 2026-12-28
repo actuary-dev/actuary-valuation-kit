@@ -94,7 +94,7 @@ class ProductFactory(ABC):
 
     def capital_sources(self) -> dict[str, tuple[str, str | None]]:
         """Kernel columns and bases for the standard stress measures."""
-        return {
+        return {"policy_month": ("policy_month", None)} | {
             name: (name, "be")
             for name in (
                 "bel_pp",

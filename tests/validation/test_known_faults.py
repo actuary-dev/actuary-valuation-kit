@@ -5,11 +5,14 @@ fault is mended. Those marks are strict, so a repair turns them into failures th
 mark to be removed.
 """
 
+from pathlib import Path
+
 import polars as pl
 import pytest
 
 from avk.api import check, run
 from avk.products.term.validation import UNREAD
+from avk.runtime.errors import InputError
 
 from . import term
 from .book import CODES, MONTHS, OPENING, Book, agree
@@ -40,6 +43,11 @@ def test_premium_share_of_renewal_expense_follows_the_policy_year(tmp_path, freq
         for number, policy in book.project(OPENING).items()
     ]
     agree(tmp_path, actual, pl.concat(rows), KEYS)
+
+
+def renewal_table(book: Book) -> Path:
+    kind = {"TERM": "term", "CREDIT_LIFE": "credit_life"}.get(book.code, "rider")
+    return book.basis / f"ifrs17_renewal_expenses_{kind}.csv"
 
 
 def in_its_last_years(book: Book, **values: object) -> pl.DataFrame:
@@ -79,8 +87,7 @@ def test_the_last_policy_year_pays_its_renewal_expense(tmp_path):
 @pytest.mark.parametrize("code", CODES)
 def test_a_policy_reads_its_own_year_beyond_the_length_of_the_projection(tmp_path, code):
     book = Book(tmp_path, code, 4)
-    kind = {"TERM": "term", "CREDIT_LIFE": "credit_life"}.get(code, "rider")
-    table = book.basis / f"ifrs17_renewal_expenses_{kind}.csv"
+    table = renewal_table(book)
     # A different amount in every year, and enough to see on each death.
     first = pl.col("field").replace_strict(
         {"fixed_expenses": 24.0, "claim_expenses": 900.0, "of_prem": 0.015}
@@ -100,6 +107,16 @@ def test_a_policy_reads_its_own_year_beyond_the_length_of_the_projection(tmp_pat
         for number, policy in book.project(OPENING, months=36).items()
     ]
     agree(tmp_path, actual, pl.concat(rows), KEYS)
+
+
+@pytest.mark.parametrize("code", ["TERM", "CREDIT_LIFE", "ACCIDENTAL_DEATH_RIDER"])
+def test_a_table_that_ends_before_the_last_policy_year_is_refused(tmp_path, code):
+    """Three years are enough for the projection, but the policies reach their fourth."""
+    book = Book(tmp_path, code, 2)
+    table = renewal_table(book)
+    pl.read_csv(table).filter(pl.col("index") <= 3).write_csv(table)
+    with pytest.raises(InputError, match="3 policy years, but 2 of 2 .* reach policy year 4"):
+        in_its_last_years(book)
 
 
 @pytest.mark.parametrize("code", ["TERM", "CREDIT_LIFE", "CRITICAL_ILLNESS_RIDER"])
