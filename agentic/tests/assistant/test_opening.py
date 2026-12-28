@@ -214,13 +214,14 @@ def test_files_that_other_files_name(tmp_path: Path, book: Path) -> None:
 
 
 def test_a_link_out_of_the_folder_is_outside(tmp_path: Path, book: Path) -> None:
-    link = book.parent / "linked.csv"
+    """The person is asked about the link and about the file that it leads to."""
+    link, leads_to = book.parent / "linked.csv", tmp_path / "shared" / "rates.csv"
     try:
-        link.symlink_to(tmp_path / "shared" / "rates.csv")
+        link.symlink_to(leads_to)
     except OSError:
         pytest.skip("this account may not make links")
     book.write_text(book.read_text().replace("../shared/rates.csv", "linked.csv"))
-    assert outside(book, [book.parent]) == [str(link)]
+    assert outside(book, [book.parent]) == [str(link), str(leads_to)]
 
 
 def test_what_is_allowed_belongs_to_one_book(tmp_path: Path) -> None:
