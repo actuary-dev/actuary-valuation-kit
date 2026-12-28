@@ -8,7 +8,8 @@
     "IFRS17": "IFRS 17",
     "StressCapital": "Stress capital",
     "TechnicalProvisions": "Technical provisions",
-    "USReserves": "United States statutory reserves"
+    "USReserves": "United States statutory reserves",
+    "SolvencyII": "Solvency II"
   },
   "bases": {
     "RESERVING": "reserving",

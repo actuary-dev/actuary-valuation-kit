@@ -8,6 +8,12 @@
   minimum reserve, on scenario files that you supply. An independent calculation gives the same
   figures. Policies issued before 2020 are refused.
   [What is covered, and what is not](docs/united-states.md).
+- Add the run type `SolvencyII` for every built-in product except the two of the United States, under
+  the rules in force today and those that apply from 30 January 2027. It reads EIOPA's monthly workbook
+  and gives the best estimate, the
+  risk margin, the Solvency Capital Requirement and the Minimum Capital Requirement. The assets come
+  from a CSV. The run says beside each figure what it leaves out, and AVK is not an approved regulatory
+  tool. The [method](docs/solvency-ii.md) names the article behind each step. No existing result changes.
 - **Figures change: three faults that the second calculation found are mended.** The
   [validation report](docs/validation-report.md) has the smallest case of each. The amounts are for
   the invented demo of 10,000 policies.

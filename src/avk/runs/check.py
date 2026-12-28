@@ -865,6 +865,11 @@ def check(
     from avk.runs.stresses import load_stresses
 
     cfg = _gate_config(config)
+    if cfg.run_type == "SolvencyII":
+        from avk.runs.solvency_ii import check_inputs
+
+        base = Path(root or cfg.root_folder or Path.cwd()).resolve()
+        return check_inputs(cfg, base, dump_inputs)[0]
     require_support(cfg)
     cfg, rollforward_logical = configure_rollforward(cfg)
     base_root = Path(root or cfg.root_folder or Path.cwd()).resolve()

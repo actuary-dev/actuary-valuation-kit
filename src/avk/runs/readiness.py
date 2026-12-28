@@ -19,7 +19,7 @@ def _outputs(
 ) -> frozenset[tuple[str, str | None]] | None:
     """The columns the run type restricts its kernel to, or None for the whole kernel."""
     run_type = config.run_type
-    if run_type in ("Valuation", "Sensitivities"):
+    if run_type in ("Valuation", "Sensitivities", "USReserves"):
         return None
     if run_type == "StressCapital":
         if diagnostics:
@@ -39,6 +39,12 @@ def _outputs(
         sources = _measurement_sources(factory, computed)
         wanted = (*factory.capital_sources().values(), *(sources[port] for port in BE_PORTS))
         return read_columns(definition, wanted)
+    if run_type == "SolvencyII":
+        from avk.runs.solvency_ii_cashflows import CASHFLOWS
+
+        flows = CASHFLOWS[factory.made_from]
+        capital = config.solvency_ii is not None and config.solvency_ii.capital is not None
+        return read_columns(factory.definition(), flows.columns(capital=capital))
     raise ConfigError(f"Run type {run_type} does not say which kernels it uses")
 
 

@@ -211,3 +211,9 @@ def test_an_unreadable_driver_is_not_ready(tmp_path, emitted, monkeypatch):
             patch.setattr(Path, "read_bytes", deny)
             assert not is_compiled(emitted)
     assert is_compiled(emitted)
+
+
+def test_united_states_reserves_use_the_kernel_of_a_valuation(tmp_path):
+    valuation = generate(tmp_path, "US_TERM", 2, 209)
+    [reserves] = run_kernels(valuation.with_name("reserves.json"))
+    assert reserves.identity == run_kernels(valuation)[0].identity
