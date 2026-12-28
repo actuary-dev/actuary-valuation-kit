@@ -6,7 +6,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import tomllib
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any, override
 
@@ -16,9 +15,7 @@ from pydantic import Field
 from avk_agents.assistant import cards
 from avk_agents.assistant.cards import Json, NotFound
 from avk_agents.assistant.comparing import Point
-from avk_agents.assistant.llm import ChatModel, HttpModel
 from avk_agents.assistant.loop import SYSTEM, Assistant, Emit
-from avk_agents.assistant.providers import Connection, Providers
 from avk_agents.assistant.specs import RUN, Args, Context, NoArgs, Result, RunArgs, Spec
 from avk_agents.assistant.studio import Studio
 from avk_agents.assistant.tools import Toolbox
@@ -34,6 +31,8 @@ from avk_agents.builder.described import (
     product_name,
 )
 from avk_agents.builder.shapes import BASES
+from avk_agents.plugs.ask import Make, model_for
+from avk_agents.plugs.store import Plugs
 
 PAUSE = 0.5  # seconds between two looks at a running build
 
@@ -476,11 +475,11 @@ class BuildingAssistant(Assistant):
         folder: Path,
         builds: Builds,
         *,
-        providers: Providers | None = None,
-        model: Callable[[Connection], ChatModel] = HttpModel,
+        plugs: Plugs | None = None,
+        model: Make = model_for,
     ) -> None:
         tools = BuildingToolbox(studio, folder, builds)
-        super().__init__(studio, folder, providers=providers, model=model, tools=tools)
+        super().__init__(studio, folder, plugs=plugs, model=model, tools=tools)
         self.builds = builds
 
     @override

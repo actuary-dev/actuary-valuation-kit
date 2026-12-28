@@ -1,0 +1,246 @@
+# The services and tools that AVK knows. Each is a plug; nothing here is used until a person adds it.
+# Addresses, models and settings as each maker documented them in December 2026. A service that lists
+# its models is asked for them, so the lists here are a start. Prices are US dollars for a million
+# tokens in, out and read from the cache.
+
+# On this computer ----------------------------------------------------------------------------------
+
+[ollama]
+name = "Ollama"
+address = "http://127.0.0.1:11434/v1"
+anthropic_address = "http://127.0.0.1:11434/v1"
+help = "https://docs.ollama.com/"
+
+[lmstudio]
+name = "LM Studio"
+address = "http://127.0.0.1:1234/v1"
+anthropic_address = "http://127.0.0.1:1234/v1"
+help = "https://lmstudio.ai/docs"
+
+[llamacpp]
+name = "llama.cpp"
+address = "http://127.0.0.1:8080/v1"
+help = "https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md"
+
+# Services ------------------------------------------------------------------------------------------
+
+[openrouter]
+name = "OpenRouter"
+address = "https://openrouter.ai/api/v1"
+anthropic_address = "https://openrouter.ai/api/v1"
+key = "OPENROUTER_API_KEY"
+needs_key = true
+help = "https://openrouter.ai/keys"
+models = [{ id = "openrouter/free", label = "Any free model", free = true }]
+
+[gemini]
+name = "Google Gemini"
+address = "https://generativelanguage.googleapis.com/v1beta/openai"
+key = "GEMINI_API_KEY"
+needs_key = true
+help = "https://aistudio.google.com/apikey"
+models = [{ id = "gemini-3.8-flash", label = "Gemini 3.8 Flash", free = true }]
+
+[groq]
+name = "Groq"
+address = "https://api.groq.com/openai/v1"
+key = "GROQ_API_KEY"
+needs_key = true
+help = "https://console.groq.com/keys"
+models = [
+  { id = "openai/gpt-oss-120b", label = "GPT-OSS 120B", free = true },
+  { id = "qwen/qwen3.8-27b", label = "Qwen 3.8 27B", free = true },
+]
+
+# Anthropic serves Claude Opus 5.6 only where it may keep what is sent and answered for 30 days. The
+# name says so wherever a person picks it, and the first model of the list is one without that.
+[anthropic]
+name = "Anthropic"
+address = "https://api.anthropic.com/v1"
+format = "anthropic"
+key = "ANTHROPIC_API_KEY"
+needs_key = true
+help = "https://platform.claude.com/settings/keys"
+models = [
+  { id = "claude-opus-5-5", label = "Claude Opus 5.5", price = [4, 20, 0.2] },
+  { id = "claude-opus-5-6", label = "Claude Opus 5.6 (Anthropic keeps your requests for 30 days)", price = [4, 20, 0.2] },
+  { id = "claude-sonnet-5-6", label = "Claude Sonnet 5.6", price = [2, 10, 0.1] },
+  { id = "claude-haiku-5-5", label = "Claude Haiku 5.5", price = [0.5, 2.5, 0.05] },
+  { id = "claude-fable-5-2", label = "Claude Fable 5.2 (Anthropic keeps your requests for 30 days)", price = [8, 40, 0.2] },
+]
+
+[openai]
+name = "OpenAI"
+address = "https://api.openai.com/v1"
+key = "OPENAI_API_KEY"
+needs_key = true
+help = "https://platform.openai.com/api-keys"
+models = [
+  { id = "gpt-6.3-astra", label = "GPT-6.3 Astra" },
+  { id = "gpt-6-luna", label = "GPT-6 Luna" },
+]
+
+[deepseek]
+name = "DeepSeek"
+address = "https://api.deepseek.com"
+anthropic_address = "https://api.deepseek.com/anthropic/v1"
+key = "DEEPSEEK_API_KEY"
+needs_key = true
+help = "https://api-docs.deepseek.com/"
+models = [
+  { id = "deepseek-v4-pro", label = "DeepSeek V4 Pro" },
+  { id = "deepseek-flash", label = "DeepSeek Flash" },
+]
+
+[kimi]
+name = "Kimi"
+address = "https://api.moonshot.ai/v1"
+anthropic_address = "https://api.moonshot.ai/anthropic/v1"
+key = "MOONSHOT_API_KEY"
+needs_key = true
+help = "https://platform.kimi.ai/docs/overview"
+models = [
+  { id = "kimi-k3.1-pro", label = "Kimi K3.1 Pro" },
+  { id = "kimi-k3", label = "Kimi K3" },
+]
+
+[seed]
+name = "Seed (BytePlus ModelArk)"
+address = "https://ark.ap-southeast.bytepluses.com/api/v3"
+anthropic_address = "https://ark.ap-southeast.bytepluses.com/api/compatible/v1"
+key = "ARK_API_KEY"
+needs_key = true
+help = "https://docs.byteplus.com/en/docs/modelark/integrate-third-party-tools"
+models = [
+  { id = "dola-seed-2-1-turbo-260628", label = "Seed 2.1 Turbo" },
+  { id = "seed-2-0-pro-260328", label = "Seed 2.0 Pro" },
+]
+
+[qwen]
+name = "Qwen (Alibaba Cloud)"
+address = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+key = "DASHSCOPE_API_KEY"
+needs_key = true
+help = "https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope"
+models = [
+  { id = "qwen4-max", label = "Qwen 4 Max" },
+  { id = "qwen3.8-flash", label = "Qwen 3.8 Flash" },
+]
+
+[mistral]
+name = "Mistral"
+address = "https://api.mistral.ai/v1"
+key = "MISTRAL_API_KEY"
+needs_key = true
+help = "https://console.mistral.ai/api-keys"
+models = [
+  { id = "mistral-large-latest", label = "Mistral Large" },
+  { id = "mistral-small-latest", label = "Mistral Small" },
+]
+
+[opencode]
+name = "OpenCode Zen"
+address = "https://opencode.ai/inference/openai/v1"
+anthropic_address = "https://opencode.ai/inference/anthropic/v1"
+key = "OPENCODE_API_KEY"
+needs_key = true
+help = "https://opencode.ai/docs/zen"
+models = [
+  { id = "glm-5.3", label = "GLM 5.3" },
+  { id = "kimi-k3", label = "Kimi K3" },
+  { id = "qwen3.8-max", label = "Qwen 3.8 Max" },
+]
+
+# Azure has an address for each customer.
+[azure]
+name = "Azure OpenAI"
+key = "AZURE_OPENAI_API_KEY"
+needs_key = true
+help = "https://learn.microsoft.com/azure/foundry/openai/api-version-lifecycle"
+
+[custom]
+name = "Another address"
+
+# Tools ---------------------------------------------------------------------------------------------
+# Each runs under the person's own login. Its own settings switch its tools off, because AVK wants
+# words from it and nothing else.
+
+[claude-code]
+name = "Claude Code"
+kind = "command"
+command = [
+  "claude", "--print", "--output-format", "json", "--model", "{model}", "--tools", "",
+  "--strict-mcp-config", "--safe-mode", "--disable-slash-commands", "--no-session-persistence",
+  "--system-prompt-file", "{system}", "--max-budget-usd", "{dollars}",
+]
+env = { DISABLE_AUTOUPDATER = "1" }
+answer = "result"
+cost = "total_cost_usd"
+key = "ANTHROPIC_API_KEY"
+help = "https://code.claude.com/docs"
+models = [
+  { id = "claude-opus-5-6", label = "Claude Opus 5.6" },
+  { id = "claude-opus-5-5", label = "Claude Opus 5.5" },
+  { id = "claude-sonnet-5-6", label = "Claude Sonnet 5.6" },
+]
+
+[codex]
+name = "Codex"
+kind = "agent"
+command = ["npx", "@agentclientprotocol/codex-acp@2.18.0"]
+env = { INITIAL_AGENT_MODE = "read-only" }
+mode = "read-only"
+key = "OPENAI_API_KEY"
+help = "https://github.com/agentclientprotocol/codex-acp"
+licence = "Apache-2.0"
+
+[gemini-cli]
+name = "Gemini CLI"
+kind = "agent"
+command = ["npx", "@google/gemini-cli@0.74.1", "--acp"]
+env = { GEMINI_CLI_TRUST_WORKSPACE = "true" }
+key = "GEMINI_API_KEY"
+help = "https://geminicli.com"
+licence = "Apache-2.0"
+
+[gemini-cli.files]
+".gemini/settings.json" = '{"tools": {"core": []}, "mcp": {"allowed": []}, "hooksConfig": {"enabled": false}}'
+
+[opencode-cli]
+name = "OpenCode"
+kind = "agent"
+command = ["opencode", "acp"]
+key = "OPENCODE_API_KEY"
+help = "https://opencode.ai"
+licence = "MIT"
+
+[opencode-cli.files]
+"opencode.json" = '{"permissions": [{"action": "*", "resource": "*", "effect": "deny"}]}'
+
+[kimi-code]
+name = "Kimi Code"
+kind = "agent"
+command = ["npx", "@moonshot-ai/kimi-code@2.11.1", "acp"]
+key = "KIMI_API_KEY"
+help = "https://moonshotai.github.io/kimi-code/"
+licence = "MIT"
+
+[qwen-code]
+name = "Qwen Code"
+kind = "agent"
+command = ["npx", "@qwen-code/qwen-code@0.33.1", "--acp"]
+mode = "plan"
+key = "DASHSCOPE_API_KEY"
+help = "https://qwenlm.github.io/qwen-code-docs/"
+licence = "Apache-2.0"
+
+[qwen-code.files]
+".qwen/settings.json" = '{"permissions": {"deny": ["Bash", "Read", "Edit", "Write", "WebFetch"]}}'
+
+[goose]
+name = "goose"
+kind = "agent"
+command = ["goose", "acp"]
+env = { GOOSE_MODE = "chat" }
+help = "https://block.github.io/goose/"
+licence = "Apache-2.0"

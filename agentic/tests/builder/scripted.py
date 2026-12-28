@@ -2,8 +2,9 @@
 
 from typing import Any
 
-from avk_agents.builder.models import ModelError, Reply
 from avk_agents.builder.shapes import Code, File, Hand, Second, Shape, Spec
+from avk_agents.plugs.ask import Answer
+from avk_agents.plugs.talk import ModelError
 
 
 class Scripted:
@@ -21,7 +22,7 @@ class Scripted:
         if isinstance(answer, ModelError):
             raise answer
         assert isinstance(answer, shape)
-        return Reply(answer, answer.model_dump_json(), self.cost)
+        return Answer(answer, answer.model_dump_json(), self.cost)
 
 
 def spec(**changed: Any) -> Spec:

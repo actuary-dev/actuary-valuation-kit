@@ -10,9 +10,10 @@ from typing import Any, Literal
 from avk import api
 from pydantic import BaseModel, ConfigDict, Field
 
+from avk_agents.plugs.talk import Tool
+
 from .cards import Card, Json
 from .changes import Change
-from .llm import Tool
 
 DEMO_POLICIES = 200
 

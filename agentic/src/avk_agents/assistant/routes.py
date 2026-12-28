@@ -10,10 +10,12 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from avk_agents.plugs.ask import model_for
+from avk_agents.plugs.plug import PlugError
+from avk_agents.plugs.talk import ModelError, test_connection
+
 from .cards import Json, NotFound
-from .llm import HttpModel, ModelError, test_connection
 from .loop import Assistant, Busy, Event, encode
-from .providers import ProviderError
 from .specs import Context
 
 PAGE = {
@@ -63,7 +65,7 @@ class Decision(Body):
 
 def router(assistant: Assistant) -> APIRouter:
     routes = APIRouter(prefix="/api/assistant")
-    threads, providers = assistant.threads, assistant.providers
+    threads, plugs = assistant.threads, assistant.plugs
 
     def thread(thread_id: str) -> Json:
         held = threads.load(thread_id)
@@ -88,14 +90,14 @@ def router(assistant: Assistant) -> APIRouter:
 
     @routes.get("/providers")
     async def listing() -> list[Json]:
-        return await providers.listing()
+        return await plugs.listing()
 
     @routes.put("/providers/{provider_id}")
     async def choose(provider_id: str, body: ProviderChoice) -> Json:
         key = body.api_key.get_secret_value() if body.api_key else None
         try:
-            providers.save(provider_id, body.model, body.base_url, key)
-        except ProviderError as error:
+            plugs.save(provider_id, body.model, body.base_url, key)
+        except PlugError as error:
             raise HTTPException(422, str(error)) from error
         return assistant.status()
 
@@ -103,12 +105,12 @@ def router(assistant: Assistant) -> APIRouter:
     async def test(provider_id: str) -> Json:
         started = time.perf_counter()
         try:
-            connection = providers.connection(provider_id)
+            connection = plugs.connection(provider_id)
             if connection is None:
-                missing = providers.missing_key()
-                raise ProviderError(missing or "Choose a model for this provider first.")
-            await test_connection(HttpModel(connection, providers.transport))
-        except (ProviderError, ModelError) as error:
+                missing = plugs.missing(provider_id)
+                raise PlugError(missing or "Choose a model for this provider first.")
+            await test_connection(model_for(connection))
+        except (PlugError, ModelError) as error:
             action = getattr(error, "action", "")
             action = "" if action == "retry" else f" {action}".rstrip()
             return {"ok": False, "message": f"{error}{action}", "latency_ms": None}
@@ -121,8 +123,8 @@ def router(assistant: Assistant) -> APIRouter:
     @routes.delete("/providers/{provider_id}")
     async def forget(provider_id: str) -> Json:
         try:
-            providers.forget(provider_id)
-        except ProviderError as error:
+            plugs.forget(provider_id)
+        except PlugError as error:
             raise HTTPException(404, str(error)) from error
         return assistant.status()
 

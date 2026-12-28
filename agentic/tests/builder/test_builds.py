@@ -13,8 +13,8 @@ from avk_agents.builder import engine, loop
 from avk_agents.builder.api import router
 from avk_agents.builder.builds import BuildError, Builds
 from avk_agents.builder.loop import Limits, kept
-from avk_agents.builder.models import ModelError
 from avk_agents.builder.shapes import Hand
+from avk_agents.plugs.talk import ModelError
 
 from .scripted import Scripted, code, second, spec
 
@@ -237,7 +237,7 @@ def test_the_model_writes_only_its_own_files(
 def test_a_failed_answer_is_asked_again_once_and_its_cost_counts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    broken = ModelError("Cut off", cost=1.0, again=True)
+    broken = ModelError("Cut off", "retry", cost=1.0)
     builds, made = build(tmp_path, monkeypatch, Scripted(broken, *answers()))
     assert builds.shown(made)["status"] == "ready"
     assert builds.shown(made)["cost_usd"] == 2.5

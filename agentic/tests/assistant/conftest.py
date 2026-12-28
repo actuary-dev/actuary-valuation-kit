@@ -17,9 +17,10 @@ from fastapi.testclient import TestClient
 
 from avk_agents.assistant import cards
 from avk_agents.assistant.loop import Assistant
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.routes import router
 from avk_agents.assistant.studio import Session, Studio, StudioError
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
 
 Json = dict[str, Any]
 BASE, WORSE = "20260101-100000-aaaa", "20260102-100000-bbbb"
@@ -287,13 +288,13 @@ def studio(tmp_path: Path) -> FakeStudio:
 
 
 @pytest.fixture
-def no_providers(tmp_path: Path) -> Providers:
-    return Providers(tmp_path / "a", keys=FileKeys(tmp_path / "a" / "k.json"), environment={})
+def no_plugs(tmp_path: Path) -> Plugs:
+    return Plugs(tmp_path / "a", keys=FileKeys(tmp_path / "a" / "k.json"), environment={})
 
 
 @pytest.fixture
-def assistant(studio: FakeStudio, no_providers: Providers, tmp_path: Path) -> Assistant:
-    return Assistant(studio, tmp_path / "a", providers=no_providers)
+def assistant(studio: FakeStudio, no_plugs: Plugs, tmp_path: Path) -> Assistant:
+    return Assistant(studio, tmp_path / "a", plugs=no_plugs)
 
 
 Events = list[tuple[str, Json]]

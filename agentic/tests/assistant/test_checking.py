@@ -14,8 +14,9 @@ from avk_agents.assistant import language, repeating, scoring
 from avk_agents.assistant.cards import NotFound
 from avk_agents.assistant.checking import Odd, _columns
 from avk_agents.assistant.hearing import _sizes, hear
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
 
 from .conftest import BASE, WORSE, FakeStudio, Talk, of, said
 from .test_site import console
@@ -236,8 +237,8 @@ def test_what_differs_between_two_scopes() -> None:
 @pytest.mark.engine
 def test_a_month_later_on_the_real_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.undo()
-    providers = Providers(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    site = create_site(tmp_path, console(), access_key=KEY, providers=providers)
+    plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
+    site = create_site(tmp_path, console(), access_key=KEY, plugs=plugs)
     with TestClient(site, base_url="http://127.0.0.1") as client:
         client.post("/api/access", json={"key": KEY})
         talk = Talk(client)

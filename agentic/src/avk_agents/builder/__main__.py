@@ -2,11 +2,13 @@
 `python -m avk_agents.builder <workspace> <file with the description>`."""
 
 import argparse
+import os
 import sys
 import time
 from pathlib import Path
 
 from avk_agents.builder.builds import BuildError, Builds
+from avk_agents.plugs.store import BUILDER, Plugs
 
 
 def main() -> int:
@@ -15,6 +17,8 @@ def main() -> int:
     parser.add_argument("brief", type=Path, help="a text file that describes the product")
     args = parser.parse_args()
     try:
+        if not Plugs(args.workspace / "assistant").has("write"):
+            os.environ.setdefault(BUILDER, "anthropic")
         builds = Builds(args.workspace)
         build = builds.start(args.brief.read_text(encoding="utf-8"))
         seen = 0

@@ -1,127 +1,115 @@
-"""One small adapter to any chat model: text as it is written, then the tools it asks for.
-
-Two wire formats cover every provider: Anthropic's Messages and OpenAI's Chat Completions. A
-model without tool calls is told in words how to ask for one, and its JSON is read back.
-
-The conversation is kept in neutral records, append-only. A reply also keeps the provider's own
-blocks (`raw`), which go back unchanged while the same model answers: thinking blocks and
-thought signatures are only valid where they were made.
-"""
+"""A service at an address, in one of two wire formats: Anthropic's Messages and OpenAI's Chat
+Completions. Between them they cover every service that AVK supplies."""
 
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import json
 import re
-from collections.abc import AsyncIterator, Mapping, Sequence
-from dataclasses import dataclass, field
-from typing import Any, Protocol
+import ssl
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from typing import Any
 
 import httpx
 
-from avk_agents.assistant.providers import Connection, headers, trust
+from avk_agents.plugs.plug import Plug, origin, supplied
+from avk_agents.plugs.talk import (
+    Call,
+    Clock,
+    Connection,
+    Model,
+    ModelError,
+    Need,
+    Record,
+    Reply,
+    Tool,
+    cleaned,
+    in_words,
+    read_arguments,
+    short,
+)
 
-MAX_TOKENS = 16_000
 TRIES = 3
 SOON = 90.0  # seconds: a longer wait means that an allowance is used up
 FALLBACK_MODELS = ("claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6")
 DONE = {"finished": True}  # the end mark of the chat format, passed on as an event
 NO_TOOLS = re.compile(r"tool|function", re.IGNORECASE)
-Record = dict[str, Any]
+# What a Claude model counts at when the list has no price for it, so that no limit is passed
+# unseen: the highest price Anthropic published for a model on sale in December 2026.
+DEAREST = (10.0, 50.0, 1.0)
+Events = AsyncIterator[dict[str, Any]]
+Priced = Callable[[str, float, float, float], float | None]
 
 
-class ModelError(Exception):
-    """The model did not answer: what happened, and what the person can do."""
-
-    def __init__(self, message: str, action: str, *, no_tools: bool = False) -> None:
-        super().__init__(message)
-        self.message, self.action, self.no_tools = message, action, no_tools
+@functools.cache
+def _authorities() -> ssl.SSLContext:
+    return httpx.create_ssl_context()
 
 
-@dataclass(frozen=True)
-class Tool:
-    name: str
-    description: str
-    schema: dict[str, Any]
+async def trust(url: str) -> ssl.SSLContext:
+    """What a connection to `url` trusts. Reading the list of authorities is slow, so it is read
+    once, off the event loop, and never for a plain address on this computer."""
+    if url.startswith("http://"):
+        return ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # trusts nobody, should it be redirected
+    return await asyncio.to_thread(_authorities)
 
 
-@dataclass(frozen=True)
-class Call:
-    id: str
-    name: str
-    arguments: dict[str, Any] | None  # None when the model's JSON could not be read
+def headers(plug: Plug, key: str | None) -> dict[str, str]:
+    if plug.format == "anthropic":
+        return {"anthropic-version": "2026-10-21", **({"x-api-key": key} if key else {})}
+    if plug.uses == "azure" and key:
+        return {"api-key": key}
+    return {"Authorization": f"Bearer {key}"} if key else {}
 
 
-@dataclass
-class Reply:
-    text: str = ""
-    calls: list[Call] = field(default_factory=list)
-    raw: Any = None
-    by: str = ""
-    cut: bool = False  # the service stopped it at its length limit
-
-    def record(self) -> Record:
-        calls = [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in self.calls]
-        return {
-            "role": "assistant",
-            "text": self.text,
-            "calls": calls,
-            "raw": self.raw,
-            "by": self.by,
-        }
+def is_anthropic(plug: Plug) -> bool:
+    """Whether this is Anthropic's own service: others take its format but not every setting."""
+    return origin(plug.address) == origin(supplied()["anthropic"].address)
 
 
-class ChatModel(Protocol):
-    """What the loop needs. Tests script one."""
-
-    def stream(
-        self, system: str, history: Sequence[Record], tools: Sequence[Tool]
-    ) -> AsyncIterator[str | Reply]:
-        """Pieces of text, and last the whole reply."""
-        ...
+enforces = is_anthropic  # only there is an answer held to a schema by the service
 
 
-class HttpModel:
+def price_of(held: Connection, model: str) -> tuple[float, ...]:
+    """US dollars for a million tokens in, out and from the cache; empty when nobody told."""
+    if held.plug.price:
+        return held.plug.price
+    listed = {item.id: item.price for item in held.plug.models}
+    if model in listed or not is_anthropic(held.plug):
+        return listed.get(model, ())
+    return DEAREST
+
+
+def cost_of(held: Connection, model: str, fresh: float, cached: float, out: float) -> float | None:
+    price = price_of(held, model or held.model)
+    if not price:
+        return None
+    first, last, kept = (*price, price[0])[:3]
+    return float(fresh * first + cached * kept + out * last) / 1e6
+
+
+class AddressModel(Model):
     """A model behind one of the two wire formats."""
-
-    def __init__(
-        self, connection: Connection, transport: httpx.AsyncBaseTransport | None = None
-    ) -> None:
-        self.connection = connection
-        self.transport = transport
-        self.tools = connection.tools
-
-    async def stream(
-        self, system: str, history: Sequence[Record], tools: Sequence[Tool]
-    ) -> AsyncIterator[str | Reply]:
-        if self.tools or not tools:
-            try:
-                async for piece in self._ask(system, history, tools):
-                    yield piece
-                return
-            except ModelError as error:
-                if not error.no_tools:
-                    raise
-                self.tools = False
-        async for piece in _worded(self._ask, system, history, tools):
-            yield piece
 
     async def _ask(
         self, system: str, history: Sequence[Record], tools: Sequence[Tool]
     ) -> AsyncIterator[str | Reply]:
+        held, address = self.connection, self.connection.plug.address
         seen = json.dumps([system, [[t.name, t.description, t.schema] for t in tools]])
         mark = hashlib.sha256(seen.encode()).hexdigest()[:12]
-        by = f"{self.connection.base_url} {self.connection.model} {mark}"
-        anthropic = self.connection.provider.kind == "anthropic"
+        by = f"{address} {held.model} {mark}"
+        anthropic = held.plug.format == "anthropic"
         make, read = (_anthropic, _read_anthropic) if anthropic else (_openai, _read_openai)
-        path, extra, body = make(self.connection, system, history, tools, by)
+        path, extra, body = make(held, self.need, system, history, tools, by)
         async with httpx.AsyncClient(
-            transport=self.transport,
+            transport=held.transport,
             timeout=httpx.Timeout(self._patience(), connect=10.0),
-            verify=await trust(self.connection.base_url),
+            verify=await trust(address),
         ) as client:
-            async for piece in read(self._events(client, path, extra, body, bool(tools))):
+            events = self._events(client, path, extra, body, bool(tools))
+            async for piece in read(events, functools.partial(cost_of, held)):
                 if isinstance(piece, Reply):
                     piece.by = by
                 yield piece
@@ -130,12 +118,16 @@ class HttpModel:
         self, client: httpx.AsyncClient, path: str, extra: dict[str, str], body: Any, tools: bool
     ) -> AsyncIterator[dict[str, Any]]:
         """The JSON events of the answer. A busy service is asked again before any arrived."""
-        held = self.connection
-        sent = headers(held.provider, held.key) | extra
+        held, clock = self.connection, Clock(self.connection)
+        sent = headers(held.plug, held.key) | extra
+        if held.login is not None:
+            token = await asyncio.to_thread(held.login)
+            flags = filter(None, ["oauth-2025-04-20", extra.get("anthropic-beta")])
+            sent |= {"Authorization": f"Bearer {token}", "anthropic-beta": ",".join(flags)}
         for attempt in range(1, TRIES + 1):
             try:
                 async with client.stream(
-                    "POST", f"{held.base_url}/{path}", headers=sent, json=body
+                    "POST", f"{held.plug.address}/{path}", headers=sent, json=body
                 ) as response:
                     if response.status_code in (429, 500, 502, 503, 504, 529) and attempt < TRIES:
                         wait = _seconds(response.headers.get("retry-after"), 2.0 * attempt)
@@ -146,6 +138,7 @@ class HttpModel:
                         await response.aread()
                         raise self._refused(response, tools)
                     async for line in response.aiter_lines():
+                        clock.left()
                         data = line[5:].strip() if line.startswith("data:") else ""
                         if data == "[DONE]":
                             yield DONE
@@ -156,20 +149,18 @@ class HttpModel:
                                 yield event
                     return
             except (httpx.ConnectError, httpx.ConnectTimeout) as error:
-                where = held.provider.label
+                where = held.plug.name
                 action = f"Start {where}, then press Ask again."
                 if not held.local:
                     action = "Check your internet connection, then press Ask again."
                 raise ModelError(f"{where} is not answering.", action) from error
             except httpx.ReadTimeout as error:
                 raise ModelError(
-                    f"{held.provider.label} sent nothing for {_long(self._patience())}.",
+                    f"{held.plug.name} sent nothing for {in_words(self._patience())}.",
                     "Choose a faster model in AI settings.",
                 ) from error
             except (httpx.HTTPError, ValueError) as error:
-                raise ModelError(
-                    f"The answer from {held.provider.label} broke off.", "retry"
-                ) from error
+                raise ModelError(f"The answer from {held.plug.name} broke off.", "retry") from error
 
     def _patience(self) -> float:
         """How long the line may be silent. A model on this computer first has to be loaded."""
@@ -181,16 +172,9 @@ class HttpModel:
         if found:
             text = found.get("message", "") if isinstance(found, dict) else str(found)
             raise ModelError(
-                f"{self.connection.provider.label} stopped: {self._clean(text)}", "retry"
+                f"{self.connection.plug.name} stopped: {cleaned(text, self.connection.key)}",
+                "retry",
             )
-
-    def _clean(self, text: object) -> str:
-        """A provider's message without anything that looks like a key."""
-        said = str(text)
-        if self.connection.key:
-            said = said.replace(self.connection.key, "[key]")
-        said = re.sub(r"\b(?:sk|gsk|AIza|key)[-_A-Za-z0-9*]{8,}", "[key]", said)
-        return " ".join(said.split())[:240].rstrip(".")
 
     def _refused(self, response: httpx.Response, tools: bool) -> ModelError:
         try:
@@ -200,8 +184,8 @@ class HttpModel:
             said = found.get("message", "") if isinstance(found, dict) else str(found)
         except (ValueError, AttributeError):
             said = ""
-        said, status = self._clean(said), response.status_code
-        label, model = self.connection.provider.label, self.connection.model
+        said, status = cleaned(said, self.connection.key), response.status_code
+        label, model = self.connection.plug.name, self.connection.model
         if tools and status in (400, 404, 422, 501) and NO_TOOLS.search(said):
             return ModelError(
                 f"{model} cannot use tools.", "Choose another in AI settings.", no_tools=True
@@ -216,19 +200,11 @@ class HttpModel:
             return ModelError(f"{label} has no model {model}.", "Choose one in AI settings.")
         if status == 429:
             wait = _seconds(response.headers.get("retry-after"), 0.0)
-            when = f"Ask again in {_long(wait)}" if wait > SOON else "Ask again in a minute"
+            when = f"Ask again in {in_words(wait)}" if wait > SOON else "Ask again in a minute"
             what = "has no free requests left for now" if wait > SOON else "is busy with requests"
             return ModelError(f"{label} {what}. {when}.", "Or choose another in AI settings.")
         tail = f": {said}" if said else ""
         return ModelError(f"{label} answered with error {status}{tail}.", "retry")
-
-
-def _long(seconds: float) -> str:
-    """A time to wait, in words."""
-    minutes = max(1, round(seconds / 60))
-    if minutes >= 90:
-        return f"about {round(minutes / 60)} hours"
-    return "a minute" if minutes == 1 else f"{minutes} minutes"
 
 
 def _seconds(text: str | None, default: float) -> float:
@@ -238,19 +214,16 @@ def _seconds(text: str | None, default: float) -> float:
         return default
 
 
-def _arguments(text: str) -> dict[str, Any] | None:
-    try:
-        found = json.loads(text) if text.strip() else {}
-    except ValueError:
-        return None
-    return found if isinstance(found, dict) else None
-
-
 # Anthropic Messages -----------------------------------------------------------------------
 
 
 def _anthropic(
-    held: Connection, system: str, history: Sequence[Record], tools: Sequence[Tool], by: str
+    held: Connection,
+    need: Need,
+    system: str,
+    history: Sequence[Record],
+    tools: Sequence[Tool],
+    by: str,
 ) -> tuple[str, dict[str, str], dict[str, Any]]:
     messages: list[dict[str, Any]] = []
     for item in history:
@@ -264,7 +237,7 @@ def _anthropic(
                 content += [
                     {
                         "type": "tool_use",
-                        "id": _short(c["id"]),
+                        "id": short(c["id"]),
                         "name": c["name"],
                         "input": c["arguments"] or {},
                     }
@@ -280,7 +253,7 @@ def _anthropic(
                     "content": [
                         {
                             "type": "tool_result",
-                            "tool_use_id": r["id"] if native else _short(r["id"]),
+                            "tool_use_id": r["id"] if native else short(r["id"]),
                             "content": r["content"],
                             "is_error": r["error"],
                         }
@@ -290,7 +263,7 @@ def _anthropic(
             )
     body: dict[str, Any] = {
         "model": held.model,
-        "max_tokens": MAX_TOKENS,
+        "max_tokens": need.longest,
         "stream": True,
         "cache_control": {"type": "ephemeral"},
         "system": system,
@@ -301,21 +274,28 @@ def _anthropic(
             {"name": t.name, "description": t.description, "input_schema": t.schema} for t in tools
         ]
     extra = {}
-    if held.model in FALLBACK_MODELS and held.base_url == held.provider.base_url:
+    if need.schema is not None and enforces(held.plug):
+        body["output_config"] = {
+            "effort": "high",
+            "format": {"type": "json_schema", "schema": need.schema},
+        }
+    if held.model in FALLBACK_MODELS and is_anthropic(held.plug):
         # A declined request is answered by the model Anthropic recommends for it.
         body["fallbacks"] = "default"
         extra["anthropic-beta"] = "server-side-fallback-2026-07-01"
     return "messages", extra, body
 
 
-async def _read_anthropic(
-    events: AsyncIterator[dict[str, Any]],
-) -> AsyncIterator[str | Reply]:
+async def _read_anthropic(events: Events, priced: Priced) -> AsyncIterator[str | Reply]:
     blocks: dict[int, dict[str, Any]] = {}
     inputs: dict[int, str] = {}
-    stop = None
+    stop, model = None, ""
+    used: dict[str, Any] = {}
     async for event in events:
         kind = event.get("type")
+        told = event.get("message") or {} if kind == "message_start" else event
+        used |= {k: v for k, v in (told.get("usage") or {}).items() if v is not None}
+        model = told.get("model") or model
         if kind == "content_block_start":
             blocks[event["index"]] = dict(event["content_block"])
         elif kind == "content_block_delta":
@@ -331,14 +311,18 @@ async def _read_anthropic(
                 block["signature"] = delta["signature"]
         elif kind == "message_delta":
             stop = event["delta"].get("stop_reason") or stop
+    cached, written = (used.get(f"cache_{k}_input_tokens", 0) for k in ("read", "creation"))
+    fresh = used.get("input_tokens", 0) + 1.25 * written
+    cost = priced(model, fresh, cached, used.get("output_tokens", 0)) if used else None
     if stop == "refusal":
-        raise ModelError("The model declined to answer this.", "Word it differently.")
+        told = "The model declined to answer this."
+        raise ModelError(told, "Word it differently.", cost=cost or 0.0)
     if stop is None:
         raise ModelError("The answer broke off.", "retry")
-    reply = Reply(cut=stop in ("max_tokens", "model_context_window_exceeded"))
+    reply = Reply(cut=stop in ("max_tokens", "model_context_window_exceeded"), cost=cost)
     for index, block in sorted(blocks.items()):
         if block["type"] == "tool_use":
-            given = _arguments(inputs.get(index, "")) if index in inputs else block.get("input")
+            given = read_arguments(inputs.get(index, "")) if index in inputs else block.get("input")
             block["input"] = given or {}
             # A call that was cut off can parse as a shorter one, so it is never run.
             usable = given if stop == "tool_use" else None
@@ -353,11 +337,6 @@ async def _read_anthropic(
 # OpenAI Chat Completions ------------------------------------------------------------------
 
 
-def _short(text: str) -> str:
-    """A call's name in the narrowest form any service takes: nine letters and digits."""
-    return hashlib.sha256(text.encode()).hexdigest()[:9]
-
-
 def _native(history: Sequence[Record], results: Record, by: str) -> bool:
     """Whether the reply these results answer goes back in the provider's own form."""
     place = next(i for i, item in enumerate(history) if item is results)
@@ -366,7 +345,12 @@ def _native(history: Sequence[Record], results: Record, by: str) -> bool:
 
 
 def _openai(
-    held: Connection, system: str, history: Sequence[Record], tools: Sequence[Tool], by: str
+    held: Connection,
+    need: Need,
+    system: str,
+    history: Sequence[Record],
+    tools: Sequence[Tool],
+    by: str,
 ) -> tuple[str, dict[str, str], dict[str, Any]]:
     messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
     for item in history:
@@ -380,7 +364,7 @@ def _openai(
             if item["calls"]:
                 message["tool_calls"] = [
                     {
-                        "id": _short(c["id"]),
+                        "id": short(c["id"]),
                         "type": "function",
                         "function": {
                             "name": c["name"],
@@ -396,7 +380,7 @@ def _openai(
             messages += [
                 {
                     "role": "tool",
-                    "tool_call_id": r["id"] if native else _short(r["id"]),
+                    "tool_call_id": r["id"] if native else short(r["id"]),
                     "content": r["content"],
                 }
                 for r in item["results"]
@@ -404,6 +388,8 @@ def _openai(
     body: dict[str, Any] = {"model": held.model, "messages": messages, "stream": True}
     if held.local:
         body["temperature"] = 0
+    if price_of(held, held.model):  # else the count is of no use, and not every service knows it
+        body["stream_options"] = {"include_usage": True}
     if tools:
         body["tools"] = [
             {
@@ -419,16 +405,21 @@ def _openai(
     return "chat/completions", {}, body
 
 
-async def _read_openai(events: AsyncIterator[dict[str, Any]]) -> AsyncIterator[str | Reply]:
+async def _read_openai(events: Events, priced: Priced) -> AsyncIterator[str | Reply]:
     text, thought = "", ""
     details: list[Any] = []
     calls: list[dict[str, Any]] = []
     places: dict[Any, dict[str, Any]] = {}
     finish = None
     visible = _Visible()
-    ended = False
+    ended, cost = False, None
     async for event in events:
         ended = ended or event is DONE
+        if used := event.get("usage"):
+            asked, out = used.get("prompt_tokens") or 0, used.get("completion_tokens") or 0
+            cached = (used.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
+            said = used.get("cost")  # some services say what it cost
+            cost = float(said) if said else priced("", asked - cached, cached, out)
         for choice in (event.get("choices") or [])[:1]:
             delta = choice.get("delta") or {}
             finish = choice.get("finish_reason") or finish
@@ -484,12 +475,13 @@ async def _read_openai(events: AsyncIterator[dict[str, Any]]) -> AsyncIterator[s
             Call(
                 c["id"],
                 c["function"]["name"],
-                _arguments(c["function"]["arguments"]) if usable else None,
+                read_arguments(c["function"]["arguments"]) if usable else None,
             )
             for c in calls
         ],
         raw,
         cut=finish == "length",
+        cost=cost,
     )
 
 
@@ -516,75 +508,3 @@ class _Visible:
 
     def end(self) -> str:
         return "" if self.inside else self.held
-
-
-# Models without tool calls ----------------------------------------------------------------
-
-ASK = """
-
-You can use these tools. To use one, answer with one JSON object and nothing else:
-{"tool": "<name>", "arguments": {...}}
-You then get its result. When you need no tool, answer in plain words without JSON.
-
-"""
-
-
-async def _worded(
-    ask: Any, system: str, history: Sequence[Record], tools: Sequence[Tool]
-) -> AsyncIterator[str | Reply]:
-    """The same conversation for a model that is told about tools in words."""
-    listed = "\n".join(f"- {t.name}: {t.description} {json.dumps(t.schema)}" for t in tools)
-    told: list[Record] = []
-    for item in history:
-        if item["role"] == "assistant":
-            asked = [
-                json.dumps({"tool": c["name"], "arguments": c["arguments"] or {}})
-                for c in item["calls"]
-            ]
-            text = "\n".join(filter(None, [item["text"], *asked]))
-            told.append({"role": "assistant", "text": text, "calls": [], "raw": None, "by": ""})
-        elif item["role"] == "tools":
-            text = "\n".join(f"Result of {r['name']}: {r['content']}" for r in item["results"])
-            told.append({"role": "user", "text": text})
-        else:
-            told.append(item)
-    text, shown = "", 0
-    async for piece in ask(system + ASK + listed, told, ()):
-        if isinstance(piece, Reply):
-            continue
-        text += piece
-        # Text goes out up to where a tool request could begin.
-        found = re.search(r"[{`]", text)
-        ready = found.start() if found else len(text)
-        if ready > shown:
-            yield text[shown:ready]
-            shown = ready
-    call = _asked(text, {t.name for t in tools})
-    if call is None and len(text) > shown:
-        yield text[shown:]
-        shown = len(text)
-    yield Reply(text[:shown].strip() if call else text, [call] if call else [])
-
-
-def _asked(text: str, names: set[str]) -> Call | None:
-    decoder = json.JSONDecoder()
-    for place in (m.start() for m in re.finditer(r"\{", text)):
-        try:
-            found, _ = decoder.raw_decode(text, place)
-        except ValueError:
-            continue
-        if isinstance(found, dict) and found.get("tool") in names:
-            given = found.get("arguments", {})
-            return Call(
-                f"call{_short(text)}", found["tool"], given if isinstance(given, dict) else None
-            )
-    return None
-
-
-async def test_connection(model: ChatModel) -> str:
-    """One short question. Returns what the model said."""
-    asked = [{"role": "user", "text": "Answer with the single word: ready"}]
-    said = ""
-    async for piece in model.stream("Answer in one word.", asked, ()):
-        said = piece.text if isinstance(piece, Reply) else said
-    return said.strip()

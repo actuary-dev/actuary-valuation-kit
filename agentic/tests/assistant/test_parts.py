@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 
 from avk_agents.assistant import scoring
-from avk_agents.assistant.llm import ModelError
 from avk_agents.assistant.parts import check, split
+from avk_agents.plugs.talk import ModelError
 
 from .conftest import FakeStudio, Json, of, said
 from .test_conversation import live

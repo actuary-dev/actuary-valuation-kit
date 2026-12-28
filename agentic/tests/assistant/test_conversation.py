@@ -11,13 +11,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from avk_agents.assistant.llm import Call, ModelError, Record, Reply, Tool
 from avk_agents.assistant.loop import Assistant
 from avk_agents.assistant.prose import LEFT_OUT
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.routes import router
 from avk_agents.assistant.specs import SPECS, TOOLS
 from avk_agents.assistant.tools import Toolbox
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
+from avk_agents.plugs.talk import Call, ModelError, Record, Reply, Tool
 
 from .conftest import BASE, WORSE, FakeStudio, Json, Talk, of, said
 
@@ -264,13 +265,11 @@ class Scripted:
 def live(
     studio: FakeStudio, folder: Path, turns: list[Any], tools: Toolbox | None = None
 ) -> tuple[Talk, Scripted]:
-    providers = Providers(folder, keys=FileKeys(folder / "k.json"), environment={})
-    providers.save("groq", "m", None, SECRET)
+    plugs = Plugs(folder, keys=FileKeys(folder / "k.json"), environment={})
+    plugs.save("groq", "m", None, SECRET)
     model = Scripted(turns)
     app = FastAPI()
-    held = Assistant(
-        studio, folder, providers=providers, model=lambda connection: model, tools=tools
-    )
+    held = Assistant(studio, folder, plugs=plugs, model=lambda connection: model, tools=tools)
     app.include_router(router(held))
     return Talk(TestClient(app)), model
 

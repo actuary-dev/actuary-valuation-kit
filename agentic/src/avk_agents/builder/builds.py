@@ -15,11 +15,29 @@ from typing import Any
 
 from avk_agents.builder import engine
 from avk_agents.builder.described import Described
-from avk_agents.builder.loop import Build, Limits, Loop, State
-from avk_agents.builder.models import Model, ModelError, find_model
+from avk_agents.builder.loop import Build, Limits, Loop, Model, State
+from avk_agents.plugs.ask import Make, Shaped, model_for
+from avk_agents.plugs.plug import PlugError
+from avk_agents.plugs.store import Plugs
+from avk_agents.plugs.talk import ModelError
 
 LONGEST_BRIEF = 20_000  # characters
 PATIENCE = 20.0  # seconds to wait for a running build to stop
+NO_MODEL = (
+    "No AI model is connected. Choose one on the AI page. You can also make a product by hand: run "
+    "`avk extend new my-product --from TERM` and follow docs/extending.md."
+)
+
+
+def writer(plugs: Plugs, make: Make = model_for) -> Shaped:
+    """The AI that writes products, or `ModelError` with what the person can do."""
+    try:
+        connection = plugs.connection(job="write")
+    except PlugError as error:
+        raise ModelError(str(error)) from error
+    if connection is None:
+        raise ModelError(plugs.missing(job="write") or NO_MODEL)
+    return Shaped(connection, make)
 
 
 class BuildError(Exception):
@@ -35,10 +53,11 @@ class Builds:
         self,
         workspace: Path,
         *,
-        model: Callable[[], Model] = find_model,
+        model: Callable[[], Model] | None = None,
         limits: Limits | None = None,
     ) -> None:
-        self.workspace, self.model = Path(workspace).resolve(), model
+        self.workspace = Path(workspace).resolve()
+        self.model = model or (lambda: writer(Plugs(self.workspace / "assistant")))
         self.limits = limits or Limits()
         self.folder = self.workspace / "builds"
         self._lock = threading.RLock()
@@ -70,7 +89,7 @@ class Builds:
         try:
             self.model()
         except ModelError as error:
-            return {"available": False, "reason": str(error)}
+            return {"available": False, "reason": error.told}
         return {"available": True, "reason": None}
 
     # What a build does.
@@ -131,7 +150,7 @@ class Builds:
             try:
                 model = self.model()
             except ModelError as error:
-                raise BuildError(str(error)) from error
+                raise BuildError(error.told) from error
         if state.slug:
             engine.disable(self.package(state))  # its code is about to change
         if note:

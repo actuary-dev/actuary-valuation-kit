@@ -15,13 +15,15 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from avk_agents.plugs.ask import Make, model_for
+from avk_agents.plugs.store import Plugs
+from avk_agents.plugs.talk import Connection, ModelError, Reply, Tool
+
 from .cards import Json, NotFound
 from .hearing import UNSURE, hear, quoted
 from .language import CHANGING, EXAMPLES, Ask
-from .llm import ChatModel, HttpModel, ModelError, Reply, Tool
 from .parts import check, missing, undone
 from .prose import LEFT_OUT, Prose, Shown
-from .providers import Connection, Providers
 from .reading import OWN
 from .report import Words
 from .specs import Context, Result, as_tools
@@ -135,13 +137,13 @@ class Assistant:
         studio: Studio,
         folder: Path,
         *,
-        providers: Providers | None = None,
-        model: Callable[[Connection], ChatModel] = HttpModel,
+        plugs: Plugs | None = None,
+        model: Make = model_for,
         tools: Toolbox | None = None,
     ) -> None:
         self.studio = studio
         self.threads = Threads(folder)
-        self.providers = providers or Providers(folder)
+        self.plugs = plugs or Plugs(folder)
         self.tools = tools or Toolbox(studio, folder)
         self._model = model
         self._running: dict[str, asyncio.Task[None]] = {}
@@ -159,10 +161,10 @@ class Assistant:
             self._warming = asyncio.create_task(read())
 
     def status(self) -> Json:
-        held = self.providers.connection()
+        held = self.plugs.connection()
         provider = held and {
-            "id": held.provider.id,
-            "label": held.provider.label,
+            "id": held.plug.id,
+            "label": held.plug.name,
             "model": held.model,
             "local": held.local,
         }
@@ -305,10 +307,10 @@ class Assistant:
         return replace(made, workspace_id=now["book"]) if "book" in now else made
 
     async def _answer(self, thread: Json, text: str, context: Context, emit: Emit) -> None:
-        connection = self.providers.connection()
+        connection = self.plugs.connection()
         if connection is None:
-            if len(thread["messages"]) < 3 and (lacks := self.providers.missing_key()):
-                await emit("text", {"delta": f"{lacks}\n\n"})
+            if len(thread["messages"]) < 3 and (lacks := self.plugs.missing()):
+                await emit("text", {"delta": f"{lacks} Until then I answer without a model.\n\n"})
             await self._offline(thread, text, context, emit)
             return
         page = ", ".join(f"{key}: {value}" for key, value in asdict(context).items() if value)
@@ -441,7 +443,7 @@ class Assistant:
         for _ in range(ROUNDS):
             reply = Reply()
             written = model.stream(system, thread["history"], tools)
-            async for piece in self._pieces(thread, written, connection.provider.label, emit):
+            async for piece in self._pieces(thread, written, connection.plug.name, emit):
                 if isinstance(piece, Reply):
                     reply = piece
                 elif text := prose.feed(piece):
@@ -449,7 +451,7 @@ class Assistant:
             if text := prose.end():
                 await emit("text", {"delta": text + ("\n\n" if reply.calls else "")})
             if not getattr(model, "tools", True) and connection.tools:
-                self.providers.without_tools(connection)
+                self.plugs.without_tools(connection)
             thread["history"].append(reply.record())
             told += reply.text
             if reply.cut:
@@ -819,7 +821,7 @@ class Assistant:
 
     def _words(self) -> Words | None:
         """The model that may word a report: it sees the report's facts and nothing else."""
-        connection = self.providers.connection()
+        connection = self.plugs.connection()
         if connection is None:
             return None
 
@@ -893,7 +895,7 @@ class Assistant:
             thread["now"] = result.now | {"seen": seen}
             thread["pair"] = None
         await self._show(thread, result, emit)
-        connection = self.providers.connection()
+        connection = self.plugs.connection()
         if connection is None or thread["prompt"] is None:
             await emit("text", {"delta": result.say})
             waiting = [(name, arguments) for name, arguments in thread.pop("next", None) or []]

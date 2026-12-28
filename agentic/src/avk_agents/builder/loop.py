@@ -8,16 +8,29 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from avk_agents.builder import engine, prompts
 from avk_agents.builder.hand import HandError, work_out
-from avk_agents.builder.models import Model, ModelError
 from avk_agents.builder.shapes import Code, Second, Shape, Spec
+from avk_agents.plugs.ask import Answer
+from avk_agents.plugs.talk import ModelError
 
 LOG = logging.getLogger(__name__)
 Status = Literal["running", "waiting", "ready", "stopped"]
 Told = Callable[[str, dict[str, Any]], None]  # event name and data
+
+
+class Model(Protocol):
+    """What a build needs of an AI: `plugs.ask.Shaped`, or a script in the tests."""
+
+    label: str
+
+    def ask[T: Shape](
+        self, system: str, messages: list[dict[str, Any]], shape: type[T], dollars: float
+    ) -> Answer[T]:
+        """The answer to a conversation, for at most `dollars`."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -141,7 +154,7 @@ class Loop(Build):
                 self.state.spent += error.cost
                 if attempt == 1 and error.again:
                     continue
-                raise Stopped(str(error)) from error
+                raise Stopped(error.told) from error
             self.state.spent += reply.cost
             talk.append({"role": "assistant", "content": reply.turn})
             return reply.answer

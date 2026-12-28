@@ -9,10 +9,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from avk_agents.assistant.comparing import RUN_AVK
-from avk_agents.assistant.llm import ModelError
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site
 from avk_agents.assistant.tools import Toolbox
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
+from avk_agents.plugs.talk import ModelError
 
 from .conftest import BASE, PROFIT, WORSE, Events, FakeStudio, Json, Talk, of, said
 from .test_conversation import live
@@ -261,8 +262,8 @@ def test_a_product_without_changed_assumptions_says_so(talk: Talk, studio: FakeS
 def test_a_report_of_the_real_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """From an empty Studio: value, change, write up. The page agrees with the result files."""
     monkeypatch.setattr("avk_agents.assistant.comparing.RUN_AVK", RUN_AVK)
-    providers = Providers(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    site = create_site(tmp_path, console(), access_key=KEY, providers=providers)
+    plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
+    site = create_site(tmp_path, console(), access_key=KEY, plugs=plugs)
     with TestClient(site, base_url="http://127.0.0.1") as http:
         assert http.post("/api/access", json={"key": KEY}).status_code == 200
         talk = Talk(http)
