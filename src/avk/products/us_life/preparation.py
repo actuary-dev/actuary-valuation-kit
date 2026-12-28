@@ -236,3 +236,45 @@ class WholeLifeModelPointAdapter(UsLifeModelPointAdapter):
                 years=years, payments=payments, amount=amount, rate=rate, interest=cash
             ),
         }
+
+    def net_premium_test(self, prepared: pl.DataFrame) -> issue.NetPremiumTest:
+        """Compare the net and the guaranteed gross premiums of the later policy years. The net
+        premiums use the prescribed mortality, or your own with its margin when that gives
+        higher death claims (VM-20 section 6.B.5.d)."""
+        years = prepared["Policy_Term"].to_numpy()
+        payments = prepared["Premium_Payment_Term"].to_numpy()
+        amount, interest = prepared["Sum_Assured"].to_numpy(), prepared["Valuation_Interest"]
+        elapsed = prepared["Duration_in_Months"].to_numpy()
+        prescribed = self.valuation_deaths(prepared)
+        table = self.by_age(INSURED_MORTALITY, prepared)
+        loading = prepared["Mortality_Rating"].to_numpy() * (
+            1 + parameter(self.tables, "prudent_margin_mortality")
+        )
+
+        def own(year: int | Whole) -> Vector:
+            result: Vector = np.minimum(table(year) * loading, 1.0)
+            return result
+
+        def claims(rate: ByYear) -> float:
+            values = issue.later_death_claims(
+                elapsed=elapsed, years=years, amount=amount, rate=rate, interest=interest.to_numpy()
+            )
+            return float(values.sum())
+
+        use_own = claims(own) > claims(prescribed)
+        net = (
+            issue.modified_net_premium(
+                years=years,
+                payments=payments,
+                amount=amount,
+                rate=own,
+                interest=interest.to_numpy(),
+            )
+            if use_own
+            else prepared["Modified_Net_Premium"].to_numpy()
+        )
+        later = np.maximum(payments - (elapsed + 11) // 12, 0)
+        gross = prepared["Premium_Amount"].to_numpy()
+        return issue.NetPremiumTest(
+            float((net * later).sum()), float((gross * later).sum()), use_own
+        )

@@ -27,14 +27,16 @@ from avk.model.lang import (
     keymap,
     log,
     nxt,
+    override,
     param,
+    prev,
     table,
 )
 from avk.products.common.case_shocks import CaseShocks
-from avk.products.common.cashflows import NetCashflows
+from avk.products.common.cashflows import NetCashflows, ValuationInterest
 from avk.products.common.decrements import PolicyCalendar
 from avk.products.common.lives import LivesAndExits
-from avk.products.common.premiums import AccountCashflows, Instalments, YearlyRenewalExpense
+from avk.products.common.premiums import AccountCashflows, Instalments
 from avk.products.common.reserves import PolicyReserves
 from avk.products.common.sharing import shares
 from avk.products.savings.formulas import Unreinsured
@@ -128,7 +130,7 @@ class InsuredRates(CaseShocks):
         ) * (t > 0)
 
 
-@shares(Instalments, AccountCashflows, YearlyRenewalExpense)
+@shares(Instalments, AccountCashflows)
 class InsuredCashflows(CaseShocks):
     """Premiums, expenses and benefits of a level sum assured. Every item is an expected amount
     for the projected lives; month 0 carries none. The product binds its `commission` table by
@@ -143,6 +145,11 @@ class InsuredCashflows(CaseShocks):
         "lapses",
         "maturities",
         "lives_end",
+        "inflation_factor",
+        "mad_expense",
+        "policy_month",
+        "policy_year",
+        "pv_net_cashflows",
     )
 
     def premium_pp(self, t):
@@ -172,6 +179,30 @@ class InsuredCashflows(CaseShocks):
             * (t > 0)
         )
 
+    def renewal_expense_pp(self, t):
+        """The yearly expense of one opening life spread monthly from policy year 2: a fixed
+        amount and a share of the annual premium of the policy year while premiums are payable,
+        inflated from the valuation date and loaded by the expense margin on the reserving
+        basis."""
+        return (
+            (
+                (self.policy.renewal_fixed_expense + self.expense_add[t]) * self.expense_mult[t]
+                + self.policy.renewal_percent_prem_expense_rate
+                * self.expense_mult[t]
+                * self.annual_premium(t)
+                * (self.policy_month(t) <= self.policy.Premium_Payment_Term * 12)
+            )
+            / 12
+            * self.inflation_factor(t)
+            * (1 + self.mad_expense)
+            * (self.policy_year(t) > 1)
+            * (t > 0)
+        )
+
+    def renewal_expenses(self, t):
+        """The renewal expense of the opening lives."""
+        return self.renewal_expense_pp(t) * self.lives_begin(t)
+
     def death_benefit_pp(self, t):
         """The level sum assured."""
         return self.policy.Sum_Assured
@@ -187,6 +218,11 @@ class InsuredCashflows(CaseShocks):
     def maturity_benefits(self, t):
         """The amount paid to the lives still insured when cover ends."""
         return self.maturity_benefit_pp(t) * self.maturities(t) * (t > 0)
+
+    def gross_premium_value(self, t):
+        """The value at the end of the month of all later benefits and expenses less premiums,
+        for the whole group, positive or negative."""
+        return nxt(self.pv_net_cashflows, 0.0)
 
     def coverage_units(self, t):
         """The sum assured of the lives in force at the end of the month."""
@@ -324,11 +360,24 @@ class NetPremiumReserve(Component):
         return self.deferred_premium_pp(t) * self.lives_end(t)
 
 
+@shares(ValuationInterest)
 class LevelTermContract(Component):
     """What the level term policy promises: the premium after the level period, no cash value,
     and the lapse and mortality that follow the end of the level period."""
 
-    REQUIRES = ("policy_year", "policy_month", "age")
+    REQUIRES = (
+        "policy_year",
+        "policy_month",
+        "term_months",
+        "age",
+        "q",
+        "w",
+        "premium_pp",
+        "premium_due",
+        "commission_rate",
+        "renewal_expense_pp",
+        "death_benefit_pp",
+    )
     renewal_rates = table(
         "renewal_premiums_us_term",
         axes=(
@@ -351,6 +400,8 @@ class LevelTermContract(Component):
         ),
     )
 
+    count_losses_only = by_basis(reserving=1.0, be=0.0)
+
     def years_after_level(self, t):
         """Policy years since the level period: 1 in the first year of a higher premium, 0 or
         less in the level period."""
@@ -370,11 +421,34 @@ class LevelTermContract(Component):
             + self.policy.Policy_Fee,
         )
 
-    def year_end_lapse(self, t):
-        """The extra lapse at the end of the last level year (row 1) and of each later year."""
-        return self.level_end_lapses[self.level_end_year(t), self.policy.Level_Period] * (
-            self.policy_month(t) % 12 == 0
+    def value_after_level(self, t):
+        """The value at the start of the month, for one opening life, of the outgo less premiums
+        that remain after the level period; 0 in the level period."""
+        return if_(
+            (self.years_after_level(t) > 0) * (self.policy_month(t) <= self.term_months(t)),
+            self.renewal_expense_pp(t)
+            - self.premium_pp(t) * self.premium_due(t) * (1 - self.commission_rate(t))
+            + (
+                self.q(t)
+                * self.death_benefit_pp(t)
+                * (1 + self.policy.claim_expense_rate * self.expense_mult[t])
+                + (1 - self.q(t)) * (1 - self.w(t)) * nxt(self.value_after_level, 0.0)
+            )
+            / (1 + self.interest_rate[t]),
+            0.0,
         )
+
+    def year_end_lapse(self, t):
+        """The extra lapse at the end of the last level year (row 1) and of each later year.
+        On the reserving basis every policy leaves with the level period when the years after it
+        would bring a profit, so that the reserve counts losses only (VM-20 section 9.D.6)."""
+        return if_(
+            self.count_losses_only
+            * (self.level_end_year(t) == 1)
+            * (nxt(self.value_after_level, 0.0) < 0),
+            1.0,
+            self.level_end_lapses[self.level_end_year(t), self.policy.Level_Period],
+        ) * (self.policy_month(t) % 12 == 0)
 
     def selection_factor(self, t):
         """Mortality after the level period relative to the table, because healthy lives leave
@@ -571,6 +645,18 @@ class LevelTerm(
     renewal_expense_rates = table("expenses_us_term/renewal", axes=())
     valuation_rates = table("us_valuation_rates", axes=())
     interest_curve = curve("interest_rates")
+
+    @override
+    def lives_begin(self, t):
+        """Last month's closing lives. On the reserving basis a policy that is past its level
+        period at the valuation date and would bring a profit is left out from month 1."""
+        return prev(self.lives_end, 1.0) * (
+            1
+            - self.count_losses_only
+            * (t == 1)
+            * (self.years_after_level(t) > 0)
+            * (self.value_after_level(t) < 0)
+        )
 
 
 class WholeLife(

@@ -88,10 +88,12 @@ class UsLifeFactory(DefinedProductFactory):
 
     capabilities = CAPABILITIES
     supported_shocks = frozenset({"mortality", "lapse", "expense", "inflation", "interest"})
-    # Cases compare the best estimate at the valuation date: the prescribed reserve has fixed
-    # assumptions, so it moves only with the lives.
+    # Cases compare the gross premium value at the valuation date: the prescribed reserve has
+    # fixed assumptions, so it moves only with the lives.
     case_impact_step = 0
-    case_impact_metrics = ("OPENING_GROSS_RESERVE_RESERVING", "OPENING_GROSS_RESERVE_BE")
+    case_impact_metrics = tuple(
+        output_name("CASHFLOWS_GROSS_PREMIUM_VALUE", LAYERS[basis]) for basis in BASES
+    )
     parameter_column: str
     lapses: str
     commissions: str

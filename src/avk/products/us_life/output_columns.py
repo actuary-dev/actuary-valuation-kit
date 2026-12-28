@@ -19,6 +19,7 @@ CASHFLOWS = (
     "net_cashflows",
     "gross_reserve_amount",
     "gross_reserve_pp",
+    "gross_premium_value",
     "net_premium_reserve",
     "deferred_premium",
 )

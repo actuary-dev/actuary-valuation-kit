@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from avk.demo import us_scenarios
 from avk.demo.common import (
     VALUATION,
     Locations,
@@ -19,6 +20,7 @@ from avk.demo.common import (
     expense_rows,
     issue_dates,
     own_tables,
+    save,
     save_valuation_and_cases,
     step,
     streams,
@@ -256,6 +258,22 @@ def whole_life_book(count: int, seed: int) -> pl.DataFrame:
     )
 
 
+def save_runs(folder: Path, config: dict[str, Any], horizon: int) -> Path:
+    """The valuation, its cases, and the reserves of the group on invented scenarios."""
+    us_scenarios.exclusion_scenarios(folder / "us_exclusion_scenarios.csv", 12 * horizon)
+    us_scenarios.stochastic_scenarios(folder / "us_scenarios.csv", 12 * horizon)
+    settings = {
+        "Exclusion_Scenario_File": "us_exclusion_scenarios.csv",
+        "Scenario_File": "us_scenarios.csv",
+        "Starting_Yield": 0.045,
+        "Asset_Term_Years": us_scenarios.ASSET_TERM,
+        "Reinvestment_Spread": 0.01,
+        "Alternative_Spread": 0.009,
+    }
+    save(folder, "reserves", config, Run_Type="USReserves", US_Reserves=settings)
+    return save_valuation_and_cases(folder, config, CASES)
+
+
 def generate_level_term(
     folder: Path, count: int, seed: int, locations: Locations, horizon: int
 ) -> Path:
@@ -263,7 +281,7 @@ def generate_level_term(
     level_term_book(count, seed).write_csv(folder / "policies.csv")
     books = {TERM_POLICY_TABLE: "policies.csv"}
     config = valuation_config(folder, LEVEL_TERM, horizon, locations, **books)
-    return save_valuation_and_cases(folder, config, CASES)
+    return save_runs(folder, config, horizon)
 
 
 def generate_whole_life(
@@ -274,4 +292,4 @@ def generate_whole_life(
     whole_life_book(count, seed).write_csv(folder / "policies.csv")
     books = {WHOLE_LIFE_POLICY_TABLE: "policies.csv"}
     config = valuation_config(folder, WHOLE_LIFE, horizon, locations, **books)
-    return save_valuation_and_cases(folder, config, CASES)
+    return save_runs(folder, config, horizon)

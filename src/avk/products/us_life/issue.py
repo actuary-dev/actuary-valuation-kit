@@ -6,6 +6,7 @@ death rate in policy year `k`, from 1. docs/united-states.md gives the formulas.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
@@ -121,3 +122,32 @@ def adjusted_premium(
     net_level = np.minimum(values / annuity, 0.04 * amount)
     result: Vector = (values + 0.01 * amount + 1.25 * net_level) / annuity
     return result
+
+
+def later_death_claims(
+    *, elapsed: Whole, years: Whole, amount: Vector, rate: ByYear, interest: Vector
+) -> Vector:
+    """The value of the death claims of the policy years from the one that follows `elapsed`
+    completed months, at the start of that year and with no lapses."""
+    first = elapsed // 12 + 1
+    alive, claims = np.ones(years.size), np.zeros(years.size)
+    for later in range(int((years - first).max(initial=-1)) + 1):
+        year = np.minimum(first + later, years)
+        death = np.where(first + later <= years, rate(year), 0.0)
+        claims += alive * death
+        alive = alive * (1 - death) / (1 + interest)
+    result: Vector = claims * amount * immediate_payment(interest)
+    return result
+
+
+@dataclass(frozen=True)
+class NetPremiumTest:
+    """The deterministic net premium test of VM-20 section 6.B.2.a for one group."""
+
+    net_premiums: float
+    gross_premiums: float
+    own_mortality: bool  # the group's own death claims are worth more than the prescribed ones
+
+    @property
+    def passed(self) -> bool:
+        return self.net_premiums <= self.gross_premiums

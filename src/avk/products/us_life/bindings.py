@@ -30,7 +30,7 @@ CASH_VALUE_RATE_FLOOR = "cash_value_interest_floor"
 
 BASES = ("reserving", "be")
 CAPABILITIES = Capabilities(
-    {"Valuation": BASES, "Cases": BASES},
+    {"Valuation": BASES, "Cases": BASES, "USReserves": ("reserving",)},
     bases=BASES,
     note="IFRS 17 and StressCapital are not defined for the United States products",
 )

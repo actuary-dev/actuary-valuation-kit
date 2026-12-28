@@ -99,8 +99,8 @@ start of month  premium       = annual premium x instalment factor, when (M - 1)
                                  premiums are still payable
                 commission    = premium x rate of year k (put premium taxes in this rate)
                 expenses      = in policy month 1 the initial expense; from policy year 2 the yearly
-                                 amount / 12, raised by inflation from the valuation date and by
-                                 the expense margin
+                                 amount (fixed + share of that year's annual premium) / 12, raised
+                                 by inflation from the valuation date and by the expense margin
 during          deaths        = lives x (1 - (1 - q)^(1/12))
                                  q = table rate x policy rating x factor after the level period
                                      x (1 + mortality margin), at most 1
@@ -113,10 +113,20 @@ end of month    lapses        = survivors x w, only in the last month before an 
                 pays the sum assured and the claim expense to the lives left
 ```
 
-The gross premium reserve is the value of benefits and expenses less premiums, not below zero.
-Income and expenses at the start of a month earn that month's interest, and claims are paid at its
-end. The `reserving` basis discounts at the column `VROI` of `interest_rates`, the `be` basis at `ROI`.
-This reserve uses your assumptions. It is not one of the reserves that VM-20 prescribes.
+The gross premium value is the value of benefits and expenses less premiums. The gross premium
+reserve of a policy is that value, not below zero. Income and expenses at the start of a month earn
+that month's interest, and claims are paid at its end. The `reserving` basis discounts at the column
+`VROI` of `interest_rates`, the `be` basis at `ROI`.
+
+The deterministic reserve may not count a profit from the years after the level period (VM-20
+section 9.D.6). The `reserving` basis therefore compares, for each term policy, the outgo and the
+premiums of those years, per life, with the interest of that basis:
+
+- Outgo not below the premiums: the years count as projected.
+- Premiums above the outgo: every policy leaves at the end of the level period (extra lapse 100%).
+- A policy already past its level period at the valuation date with premiums above the outgo is left
+  out of the lives, premiums and claims of the `reserving` basis from the first month. Its net
+  premium reserve is still held.
 
 ### Input files
 
@@ -273,6 +283,175 @@ cash value        = (1 - f) CV(k-1) + f CV(k)      zero for level term
 
 `NPR = max(reserve, cost of insurance, cash value)`. A negative reserve is never held.
 
+## Deterministic, stochastic and minimum reserve (VM-20 sections 2 and 4 to 7)
+
+A run with `Run_Type` `USReserves` values the policies as above and then works out the reserves of
+the whole group. Each product is one group. Level term is the Term category of VM-20 and whole life
+the All Other category.
+
+### What goes in
+
+| Setting in `US_Reserves` | Meaning |
+|---|---|
+| `Exclusion_Scenario_File` | The 16 scenarios of the exclusion test (VM-20 Appendix 1). Scenario 12 is the path of the deterministic reserve, scenario 9 the baseline |
+| `Scenario_File` | Optional. The scenarios of the stochastic reserve: any number from 1 |
+| `Starting_Yield` | The yearly rate the assets backing the policies earn today, after default costs and investment expenses |
+| `Asset_Term_Years` | `N`, a whole number from 1 to 30: how long the assets run, and the Treasury maturity they are replaced at |
+| `Reinvestment_Spread` | What new assets earn above that Treasury yield, after default costs and investment expenses |
+| `Alternative_Spread` | Optional. The same for the alternative mix of section 7.E.1.g |
+| `Starting_Assets` | Optional. The assets backing each product, `{"US_TERM": 1000000}` |
+| `Interest_Maintenance_Reserve` | Optional. The interest maintenance reserve before tax allocated to each product, `{"US_TERM": 1000}`. Default 0 |
+| `Additional_Amount` | Optional. The amount of section 5.E for each product. Default 0 |
+| `Exclude_Deterministic_Reserve` | Optional. Whole life only: leave out the deterministic reserve when both tests allow it. Default false |
+
+**Scenario files.** Both files have the layout that the NAIC's scenario provider publishes: one row
+for each `Scen` and `TIME` in months from 0, rates as decimals. AVK reads the columns `Scen`, `TIME`,
+`US Treasury 1 Year Yield - Coupon` and `US Treasury N Year Yield - Coupon` and ignores the others. The
+published files are free of charge but may not be passed on, so AVK holds only invented examples.
+Get the current ones from [the provider's page](https://naic.conning.com/scenario-files).
+
+### Run it
+
+The demo folder of each product holds `reserves.json` with invented scenarios:
+
+```sh
+uv run avk run us-demo/reserves.json
+```
+
+| File | Holds |
+|---|---|
+| `us_reserves.csv` | Each reserve and test of each product, with a short note; the last rows are the minimum reserve and what is not covered |
+| `<product>_reserve_by_policy.csv` | The net premium reserve and the minimum reserve of each policy |
+| `us_scenario_reserves.csv` | The reserve of each stochastic scenario |
+
+The files of an ordinary valuation are written beside them.
+
+### Yearly rates from the scenario
+
+A coupon yield `c` is paid twice a year, so its yearly rate is `(1 + c/2)^2 - 1`. Write `y1(m)` and
+`yN(m)` for the yearly rates of the 1-year and the `N`-year Treasury at time `m` in months.
+
+The assets earn one portfolio rate in each month `t` = 1, 2, ... of the projection (sections 7.E.1.a
+and 7.H.1 allow a simple representation). They start as `L = 12N` equal parts of which one falls due
+at the start of each month from month 2, and is invested again for `N` years:
+
+```text
+new(u) = yN(u - 1) + spread                                  invested at the start of month u
+e(t)   = max(0, 1 - (t-1)/L) x Starting_Yield
+         + (1/L) x sum of new(u) for u from max(2, t-L+1) to t
+g(t)   = (1 + e(t))^(1/12)                                    growth over month t
+```
+
+### Cashflows
+
+The group's cashflows come from the `reserving` basis, with your margins. In this version they do not
+change with the scenario: neither product has a benefit or an option that depends on interest rates
+in the projection.
+
+```text
+S(t) = commissions + initial expenses + renewal expenses - premiums          start of month t
+E(t) = death + surrender + maturity benefits + claim expenses                end of month t
+```
+
+### Deterministic reserve (section 4.A)
+
+```text
+D(0) = 1,   D(t) = D(t-1) / g(t)
+value  = sum of D(t-1) S(t) + D(t) E(t)          over all months, on the path of one scenario
+DR     = value on scenario 12 - interest maintenance reserve
+```
+
+It may be negative.
+
+### Stochastic exclusion ratio test (section 6.A.2)
+
+```text
+a = value on scenario 9 - interest maintenance reserve
+b = largest of the same over the other 15 scenarios
+c = sum of D(t) x (death + surrender + maturity benefits) on scenario 9
+```
+
+The group passes when `(b - a) / c` is less than 6%. It fails when `c` is not above zero. A group
+that uses a hedging programme for its benefits may not use this test.
+
+### Stochastic reserve (section 5)
+
+For each scenario, with starting assets `A(0)`:
+
+```text
+A(t) = (A(t-1) - S(t)) g(t) - E(t)
+P(0) = 1,   P(k) = P(k-1) / (1 + 1.05 x y1(12(k-1)))          year k starts at time 12(k-1)
+scenario reserve = A(0) + max over k = 0, 1, ..., K of ( -A(12k) P(k) )
+```
+
+`K` is the projected months divided by 12, rounded up. After the last month `S` and `E` are zero and
+the assets go on earning: the scenario must reach to month 12K. A shortage of assets costs the same
+rate that assets earn.
+
+```text
+SR = average of the worst 30% of the scenario reserves + additional amount
+     - interest maintenance reserve
+```
+
+The worst 30% are the largest. When 30% of the number of scenarios is not whole, the last scenario
+counts with the part that remains.
+
+**Starting assets.** Without `Starting_Assets`, AVK uses the amount that equals the average of the
+worst 30% itself, so the result meets the range of section 7.D.3. There is one such amount. With
+your own amount, the run shows whether that amount less the interest maintenance reserve is inside the
+range: not below 98% of the stochastic reserve (102% when that is negative), and not above the
+largest of 102% of the stochastic reserve, the net premium reserve less the deferred premium, and
+zero.
+
+**Alternative mix (section 7.E.1.g).** With `Alternative_Spread`, the deterministic and the stochastic
+reserve are each worked out with both spreads, and the higher counts. The exclusion test uses
+`Reinvestment_Spread`.
+
+### Deterministic exclusion test (section 6.B)
+
+Term may not use it. Whole life may use it only when it has passed the stochastic exclusion test.
+It compares, over the policies in force and without lapses or deaths:
+
+```text
+net premiums   = sum of  P x (premium years - policy years started)        not below zero years
+gross premiums = sum of  Premium Amount x (premium years - policy years started)     the same years
+```
+
+`P` is the modified net premium of the policy from the [net premium reserve](#whole-life). For `D`
+completed months, the number of policy years started is `ceil(D / 12)`.
+
+The group passes when the net premiums are not above the gross premiums. Before that, compare your own mortality with
+the prescribed table: for each policy take the value of the later death claims, at its statutory
+rate and with no lapses, once with the prescribed rates and once with your `us_mortality` rates
+times the policy rating and `1 + prudent_margin_mortality` (at most 1). If the group's total is higher
+with your rates, `P` is worked out with your rates instead.
+
+```text
+death claims of one policy = SA x sum over j >= 0 of p(j) q(K+j) d v^j
+```
+
+`K` is the policy year of the first month after the valuation date, `p(j)` the chance to live `j`
+more years, `d` the factor for payment at the moment of death and `v` the yearly discount, as in the
+net premium reserve. The sum runs to the last policy year. A policy in the middle of a year counts
+from the start of that year.
+
+### Minimum reserve (section 2.A)
+
+```text
+NPR   = sum of the net premium reserves
+B     = sum of the deferred premiums
+model = max(DR, SR)       DR alone when the stochastic reserve is left out
+minimum reserve = NPR + max(0, model - (NPR - B))
+```
+
+- **With `Scenario_File`** the stochastic reserve counts.
+- **Without it** the group must pass the stochastic exclusion test. If it fails, the run shows the test
+  and no minimum reserve.
+- **`Exclude_Deterministic_Reserve`**: whole life that passes both tests and has no `Scenario_File`
+  holds `NPR` alone.
+
+Each policy gets the same share of the minimum reserve as of the net premium reserve (section 2.C).
+
 ## Choices that change a figure
 
 | Choice | AVK | Effect |
@@ -282,11 +461,18 @@ cash value        = (1 - f) CV(k-1) + f CV(k)      zero for level term
 | Mortality table | The ultimate form, by attained age | Higher early rates than the select form, which the rules also allow |
 | Cost of insurance floor | Not discounted | At most one year's interest higher |
 | Cash values | The legal minimum. Your contract may guarantee more | A higher cash value raises the floor and the surrender payments |
+| Assets | One portfolio of equal parts, bought and sold at book value, that does not depend on the cashflows | A shortage early in the run is invested again at the portfolio rate rather than at the rate of that month |
+| Cashflows in the scenarios | The same in every scenario | Leaves out policyholders who react to interest rates |
+| Discounting the stochastic reserve | 1.05 times the yearly rate from the 1-year coupon yield | Using the coupon yield itself would discount slightly less |
 | Premium after the level period | The guaranteed maximum is charged | A company that charges less collects less than AVK projects |
 
 ## What is not covered
 
 - Reinsurance credit in the net premium reserve (VM-20 section 8).
+- The scenario generator, prescribed spreads and default costs: you supply the rates after costs.
+- Hedging, policy loans, separate accounts, and the three-year phase-in of section 2.
+- The other ways to pass the stochastic exclusion test (sections 6.A.1.a and 6.A.3).
+- Groups that combine several products (section 5.G).
 - Riders, joint lives, group certificates, guaranteed issue, preneed and industrial policies.
 - The adjustment of the CSO table for a book whose own mortality is higher (VM-20 section 3.C.1.g).
 - Preferred-class tables: supply the rates for the class yourself, as a separate run.
