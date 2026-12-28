@@ -668,6 +668,9 @@ their `MAV`.
 
 ## What is not covered
 
+- **Life policies issued before 1 January 2020.** They keep the rules of their year of issue, which AVK
+  does not have. They can be a large part of a portfolio. AVK refuses the run and gives the
+  number of such policies and the first row: take them out of the file and value them elsewhere.
 - Reinsurance credit in the net premium reserve (VM-20 section 8).
 - The scenario generator, prescribed spreads and default costs: you supply the rates after costs.
 - Hedging, policy loans, separate accounts, and the three-year phase-in of section 2.
@@ -682,4 +685,4 @@ their `MAV`.
 - VM-22: the additional standard projection amount (section 6), the demonstration and certification ways
   to pass the exclusion test (sections 7.B.2 and 7.B.3), hedging, reinsurance, and the exemption for small companies.
 - The smallest surrender value that a state requires for a deferred annuity (Model 805).
-- State variations of the model laws, and policies issued before 2020.
+- State variations of the model laws.
