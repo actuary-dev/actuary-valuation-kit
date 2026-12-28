@@ -17,7 +17,7 @@ needs its own review, and its supervisor's approval where the rules ask for it.
 The version follows the valuation date. The run file can name the other version, for example to see
 the effect of the change on today's book. Every output row carries the version used.
 
-The run type is for every built-in product except the two of the United States, which it refuses, and for
+The run type is for every built-in product except the four of the United States, which it refuses, and for
 products that you make from the others.
 
 ## Run it
