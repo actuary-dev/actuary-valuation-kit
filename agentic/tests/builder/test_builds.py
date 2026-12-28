@@ -353,6 +353,50 @@ def test_stopping_during_a_correction_brings_the_good_formulas_back(
     assert (package / SOURCE).read_text() == "# product\n"
 
 
+def test_a_change_that_is_stopped_leaves_the_product_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also one that fails: the product may be in use."""
+    broken = [code({SOURCE: "# broken\n", SOURCE[:-11] + "extra.py": "#\n"})] * 2
+    model = Scripted(*answers(), spec(), *broken)
+    checks = Checks("", "", *["The product loads|It does not compile"] * 2)
+
+    def saved(folder: Path, **given: Any) -> engine.Report:
+        report = checks(folder, **given)
+        (folder / ".build").mkdir(exist_ok=True)
+        (folder / ".build" / "report.json").write_text(json.dumps(report.as_dict()))
+        return report
+
+    monkeypatch.setattr(engine, "check_package", saved)
+    builds = Builds(tmp_path / "work", model=lambda: model, limits=Limits(repairs=1))
+    made = builds.start("A term policy whose cover falls each year.")
+    builds.wait(60)
+    package = tmp_path / "work" / "extensions" / "decreasing-term"
+    held = {p: p.read_bytes() for p in package.rglob("*") if p.is_file()}
+    builds.revise(made, "Let it fall faster.")
+    builds.wait(60)
+    assert builds.shown(made)["status"] == "stopped" and len(checks.compared) == 4
+    assert {p: p.read_bytes() for p in package.rglob("*") if p.is_file()} == held
+
+
+def test_a_copy_that_cannot_be_kept_does_not_stop_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*_: Any) -> None:
+        raise OSError("the disk is full")
+
+    checks = Checks()
+
+    def last(*args: Any, **given: Any) -> engine.Report:
+        report = checks(*args, **given)
+        if given["compare"]:
+            monkeypatch.setattr(loop, "_write", full)
+        return report
+
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()), last)  # type: ignore[arg-type]
+    assert label_of(builds, made)[0] == "A second calculation agrees"
+
+
 def test_a_policy_column_that_no_formula_reads_goes_back_to_its_author(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

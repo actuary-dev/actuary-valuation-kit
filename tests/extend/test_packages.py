@@ -228,6 +228,14 @@ def test_without_the_base_product_the_second_calculation_is_needed():
     """Else nothing would show that a result of the base product moved."""
     assert _second(None, None, [], "x", compared=False)["status"] == FAILED
     assert _second(None, "It took too long.", [], "x")["fault"]
+    run = pl.DataFrame({"Policy_Number": ["1"], "Projection_Step": [0], "PREMIUM_BE": [5.0]})
+    for policy, column, value, unusable in (
+        ("1", "OTHER_BE", 5.0, True),
+        ("9", "PREMIUM_BE", 5.0, True),
+        ("1", "PREMIUM_BE", 6.0, False),
+    ):
+        found = _second(run, [[policy, column, 0, value]], [], "x")
+        assert (found["status"], "fault" in found) == (FAILED, unusable)
     assert _second(None, None, [], "x", compared=True)["status"] != FAILED
 
 

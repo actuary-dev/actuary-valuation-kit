@@ -2,6 +2,7 @@
 report of the facts. Where the person wants it, others who never see the code work the figures out
 again, and a label says what came of it."""
 
+import contextlib
 import logging
 import shutil
 import threading
@@ -21,6 +22,7 @@ from avk_agents.plugs.ask import Answer
 from avk_agents.plugs.talk import ModelError
 
 LOG = logging.getLogger(__name__)
+REPORT = ".build/report.json"
 SECOND_FILES = ("hand.csv", "hand.md", "independent.py")  # in checks/, by a second author
 # How the engine begins to tell a fault that lies in these files.
 Status = Literal["running", "waiting", "ready", "stopped"]
@@ -167,6 +169,7 @@ class Loop(Build):
         self.model, self.seconds = model, seconds
         self.version = 0  # of the formulas
         self.good: dict[str, bytes] = {}  # the last files that passed AVK's own checks
+        self.before: tuple[Path, dict[str, bytes]] | None = None  # the product before a change
         self.installed: Author | None = None  # whose figures the product is compared with
         self.spent_before, self.repairs_before = state.spent, state.repairs
         self.ends = time.monotonic() + self.limits.minutes * 60
@@ -209,6 +212,8 @@ class Loop(Build):
         spec, folder = self.specify()
         if spec is None or folder is None:
             return
+        if engine.last_report(engine.read_package(folder)):
+            self.before = folder, _files(folder)
         code_talk = [{"role": "user", "content": prompts.code_request(spec, folder)}]
         self.write_code(spec, folder, code_talk)
         authors = self.second_checks(spec, folder, code_talk)
@@ -223,6 +228,13 @@ class Loop(Build):
         self.end("ready", "ready", f"AVK's own checks pass. {headline}. Read the report, then use "
                  "the product if it is right.")  # fmt: skip
         self.told("ready", {"code": report.code, "proven": report.proven})
+
+    def end(self, status: Status, stage: str, detail: str) -> None:
+        """A change that does not get ready leaves the product as it was."""
+        if status == "stopped" and self.before:
+            folder, files = self.before
+            _put_back(folder, files, _files(folder))
+        super().end(status, stage, detail)
 
     def specify(self) -> tuple[Spec | None, Path | None]:
         state = self.state
@@ -334,10 +346,7 @@ class Loop(Build):
         self.keep(folder)
         if self.good == good:
             return
-        for path in self.good.keys() - good.keys():
-            (folder / path).unlink()
-        for path, data in good.items():
-            (folder / path).write_bytes(data)
+        _put_back(folder, good, self.good)
         self.good = good
         self.version += 1
 
@@ -358,9 +367,10 @@ class Loop(Build):
                 self.restore(folder)  # a last correction that was not checked, or made it worse
                 self.broke_off(author, reason)
             author.of = self.version
-        for number, author in enumerate(authors, 1):
-            for name, text in author.files.items():
-                _write(self.original.parent / "second" / str(number) / name, text)
+        with contextlib.suppress(OSError):  # copies to look at
+            for number, author in enumerate(authors, 1):
+                for name, text in author.files.items():
+                    _write(self.original.parent / "second" / str(number) / name, text)
         if authors:
             self.settle(spec, folder, authors)
         return authors
@@ -392,9 +402,10 @@ class Loop(Build):
                     self.broke_off(author, reason)
                     continue
                 if author is not None:  # its figures may be newer than what was said of them
-                    outcome, told = author.outcome, author.told
+                    told = author.told
                     self.judge(author)
-                    author.told = told if author.outcome == outcome else author.told
+                    if author.told and told.startswith(author.told):
+                        author.told = told  # the same, and what the two authors said about it
             if not self.own_faults(spec):
                 return
         raise Stopped(f"The product does not pass AVK's own checks:\n{self.own_faults(spec)}")
@@ -510,6 +521,23 @@ def missing(spec: Spec, report: engine.Report) -> str:
     """A new result of the specification that the product leaves out."""
     absent = [r.column for r in spec.results if r.new and r.column not in report.added]
     return "\n".join(f"- The product writes no result {name}." for name in absent)
+
+
+def _files(folder: Path) -> dict[str, bytes]:
+    """A product as it is: its files, and the report of its last checks."""
+    paths = [p for p in folder.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+    names = {path.relative_to(folder).as_posix(): path for path in paths}
+    kept = {n: p for n, p in names.items() if not n.startswith(".build/") or n == REPORT}
+    return {name: path.read_bytes() for name, path in kept.items()}
+
+
+def _put_back(folder: Path, held: Mapping[str, bytes], now: Mapping[str, bytes]) -> None:
+    for name in now.keys() - held.keys():
+        (folder / name).unlink()
+    for name, data in held.items():
+        if now.get(name) != data:
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(data)
 
 
 def _write(path: Path, text: str) -> None:

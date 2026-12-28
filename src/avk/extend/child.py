@@ -268,7 +268,7 @@ def _second(mine: Any, rows: Any, added: Iterable[str], name: str, compared: boo
     counted = 0
     for column in other["Column"].unique(maintain_order=True):
         if column not in mine.columns:
-            return check(name, FAILED, f"The product writes no result {column}.")
+            return check(name, FAILED, f"The product writes no result {column}.", True)
         theirs = other.filter(pl.col("Column") == column).select(
             *keys, pl.col("Value").alias(column)
         )
@@ -276,7 +276,7 @@ def _second(mine: Any, rows: Any, added: Iterable[str], name: str, compared: boo
         if both["Mine"].null_count():
             row = both.filter(pl.col("Mine").is_null()).row(0, named=True)
             told = f"{column}: the run has no policy {row[keys[0]]} at step {row[keys[1]]}."
-            return check(name, FAILED, told)
+            return check(name, FAILED, told, True)
         counted += both.height
         gap, size = (pl.col("Mine") - pl.col(column)).abs(), pl.col(column).abs()
         allowed = 1e-9 * size + (1e-5 if column.startswith(MONEY) else 1e-10)
