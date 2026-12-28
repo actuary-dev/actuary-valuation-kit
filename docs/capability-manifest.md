@@ -76,6 +76,7 @@ generated files and additional configurations derived from those books, includin
 technical provisions from capital settings and a participating roll-forward with
 a continuing policy. Cases covers Valuation with Cases and Sensitivities with Cases.
 SolvencyII was checked on generated books of 24 policies with seed 7, for both rule versions.
+USReserves is for US_TERM and US_WHOLE_LIFE alone, so the table has no column for it.
 
 | Product | Valuation | Cases | StressCapital | IFRS17 | IFRS17 roll-forward | TechnicalProvisions | SolvencyII |
 |---|---|---|---|---|---|---|---|
@@ -90,6 +91,8 @@ SolvencyII was checked on generated books of 24 policies with seed 7, for both r
 | TERM | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | UNIT_LINKED | Yes | No | Yes | Yes | Yes | No | Yes |
 | UNIVERSAL_LIFE | Yes | Yes | No | No | No | No | Yes |
+| US_TERM | Yes | Yes | No | No | No | No | No |
+| US_WHOLE_LIFE | Yes | Yes | No | No | No | No | No |
 
 UNIT_LINKED lacks a required aggregate measure for the Cases impact report.
 For PARTICIPATING policy capital export, run StressCapital for that product alone
