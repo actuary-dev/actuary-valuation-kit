@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from avk.inputs.registry import FrozenSpec
 
@@ -68,6 +68,21 @@ class CapitalSettings(FrozenSpec):
     mcr_floor: Amount | None = Field(None, alias="Minimum_Capital_Floor")
 
 
+class BalanceSettings(FrozenSpec):
+    """What the balance sheet needs that no policy tells. An empty block will do."""
+
+    other_assets: Amount = Field(0.0, alias="Other_Assets")
+    other_liabilities: Amount = Field(0.0, alias="Other_Liabilities")
+    net_deferred_tax_asset: Amount = Field(0.0, alias="Net_Deferred_Tax_Asset")
+    subordinated_tier_1: Amount = Field(0.0, alias="Subordinated_Tier_1")
+    subordinated_tier_2: Amount = Field(0.0, alias="Subordinated_Tier_2")
+    subordinated_tier_3: Amount = Field(0.0, alias="Subordinated_Tier_3")
+    own_shares: Amount = Field(0.0, alias="Own_Shares")
+    foreseeable_dividends: Amount = Field(0.0, alias="Foreseeable_Dividends")
+    # The Solvency II run file of an earlier date, for the movement since then.
+    opening_run: str | None = Field(None, alias="Opening_Run", min_length=1)
+
+
 class SolvencySettings(FrozenSpec):
     currency: str = Field(alias="Currency", pattern=r"^[A-Z]{3}$")
     curve: CurveFile = Field(alias="Curve")
@@ -81,6 +96,27 @@ class SolvencySettings(FrozenSpec):
     # A CSV of year and capital: the capital of DR 38 at the end of each future year.
     risk_margin_capital: str | None = Field(None, alias="Risk_Margin_Capital", min_length=1)
     capital: CapitalSettings | None = Field(None, alias="Capital")
+    balance: BalanceSettings | None = Field(
+        None, alias="Balance_Sheet", exclude_if=lambda value: value is None
+    )
+
+    @model_validator(mode="after")
+    def _balance_needs_capital(self) -> "SolvencySettings":
+        if self.balance is not None and self.capital is None:
+            raise ValueError("Balance_Sheet is set and Capital is missing. Supply a Capital block")
+        if (
+            self.balance
+            and self.capital
+            and self.balance.net_deferred_tax_asset
+            and self.capital.net_deferred_tax_liability
+        ):
+            raise ValueError(
+                f"Balance_Sheet.Net_Deferred_Tax_Asset is {self.balance.net_deferred_tax_asset} "
+                f"and Capital.Net_Deferred_Tax_Liability is "
+                f"{self.capital.net_deferred_tax_liability}. "
+                "Set one to zero"
+            )
+        return self
 
     def version(self, valuation_date: date) -> RuleVersion:
         """The version the run file names, else the one in force on the valuation date."""

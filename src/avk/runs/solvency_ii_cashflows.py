@@ -52,6 +52,9 @@ class Cashflows:
     # Expenses at the start and at the end of the month, where the engine's own expense
     # shock does not reach the basis.
     expenses: tuple[tuple[str, ...], tuple[str, ...]] | None = None
+    # The number of policies in force, and the parameter that raises expenses with prices.
+    in_force: str = "lives_end"
+    inflation: str = "Inflation"
     # Columns that only the life risks read.
     other: tuple[str, ...] = ()
 
@@ -128,6 +131,7 @@ CASHFLOWS: Mapping[str, Cashflows] = {
         end={"mc_net_cf": -1},
         ceded=None,
         units="unit_reserve",
+        in_force="eligible_reserve_lives",
         surrender=(("eligible_reserve_lives", "sv_non_unit_pp"),),
         at_risk=(("eligible_reserve_lives", "death_strain_pp", 1),),
         linked_expenses=("acquisition_cost", "expense_outgo", "claim_expenses"),
@@ -137,6 +141,7 @@ CASHFLOWS: Mapping[str, Cashflows] = {
         "mc",
         end={"benefit_outgo": 1, "claim_expense_outgo": 1},
         ceded=None,
+        inflation="expense_inflation",
         surrender=(("active_end", "sv_pp"), ("paid_up_end", "pup_sv_payable")),
         at_risk=(("active_end", "death_benefit", 1), ("paid_up_end", "pup_death_payable", 1)),
         expenses=(("acquisition_expense", "maintenance_expense"), ("claim_expense_outgo",)),
@@ -174,8 +179,13 @@ class CurveSpots:
 def on_curve(report: CheckReport, spots: Array) -> tuple[CheckReport, Array]:
     """One product's checked inputs with every investment return on the curve, and the
     monthly rates that discount its cashflows."""
-    assert report.scenarios is not None
     rates = monthly_forwards(spots, report.config.projection_term * 12)
+    return on_rates(report, rates), rates
+
+
+def on_rates(report: CheckReport, rates: Array) -> CheckReport:
+    """One product's checked inputs with every investment return at the monthly `rates`."""
+    assert report.scenarios is not None
     scenarios = replace(
         report.scenarios,
         variables={
@@ -190,7 +200,7 @@ def on_curve(report: CheckReport, spots: Array) -> tuple[CheckReport, Array]:
         else context
         for basis, context in report.contexts.items()
     }
-    return replace(report, scenarios=scenarios, contexts=contexts, dumps={}), rates
+    return replace(report, scenarios=scenarios, contexts=contexts, dumps={})
 
 
 @dataclass(frozen=True)
@@ -207,20 +217,21 @@ class Value:
         return self.gross - self.recoverable
 
 
+def outgo(grid: Mapping[str, Array], signs: Mapping[str, int]) -> Array:
+    """The columns of `signs`, added up as money that the insurer pays."""
+    total = np.zeros(next(iter(grid.values())).shape)
+    for name, sign in signs.items():
+        total += sign * grid[name]
+    return total
+
+
 def present_values(factory: ProductFactory, grid: Mapping[str, Array], rates: Array) -> Value:
     """G(s), A(s) and M of the method page for one block of policies."""
     flows = CASHFLOWS[factory.made_from]
     shape = next(iter(grid.values())).shape
-
-    def outgo(signs: Mapping[str, int]) -> Array:
-        total = np.zeros(shape)
-        for name, sign in signs.items():
-            total += sign * grid[name]
-        return total
-
-    gross = pv(outgo(flows.end), rates)
+    gross = pv(outgo(grid, flows.end), rates)
     if flows.start:
-        gross += pv(outgo(flows.start), rates, start=True)
+        gross += pv(outgo(grid, flows.start), rates, start=True)
     if flows.units is not None:
         gross += grid[flows.units]
     if flows.ceded is None:

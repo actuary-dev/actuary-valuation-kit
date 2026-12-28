@@ -118,7 +118,7 @@ def test_records_feed_the_next_estimate(tmp_path, monkeypatch):
     assert found.compiled and found.compile_seconds == 0.0
     listed = estimates.run_kernels(file)
     cold = [replace(info, compiled=False) for info in listed]
-    monkeypatch.setattr(estimates, "run_kernels", lambda config: cold)
+    monkeypatch.setattr(estimates, "run_kernels", lambda config, root=None: cold)
     assert estimate_run(file, history=[store]).compile_seconds is None or not build["cache_hit"]
     saved["kernel_builds"] = [{**build, "cache_hit": False, "seconds": 12.5}]
     (store / "one" / "run_record.json").write_text(json.dumps(saved))

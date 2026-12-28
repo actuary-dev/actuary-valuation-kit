@@ -17,8 +17,7 @@ from projected import OUTPUT, Projection, expected_life, expected_losses
 
 from avk.api import ConfigError, check, run
 from avk.model.measures.stress import Array
-from avk.runs.cases import Case, Shock, case_parameters
-from avk.runs.solvency_ii import SolvencyII
+from avk.runs.cases import Case, Shock
 from avk.runs.solvency_ii_assets import read_assets, spread_fall
 from avk.runs.solvency_ii_capital import default
 from avk.runs.solvency_ii_cashflows import CASHFLOWS
@@ -308,8 +307,7 @@ def test_the_capital_of_a_later_year(run_file, curve, product):
     config, version = run_file(product, "later_capital", Capital={}), "before_2027"
     spots, years = np.array(pl.read_csv(curve)["rate"]), 4
     book = Projection(config, spots)
-    unchanged = {**SolvencyII.parameters, **case_parameters(None, book.months)}
-    found = run_off(book.report, book.factory, book.kernel, spots, unchanged, years=years)
+    found = run_off(book.report, book.factory, book.kernel, spots, book.parameters, years=years)
     month = 36
     G, N = (sum(value[side] for value in book.values(book.base, month)) for side in (0, 1))
     premiums = sum(book.base["premium_income"][:, t].sum() for t in range(month - 11, month + 1))

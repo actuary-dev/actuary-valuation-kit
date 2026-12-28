@@ -5,7 +5,7 @@ is: the product's own formulas run with the changed rates from month 12 y + 1, o
 that the best estimate expects to be there. The loss is the rise in the net best estimate.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -23,9 +23,11 @@ from avk.runs.solvency_ii_cashflows import (
     CASHFLOWS,
     Value,
     on_curve,
+    outgo,
     present_values,
     values_at,
 )
+from avk.runs.solvency_ii_formulas import ADDED
 from avk.runs.stages import stage
 from avk.runs.stress_capital import _blocks_per_call, _grids, _lower_batch
 from avk.runs.valuation import kernel_label
@@ -59,10 +61,31 @@ CATASTROPHE = 0.0015  # 143(1)
 DEATH_RATES = {"ACCIDENTAL_DEATH_RIDER": ("mortality", "morbidity")}
 DISABILITY = ("CRITICAL_ILLNESS_RIDER", "DISABILITY_RIDER")
 
+# The changes that one projection answers for every year: those that move the number of policies and
+# leave each of them as it was. Lapses differ between the states of a unit-linked policy or of a
+# claimant, disability moves policies between states, and an annuity's guarantee outlives its owner.
+# A product that a user made may differ from its original, so it is not here.
+DEATHS = ("mortality", "longevity", "catastrophe")
+LAPSE_RATES = ("lapse_up", "lapse_down")
+ONCE: Mapping[str, tuple[str, ...]] = {
+    "TERM": (*DEATHS, *LAPSE_RATES, "expense"),
+    "ACCIDENTAL_DEATH_RIDER": (*DEATHS, *LAPSE_RATES, "expense"),
+    "CREDIT_LIFE": (*DEATHS, *LAPSE_RATES, "expense"),
+    "NONPAR_SAVINGS": (*DEATHS, *LAPSE_RATES, "expense"),
+    "UNIVERSAL_LIFE": (*DEATHS, *LAPSE_RATES, "expense"),
+    "CRITICAL_ILLNESS_RIDER": (*DEATHS, "expense"),
+    "DISABILITY_RIDER": (*DEATHS, "expense"),
+    "UNIT_LINKED": (*DEATHS, "expense"),
+    "DEFERRED_ANNUITY": (*LAPSE_RATES, "expense"),
+    "IMMEDIATE_ANNUITY": ("expense",),
+}
 
-def life_cases(product: str, start: int, months: int) -> dict[str, Case]:
-    """The changes that need a projection, each beginning in month `start`."""
-    last, year = months - 1, min(start + 11, months - 1)
+
+def life_cases(product: str, start: int, months: int, *, for_ever: bool = False) -> dict[str, Case]:
+    """The changes that need a projection, each beginning in month `start`. `for_ever` leaves the
+    catastrophe on after its year."""
+    last = months - 1
+    year = last if for_ever else min(start + 11, last)
 
     def lasting(multiple: float, fall: float = 1.0) -> Shock:
         return _windows(Shock(0.0, multiple, start, last, fall))
@@ -145,8 +168,10 @@ def run_off(
     years: int,
     mass_lapse: float = MASS_LAPSE,
     revision: bool = False,
+    once: Collection[str] | None = None,
 ) -> RunOff:
-    """One product's losses and exposures at the end of each of the first `years` years."""
+    """One product's losses and exposures at the end of each of the first `years` years. `once`
+    names the changes projected once for all years; an empty one projects each year's change."""
     assert child.points is not None
     report, rates = on_curve(child, spots)
     months, product = len(rates), factory.made_from
@@ -155,11 +180,24 @@ def run_off(
     extra = {name: kernel_label(kernel, *key) for name, key in flows.extra_sources().items()}
     if flows.ceded is not None:
         names |= {name: extra[name] for name in flows.treaty()}
+    if once is None:
+        once = ONCE.get(child.config.products_to_run[0], ()) if years > 1 else ()
+    if any(name != "expense" for name in once):
+        names[flows.in_force] = extra[flows.in_force]
+    inflation = report.contexts[flows.basis].params[flows.inflation]
     losses = RunOff.nil(years)
 
     def changed(case: Case) -> dict[str, float | Array]:
         lapse = child.config.dynamic_lapse
         return {**parameters, **case_parameters(case, months, dynamic_lapse=lapse)}
+
+    def projected(case: Case) -> Mapping[str, Array]:
+        values = changed(case)
+        if case.name == "catastrophe" and ADDED in kernel.layout.monthly_params:
+            values |= {ADDED: values["mortality_add"], "mortality_add": np.zeros(months)}
+        shocked = _grids(kernel, _with_parameters(inputs, kernel, values), names, batch_size=size)
+        with stage("measurement"):
+            return _with_the_treaty(factory, grid, shocked)
 
     for case in life_cases(product, 1, months).values():
         check_decrements(child, changed(case))
@@ -174,10 +212,26 @@ def run_off(
             if revision:
                 direct["revision"] = (REVISION * _payments(child, grid, rates, lo),) * 2
             if flows.expenses is not None:
-                inflation = report.contexts[flows.basis].params["expense_inflation"]
-                direct["expense"] = (_expense_rise(flows.expenses, grid, rates, inflation),) * 2
-            own = started[lo : lo + len(base.gross)]
-            exposures = _exposures(factory, grid, base, rates, own)
+                at_start, at_end = (outgo(grid, dict.fromkeys(some, 1)) for some in flows.expenses)
+                direct["expense"] = (_expense_rise(at_start, at_end, rates, inflation),) * 2
+            begun = started[lo : lo + len(base.gross)]
+            exposures = _exposures(factory, grid, base, rates, begun)
+        answered: dict[str, Array] = {}
+        for name, case in life_cases(product, 1, months, for_ever=True).items():
+            if name not in once:
+                continue
+            shocked = projected(case)
+            if name == "expense":
+                level = {"expense": case.shocks["expense"]}
+                dearer = projected(replace(case, shocks=level))
+            with stage("measurement"):
+                if name == "expense":
+                    rise = _later_expenses(factory, grid, dearer, shocked, rates, inflation)
+                    direct[name] = (rise, rise)
+                else:
+                    put_back = _put_back(factory, grid, base, shocked, rates, name)
+                    direct[name] = _losses(name, (base.gross, base.net), put_back[:2])
+                    answered[name] = put_back[2]
         for year in range(years):
             month = 12 * year
             for name, values in exposures.items():
@@ -185,23 +239,95 @@ def run_off(
                 total[year] = _add_blocks(total[year], values[:, month])
             if month + 1 >= months or not exposures["policies"][:, month].any():
                 continue
-            for name, (net, gross) in direct.items():
-                losses.add(name, year, net[:, month], gross[:, month])
-            before = values_at(factory, grid, rates, month)
+            found = {
+                name: (net[:, month], gross[:, month]) for name, (net, gross) in direct.items()
+            }
             for name, case in life_cases(product, month + 1, months).items():
-                run = _with_parameters(inputs, kernel, changed(case))
-                shocked = _grids(kernel, run, names, batch_size=size)
+                known = answered[name][:, month] if name in answered else np.array(name in found)
+                if known.all():
+                    continue
+                shocked = projected(case)
                 with stage("measurement"):
-                    after = values_at(
-                        factory, _with_the_treaty(factory, grid, shocked), rates, month
-                    )
-                    counts = (after[0] > before[0]) | (name in EVERY_POLICY)
-                    gross, net = (
-                        np.where(counts, new - old, 0.0)
-                        for new, old in zip(after, before, strict=True)
-                    )
-                    losses.add(name, year, net, gross)
+                    before, after = (values_at(factory, g, rates, month) for g in (grid, shocked))
+                    own = _losses(name, before, after)
+                    net, gross = found.get(name, own)
+                    found[name] = np.where(known, net, own[0]), np.where(known, gross, own[1])
+            for name, (net, gross) in found.items():
+                losses.add(name, year, net, gross)
     return losses
+
+
+def _losses(name: str, before: Sequence[Array], after: Sequence[Array]) -> tuple[Array, Array]:
+    """The loss of each policy that counts, after reinsurance and before it, from its value before
+    reinsurance and after it."""
+    counts = (after[0] > before[0]) | (name in EVERY_POLICY)
+    gross, net = (np.where(counts, new - old, 0.0) for new, old in zip(after, before, strict=True))
+    return net, gross
+
+
+def _put_back(
+    factory: ProductFactory,
+    grid: Mapping[str, Array],
+    base: Value,
+    changed: Mapping[str, Array],
+    rates: Array,
+    name: str,
+) -> tuple[Array, Array, Array]:
+    """The value at each month end, before and after reinsurance, if the change began there. One
+    projection with the change from today gives the value of each policy still in force; that goes
+    back on the policies expected without it. The last array tells where this has an answer: not
+    where no policy is left to measure by, because the change ended it or only claims go on."""
+    value = present_values(factory, changed, rates)
+    lives, left = (some[CASHFLOWS[factory.made_from].in_force] for some in (grid, changed))
+    answered = (left > 0) | (lives == 0) & (base.gross == 0)
+    if name == "catastrophe":  # its end, a year later, needs an answer as well
+        answered[:, :-12] &= answered[:, 12:].copy()
+    scale = np.divide(lives, left, out=np.zeros_like(lives), where=left > 0)
+    result = []
+    for after, before in ((value.gross, base.gross), (value.net, base.net)):
+        if name == "catastrophe":  # a year of it, and from then on the policies as they were
+            after = after + _a_year_later(before, lives, after, left, rates)
+        result.append(after * scale)
+    return result[0], result[1], answered
+
+
+def _a_year_later(before: Array, lives: Array, after: Array, left: Array, rates: Array) -> Array:
+    """At each month end, the value of taking the change back 12 months later."""
+    discount = np.cumprod(1 / (1 + np.append(0.0, rates[1:])))
+    each = np.divide(before, lives, out=np.zeros_like(before), where=lives > 0)
+    difference = left * each - after
+    result = np.zeros_like(before)
+    result[:, :-12] = difference[:, 12:] * (discount[12:] / discount[:-12])
+    return result
+
+
+def _later_expenses(
+    factory: ProductFactory,
+    grid: Mapping[str, Array],
+    dearer: Mapping[str, Array],
+    changed: Mapping[str, Array],
+    rates: Array,
+    inflation: float,
+) -> Array:
+    """The rise in expenses if the change began at each month end, from two that began today:
+    `dearer` has the higher level alone, and `changed` the faster growth as well. Claim and
+    initial expenses do not grow with prices, so the two tell how much of the expense does."""
+    flows = CASHFLOWS[factory.made_from]
+    grown = EXPENSE_LEVEL * (_growth(inflation) ** (np.arange(len(rates)) - 1.0) - 1)
+    rise = np.zeros(next(iter(grid.values())).shape)
+    growing = []
+    for signs, start in ((flows.start, True), (flows.end, False)):
+        before, level, both = (outgo(some, signs) for some in (grid, dearer, changed))
+        part = np.zeros_like(rise)
+        part[:, 2:] = (both - level)[:, 2:] / grown[2:]
+        fixed = level - before - (EXPENSE_LEVEL - 1) * part
+        rise += pv(fixed, rates, start=start)
+        growing.append(part)
+    at_start, at_end = growing
+    rise += _expense_rise(at_start, at_end, rates, inflation)
+    # A change from today has its first growth a month later than one that begins at a year end.
+    rise[:, 0] = np.subtract(*(values_at(factory, some, rates, 0)[0] for some in (changed, grid)))
+    return rise
 
 
 def _with_parameters(
@@ -355,18 +481,17 @@ def _payments(child: CheckReport, grid: Mapping[str, Array], rates: Array, first
     return pv(at_start, rates, start=True) + pv(outgo - at_start, rates)
 
 
-def _expense_rise(
-    parts: tuple[tuple[str, ...], tuple[str, ...]],
-    grid: Mapping[str, Array],
-    rates: Array,
-    inflation: float,
-) -> Array:
+def _growth(inflation: float) -> float:
+    """How much faster prices grow each month after the change."""
+    return float(((1 + inflation + EXPENSE_INFLATION) / (1 + inflation)) ** (1 / 12))
+
+
+def _expense_rise(at_start: Array, at_end: Array, rates: Array, inflation: float) -> Array:
     """The rise in the value of expenses whose level and inflation both change at each month end.
 
     Expenses that grow by a factor more each month are worth what the unchanged ones are worth
     at a discount rate that is lower by that factor."""
-    at_start, at_end = (sum((grid[name] for name in names), np.zeros(1)) for names in parts)
-    growth = ((1 + inflation + EXPENSE_INFLATION) / (1 + inflation)) ** (1 / 12)
+    growth = _growth(inflation)
     faster = (1 + rates) / growth - 1
     after = pv(at_end, faster) + growth * pv(at_start, faster, start=True)
     rise: Array = EXPENSE_LEVEL * after - pv(at_end, rates) - pv(at_start, rates, start=True)

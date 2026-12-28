@@ -11,6 +11,9 @@ from collections.abc import Iterable
 import polars as pl
 
 # Columns that identify a row. Every other column of a result file holds a value.
+SOLVENCY_BALANCE = "solvency_ii_balance_sheet"
+SOLVENCY_MOVEMENT = "solvency_ii_own_funds_movement"
+
 ROW_LABELS = frozenset(
     {
         "Scenario",

@@ -13,7 +13,6 @@ from projected import Projection, changes
 
 from avk.api import ConfigError, check, run
 from avk.runs import solvency_ii as sii
-from avk.runs.cases import case_parameters
 from avk.runs.config import load_run_config
 from avk.runs.solvency_ii_assets import Asset
 from avk.runs.solvency_ii_curve import Curve, run_curve
@@ -47,8 +46,7 @@ def policy_file(path, years, fields, *, short_book=False):
 
 
 def today(book):
-    params = {**sii.SolvencyII.parameters, **case_parameters(None, book.months)}
-    return run_off(book.report, book.factory, book.kernel, ZERO, params, years=1)
+    return run_off(book.report, book.factory, book.kernel, ZERO, book.parameters, years=1)
 
 
 def test_catastrophe_on_zero_value_policies(run_file):
@@ -112,9 +110,13 @@ def test_product_order_at_lapse_tie(run_file, monkeypatch):
     def losses(child, factory, *args):
         return (parts[factory.made_from],) * 2
 
+    def policy_values(child, *args, **kwargs):
+        zero = np.zeros(child.points.frame.height)
+        return dict.fromkeys(("gross", "recoverable", "duration"), zero)
+
     monkeypatch.setattr(sii, "_run_offs", losses)
     monkeypatch.setattr(sii, "_market_changes", lambda *args: {})
-    monkeypatch.setattr(sii, "_provision", lambda *args: (sii.Provision(), pl.DataFrame()))
+    monkeypatch.setattr(sii, "_policy_values", policy_values)
     past = {"Premiums": 20_000_000, "Premiums_Year_Before": 20_000_000}
     path = run_file("TERM", "order", Capital={"Bonus_Cut": 0.5, "Past_Years": past})
     config = json.loads(path.read_text())

@@ -9,8 +9,7 @@ import second_calculation as second
 from projected import Projection, changes, expected_losses
 
 from avk.api import run
-from avk.runs.cases import Case, Shock, case_parameters
-from avk.runs.solvency_ii import SolvencyII
+from avk.runs.cases import Case, Shock
 from avk.runs.solvency_ii_life import run_off
 
 
@@ -60,7 +59,8 @@ def test_first_twelve_months_after_year_four(run_file, curve, product):
 
     def loss(rate, *windows):
         # Nothing changes through month 48, so both grids carry the same exposure.
-        case = Case(rate, {rate: Shock(0.0, 1.0, windows=windows)})
+        name = "catastrophe" if rate == "mortality" else "disability"
+        case = Case(name, {rate: Shock(0.0, 1.0, windows=windows)})
         after = book.values(book.grid(case), month)
         return second.policy_capital(ones, before, after, rate == "morbidity")
 
@@ -73,8 +73,7 @@ def test_first_twelve_months_after_year_four(run_file, curve, product):
     assert disability != pytest.approx(flat)
     assert catastrophe != pytest.approx(permanent)
 
-    unchanged = {**SolvencyII.parameters, **case_parameters(None, book.months)}
-    found = run_off(book.report, book.factory, book.kernel, spots, unchanged, years=year + 1)
+    found = run_off(book.report, book.factory, book.kernel, spots, book.parameters, years=year + 1)
     actual = [max(found.net[key][year], 0.0) for key in ("disability", "catastrophe")]
     assert actual == pytest.approx([disability, catastrophe])
 
