@@ -9,7 +9,7 @@ import json
 import sqlite3
 import threading
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -124,20 +124,22 @@ class Builds:
         tools, may build here too."""
         with self._lock:
             own = self._running[0].name if self._running and self._running[0].is_alive() else ""
-            for path in sorted(self.folder.glob("*/state.json")):
+            for path in self.folder.glob("*/state.json"):
                 name = path.parent.name
                 held = self._states.get(name)
-                known = self._seen.get(name) == path.stat().st_mtime_ns
-                if own != f"build-{name}" and (
-                    not known or (held is not None and held.status == "running")
-                ):
-                    self._read(path)
+                with contextlib.suppress(OSError):  # another program has just moved it
+                    known = self._seen.get(name) == path.stat().st_mtime_ns
+                    if own != f"build-{name}" and (
+                        not known or (held is not None and held.status == "running")
+                    ):
+                        self._read(path)
 
-    def _hold(self) -> sqlite3.Connection | None:
-        """The right to build in this folder, which one program has at a time, or nothing. The
-        system takes it back when the program ends, however it ends."""
-        self.folder.mkdir(parents=True, exist_ok=True)
-        held = sqlite3.connect(self.folder / "running.lock", timeout=0, check_same_thread=False)
+    def _hold(self, folder: Path) -> sqlite3.Connection | None:
+        """The right to change a folder, which one program has at a time, or nothing. The system
+        takes it back when the program ends, however it ends. Of all builds only one runs: it has
+        the right to `builds/` and to its own folder."""
+        folder.mkdir(parents=True, exist_ok=True)
+        held = sqlite3.connect(folder / "running.lock", timeout=0, check_same_thread=False)
         try:
             held.execute("BEGIN EXCLUSIVE")
         except sqlite3.OperationalError:
@@ -146,26 +148,41 @@ class Builds:
         return held
 
     def _read(self, path: Path) -> None:
-        log = path.parent / "events.jsonl"
+        free = None
         try:
-            written = path.stat().st_mtime_ns
-            state = State(**json.loads(path.read_text(encoding="utf-8")))
-            whole, end, cut = log.read_text(encoding="utf-8").rpartition("\n")
-            events = [json.loads(line) for line in whole.splitlines()]
-            # Free: the program that ran this build was closed, maybe while it wrote a line.
-            free = self._hold() if cut or state.status == "running" else None
-            if free and cut:
-                log.write_text(whole + end, encoding="utf-8")
-        except (OSError, ValueError, TypeError):
-            return  # not a build of this version; its files stay as they are
-        self._states[state.id], self._events[state.id] = state, events
-        self._seen[state.id] = written
-        if free:
-            if state.status == "running":
+            state, events, cut, written = _on_disk(path)
+            if cut or state.status == "running":
+                free = self._hold(path.parent)
+            if free:  # nobody builds it now: it ended meanwhile, or its program was closed
+                state, events, cut, written = _on_disk(path)
+                if cut:
+                    whole = "".join(json.dumps(event) + "\n" for event in events)
+                    (path.parent / "events.jsonl").write_text(whole, encoding="utf-8")
+            self._states[state.id], self._events[state.id] = state, events
+            self._seen[state.id] = written
+            if free and state.status == "running":
                 state.status, state.stage = "stopped", "failed"
                 state.detail = "AVK was closed during this build. Send it again to go on."
                 self._save(state)
-            free.close()
+        except (OSError, ValueError, TypeError):
+            return  # not a build of this version; its files stay as they are
+        finally:
+            if free:
+                free.close()
+
+    @contextlib.contextmanager
+    def _alone(self, build_id: str) -> Iterator[State]:
+        """A build that no program runs, and that none can start while the caller changes it."""
+        with self._lock:
+            self.state(build_id)
+            held = self._hold(self.folder / build_id)
+            if held is None:
+                raise BuildError(
+                    "The build stops after its current step. Try again then. If a tool that you "
+                    "connected to AVK runs it, stop it there."
+                )
+            with contextlib.closing(held):
+                yield self.state(build_id)
 
     def available(self) -> dict[str, Any]:
         """For the assistant's status: can a build start, and if not, what to do."""
@@ -239,8 +256,12 @@ class Builds:
             except ModelError as error:
                 raise BuildError(error.told) from error
         busy = self._running is not None and self._running[0].is_alive()
-        right = None if busy else self._hold()
-        if right is None:
+        rights = [] if busy else [self._hold(self.folder)]
+        if None not in rights and not busy:
+            rights.append(self._hold(self.folder / state.id))
+        if busy or None in rights:
+            for right in filter(None, rights):
+                right.close()
             raise BuildError("Another build is running. Wait until it ends.")
         if note:
             state.notes.append(note)
@@ -264,17 +285,22 @@ class Builds:
             build.sources = self.sources
 
         def work() -> None:
-            with contextlib.closing(right):
+            try:
                 build.run()
+            finally:
+                for right in filter(None, rights):
+                    right.close()
 
         thread = threading.Thread(target=work, name=f"build-{state.id}", daemon=True)
         self._running = (thread, stop)
         thread.start()
 
-    def stop(self) -> None:
-        """End the running build at its next step, for example when the app closes."""
-        if self._running is not None:
-            self._running[1].set()
+    def stop(self, build_id: str = "") -> None:
+        """End the running build at its next step, for example when the app closes. With an id,
+        only that one."""
+        running = self._running
+        if running is not None and running[0].name.endswith(build_id):
+            running[1].set()
 
     def wait(self, seconds: float | None = None) -> None:
         if self._running is not None:
@@ -282,8 +308,7 @@ class Builds:
 
     def enable(self, build_id: str) -> None:
         """The person's own decision; a build never calls this."""
-        with self._lock:
-            state = self.state(build_id)
+        with self._alone(build_id) as state:
             if state.status != "ready" or state.stage == "discarded":
                 raise BuildError("Only a finished build can be used.")
             try:
@@ -299,18 +324,10 @@ class Builds:
 
     def discard(self, build_id: str) -> None:
         """Stop a build or take its product out of use. The files move to the build's folder."""
-        with self._lock:
-            state = self.state(build_id)
-            running = state.status == "running"
-        if running:
-            self.stop()
+        if self.state(build_id).status == "running":
+            self.stop(build_id)
             self.wait(PATIENCE)
-        with self._lock:
-            if state.status == "running":
-                raise BuildError(
-                    "The build stops after its current step. Discard it then. If a tool that you "
-                    "connected to AVK runs it, stop it there."
-                )
+        with self._alone(build_id) as state:
             if state.stage == "discarded":
                 return
             package = self.package(state) if state.slug else None
@@ -430,3 +447,11 @@ class Builds:
         with self._lock:
             replace_text(path, json.dumps(asdict(state), indent=1))
             self._seen[state.id] = path.stat().st_mtime_ns
+
+
+def _on_disk(path: Path) -> tuple[State, list[dict[str, Any]], str, int]:
+    """A build as it was saved: its state, its events, a last line that was cut off, and when."""
+    written = path.stat().st_mtime_ns
+    state = State(**json.loads(path.read_text(encoding="utf-8")))
+    whole, _, cut = (path.parent / "events.jsonl").read_text(encoding="utf-8").rpartition("\n")
+    return state, [json.loads(line) for line in whole.splitlines()], cut, written

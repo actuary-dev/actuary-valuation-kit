@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -49,14 +50,23 @@ def number_of(text: str) -> str:
     return text.split("Build ", 1)[1].split(" ", 1)[0]
 
 
+def asked_in(text: str) -> int:
+    return int(re.search(r"question (\d+)", text)[1])
+
+
 async def built(call: Call) -> str:
     """The build after a specification and formulas that pass."""
     made = number_of(await call("build_product", brief=BRIEF))
-    asked = await call("continue_build", build_id=made, answer=spec().model_dump())
-    assert "<starting_product>" in asked
+    asked = await call("continue_build", build_id=made, question=1, answer=spec().model_dump())
+    assert "<starting_product>" in asked and asked_in(asked) == 2
     files = {SOURCE: "# product\n", "example/policies.csv": POLICIES}
-    asked = await call("continue_build", build_id=made, answer=code(files).model_dump())
+    given = {"question": 2, "answer": code(files).model_dump()}
+    asked = await call("continue_build", build_id=made, **given)
     assert "must not have seen the formulas" in asked and "<specification>" not in asked
+    assert (
+        "does not ask question 2" in (await call("continue_build", build_id=made, **given))["error"]
+    )
+    assert "error" in await call("continue_build", build_id=made, question=2, page=1)
     return made
 
 
@@ -64,12 +74,11 @@ def test_a_connected_tool_makes_a_product_and_only_the_person_uses_it(tmp_path: 
     async def go() -> None:
         async with connected(tmp_path) as call:
             made = await built(call)
-            page = await call("continue_build", build_id=made, page=1)  # the new conversation
+            page = await call("continue_build", build_id=made, question=3, page=1)  # a new one
             assert "<specification>" in page and "# product" not in page
             given = second("# second\n", HAND).model_dump()
-            assert (
-                "work is done" in (await call("continue_build", build_id=made, answer=given))["do"]
-            )
+            told = await call("continue_build", build_id=made, question=3, answer=given)
+            assert "work is done" in told["do"]
             ready = await call("continue_build", build_id=made)
             assert (ready["status"], ready["product"]) == ("ready", "decreasing-term")
             assert "The formulas were written by a-tool." in ready["label"]["lines"]
@@ -83,7 +92,8 @@ def test_a_connected_tool_makes_a_product_and_only_the_person_uses_it(tmp_path: 
             assert "+# product" in await call("compare_product", name="decreasing-term")
             report = await call("describe_product", name="decreasing-term", part="report")
             assert "The cover falls by an equal amount" in report
-            assert (await call("check_product", name="decreasing-term"))["ok"]
+            checks = [call("check_product", name="decreasing-term") for _ in range(2)]
+            assert [item["ok"] for item in await asyncio.gather(*checks)] == [True, True]
             listed = await call("describe_product")
             assert [item["name"] for item in listed["products"]] == ["decreasing-term"]
 
@@ -98,13 +108,18 @@ def test_a_wrong_answer_is_said_at_once_and_costs_no_try(tmp_path: Path) -> None
     async def go() -> None:
         async with connected(tmp_path) as call:
             made = number_of(await call("build_product", brief=BRIEF))
-            wrong = await call("continue_build", build_id=made, answer={"name": "x"})
+            wrong = await call("continue_build", build_id=made, question=1, answer={"name": "x"})
             assert "text: Field required" in wrong["error"]
             assert "<brief>" in await call("continue_build", build_id=made)
-            assert "error" in await call("continue_build", build_id="none", answer={})
+            assert "error" in await call("continue_build", build_id="none", question=1, answer={})
             stopped = await call("continue_build", build_id=made, stop=True)
             assert stopped["status"] == "stopped"
-            assert "asks nothing" in (await call("continue_build", build_id=made, page=1))["error"]
+            assert "error" in await call("continue_build", build_id=made, question=1, page=1)
+
+            second_one = number_of(await call("build_product", brief=BRIEF))
+            assert (await call("continue_build", build_id=made, stop=True))["status"] == "stopped"
+            assert number_of(await call("continue_build", build_id=second_one)) == second_one
+            await call("continue_build", build_id=second_one, stop=True)
 
     asyncio.run(go())
 
@@ -113,7 +128,7 @@ def test_a_tool_without_a_new_conversation_says_so_on_the_label(tmp_path: Path) 
     async def go() -> None:
         async with connected(tmp_path) as call:
             made = await built(call)
-            ready = await call("continue_build", build_id=made, answer={})
+            ready = await call("continue_build", build_id=made, question=3, answer={})
             assert ready["label"]["headline"] == "The second calculation is not finished"
 
     asyncio.run(go())
@@ -125,9 +140,10 @@ def test_the_person_can_choose_no_second_calculation(tmp_path: Path) -> None:
     async def go() -> None:
         async with connected(tmp_path) as call:
             made = number_of(await call("build_product", brief=BRIEF))
-            await call("continue_build", build_id=made, answer=spec().model_dump())
+            await call("continue_build", build_id=made, question=1, answer=spec().model_dump())
             files = {SOURCE: "# product\n", "example/policies.csv": POLICIES}
-            ready = await call("continue_build", build_id=made, answer=code(files).model_dump())
+            given = code(files).model_dump()
+            ready = await call("continue_build", build_id=made, question=2, answer=given)
             assert ready["label"]["headline"] == "No second calculation"
 
     asyncio.run(go())
@@ -140,7 +156,7 @@ def test_the_questions_of_a_build_go_to_the_person(tmp_path: Path) -> None:
         async with connected(tmp_path) as call:
             made = number_of(await call("build_product", brief=BRIEF))
             answer = spec(questions=[question]).model_dump()
-            asked = await call("continue_build", build_id=made, answer=answer)
+            asked = await call("continue_build", build_id=made, question=1, answer=answer)
             assert asked["questions"] == [question] and "Ask the person" in asked["do"]
             again = await call("build_product", brief="Per year", build_id=made)
             assert "Per year" in again and number_of(again) == made

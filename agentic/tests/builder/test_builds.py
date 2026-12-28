@@ -684,10 +684,34 @@ def test_two_programs_share_a_folder_and_one_builds_at_a_time(
     release.set()
     tool.wait(30)
     assert page.shown(made) == tool.shown(made) and page.shown(made)["status"] == "ready"
+    held = page._hold(tmp_path / "work" / "builds" / made)
+    assert held, "nobody builds it now"
+    for change in (tool.discard, tool.enable):
+        with pytest.raises(BuildError, match="stop it there"):
+            change(made)
+    held.close()
     assert page.events(made) == tool.events(made)
     page.start("Another plan")
     page.wait(30)
     assert len(tool.listed()) == 2
+
+
+def test_a_build_that_ends_while_another_program_looks_stays_ready(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
+    path = tmp_path / "work" / "builds" / made / "state.json"
+    ready = path.read_text(encoding="utf-8")
+    path.write_text(json.dumps(json.loads(ready) | {"status": "running"}), encoding="utf-8")
+    hold = Builds._hold
+
+    def ends_first(self: Builds, folder: Path) -> Any:
+        path.write_text(ready, encoding="utf-8")
+        return hold(self, folder)
+
+    monkeypatch.setattr(Builds, "_hold", ends_first)
+    assert Builds(tmp_path / "work").shown(made)["status"] == "ready"
+    assert json.loads(path.read_text(encoding="utf-8")) == json.loads(ready)
 
 
 def test_a_build_whose_last_event_is_cut_off_can_go_on(

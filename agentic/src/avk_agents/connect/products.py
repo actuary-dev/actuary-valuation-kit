@@ -8,12 +8,14 @@ the New products page, where the build shows as well. Only the person puts a pro
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import subprocess
 import tempfile
 import threading
 import time
 from collections.abc import Callable, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -40,10 +42,12 @@ IN_USE = (
 FRESH = (
     "This is the second calculation. Its author must not have seen the formulas, so do not read "
     "the question here. Open a new conversation, such as a subagent, and tell it only this: Call "
-    'the AVK tool continue_build with build_id "{id}" and page 1, read every page, and send your '
-    "answer with continue_build. If you cannot open one, send the answer {{}}."
+    'the AVK tool continue_build with build_id "{id}", question {number} and page 1. Read every '
+    "page, then send your answer with the same build_id and question. If you cannot open a new "
+    "conversation, send the answer {{}} to question {number}."
 )
 Json = dict[str, Any]
+WRITER = ContextVar("writer", default="An AI in a connected tool")  # who asked for this build
 
 
 def pages(text: str) -> list[str]:
@@ -61,6 +65,7 @@ def pages(text: str) -> list[str]:
 class Question:
     """What a build waits for."""
 
+    number: int  # so that a late call never reads or answers another question
     shape: type[BaseModel]
     whole: str  # everything the author needs, also in a new conversation
     new: str  # what this author has not seen yet
@@ -89,7 +94,8 @@ class Author:
             for m in messages
         ]
         whole = "\n\n".join([system, f"The answer is one object of this form:\n{form}", *told])
-        question = Question(shape, whole, whole if len(messages) == 1 else told[-1])
+        new = whole if len(messages) == 1 else told[-1]
+        question = Question(next(self.desk.numbers), shape, whole, new)
         self.desk.question = question
         ends = time.monotonic() + seconds
         try:
@@ -111,7 +117,7 @@ class Products:
     def __init__(self, workspace: Path, open_results: Callable[[str], Json]) -> None:
         self.workspace, self.open_results = workspace, open_results
         self.question: Question | None = None
-        self.writer = "An AI in a connected tool"
+        self.numbers = itertools.count(1)
         self._builds: Builds | None = None
         self._work: dict[str, asyncio.Task[Any]] = {}
 
@@ -120,7 +126,7 @@ class Products:
         if self._builds is None:
             self._builds = Builds(
                 self.workspace,
-                model=lambda: Author(self, self.writer),
+                model=lambda: Author(self, WRITER.get()),
                 seconds=self._seconds,
                 sources=False,  # the connected tool has servers of its own
             )
@@ -130,7 +136,7 @@ class Products:
         """Who works the figures out again, as the person chose it in AVK."""
         plugs = Plugs(self.workspace / "assistant")
         if plugs.jobs().second == "fresh":
-            return [Author(self, f"a new conversation of {self.writer} (by its own word)")]
+            return [Author(self, f"a new conversation of {WRITER.get()} (by its own word)")]
         return seconds_of(plugs)
 
     # The tools
@@ -141,7 +147,7 @@ class Products:
         session = context.session.client_params
         if session is not None:
             name = session.clientInfo.title or session.clientInfo.name
-            self.writer = "".join(c for c in name if c.isprintable())[:60] or self.writer
+            WRITER.set("".join(c for c in name if c.isprintable())[:60] or WRITER.get())
         try:
             if build_id:
                 await asyncio.to_thread(self.builds.revise, build_id, brief)
@@ -152,32 +158,42 @@ class Products:
         return await self.continue_build(build_id)
 
     async def continue_build(
-        self, build_id: str, answer: Json | None = None, page: int = 0, stop: bool = False
+        self,
+        build_id: str,
+        question: int = 0,
+        answer: Json | None = None,
+        page: int = 0,
+        stop: bool = False,
     ) -> Any:
-        """Go on with a build: give your answer to its question, read a page of the question, stop
-        the build, or with build_id alone wait for what comes next."""
-        question = self.question
+        """Go on with a build: answer its question, read a page of the question, stop the build, or
+        with build_id alone wait for what comes next."""
         try:
             await asyncio.to_thread(self.builds.state, build_id)
         except BuildError as error:
             return {"error": str(error), "do": "describe_product lists what there is."}
         if stop:
-            self.builds.stop()
-            await asyncio.to_thread(self.builds.wait, PATIENCE)
+            if not self.builds.ended(build_id):
+                self.builds.stop(build_id)
+                await asyncio.to_thread(self.builds.wait, PATIENCE)
         elif answer is not None or page:
-            if question is None or self.builds.ended(build_id):
-                return {"error": "The build asks nothing now.", "do": "Call it with build_id only."}
+            asked = self.question
+            wrong = asked is None or asked.answered.is_set() or asked.number != question
+            if asked is None or wrong or self.builds.ended(build_id):
+                return {
+                    "error": f"The build does not ask question {question} now.",
+                    "do": "Call continue_build with build_id only.",
+                }
             if page:
-                return self._paged(question.whole, page)
+                return self._paged(asked.whole, page)
             try:
-                if answer or question.shape is not Second:
-                    question.answer = question.shape.model_validate(answer)
+                if answer or asked.shape is not Second:
+                    asked.answer = asked.shape.model_validate(answer)
             except ValidationError as error:
-                wrong = error.errors(include_input=False, include_url=False)[:5]
-                places = [f"{'.'.join(map(str, e['loc'])) or 'answer'}: {e['msg']}" for e in wrong]
+                faults = error.errors(include_input=False, include_url=False)[:5]
+                places = [f"{'.'.join(map(str, e['loc'])) or 'answer'}: {e['msg']}" for e in faults]
                 return {"error": "; ".join(places), "do": "Correct it and send it again."}
-            question.answered.set()
-            if answer and question.shape is Second:  # what comes next is not for this author
+            asked.answered.set()
+            if answer and asked.shape is Second:  # what comes next is not for this author
                 return {"do": "Your work is done. Tell the conversation that started you to go on."}
         return await self._next(build_id)
 
@@ -188,12 +204,12 @@ class Products:
             question = self.question
             if question is not None and not question.answered.is_set():
                 if question.shape is Second:
-                    return FRESH.format(id=build_id)
+                    return FRESH.format(id=build_id, number=question.number)
                 parts = pages(question.new)
                 more = f"Read pages 2 to {len(parts)} with `page` first. " if parts[1:] else ""
                 return (
-                    f"Build {build_id} asks you. {more}Answer with continue_build(build_id, answer)"
-                    f".\n\n{parts[0]}"
+                    f"Build {build_id} asks you question {question.number}. {more}Answer with "
+                    f"continue_build(build_id, question, answer).\n\n{parts[0]}"
                 )
             await asyncio.sleep(0.2)
         shown = self.builds.shown(build_id)
@@ -319,7 +335,8 @@ class Products:
         await asyncio.wait([task], timeout=PATIENCE)
         if not task.done():
             return {"status": "running", "do": "Make the same call again."}
-        del self._work[key]
+        if self._work.get(key) is task:  # another call may have waited for it too
+            del self._work[key]
         try:
             return task.result()
         except (engine.AvkError, OSError) as error:

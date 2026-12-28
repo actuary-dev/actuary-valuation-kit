@@ -118,19 +118,24 @@ def servers(home: Path) -> list[OwnServer]:
     return found
 
 
+def _named(home: Path, held: Sequence[OwnServer], name: str) -> OwnServer:
+    for server in held:
+        if server.name == name:
+            return server
+    known = ", ".join(sorted(server.name for server in held)) or "none yet"
+    raise ConnectError(f"There is no server {name} in {home / FILE} (it lists: {known}).")
+
+
 def switch(
     home: Path, name: str, on: bool, allowed: Sequence[str] = (), *, builds: bool = False
 ) -> OwnServer:
     """Switch a server on or off. `allowed` replaces the tools allowed beyond read-only, and
     `builds` lets the AI that writes products read from it."""
-    held = {server.name: server for server in servers(home)}
-    if name not in held:
-        known = ", ".join(sorted(held)) or "none yet"
-        raise ConnectError(f"There is no server {name} in {home / FILE} (it lists: {known}).")
+    held = _named(home, servers(home), name)
     switches = _json(home / SWITCHES)
     switches[name] = {
         "on": on,
-        "entry": fingerprint(held[name].entry),
+        "entry": fingerprint(held.entry),
         "allowed": sorted(set(allowed)) if on else [],
         "builds": on and builds,
     }
@@ -207,6 +212,7 @@ class Connections:
     withheld: list[OwnTool] = field(default_factory=list)  # may change data; not allowed
     problems: dict[str, str] = field(default_factory=dict)
     clients: dict[str, Client[Any]] = field(default_factory=dict, repr=False)
+    builds: bool = False  # for a build, which nobody watches: no text of a failure is passed on
 
     async def call(self, name: str, arguments: Mapping[str, Any]) -> str:
         """Run one offered tool. A withheld or unknown tool is refused here, whoever asks."""
@@ -216,6 +222,8 @@ class Connections:
         result = await self.clients[tool.server].call_tool(
             tool.tool, dict(arguments), timeout=CALL_SECONDS, raise_on_error=False
         )
+        if result.is_error and self.builds:
+            raise ConnectError(f"{name} answered with an error.")
         if result.structured_content is not None:
             value: Any = result.structured_content
         else:
@@ -236,11 +244,11 @@ def _reason(error: BaseException) -> str:
 
 @asynccontextmanager
 async def connected(
-    home: Path, env: Mapping[str, str] = os.environ, *, builds: bool = False
+    home: Path, env: Mapping[str, str] = os.environ, *, builds: bool = False, only: str = ""
 ) -> AsyncIterator[Connections]:
-    """Connections to every server that is on, or for `builds` to those that a build may read.
-    One that fails is reported, not raised."""
-    own = Connections()
+    """Connections to every server that is on, for `builds` to those that a build may read, or to
+    `only` one, on or off. One that fails is reported, not raised."""
+    own = Connections(builds=builds)
 
     async def start(server: OwnServer) -> None:
         try:
@@ -267,7 +275,10 @@ async def connected(
             (own.tools if usable else own.withheld).append(described)
 
     try:
-        used = [s for s in servers(home) if s.on and (s.builds or not builds)]
+        held = servers(home)
+        used = [s for s in held if s.on and (s.builds or not builds)]
+        if only:
+            used = [_named(home, held, only)]
         await asyncio.gather(*(start(server) for server in used))
         own.tools.sort(key=lambda tool: tool.name)
         yield own
@@ -282,8 +293,8 @@ async def connected(
 # `avk connect mine` ---------------------------------------------------------------------------
 
 
-async def _try(home: Path) -> None:
-    async with connected(home) as own:
+async def _try(home: Path, name: str) -> None:
+    async with connected(home, only=name) as own:
         for tool in own.tools:
             print(f"  {tool.name}" + ("" if tool.read_only else "  (may change data; allowed)"))
         for tool in own.withheld:
@@ -316,7 +327,7 @@ def main(argv: Sequence[str], home: Path | None = None) -> int:
             also = " A build may read from it too." if held.builds else ""
             print(f"{args.name} is {args.action}.{also}")
         elif args.action == "try":
-            asyncio.run(_try(home))
+            asyncio.run(_try(home, args.name or ""))
         else:
             listed = servers(home)
             if not listed:

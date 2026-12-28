@@ -131,6 +131,9 @@ def test_an_entry_that_cannot_work_is_explained(entries: Any, tmp_path: Path) ->
 def test_a_build_reads_only_from_a_server_that_was_given_to_builds(home: Path) -> None:
     async def names() -> list[str]:
         async with own_servers.connected(home, {"DEMO_KEY": SECRET}, builds=True) as own:
+            if own.tools:
+                with pytest.raises(ConnectError, match="answered with an error"):
+                    await own.call("my_data__rows", {"count": "many"})
             return [tool.name for tool in own.tools]
 
     own_servers.switch(home, "my data", True, ["delete"])
@@ -139,6 +142,17 @@ def test_a_build_reads_only_from_a_server_that_was_given_to_builds(home: Path) -
     assert asyncio.run(names()) == ["my_data__rows"], "a build changes nothing outside"
     own_servers.switch(home, "my data", False, builds=True)
     assert asyncio.run(names()) == []
+
+
+def test_a_server_is_tried_before_it_is_switched_on(
+    home: Path, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DEMO_KEY", SECRET)
+    assert own_servers.main(["try", "my data"], home) == 0
+    told = capfd.readouterr().out
+    assert "my_data__rows" in told and "missing" not in told
+    assert [server.on for server in own_servers.servers(home)] == [False, False]
+    assert own_servers.main(["try", "nobody"], home) == 1
 
 
 def test_a_web_api_becomes_tools_and_only_what_reads_is_offered(tmp_path: Path) -> None:
