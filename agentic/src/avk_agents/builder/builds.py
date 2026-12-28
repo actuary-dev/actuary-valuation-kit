@@ -18,6 +18,7 @@ from typing import Any, NoReturn
 from avk_agents.builder import engine
 from avk_agents.builder.described import Described
 from avk_agents.builder.loop import Build, Limits, Loop, Model, State
+from avk_agents.builder.sources import Sources
 from avk_agents.plugs.ask import Make, Shaped, model_for
 from avk_agents.plugs.files import replace_text
 from avk_agents.plugs.plug import PlugError
@@ -101,12 +102,14 @@ class Builds:
         model: Callable[[], Model] | None = None,
         seconds: Callable[[], Sequence[Model]] | None = None,
         limits: Limits | None = None,
+        sources: bool = True,
     ) -> None:
         self.workspace = Path(workspace).resolve()
         plugs = Plugs(self.workspace / "assistant")
         self.model = model or (lambda: writer(plugs))
         self.seconds = seconds or (None if model else lambda: seconds_of(plugs))
         self.limits = limits or Limits()
+        self.sources = Sources(self.workspace / "assistant") if sources else None
         self.folder = self.workspace / "builds"
         self._lock = threading.RLock()
         self._states: dict[str, State] = {}
@@ -252,9 +255,12 @@ class Builds:
 
         original = self.folder / state.id / "original"
         given = (self.workspace, original, told, stop, self.limits)
-        build: Build = (
-            Described(state, *given) if model is None else Loop(state, model, seconds, *given)
-        )
+        build: Build
+        if model is None:
+            build = Described(state, *given)
+        else:
+            build = Loop(state, model, seconds, *given)
+            build.sources = self.sources
 
         def work() -> None:
             with contextlib.closing(right):

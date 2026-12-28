@@ -119,7 +119,10 @@ class Products:
     def builds(self) -> Builds:
         if self._builds is None:
             self._builds = Builds(
-                self.workspace, model=lambda: Author(self, self.writer), seconds=self._seconds
+                self.workspace,
+                model=lambda: Author(self, self.writer),
+                seconds=self._seconds,
+                sources=False,  # the connected tool has servers of its own
             )
         return self._builds
 

@@ -13,11 +13,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
-from avk_agents.builder import engine, prompts
+from avk_agents.builder import engine, prompts, sources
 from avk_agents.builder.engine import Label, Outcome
 from avk_agents.builder.engine import Second as Opinion
 from avk_agents.builder.hand import HandError, work_out
-from avk_agents.builder.shapes import Code, Second, Shape, Spec
+from avk_agents.builder.shapes import Code, LookUp, Second, Shape, Spec
+from avk_agents.builder.sources import Sources
 from avk_agents.plugs.ask import Answer
 from avk_agents.plugs.talk import ModelError
 
@@ -167,6 +168,7 @@ class Loop(Build):
     def __init__(self, state: State, model: Model, seconds: Sequence[Model], *given: Any) -> None:
         super().__init__(state, *given)
         self.model, self.seconds = model, seconds
+        self.sources: Sources | None = None  # the person's own servers, where a build may read
         self.version = 0  # of the formulas
         self.good: dict[str, bytes] = {}  # the last files that passed AVK's own checks
         self.before: tuple[Path, dict[str, bytes]] | None = None  # the product before a change
@@ -241,7 +243,7 @@ class Loop(Build):
         state = self.state
         self.stage("specification", "Writing the specification")
         before = "" if state.spec is None else prompts.spec_text(kept(state.spec))
-        first = prompts.spec_request(state.brief, state.notes, before)
+        first = prompts.spec_request(state.brief, state.notes, before, self.look_up(before))
         talk: list[dict[str, Any]] = [{"role": "user", "content": first}]
         while True:
             spec = self.ask(prompts.SPEC, talk, Spec)
@@ -262,6 +264,30 @@ class Loop(Build):
                 continue
             state.spec = spec.model_dump()
             return spec, folder
+
+    def look_up(self, before: str) -> list[str]:
+        """What the author wants to know from the person's own servers, and what they said."""
+        found: list[str] = []
+        if self.sources is None:
+            return found
+        tools = self.sources.tools()
+        self.state.log += [f"Not read: {problem}" for problem in self.sources.problems]
+        if not tools:
+            return found
+        request = prompts.spec_request(self.state.brief, self.state.notes, before)
+        talk: list[dict[str, Any]] = [{"role": "user", "content": f"{request}\n\nTools:\n{tools}"}]
+        for _ in range(sources.ROUNDS):
+            calls = self.ask(prompts.LOOK_UP, talk, LookUp).calls[: sources.CALLS]
+            if not calls:
+                break
+            names = ", ".join(dict.fromkeys(call.tool for call in calls))
+            self.stage("specification", f"Looking up facts with {names}")
+            self.state.log += [f"Looked up: {c.tool} {c.arguments}"[:300] for c in calls]
+            told = self.sources.read(calls)
+            found += told
+            talk.append({"role": "user", "content": "\n\n".join(told)})
+        self.stage("specification", "Writing the specification")
+        return found
 
     def start_package(self, spec: Spec) -> Path:
         """A new package, or the one of this build when only its formulas change."""

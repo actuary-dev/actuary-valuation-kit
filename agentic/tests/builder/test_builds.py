@@ -1,6 +1,7 @@
 """The route of a build, its limits and its interface, with the engine's checks replaced."""
 
 import json
+import sys
 import threading
 from pathlib import Path
 from typing import Any
@@ -13,9 +14,11 @@ from avk_agents.builder import engine, loop
 from avk_agents.builder.api import router
 from avk_agents.builder.builds import Absent, BuildError, Builds
 from avk_agents.builder.loop import Limits, kept
-from avk_agents.builder.shapes import Hand
+from avk_agents.builder.shapes import Call, Hand, LookUp
+from avk_agents.connect import own_servers
 from avk_agents.plugs.talk import ModelError
 
+from ..connect.test_own_servers import SERVER, write
 from .scripted import Scripted, code, second, spec
 
 SOURCE = "src/avk_ext_decreasing_term/formulas.py"
@@ -626,6 +629,33 @@ def test_a_build_survives_a_restart(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     path = tmp_path / "work" / "builds" / made / "state.json"
     path.write_text(json.dumps(json.loads(path.read_text()) | {"status": "running"}))
     assert Builds(tmp_path / "work").shown(made)["status"] == "stopped"
+
+
+def test_the_author_of_the_specification_reads_from_the_persons_own_servers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "work" / "assistant"
+    home.mkdir(parents=True)
+    script = tmp_path / "invented.py"
+    script.write_text(SERVER, encoding="utf-8")
+    entry = {"command": sys.executable, "args": [str(script)], "env": {"KEY": "none"}}
+    write(home, {"wording": entry, "gone": {"command": "no-such-program-here"}})
+    own_servers.switch(home, "wording", True, ["delete"], builds=True)
+    own_servers.switch(home, "gone", True, builds=True)
+    asked = [
+        Call(tool="wording__rows", arguments='{"count": 3}'),
+        Call(tool="wording__delete", arguments='{"name": "x"}'),
+    ]
+    model = Scripted(LookUp(calls=asked), LookUp(calls=[]), *answers())
+    builds, made = build(tmp_path, monkeypatch, model)
+    assert builds.shown(made)["status"] == "ready"
+    first, second_round, wanted = model.asked[:3]
+    assert "wording__rows" in str(first) and "wording__delete" not in str(first)
+    assert '"rows":[0,1,2]' in str(second_round) and "deleted" not in str(second_round)
+    assert '"rows":[0,1,2]' in str(wanted), "the specification gets what was found"
+    assert not any("<found" in str(talk) for _, talk in model.asked[3:]), "and nobody else"
+    report = builds.shown(made)["report_md"]
+    assert "Looked up: wording__rows" in report and "Not read: gone" in report
 
 
 def test_two_programs_share_a_folder_and_one_builds_at_a_time(
