@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from avk_agents.plugs.ask import model_for
 from avk_agents.plugs.plug import PlugError
-from avk_agents.plugs.talk import ModelError, test_connection
+from avk_agents.plugs.talk import ModelError, Need, test_connection
 
 from .cards import Json, NotFound
 from .loop import Assistant, Busy, Event, encode
@@ -109,7 +109,7 @@ def router(assistant: Assistant) -> APIRouter:
             if connection is None:
                 missing = plugs.missing(provider_id)
                 raise PlugError(missing or "Choose a model for this provider first.")
-            await test_connection(model_for(connection))
+            await test_connection(model_for(connection, Need("test", fetch=True)))
         except (PlugError, ModelError) as error:
             action = getattr(error, "action", "")
             action = "" if action == "retry" else f" {action}".rstrip()

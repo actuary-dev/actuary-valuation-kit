@@ -37,6 +37,7 @@ from avk_agents.plugs.plug import (
     as_toml,
     checked,
     checked_url,
+    notice,
     origin,
     package,
     read,
@@ -414,6 +415,7 @@ class Plugs:
                     "key_saved": not plug.local and bool(self.key(plug)),  # whether, never which
                     "help_url": plug.help,
                     "problem": lacking if plug.id in held else "",
+                    "notice": notice(plug),
                     "policies": plug.policies,
                     "minutes": plug.minutes,
                     "dollars": plug.dollars,

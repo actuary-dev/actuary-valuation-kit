@@ -63,7 +63,7 @@ def found(program: str) -> str:
 
 def arguments(plug: Plug, values: Mapping[str, str], *, fetch: bool = False) -> list[str]:
     """The command with its places filled in. A place without a value goes, with the option that
-    names it. A runner may fetch a package only while the person adds the plug."""
+    names it. A runner may fetch a package only while the person tests the plug."""
     program, *rest = plug.command
     told = [found(program)]
     if Path(program).stem.lower() in RUNNERS:
@@ -101,8 +101,6 @@ async def end(process: asyncio.subprocess.Process) -> None:
 class ToolModel(Model):
     """What an agent and a command share: a folder, a process, its limits and its end."""
 
-    fetch = False  # whether a runner may download the package now
-
     @asynccontextmanager
     async def _running(
         self, system: str
@@ -123,7 +121,7 @@ class ToolModel(Model):
             with log.open("wb") as errors:
                 try:
                     process = await asyncio.create_subprocess_exec(
-                        *arguments(held.plug, values, fetch=self.fetch),
+                        *arguments(held.plug, values, fetch=self.need.fetch),
                         stdin=subprocess.PIPE,
                         stdout=subprocess.PIPE,
                         stderr=errors,
@@ -146,6 +144,9 @@ class ToolModel(Model):
         if not said.strip():
             tail = log.read_bytes()[-2000:].decode("utf-8", errors="replace").strip()
             said = tail.splitlines()[-1] if tail else "it said nothing"
+        if "missing packages" in said:  # npx, which may not download now
+            told = f"{self.connection.plug.name} is not downloaded."
+            return ModelError(told, "Test it in AI settings: that downloads it.")
         told = cleaned(said, self.connection.key)
         return ModelError(f"{self.connection.plug.name} gave no answer: {told}.", "", cost=cost)
 

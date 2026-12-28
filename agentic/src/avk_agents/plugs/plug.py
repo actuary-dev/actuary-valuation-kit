@@ -143,6 +143,32 @@ def package(command: tuple[str, ...]) -> str:
     return next((part for part in command[1:] if not part.startswith("-")), "")
 
 
+def notice(plug: Plug) -> list[str]:
+    """What a person agrees to when they add a plug: what is started and what is sent to whom."""
+    rows = "are sent as well" if plug.policies else "are left out"
+    sent = "Your questions, what AVK looks up to answer them and your product descriptions go to"
+    if plug.local:
+        return ["Everything stays on this computer."]
+    if plug.kind == "address":
+        return [f"{sent} {plug.goes_to}. Rows of single policies {rows}."]
+    started = f"AVK starts the program {plug.goes_to}."
+    if plug.kind == "python":
+        started = f"AVK runs the Python code of the installed package that offers {plug.entry}."
+    elif plug.goes_to != plug.command[0]:
+        licence = f" (licence: {plug.licence})" if plug.licence else ""
+        started = (
+            f"AVK downloads {plug.goes_to}{licence}, this version and no other, and starts it."
+        )
+    return [
+        started,
+        "It runs with your own rights, and this is not a sandbox. AVK gives it an empty folder and "
+        "no key but its own, and refuses what it asks to do outside that folder. A program that "
+        "does not ask cannot always be stopped.",
+        f"{sent} the service behind it, under your login there and its terms. Rows of single "
+        f"policies {rows}.",
+    ]
+
+
 # Files ------------------------------------------------------------------------------------
 
 _LISTS = ("command", "price")
