@@ -107,7 +107,7 @@ CLIENTS: dict[str, Client] = {
         "Codex",
         lambda machine: machine.folder("CODEX_HOME", machine.home / ".codex") / "config.toml",
         _codex_entry,
-        "Start Codex again; /mcp shows the server.",
+        "Start Codex again. The first time, wait until /mcp shows the server before you ask.",
         ("mcp_servers",),
     ),
     "claude-desktop": Client(
