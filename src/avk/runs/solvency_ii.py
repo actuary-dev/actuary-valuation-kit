@@ -19,7 +19,7 @@ from avk.model.kernel import Kernel
 from avk.model.measures.stress import Array
 from avk.outputs.names import with_column_names
 from avk.outputs.sinks import CsvSink
-from avk.products.registry import ProductFactory
+from avk.products.registry import ProductFactory, made_from
 from avk.runs.cases import Case, Shock, case_parameters
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.compile import product_kernel, read_columns
@@ -233,7 +233,8 @@ def basis(config: RunConfig, root: Path) -> Basis:
         file = (folder / settings.risk_margin_capital).resolve()
         capital = read_capital(file, len(curve.basic))
     if settings.capital is not None:
-        _named(settings.capital.revision, "Annuities_Open_To_Revision", ANNUITIES)
+        annuities = [code for code in config.products_to_run if made_from(code) in ANNUITIES]
+        _named(settings.capital.revision, "Annuities_Open_To_Revision", annuities)
         _named(settings.capital.group_business, "Group_Business", config.products_to_run)
         if settings.capital.assets is not None:
             file = (folder / settings.capital.assets).resolve()
@@ -250,7 +251,7 @@ def _capital_notes(
     assets: Sequence[Asset],
 ) -> list[str]:
     """What the capital of this run rests on, after the checks of its settings."""
-    products = config.products_to_run
+    products = {made_from(code) for code in config.products_to_run}
     if asked.bonus_cut and PARTICIPATING not in products:
         raise ConfigError(f"Solvency_II.Capital.Bonus_Cut needs {PARTICIPATING} in the run")
     try:
@@ -281,7 +282,8 @@ def _named(products: Sequence[str], field: str, allowed: Sequence[str]) -> None:
     for product in products:
         if product not in allowed:
             raise ConfigError(
-                f"Solvency_II.Capital.{field}: {product} is not one of {', '.join(allowed)}"
+                f"Solvency_II.Capital.{field}: {product} is not one of the products of this run "
+                f"that it can name ({', '.join(allowed) or 'none'})"
             )
 
 
@@ -589,7 +591,7 @@ def _items(
     config: RunConfig, found: Basis, items: Mapping[str, Mapping[str, float]]
 ) -> pl.DataFrame:
     """One amount for each product and item, with what it leaves out."""
-    remarks = {code: REMARKS.get(code, "") for code in items}
+    remarks = {code: REMARKS.get(made_from(code), "") for code in items}
     named = {
         text: [c for c, own in remarks.items() if own == text] for text in (TIME_VALUE, AS_LIFE)
     }

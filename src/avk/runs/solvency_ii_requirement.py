@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from avk.model.measures.stress import Array
+from avk.products.registry import made_from
 from avk.runs.solvency_ii_assets import DEFAULT_PROBABILITY, Asset, held, losses
 from avk.runs.solvency_ii_capital import (
     EQUITY_TYPE_1,
@@ -59,7 +60,7 @@ def requirement(
         name: _sum([part.exposures[name] for part in parts.values()], years)
         for name in first.exposures
     }
-    shared = parts.get(PARTICIPATING, RunOff.nil(years))
+    shared = _made_from(PARTICIPATING, parts, years)
     whole = {risk: _sum([part.net[risk] for part in parts.values()], years) for risk in LOSSES}
     before = {risk: _sum([part.gross[risk] for part in parts.values()], years) for risk in LOSSES}
     cut, bonuses = asked.bonus_cut, exposure["bonuses"]
@@ -132,6 +133,16 @@ def shared_margin(
     return whole, {code: margin * part / total if total else 0.0 for code, part in alone.items()}
 
 
+def _made_from(product: str, parts: Mapping[str, RunOff], years: int) -> RunOff:
+    """The built-in product together with every product that a user made from it."""
+    own = [part for code, part in parts.items() if made_from(code) == product]
+    total = RunOff.nil(years)
+    for sums, name in ((total.net, "net"), (total.gross, "gross"), (total.exposures, "exposures")):
+        for key in sums:
+            sums[key] = _sum([getattr(part, name)[key] for part in own], years)
+    return total
+
+
 def _sum(parts: Sequence[Array], years: int) -> Array:
     result: Array = np.sum([np.zeros(years), *parts], axis=0)
     return result
@@ -148,7 +159,8 @@ def _market(
     for change in MARKET:
         amounts = {code: part.get(change, 0.0) for code, part in today.liabilities.items()}
         whole[change] = sum(amounts.values()) + assets.get(change, 0.0)
-        passed = asked.bonus_cut * max(amounts.get(PARTICIPATING, 0.0), 0.0)
+        shared = sum(amount for code, amount in amounts.items() if made_from(code) == PARTICIPATING)
+        passed = asked.bonus_cut * max(shared, 0.0)
         after[change] = whole[change] - min(passed, bonuses)
     falling = after["interest_down"] > after["interest_up"]
     worse = "interest_down" if falling else "interest_up"
@@ -180,7 +192,7 @@ def _past(
 ) -> tuple[Array, ...]:
     """The amounts of article 204, for the year up to each year end and the year before it. What
     the run file does not give is taken from the first year of the projection."""
-    linked = parts.get(LINKED, RunOff.nil(len(exposure["premiums"]))).exposures
+    linked = _made_from(LINKED, parts, len(exposure["premiums"])).exposures
     premiums, linked_premiums = exposure["premiums"].copy(), linked["premiums"].copy()
     expenses = exposure["linked_expenses"].copy()
     if given is not None:
@@ -209,8 +221,10 @@ def minimum(
 ) -> dict[str, float]:
     """The Minimum Capital Requirement from each product's net best estimate."""
     bonuses = sum(float(part.exposures["bonuses"][0]) for part in parts.values())
-    other = sum(amount for code, amount in net.items() if code not in (LINKED, PARTICIPATING))
-    provisions = (net.get(PARTICIPATING, 0.0) - bonuses, bonuses, net.get(LINKED, 0.0), other)
+    amounts = {LINKED: 0.0, PARTICIPATING: 0.0, "other": 0.0}
+    for code, amount in net.items():
+        amounts[made_from(code) if made_from(code) in amounts else "other"] += amount
+    provisions = (amounts[PARTICIPATING] - bonuses, bonuses, amounts[LINKED], amounts["other"])
     at_risk = sum(float(part.exposures["at_risk"][0]) for part in parts.values())
     floor = asked.mcr_floor
     if floor is None:
