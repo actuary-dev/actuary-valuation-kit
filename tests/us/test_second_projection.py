@@ -186,7 +186,7 @@ class ProjectionTest(unittest.TestCase):
         # Each remaining instalment of 20 costs 5 commission and 10 expenses.
         result = project(policy, assumptions, "reserving")
         for name, values in vars(result).items():
-            if name != "opening_reserve":
+            if not name.startswith("opening"):
                 self.assertEqual(values, [0.0, 0.0], name)
         self.assertEqual(result.opening_reserve, 0.0)
         self.assertEqual(project(policy, assumptions, "be").net_outgo, [-5.0, -5.0])

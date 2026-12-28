@@ -74,6 +74,7 @@ class Projection:
     surrender_benefits: list[float] = field(default_factory=list)
     maturity_benefits: list[float] = field(default_factory=list)
     net_outgo: list[float] = field(default_factory=list)
+    opening_value: float = 0.0  # positive or negative
     opening_reserve: float = 0.0
 
 
@@ -141,6 +142,7 @@ def project(
                     force_lapse = True
 
     result, value = _project(policy, assumptions, basis, completed, lives, force_lapse)
+    result.opening_value = value
     result.opening_reserve = max(0.0, value)
     return result
 
