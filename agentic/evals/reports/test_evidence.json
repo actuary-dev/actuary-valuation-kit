@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "commit": "4926309a0fe92458902bd7478ec10eec1951f2c3",
-  "recorded_at": "2026-12-28T02:00:20+00:00",
+  "commit": "cb3348b3e13da6fe8c49c0f07f30a621af861acf",
+  "recorded_at": "2026-12-28T07:33:20+00:00",
   "criteria": {
     "derived_curve": {
       "label": "Derived-curve equivalence",
