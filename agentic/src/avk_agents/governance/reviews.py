@@ -19,8 +19,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
-from types import TracebackType
-from typing import TYPE_CHECKING, Any, Literal, Protocol, Self
+from typing import TYPE_CHECKING, Any, Literal
 
 import duckdb
 
@@ -30,7 +29,7 @@ from avk_agents.schemas.provenance import canonical_json, sha256_hex
 from avk_agents.schemas.review import ReviewRecord, ReviewRequest
 from avk_agents.schemas.tools import Principal
 
-from .ledger_store import open_ledger
+from .ledger_store import ClosingStore, open_ledger
 from .pseudonymise import _key
 from .redaction import scrub_text
 
@@ -139,11 +138,6 @@ def current_reviews(
     return current
 
 
-class ReviewStore(Protocol):
-    def record(self, review: ReviewRecord) -> None: ...
-    def reviews(self, answer_id: str | None = None) -> tuple[ReviewRecord, ...]: ...
-
-
 def _payload(review: ReviewRecord) -> str:
     return canonical_json(review.model_dump(mode="json")).decode("utf-8")
 
@@ -155,24 +149,6 @@ def _check_new(review: ReviewRecord, existing: ReviewRecord | None) -> bool:
     if _payload(existing) != _payload(review):
         raise ValueError(f"Conflicting content for review id {review.review_id}")
     return False
-
-
-class InMemoryReviewStore:
-    """Append-only reviews for tests and offline use (plan §8.5)."""
-
-    def __init__(self) -> None:
-        self._lock = RLock()
-        self._rows: list[ReviewRecord] = []
-
-    def record(self, review: ReviewRecord) -> None:
-        with self._lock:
-            found = next((r for r in self._rows if r.review_id == review.review_id), None)
-            if _check_new(review, found):
-                self._rows.append(review)
-
-    def reviews(self, answer_id: str | None = None) -> tuple[ReviewRecord, ...]:
-        with self._lock:
-            return tuple(r for r in self._rows if answer_id is None or r.answer_id == answer_id)
 
 
 def _row_hash(seq: int, review_id: str, answer_id: str, payload: str, previous: str) -> str:
@@ -242,7 +218,7 @@ def workspace_records(
     return reviews, answers
 
 
-class DuckDBReviewStore:
+class DuckDBReviewStore(ClosingStore):
     """Hash-chained, append-only review table in its own DuckDB file (plan §§8.5 and 12)."""
 
     _lock = RLock()
@@ -269,17 +245,6 @@ class DuckDBReviewStore:
             except BaseException:
                 self._db.close()
                 raise
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()
 
     def close(self) -> None:
         with self._lock:

@@ -1,24 +1,27 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ChevronDown, Info, Loader2, RefreshCw, X } from "lucide-react";
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { forwardRef, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { cn, exact, fmtCell, NONE } from "@/lib/format";
 import { statusOf, TONE_CLASS, type Tone } from "@/lib/status";
-import { SCREENS, useScreen } from "@/shell/router";
+import { navigate, SCREENS, useScreen } from "@/shell/router";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "destroy";
 
 export const Button = forwardRef<
   HTMLButtonElement,
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md"; busy?: boolean; icon?: ReactNode }
->(function Button({ variant = "secondary", size = "md", busy, icon, className, children, disabled, ...rest }, ref) {
+>(function Button({ variant = "secondary", size = "md", busy, icon, className, children, disabled, onClick, ...rest }, ref) {
   return (
     <button
       ref={ref}
-      disabled={disabled || busy}
+      disabled={disabled}
+      // A busy button keeps the focus, so the keyboard is not sent back to the top of the page.
+      aria-disabled={busy || undefined}
+      onClick={busy ? (event) => event.preventDefault() : onClick}
       aria-busy={busy || undefined}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
         size === "sm" ? "h-7 px-2.5 text-[13px]" : "h-9 px-3.5",
         variant === "primary" && "bg-gradient-to-b from-accent-2 to-accent text-on-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.18),var(--shadow-1)] enabled:hover:brightness-110",
         variant === "secondary" && "border border-border bg-surface text-text shadow-[var(--shadow-1)] enabled:hover:border-border-strong enabled:hover:bg-surface-2",
@@ -167,7 +170,7 @@ export function radioKeys(event: KeyboardEvent<HTMLElement>) {
 export function Segmented<T extends string>({ value, onChange, options, className, label, disabled = {} }: { value: T; onChange: (value: T) => void; options: [T, ReactNode][]; className?: string; label?: string; disabled?: Partial<Record<T, string>> }) {
   const reachable = options.some(([key]) => key === value) ? value : options[0]?.[0];
   return (
-    <div className={cn("inline-flex flex-wrap rounded-lg border border-border bg-surface-2 p-0.5", className)} role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
+    <div className={cn("inline-flex w-fit max-w-full flex-wrap rounded-lg border border-border bg-surface-2 p-0.5", className)} role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
       {options.map(([key, text]) => (
         <button
           key={key}
@@ -187,14 +190,13 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
   );
 }
 
-export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (value: boolean) => void; label?: ReactNode; disabled?: boolean }) {
+export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label?: ReactNode }) {
   return (
-    <label className={cn("inline-flex items-center gap-2 select-none", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer")}>
+    <label className="inline-flex cursor-pointer items-center gap-2 select-none">
       <button
         type="button"
         role="switch"
         aria-checked={checked}
-        disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn("relative h-5 w-9 rounded-full transition-colors", checked ? "bg-accent" : "bg-border-strong/50")}
       >
@@ -235,12 +237,26 @@ export function Tip({ content, children }: { content: ReactNode; children: React
   );
 }
 
+/** For a window that a state opens: closing it returns to what the person pressed, or to the page. */
+export function useFocusBack() {
+  const from = useRef<Element | null>(null);
+  return {
+    onOpenAutoFocus: () => { from.current = document.activeElement; },
+    onCloseAutoFocus: (event: Event) => {
+      event.preventDefault();
+      const back = from.current?.isConnected && from.current !== document.body ? from.current : document.querySelector("main");
+      if (back instanceof HTMLElement) back.focus({ preventScroll: true });
+    },
+  };
+}
+
 export function Dialog({ open, onOpenChange, title, description, children, footer, wide }: { open: boolean; onOpenChange: (open: boolean) => void; title: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const focus = useFocusBack();
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="veil fixed inset-0 z-40" />
-        <RadixDialog.Content className={cn("fixed top-1/2 left-1/2 z-50 flex max-h-[88vh] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-surface shadow-[var(--shadow-3)]", wide ? "max-w-4xl" : "max-w-lg")}>
+        <RadixDialog.Content {...focus} className={cn("fixed top-1/2 left-1/2 z-50 flex max-h-[88vh] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-surface shadow-[var(--shadow-3)]", wide ? "max-w-4xl" : "max-w-lg")}>
           <header className="flex items-start gap-3 border-b border-border px-5 py-4">
             <div className="flex-1">
               <RadixDialog.Title className="type-title">{title}</RadixDialog.Title>
@@ -299,6 +315,9 @@ export function Spinner({ label }: { label?: string }) {
   );
 }
 
+/** The place of something on its way, so that nothing moves when it arrives. */
+export const Skeleton = ({ className }: { className?: string }) => <div aria-hidden="true" className={cn("animate-pulse rounded-lg bg-surface-2", className)} />;
+
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Something that could not be read, with why and the way to ask again. */
@@ -320,15 +339,20 @@ export function Unread({ what, error, retry, busy, children }: { what: string; e
 }
 
 /** `hint` is what the whole tile says on hover; without one, the label and note show their full text. */
-export function Stat({ label, value, sub, tone, hint }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: "pos" | "neg"; hint?: string }) {
+export function Stat({ label, value, sub, hint }: { label: ReactNode; value: ReactNode; sub?: ReactNode; hint?: string }) {
   return (
     <div className="relative min-w-0 overflow-hidden rounded-xl border border-border bg-surface px-4 py-3 shadow-[var(--shadow-1)]">
-      <span className={cn("absolute inset-x-0 top-0 h-[3px]", tone === "pos" ? "bg-pos" : tone === "neg" ? "bg-neg" : "bg-accent/70")} />
-      <div className="type-caption line-clamp-2 text-text-2" title={hint ?? (typeof label === "string" ? label : undefined)}>{label}</div>
-      <div className={cn("type-figure mt-1 truncate text-[24px] leading-8", tone === "pos" && "text-pos", tone === "neg" && "text-neg")}>{value}</div>
-      {sub && <div className="type-caption truncate font-normal text-text-3" title={hint ?? (typeof sub === "string" ? sub : undefined)}>{sub}</div>}
+      <span className="absolute inset-x-0 top-0 h-[3px] bg-accent/70" />
+      <div className="type-caption line-clamp-3 text-text-2" title={hint ?? (typeof label === "string" ? label : undefined)}>{label}</div>
+      <div className="type-figure mt-1 truncate text-[24px] leading-8">{value}</div>
+      {sub && <div className="type-caption line-clamp-2 font-normal text-text-3" title={hint ?? (typeof sub === "string" ? sub : undefined)}>{sub}</div>}
     </div>
   );
+}
+
+/** Nothing to read yet. Home makes a run from nothing, with a demo or a list of one's own. */
+export function NoRun({ icon, title = "No finished run yet", children }: { icon: ReactNode; title?: string; children: ReactNode }) {
+  return <Card><Empty icon={icon} title={title} action={<Button variant="primary" onClick={() => navigate("home")}>Start on Home</Button>}>{children}</Empty></Card>;
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
@@ -337,12 +361,12 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   const Icon = screen?.icon;
   const eyebrow = screen ? (screen.step ? `${screen.group} · step ${screen.step} of 5` : screen.group) : null;
   return (
-    <div className="relative mb-1 overflow-hidden rounded-2xl border border-border bg-surface px-5 py-5 shadow-[var(--shadow-1)] lg:px-6">
-      <RunOff className="pointer-events-none absolute top-0 right-0 hidden h-full w-[440px] text-accent xl:block" />
+    <div className="relative mb-1 overflow-hidden rounded-2xl border border-border bg-surface px-4 py-4 shadow-[var(--shadow-1)] @3xl/main:px-6 @3xl/main:py-5">
+      <RunOff className="pointer-events-none absolute top-0 right-0 hidden h-full w-[440px] text-accent @5xl/main:block" />
       <div className="relative flex flex-wrap items-end gap-4">
         <div className="flex min-w-[min(100%,28rem)] flex-1 items-start gap-4">
           {Icon && (
-            <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-accent-2 to-accent text-on-accent shadow-[var(--shadow-2)]">
+            <div className="hidden size-12 shrink-0 place-items-center @xl/main:grid rounded-2xl bg-gradient-to-br from-accent-2 to-accent text-on-accent shadow-[var(--shadow-2)]">
               <Icon size={22} />
             </div>
           )}
@@ -352,14 +376,14 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
             {subtitle && <p className="type-small mt-1 max-w-3xl text-text-2">{subtitle}</p>}
           </div>
         </div>
-        {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
+        {actions && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 @3xl/main:justify-end">{actions}</div>}
       </div>
     </div>
   );
 }
 
 /** Decreasing lives in force: three run-off curves over projection steps, drawn faintly. */
-function RunOff({ className }: { className?: string }) {
+export function RunOff({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 460 140" preserveAspectRatio="xMaxYMid slice" className={className} aria-hidden="true">
       <g fill="none" stroke="currentColor" strokeLinecap="round">

@@ -252,6 +252,20 @@ describe("comparing runs in different currencies", () => {
     expect(html).toContain("differences are not shown");
   });
 
+  it("shows what each run's own case does when their base is the same", () => {
+    useStudio.setState({ compare: ["a", "b"] });
+    const runs = [run("a", 100), run("b", 100)];
+    const add = (at: number, name: string, reserve: number) => runs[at].headline.push({ ...runs[at].headline[0], case: name, file: `${name}.csv`, values: { reserve } });
+    add(0, "deaths_up", 90);
+    add(1, "interest_down", 130);
+    const html = render(<CompareScreen />, [[["runs"], { runs: runs.map((r) => r.run) }], [["run", "a"], runs[0]], [["run", "b"], runs[1]], [["pair", "a", "b"], pair(false)]]);
+    expect(html).toContain("No change");
+    expect(html).toContain("Deaths up (A)");
+    expect(html).toContain("(10");
+    expect(html).toContain("Interest down (B)");
+    expect(html).toContain("+30");
+  });
+
   it("marks the aspect that blocks", () => {
     const html = render(<Comparability a="a" b="b" />, [[["pair", "a", "b"], pair(true)]]);
     expect(html).toContain(">blocks<");

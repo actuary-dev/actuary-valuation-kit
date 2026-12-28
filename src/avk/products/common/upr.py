@@ -17,8 +17,12 @@ class UnearnedPremiumReserve(Component):
         return (self.policy_month(t) - 1) % self.premium_period(t) + 1
 
     def upr(self, t):
+        """The unearned premium as a reserve floor; zero at step 0."""
+        return self.unearned_premium(t) * (t > 0)
+
+    def unearned_premium(self, t):
         """Unearned part of the last instalment, with half of the current month still to come.
-        Zero at step 0, before the start, after the last paid period and at maturity."""
+        Zero before the start, after the last paid period and at maturity."""
         return (
             max(
                 0.0,
@@ -27,7 +31,6 @@ class UnearnedPremiumReserve(Component):
                 * (self.premium_period(t) - self.upr_months_used(t) + 0.5)
                 / self.premium_period(t),
             )
-            * (t > 0)
             * (self.policy_month(t) > 0)
             * (self.policy_month(t) <= self.policy.Premium_Payment_Term * 12)
             * (self.policy_month(t) < self.term_months(t))

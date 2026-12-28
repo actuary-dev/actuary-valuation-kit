@@ -5,7 +5,7 @@ import { post, qs, refused, request, useWorkspaces } from "@/api/client";
 import { submitScope, usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
 import { Button, Card, Chip, Empty, Field, Input, Notice, Num, NumberInput, PageHeader, radioKeys, Segmented, Select, Spinner, StatusChip, Toggle, Unread } from "@/components/ui";
-import { cn, columnFormat, download, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
+import { cn, columnFormat, download, fmtAfter, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
 import { BASIS_OPTIONS, caseLabel, columnLabel, inCurrency, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
 import { active, statusOf, TONE_CLASS } from "@/lib/status";
 import { useConnection } from "@/store/connection";
@@ -104,13 +104,13 @@ export function OperationsScreen() {
       />
       <Card>
         <div className="grid gap-3 md:grid-cols-3">
-          <Field label="Job store" hint="The folder that avk job uses, from AVK_JOB_STORE">
+          <Field label="Job store" hint="The folder where governed jobs are kept">
             <Place value={store} onCommit={(value) => { setTyped({ ...typed, store: value }); setJobId(null); }} />
           </Field>
-          <Field label="Approval register" hint="From AVK_APPROVALS">
+          <Field label="Approval register" hint="Where approved assumption sets are recorded">
             <Place value={places.register} onCommit={(value) => setTyped({ ...typed, register: value })} />
           </Field>
-          <Field label="Policy visibility" hint="Set by AVK_OPERATOR_VISIBILITY when the studio starts">
+          <Field label="Policy visibility" hint="How much of a policy is shown here. It is set when the studio starts">
             <div className="flex h-9 items-center">
               <Chip>{readable(settings.data.visibility)}</Chip>
             </div>
@@ -244,7 +244,7 @@ function LaunchFile({ places, onLaunched }: { places: Places; onLaunched: (id: s
     <Card title="Another run file" subtitle="The file as it is on disk, without changes made in the studio. Validate checks its settings, inputs and tables, as avk check does. A governed job also needs an approved assumption set for its basis.">
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="Run file">
-          <Input value={file} onChange={change(setFile)} placeholder="C:/books/term/run.json" />
+          <Input value={file} onChange={change(setFile)} placeholder="The full path of the file" />
         </Field>
         <Field label="Root folder" hint="Optional: where relative paths start">
           <Input value={root} onChange={change(setRoot)} />
@@ -445,7 +445,7 @@ function CompareTab({ places, jobId, jobs }: { places: Places; jobId: string | n
   return (
     <div className="flex flex-col gap-4">
       <Card title={`Compare job ${jobId}`}>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 @5xl/main:grid-cols-4">
           <Field label="Shock job">
             <Select value={other} onChange={setOther} options={[["", "A scenario of this job"], ...others.map((id): [string, string] => [id, id])]} />
           </Field>
@@ -455,7 +455,7 @@ function CompareTab({ places, jobId, jobs }: { places: Places; jobId: string | n
           <Field label="Shock scenario">
             <Select value={shockCase} onChange={setShock} options={shocks.length ? shocks : [["", "No other scenario"]]} />
           </Field>
-          <Field label="Projection step" hint="1 is the valuation-date row">
+          <Field label="Projection step" hint="1 is the valuation date, 2 a month later">
             <NumberInput value={step} min={0} step={1} onChange={(v) => setStep(Math.max(0, Math.round(v ?? 0)))} />
           </Field>
         </div>
@@ -528,7 +528,7 @@ function TraceTab({ places, jobId, firstMeasure }: { places: Places; jobId: stri
           </Button>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <div className="grid gap-3 sm:grid-cols-2 @5xl/main:grid-cols-6">
           <Field label="Product">
             <Select value={chosenProduct} onChange={setProduct} options={products.map((code): [string, string] => [code, productLabel(code)])} />
           </Field>
@@ -576,7 +576,7 @@ function TracedAmount({ trace }: { trace: Trace["trace"] }) {
   const missing = trace.policies_missing ?? 0;
   const left = trace.reproduced === null || trace.value === null ? null : residual(trace.value - trace.reproduced, trace.value);
   return (
-    <Card title={<span title={variableHint(trace.measure)}>{columnLabel(trace.measure)}</span>} subtitle={`${productLabel(trace.product)}, ${caseLabel(trace.side.scenario)}, step ${trace.step}`} icon={<Sigma size={16} />}>
+    <Card title={<span title={variableHint(trace.measure)}>{columnLabel(trace.measure)}</span>} subtitle={`${productLabel(trace.product)}, ${caseLabel(trace.side.scenario)}, ${fmtAfter(trace.step)}`} icon={<Sigma size={16} />}>
       <div className="flex flex-col gap-4">
         <div>
           <div className="type-figure text-[26px] leading-8">{trace.value === null ? "Blank" : fmtNumber(trace.value)}</div>
@@ -675,7 +675,7 @@ function ApprovalsTab({ places }: { places: Places }) {
   };
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 @3xl/main:grid-cols-2">
         <Card title="Approve an assumption set" subtitle="For the products and bases below, from a first valuation date">
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Run file or assumption set fingerprint" className="md:col-span-2">

@@ -23,8 +23,14 @@ STRESSES = (
 
 
 @cache
+def _read(path, written):
+    return pl.read_csv(path)
+
+
 def _csv(folder, name):
-    return pl.read_csv(Path(folder) / f"{name}.csv")
+    """The table, read once. A later test can write another one at the same path."""
+    path = Path(folder) / f"{name}.csv"
+    return _read(path, path.stat().st_mtime_ns)
 
 
 def _fields(folder, name, key):

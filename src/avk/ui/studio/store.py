@@ -124,8 +124,9 @@ class Workspace:
     name: str
     folder: str
     created: str
-    origin: str = "linked"  # linked, or demo:<PRODUCT>
+    origin: str = "linked"  # linked, import, or demo:<PRODUCT>
     note: str = ""
+    follows: str = ""  # the book of the import whose columns this one reused, such as last month's
 
     def path(self) -> Path:
         return Path(self.folder)
@@ -194,12 +195,14 @@ class Store:
         for workspace in self.workspaces():
             if workspace.id == workspace_id:
                 return workspace
-        raise KeyError(f"This workspace is no longer linked: {workspace_id}")
+        raise KeyError("This book is no longer linked. Open Books and link its folder again.")
 
-    def add_workspace(self, name: str, folder: Path, origin: str = "linked") -> Workspace:
+    def add_workspace(
+        self, name: str, folder: Path, origin: str = "linked", follows: str = ""
+    ) -> Workspace:
         folder = folder.resolve()
         if not folder.is_dir():
-            raise ValueError(f"There is no folder at {folder}.")
+            raise ValueError(f"There is no folder at {folder}. Check the path.")
         with self.lock:
             items = self.workspaces()
             for item in items:
@@ -217,7 +220,7 @@ class Store:
                 workspace_id, number = base, 2
                 while workspace_id in taken:
                     workspace_id, number = f"{base}-{number}", number + 1
-            workspace = Workspace(workspace_id, name, str(folder), now(), origin)
+            workspace = Workspace(workspace_id, name, str(folder), now(), origin, follows=follows)
             self._save([*items, workspace], removed)
             return workspace
 
@@ -261,7 +264,7 @@ class Store:
             raise KeyError(run_id)
         path = self.home / "runs" / run_id
         if not path.is_dir():
-            raise KeyError(f"This run is no longer here: {run_id}")
+            raise KeyError("This run was deleted or moved. Choose another under Results.")
         return path
 
     def new_run_dir(self) -> tuple[str, Path]:
@@ -277,7 +280,7 @@ class Store:
     def meta(self, run_id: str) -> RunMeta:
         data = read_json(self.run_dir(run_id) / "meta.json")
         if data is None:
-            raise KeyError(f"This run is no longer here: {run_id}")
+            raise KeyError("This run was deleted or moved. Choose another under Results.")
         known = set(RunMeta.__dataclass_fields__)
         return RunMeta(**{key: value for key, value in data.items() if key in known})
 

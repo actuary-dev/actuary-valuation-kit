@@ -3,6 +3,17 @@
 One zip file that installs a working Studio for one Windows user, with no Python, no
 administrator rights and no internet connection.
 
+For a quick look without this package, [`Start AVK.cmd`](Start%20AVK.cmd) is one small file to
+double-click. It offers to install uv, downloads AVK with its assistant and opens a finished demo, so it needs an
+internet connection the first time.
+
+[`claude-desktop/build.py`](claude-desktop/build.py) writes the extension file for Claude Desktop
+into `dist/claude-desktop` and tries it in a temporary folder:
+
+```sh
+uv run --project agentic python packaging/claude-desktop/build.py
+```
+
 ## What is in it
 
 | Part | Why |

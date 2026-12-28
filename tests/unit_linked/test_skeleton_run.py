@@ -2,12 +2,14 @@
 
 import json
 
+import numpy as np
 import polars as pl
 import pytest
 
 from avk.cli import main
 from avk.demo.generate import PRODUCTS, generate
 from avk.demo.unit_linked import TABLES
+from avk.demo.unit_linked_book import _totals
 from avk.products.registry import ProductRegistry
 from avk.products.unit_linked import bindings, features, formulas
 from avk.products.unit_linked.preparation import PREPARED_FIELDS
@@ -132,6 +134,20 @@ def test_same_seed_is_byte_identical(tmp_path):
         ).read_bytes()
     other = generate(tmp_path / "c", "UNIT_LINKED", 60, 8).parent
     assert (other / "policies.csv").read_bytes() != (first / "policies.csv").read_bytes()
+
+
+def test_opening_balances_do_not_depend_on_the_order_of_the_rows():
+    """The same seed must write the same balances, also for a large book added on many threads."""
+    draw = np.random.default_rng(3)
+    book = pl.DataFrame(
+        {"cohort": draw.integers(0, 5, 20_000), "value": draw.lognormal(9, 2, 20_000)}
+    )
+    totals = _totals(book, ["cohort"], "value").sort("cohort")
+    assert (
+        _totals(book.sample(fraction=1, shuffle=True, seed=4), ["cohort"], "value")
+        .sort("cohort")
+        .equals(totals)
+    )
 
 
 def test_existing_products_configs_name_no_unit_linked_table(tmp_path):

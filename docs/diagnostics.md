@@ -169,7 +169,9 @@ one premium set to zero.
 | `basis.age_outside_table` | The policy's age lies outside an assumption table |
 | `basis.below_band` | The amount lies below the first band of an assumption table |
 | `basis.invalid_table` | An assumption or product table breaks one of its own rules |
+| `basis.expense_years` | Policies reach a policy year that the IFRS 17 renewal expense table does not have |
 | `basis.invalid_parameter` | A product parameter is missing or not accepted |
+| `basis.unread_parameter` | A product parameter that the product does not use is set |
 | `decrement.above_one` | A final decrement probability exceeds 1 |
 | `decrement.below_zero` | A final decrement probability is below 0 |
 | `horizon.truncated` | The projection stops before some policies end (research only) |

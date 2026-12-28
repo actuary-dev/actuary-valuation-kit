@@ -45,10 +45,11 @@ import polars as pl
 from avk.esg.base import DeferredScenarios
 from avk.inputs.registry import Location
 from avk.model.data import ScenarioSet
-from avk.outputs.names import with_column_names
+from avk.outputs.names import column_name, with_column_names
 from avk.outputs.schema import SCENARIO
 from avk.runs.check import CheckReport, check
 from avk.runs.config import OutputRequestSpec, RunConfig
+from avk.runs.measurement import group_sum
 from avk.runs.registry import run
 from avk.runs.scenario_statistics import mean_estimate
 from avk.runtime.errors import ConfigError, InputError, OutputError
@@ -199,14 +200,21 @@ def _leg(
     )
     if aggregate is None:
         raise OutputError(f"{code}: the projection wrote no aggregate output")
-    frame = with_column_names(pl.read_csv(aggregate, infer_schema_length=None))
+    needed = {SCENARIO, STEP, LIABILITY, FLOOR_CREDIT}
+    names = pl.read_csv(aggregate, n_rows=0).columns
+    read = [name for name in names if column_name(name) in needed]
+    frame = with_column_names(pl.read_csv(aggregate, columns=read, infer_schema_length=None))
     if SCENARIO not in frame.columns:
         frame = frame.with_columns(pl.lit(DETERMINISTIC).alias(SCENARIO))
     frame = frame.with_columns(pl.col(SCENARIO).cast(pl.String))
-    return frame.group_by(SCENARIO, maintain_order=True).agg(
-        pl.col(LIABILITY).filter(pl.col(STEP) == 0).first().alias("bel"),
-        pl.col(FLOOR_CREDIT).sum().alias("floor_credit"),
-        (pl.col(FLOOR_CREDIT) > 0).sum().alias("binding_months"),
+    credit = group_sum(frame, [SCENARIO], [FLOOR_CREDIT])[FLOOR_CREDIT]
+    return (
+        frame.group_by(SCENARIO, maintain_order=True)
+        .agg(
+            pl.col(LIABILITY).filter(pl.col(STEP) == 0).first().alias("bel"),
+            (pl.col(FLOOR_CREDIT) > 0).sum().alias("binding_months"),
+        )
+        .insert_column(2, credit.alias("floor_credit"))
     )
 
 

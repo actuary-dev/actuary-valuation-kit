@@ -28,9 +28,11 @@ from avk.products.common.ifrs17 import IfrsMeasurement
 from avk.products.common.ifrs_bel import IfrsBestEstimate
 from avk.products.common.lives import LivesAndExits
 from avk.products.common.mcev import MarketConsistentValue
+from avk.products.common.premiums import PremiumCashflows
 from avk.products.common.profit import ProfitSignature
 from avk.products.common.reinsurance import SurplusReinsurance
 from avk.products.common.reserves import PolicyReserves
+from avk.products.common.sharing import shares
 from avk.products.common.solvency import SolvencyCapital
 
 
@@ -206,6 +208,7 @@ class LoanCover(Component):
         return prev(self.loan_balance, 0.0)
 
 
+@shares(PremiumCashflows)
 class CreditLifeCashflows(CaseShocks):
     def coverage_units(self, t):
         """Outstanding insured cover on closing best-estimate lives."""
@@ -221,6 +224,7 @@ class CreditLifeCashflows(CaseShocks):
         "term_months",
         "sum_assured",
     )
+    inflation = param("Inflation")
     commission = table(
         "commissions_credit_life",
         value="Commission Rates",
@@ -229,13 +233,12 @@ class CreditLifeCashflows(CaseShocks):
             keymap("Distribution_Channel", unknown="error", above="error"),
         ),
     )
-    mad_expense = by_basis(reserving=param("prudent_margin_expense"), be=0.0)
-    inflation = param("Inflation")
 
     def modal_factor(self, t):
         """Single-pay CREDIT_LIFE has no modal loading."""
         return 1.0
 
+    @override
     def commission_rate(self, t):
         """Commission only at policy inception."""
         return self.commission[self.policy_year(t), self.policy.Distribution_Channel] * (
@@ -250,10 +253,6 @@ class CreditLifeCashflows(CaseShocks):
             * (self.policy_month(t) == 1)
             * self.lives_begin(t)
         )
-
-    def commissions(self, t):
-        """Commission on received premiums."""
-        return self.premiums(t) * self.commission_rate(t)
 
     def initial_expense(self, t):
         """Initial expense rates use the shifted month-one sum assured, resolved in preparation."""
@@ -313,18 +312,6 @@ class CreditLifeCashflows(CaseShocks):
         """Surrender value paid on lapse."""
         return self.sv(t) * self.lapses(t)
 
-    def premium_income(self, t):
-        """Family premium port."""
-        return self.premiums(t)
-
-    def acquisition_cost(self, t):
-        """Family acquisition port."""
-        return self.commissions(t) + self.initial_expense(t)
-
-    def expense_outgo(self, t):
-        """Family maintenance port."""
-        return self.renewal_expenses(t)
-
     def benefit_outgo(self, t):
         """Family benefit port."""
         return self.death_benefits(t) + self.surrender_benefits(t)
@@ -345,7 +332,7 @@ class CreditLifeNetCashflows(NetCashflows):
 
 
 class CreditLifeReserves(PolicyReserves, CaseShocks):
-    REQUIRES = (*PolicyReserves.REQUIRES, "sv", "policy_month", "term_months")
+    REQUIRES = (*PolicyReserves.REQUIRES, "sv", "loan_balance", "policy_month", "term_months")
     max_upr_term = param("Max term for which UPR to be held (months)")
 
     @override
@@ -354,6 +341,10 @@ class CreditLifeReserves(PolicyReserves, CaseShocks):
         return self.lives_end(t) + self.maturities(t) + 1e-8
 
     def upr(self, t):
+        """The unearned premium as a reserve floor; zero at step 0."""
+        return self.unearned_premium(t) * (t > 0)
+
+    def unearned_premium(self, t):
         """Commission uses the first projection month, without decrement weighting; the
         cover-based initial expense takes the case expense multiplier in force that month."""
         return (
@@ -368,7 +359,6 @@ class CreditLifeReserves(PolicyReserves, CaseShocks):
                 * (self.term_months(t) - self.policy_month(t) + 0.5)
                 / self.term_months(t),
             )
-            * (t > 0)
             * (self.policy_month(t) > 0)
             * (self.term_months(t) <= self.max_upr_term)
         )
@@ -416,6 +406,29 @@ class CreditLifeReserves(PolicyReserves, CaseShocks):
         return max(
             self.sv(t),
             max(self.upr(t), max(self.discounted_cf_with_reins(t) / self.reserve_lives(t), 0.0)),
+        )
+
+    def opening_surrender_value(self, t):
+        """The surrender value on the loan balance of the valuation date. `sv` reads the cover
+        of the month, which step 0 shows as zero."""
+        return (
+            0.5
+            * self.policy.Premium
+            * max(0.0, self.term_months(t) - self.policy_month(t))
+            / self.term_months(t)
+            * min(self.loan_balance(t) / self.policy.Loan_Amount, 1.0)
+            * (self.policy_month(t) > 0)
+        )
+
+    @override
+    def opening_reserve_pp(self, t):
+        """The net prospective reserve, with the surrender and UPR floors of the valuation
+        date."""
+        return max(
+            self.opening_surrender_value(t),
+            self.unearned_premium(t),
+            nxt(self.pv_net_cf_with_reinsurance, 0.0) / self.reserve_lives(t),
+            0.0,
         )
 
 
@@ -553,11 +566,6 @@ class CreditLifeIfrsValue(IfrsBestEstimate):
             * self.expense_mult[t]
             * self.ifrs_case_price(t)
         )
-
-    @override
-    def ifrs_premium_rate(self, t):
-        """Single-pay CREDIT_LIFE keeps the policy-month schedule, without monthly-premium carry."""
-        return self.ifrs_premium_schedule[self.policy_month(t) - 1]
 
     @override
     def ifrs_stressed_expenses(self, t):

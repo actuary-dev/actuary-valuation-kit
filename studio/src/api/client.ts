@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useConnection } from "@/store/connection";
+import { download } from "@/lib/format";
 import type { Capability } from "@/lib/capabilities";
 import { active } from "@/lib/status";
 import type {
@@ -35,11 +36,11 @@ function detail(body: unknown): string {
       return value
         .map((item) => {
           const entry = item as { loc?: unknown[]; msg?: string };
-          return `${(entry.loc ?? []).slice(1).join(".")}: ${entry.msg ?? ""}`;
+          return `${(entry.loc ?? []).slice(1).join(", ").replaceAll("_", " ")}: ${(entry.msg ?? "").replace(/^Input should be/, "this should be")}. Correct it and try again`;
         })
         .join("; ");
   }
-  return "Request failed";
+  return "The studio gave no reason. Try again. If it fails again, close the studio and start it again: your work is kept.";
 }
 
 /** No answer at all, as opposed to a refusal: the request may be repeated later. */
@@ -58,7 +59,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     connection.silent();
-    throw new ApiError("The studio is not answering.", OFFLINE);
+    throw new ApiError("The studio is not answering. Check that it is still running, then try again.", OFFLINE);
   }
   let body: unknown = null;
   try {
@@ -66,13 +67,25 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     // Only a proxy in front of a stopped studio answers without JSON.
     connection.silent();
-    throw new ApiError("The studio is not answering.", OFFLINE);
+    throw new ApiError("The studio is not answering. Check that it is still running, then try again.", OFFLINE);
   }
   if (response.status === 401) connection.locked();
   else connection.answered();
   if (!response.ok) throw new ApiError(detail(body), response.status);
   return body as T;
 }
+
+/** A file the studio makes on request, given to the browser under this name. */
+export async function fetchFile(path: string, name: string): Promise<void> {
+  const response = await fetch(path).catch(() => {
+    throw new ApiError("The studio is not answering. Check that it is still running, then try again.", OFFLINE);
+  });
+  if (!response.ok) throw new ApiError(detail(await response.json().catch(() => null)), response.status);
+  download(name, await response.blob());
+}
+
+/** The figures and tables of a run as one Excel workbook. */
+export const exportRun = (id: string, name: string) => fetchFile(`/api/runs/${id}/workbook`, `${name.replace(/[\\/:*?"<>|]+/g, " ")}.xlsx`);
 
 export const post = <T>(path: string, body: unknown) =>
   request<T>(path, { method: "POST", body: JSON.stringify(body) });
@@ -131,22 +144,15 @@ export interface TableQuery {
   filters?: [string, string][];
 }
 
+/** What to show of a table, as the server reads it. */
+const page = ({ offset, limit, q, sort, desc, filters }: TableQuery) => ({ offset, limit, q, sort, desc, column: filters?.map((f) => f[0]), value: filters?.map((f) => f[1]) });
+
 export const useInputTable = (workspace: string | null, file: string | null, name: string | null, query: TableQuery = {}) =>
   useQuery({
     queryKey: ["table", workspace, file, name, query],
     queryFn: () =>
       request<TablePage>(
-        `/api/workspaces/${workspace}/table${qs({
-          file,
-          name,
-          offset: query.offset,
-          limit: query.limit,
-          q: query.q,
-          sort: query.sort,
-          desc: query.desc,
-          column: query.filters?.map((f) => f[0]),
-          value: query.filters?.map((f) => f[1]),
-        })}`,
+        `/api/workspaces/${workspace}/table${qs({ file, name, ...page(query) })}`,
       ),
     enabled: !!workspace && !!file && !!name,
     staleTime: 30_000,
@@ -217,17 +223,7 @@ export const useOutput = (run: string | null, path: string | null, query: TableQ
     queryKey: ["output", run, path, query],
     queryFn: () =>
       request<TablePage & { text?: string }>(
-        `/api/runs/${run}/output${qs({
-          path,
-          offset: query.offset,
-          limit: query.limit,
-          q: query.q,
-          sort: query.sort,
-          desc: query.desc,
-          columns: query.columns,
-          column: query.filters?.map((f) => f[0]),
-          value: query.filters?.map((f) => f[1]),
-        })}`,
+        `/api/runs/${run}/output${qs({ path, columns: query.columns, ...page(query) })}`,
       ),
     enabled: !!run && !!path,
     placeholderData: (previous) => previous,
@@ -243,10 +239,10 @@ export const useSeries = (run: string | null, path: string | null, columns: stri
   });
 
 /** `pair` is the digest the comparison was opened with: the studio refuses another pair of runs. */
-export const useMovers = (run: string, other: string, path: string | undefined, column: string, scenario?: string, pair?: string | null) =>
+export const useMovers = (run: string, other: string, path: string | undefined, column: string, scenario?: string, pair?: string | null, other_path?: string) =>
   useQuery({
-    queryKey: ["movers", run, other, path, column, scenario, pair],
-    queryFn: () => request<PolicyComparison>(`/api/runs/${run}/movers${qs({ other, path, column, scenario, pair })}`),
+    queryKey: ["movers", run, other, path, column, scenario, pair, other_path],
+    queryFn: () => request<PolicyComparison>(`/api/runs/${run}/movers${qs({ other, path, column, scenario, pair, other_path, headline: "true" })}`),
     enabled: !!path && !!column,
     retry: false,
     staleTime: Infinity,

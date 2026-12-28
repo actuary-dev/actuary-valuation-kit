@@ -36,7 +36,7 @@ def finished(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
             "Overrides": {"Policy_Data": {"policies_term": str(book / "other book.csv")}},
         }
     ]
-    settings |= {"Output_path": str(root / "output"), "Currency": "EUR"}
+    settings |= {"Output_path": str(root / "output"), "Currency": "INR"}
     run_file.write_text(json.dumps(settings), encoding="utf-8")
     run(run_file)
     yield root / "output"
@@ -64,7 +64,7 @@ def test_the_book_of_a_case_is_policy_data(finished: Path, tmp_path: Path) -> No
     assert counts["Term, Base: policies written"] == (12, 12, "ties")
     assert counts["Term, AltBook: policies written"] == (5, 5, "ties")
     assert "currency" not in {finding.rule for finding in pack.findings}
-    assert "Amounts: EUR." in content
+    assert "Amounts: INR." in content
 
 
 def test_the_book_is_recognised_without_the_record_of_the_case(copied: Path) -> None:
@@ -149,12 +149,12 @@ def test_an_earlier_pack_in_another_currency_is_not_subtracted(
     finished: Path, copied: Path, tmp_path: Path
 ) -> None:
     file = copied / "run_record.json"
-    record = json.loads(file.read_text(encoding="utf-8").replace('"EUR"', '"USD"'))
+    record = json.loads(file.read_text(encoding="utf-8").replace('"INR"', '"USD"'))
     file.write_text(json.dumps(record), encoding="utf-8")
     prior = write_review_pack(copied, tmp_path / "prior")
     new = write_review_pack(finished, tmp_path / "new")
     changes = compare_review_packs(prior.folder, new.folder)
-    money = [row for row in changes.results if row.units.startswith("EUR")]
+    money = [row for row in changes.results if row.units.startswith("INR")]
     assert money and all(row.change is None for row in money)
     assert all("USD" in row.units and row.value == row.prior for row in money)
 
@@ -267,7 +267,7 @@ def test_every_table_of_a_job_is_watched(finished: Path, tmp_path: Path) -> None
     assert kept["missing"] == ("TERM_Base_aggregate_output.parquet",)
 
 
-@pytest.mark.parametrize("imported", ["EUR", "GBP"])
+@pytest.mark.parametrize("imported", ["INR", "GBP"])
 def test_an_import_is_compared_with_its_own_book(
     copied: Path, tmp_path: Path, imported: str
 ) -> None:
@@ -290,7 +290,7 @@ def test_an_import_is_compared_with_its_own_book(
     (tmp_path / "import.json").write_text(json.dumps(book), encoding="utf-8")
     pack = write_review_pack(copied, tmp_path / "pack", import_record=tmp_path / "import.json")
     told = [(c.expected, c.found) for c in pack.controls if c.name == "Import: currency"]
-    assert told == ([] if imported == "EUR" else [("GBP", "EUR")])
+    assert told == ([] if imported == "INR" else [("GBP", "INR")])
 
 
 def test_a_folder_used_again_does_not_show_the_earlier_job(finished: Path, tmp_path: Path) -> None:

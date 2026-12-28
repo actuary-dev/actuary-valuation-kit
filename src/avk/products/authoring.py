@@ -1,9 +1,13 @@
 """Definition-layer helpers for adding a product: the declarations every factory, adapter
 and validator repeats, written once.
 
-- Output: `POLICY_MONTH_KEYS`, `LAYERS` and `layered` spell the standard keys and the
-  `<section>_<name>_<layer>` output names.
-- Assumptions: `declare_age_sex` and `declare_interest_curves` declare the common tables.
+- Factory: `DefinedProductFactory` serves a product from its definition, adapter and
+  validator classes.
+- Output: `POLICY_MONTH_KEYS`, `LAYERS`, `layered` and `monthly_schema` spell the standard
+  keys and the `<section>_<name>_<layer>` output names; `account_schema` and
+  `account_ratios` serve products with a policy account.
+- Assumptions: `AssumptionTables` declares the common tables (`declare_age_sex` and
+  `declare_interest_curves` declare one alone).
 - Preparation: `product_codes` and `months_in_force` derive the standard fields.
 - Validation: `PolicyChecks` collects the usual policy-table issues with one message prefix.
 
@@ -13,18 +17,31 @@ See `docs/developer/adding-a-product.md` for the steps that use them.
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import Any, ClassVar
 
+import numpy as np
+import numpy.typing as npt
 import polars as pl
 
-from avk.assumptions.context import AssumptionBinding, declare
-from avk.assumptions.models import InterestCurveAssumption, MortalityAssumption
-from avk.inputs.policies import dates, numeric
-from avk.inputs.validation import Issue, Stage, row_finding
+from avk.assumptions.context import AssumptionBinding, ScenarioVariable, declare
+from avk.assumptions.models import (
+    ExpenseAssumption,
+    InterestCurveAssumption,
+    LapseAssumption,
+    ModalFactorAssumption,
+    MortalityAssumption,
+    TabularAssumption,
+)
+from avk.inputs.policies import ModelPointAdapter, dates, numeric
+from avk.inputs.validation import Issue, PolicyValidator, Stage, row_finding
 from avk.model.data import Table
-from avk.model.lang import Binding
+from avk.model.lang import Binding, Product
+from avk.model.manifest import table_bindings
 from avk.outputs.names import output_name
-from avk.outputs.schema import CALENDAR, POLICY, STEP, Entry
-from avk.runtime.errors import InputError, Severity
+from avk.outputs.schema import CALENDAR, POLICY, STEP, Entry, OutputSchema
+from avk.products.registry import ProductFactory
+from avk.products.term.bindings import IFRS_SCHEDULES, INITIAL, RENEWAL
+from avk.runtime.errors import ConfigError, InputError, Severity
 
 # Output layer suffixes are shared across all product families.
 LAYERS = {"reserving": "RESERVING", "be": "BE", "mc": "MC"}
@@ -35,24 +52,234 @@ POLICY_MONTH_KEYS: tuple[Entry, ...] = (
     ("Calendar_Month", CALENDAR, None),
     ("Projection_Step", STEP, None),
 )
+MODAL_FACTOR: Entry = ("MODAL_FACTOR", "modal_factor", None)
+# Present values per policy at the valuation date, for the seriatim file.
+SERIATIM_VALUES = tuple(
+    (output_name("MCEV", name, "BE"), name, "be", 0)
+    for name in ("pvfp", "pv_premium", "bel", "fcc")
+)
+SERIATIM_RESERVES = tuple(
+    (output_name("CASHFLOWS", name, "RESERVING"), name, "reserving", 0)
+    for name in ("gross_reserve_pp", "net_reserve_pp")
+)
+SERIATIM_PREMIUM = ("ANNUALISED_PREMIUM", "annualised_premium", None, 1)
 INTEREST_COLUMNS = ("ROI", "VROI", "Reference Forward Rates")
+IFRS17_INTEREST_COLUMNS = (
+    "if17_Current_ROI",
+    "if17_Locked_in_Rate",
+    "if17_Reference Forward Rates",
+)
+# The expected and valuation rates and the reference curve, read as each month's opening rate.
+MARKET_SCENARIOS = (
+    ScenarioVariable("roi", "interest_rates", "ROI", "lag", months=1),
+    ScenarioVariable("vroi", "interest_rates", "VROI", "lag", months=1),
+    ScenarioVariable(
+        "reference_forward", "interest_rates", "Reference Forward Rates", "lag", months=1
+    ),
+)
+# Unshifted: policy start offsets are applied by the later kernel.
+IFRS_REFERENCE_CURVE = ScenarioVariable(
+    "ifrs_reference_forward", "ifrs17_interest_rates", "if17_Reference Forward Rates", "lag"
+)
+# A product with a policy account binds no IFRS 17 measurement variables, only the reference
+# curve that its frictional cost of capital reads, and reports no IFRS 17 liability.
+ACCOUNT_SCENARIOS = (*MARKET_SCENARIOS, IFRS_REFERENCE_CURVE)
+ACCOUNT_IMPACT_METRICS = tuple(
+    name for name in ProductFactory.case_impact_metrics if name != "MCEV_IFRS_BEL_BE"
+)
 # Comma thousands groups only. "1,5" or "12,00" may be decimals.
 GROUPED = r"^\s*[+-]?\d{1,3}(,\d{3})+(\.\d*)?\s*$"
 ROW_COUNT = "{count} row(s), first at data row {row}"
 DUPLICATE_ID = "duplicate value(s) in identifier column '{column}'"
 
 
-def layered(
-    section: str, columns: Iterable[tuple[str, str]], bases: Sequence[str]
-) -> tuple[Entry, ...]:
+class DefinedProductFactory(ProductFactory):
+    """A factory whose definition, adapter and validator are classes built the usual way."""
+
+    definition_class: type[Product]
+    adapter_class: ClassVar[Any]  # called with the code, policy table, tables and fields
+    validator_class: ClassVar[Any]  # called with the code
+
+    def definition(self, extensions: tuple[str, ...] = ()) -> type[Product]:
+        if extensions:
+            raise ConfigError(f"{self.code} extensions are not implemented: {extensions}")
+        return self.definition_class
+
+    def model_point_adapter(self, tables: Mapping[str, Table]) -> ModelPointAdapter:
+        adapter: ModelPointAdapter = self.adapter_class(
+            self.code, self.policy_table, tables, self.definition_class.FIELDS
+        )
+        return adapter
+
+    def validator(self) -> PolicyValidator:
+        validator: PolicyValidator = self.validator_class(self.code)
+        return validator
+
+
+Labels = Iterable[str | tuple[str, str]]  # output names with their columns, or one name for both
+
+
+def layered(section: str, columns: Labels, bases: Sequence[str]) -> tuple[Entry, ...]:
     """Output entries `<SECTION>_<NAME>_<LAYER>` for each basis, in basis order, reading
-    `(name, column)` pairs."""
-    pairs = tuple(columns)
+    `(name, column)` pairs or columns that keep their own name."""
+    pairs = [(item, item) if isinstance(item, str) else item for item in columns]
     return tuple(
         (output_name(section, name, LAYERS[basis]), column, basis)
         for basis in bases
         for name, column in pairs
     )
+
+
+def monthly_schema(
+    entries: Iterable[Entry], *, keys: tuple[Entry, ...] = (), **options: Any
+) -> OutputSchema:
+    """A per-policy-month schema: the standard keys, `keys`, then `entries`."""
+    return OutputSchema(
+        entries=tuple(entries),
+        keys=(*POLICY_MONTH_KEYS, *keys),
+        integer_keys=frozenset({"Policy_Month"}),
+        **options,
+    )
+
+
+AccountAverages = Iterable[tuple[str, str, str]]  # (column, numerator, lives)
+
+
+def account_schema(
+    *,
+    exits: Iterable[tuple[str, str]],
+    cashflows: Iterable[str],
+    be_layer: Iterable[tuple[str, str]],
+    present_values: Iterable[tuple[str, str]],
+    per_policy: AccountAverages,
+    in_force: Iterable[str],
+    keys: tuple[Entry, ...] = (),
+) -> OutputSchema:
+    """The labelled outputs of a product with a policy account, in file order.
+
+    Decrements and cashflows on both bases (with the reserves), the best-estimate profit
+    chain and capital, the present values, and the policy account per policy in force
+    (shared) and for the expected lives in force (both bases). The seriatim file holds each
+    policy's opening account, reserves and present values at step 0 and its annualised
+    premium at step 1.
+    """
+    bases = ("reserving", "be")
+    return monthly_schema(
+        (
+            *layered("decrements", exits, bases),
+            *layered("cashflows", cashflows, bases[:1]),
+            *layered("cashflows", be_layer, bases[1:]),
+            ("CASHFLOWS_BE_MATURITY_BENEFITS_BE", "maturity_benefits", "be"),
+            # The best-estimate basis's own gross reserve: its cashflows at its own rate.
+            ("CASHFLOWS_DISCOUNTED_NET_CF_BE", "discounted_net_cf", "be"),
+            ("CASHFLOWS_GROSS_RESERVE_PP_BE", "gross_reserve_pp", "be"),
+            *layered("mcev", present_values, bases[1:]),
+            *((output_name("LEDGER", name, "PP"), name, None) for name, _, _ in per_policy),
+            *layered("ledger", in_force, bases),
+        ),
+        keys=(MODAL_FACTOR, *keys),
+        seriatim=(
+            ("LEDGER_OPENING_ACCOUNT", "account_begin", None, 0),
+            *SERIATIM_VALUES,
+            # The reserve per policy at the valuation date on each basis (the reported gross
+            # reserve is zero at step 0; the ceding reserve is the same value unmasked).
+            ("CASHFLOWS_OPENING_RESERVE_PP_RESERVING", "ceding_reserve_pp", "reserving", 0),
+            ("CASHFLOWS_OPENING_RESERVE_PP_BE", "ceding_reserve_pp", "be", 0),
+            SERIATIM_PREMIUM,
+        ),
+    )
+
+
+def account_ratios(per_policy: AccountAverages) -> dict[str, tuple[str, str, str, float]]:
+    """The per-policy account as averages over the best-estimate lives in force."""
+    return {
+        output_name("LEDGER", name, "PP"): (numerator, lives, "be", 1.0)
+        for name, numerator, lives in per_policy
+    }
+
+
+class AssumptionTables(dict[str, AssumptionBinding]):
+    """The assumption tables a definition binds, declared in loading order by bound name."""
+
+    def __init__(self, definition: type[Product]) -> None:
+        super().__init__()
+        self.declared = table_bindings(definition)
+
+    def add(
+        self, name: str, model: type[TabularAssumption], kind: str, units: Any, **rules: Any
+    ) -> None:
+        self[name] = declare(self.declared, name, model, kind, units, **rules)
+
+    def age_sex(self, name: str, columns: tuple[str, ...], units: Any = "probability") -> None:
+        self.add(name, MortalityAssumption, "age_sex", units, columns=columns)
+
+    def year_channel(self, name: str, model: type[TabularAssumption] = LapseAssumption) -> None:
+        self.add(name, model, "year_channel", "probability")
+
+    def curve(
+        self, name: str = "interest_rates", columns: tuple[str, ...] = INTEREST_COLUMNS
+    ) -> None:
+        self.add(
+            name,
+            InterestCurveAssumption,
+            "annual_curve",
+            "annual_effective",
+            columns=columns,
+            below="error",
+            above="error",
+        )
+
+    def ifrs17_curve(self) -> None:
+        self.curve("ifrs17_interest_rates", IFRS17_INTEREST_COLUMNS)
+
+    def expenses(self, name: str, *initial: str) -> None:
+        """Initial expense knots of `name` and `initial` by sum assured (interpolation clamps
+        at both ends), then the renewal categories of `name`."""
+        for table in (name, *initial):
+            self.add(
+                table,
+                ExpenseAssumption,
+                "knots",
+                "mixed",
+                columns=INITIAL,
+                below="clamp",
+                above="clamp",
+            )
+        self.add(
+            f"{name}/renewal",
+            ExpenseAssumption,
+            "categories",
+            "mixed",
+            columns=RENEWAL,
+            below="error",
+            above="error",
+            logical_name=name,
+            format_name="avk_expenses_v1",
+        )
+
+    def ifrs17_renewal(self, logical_name: str) -> None:
+        """The IFRS 17 renewal schedules: one value column of the annual table each, read by
+        formulas as monthly curves (`IfrsBestEstimate`)."""
+        for name, column in IFRS_SCHEDULES.items():
+            self.add(
+                name,
+                ExpenseAssumption,
+                "annual_schedule",
+                "mixed",
+                columns=(column,),
+                logical_name=logical_name,
+            )
+
+    def modal_factors(self, column: str) -> None:
+        self.add(
+            "premium_frequency_factors",
+            ModalFactorAssumption,
+            "frequency",
+            "fraction",
+            columns=(column,),
+            below="error",
+            above="error",
+        )
 
 
 def declare_age_sex(
@@ -98,6 +325,58 @@ def product_codes(frame: pl.DataFrame, code: str) -> pl.Series:
         if name in frame.columns:
             return frame[name].cast(pl.String).rename("Product_Code")
     return pl.repeat(code, frame.height, dtype=pl.String, eager=True).alias("Product_Code")
+
+
+class ProductPolicyValidator(PolicyValidator):
+    """A validator whose messages start with the product code."""
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+        self.prefix = f"[{code}] policy data"
+
+    def duplicate_template(self) -> str:
+        return f"{self.prefix}: {DUPLICATE_ID.format(column=self.identifier)}"
+
+
+class ProductModelPointAdapter(ModelPointAdapter):
+    """An adapter built from the run's validated tables; `fields` are the definition's."""
+
+    def __init__(
+        self, code: str, table: str, tables: Mapping[str, Table], fields: tuple[str, ...]
+    ) -> None:
+        self.code = code
+        self.table = table
+        self.tables = tables
+        self.fields = fields
+
+    def product_codes(self, frame: pl.DataFrame) -> pl.Series:
+        return product_codes(frame, self.code)
+
+
+def initial_expense_rates(
+    knots: npt.NDArray[np.float64], amounts: npt.NDArray[np.float64], prefix: str = "initial"
+) -> list[pl.Series | pl.Expr]:
+    """Each policy's initial expense rates, interpolated by its amount between the table's."""
+    return [
+        pl.Series(
+            f"{prefix}_{field}_expense_rate", np.interp(amounts, knots[:, 0], knots[:, index])
+        )
+        for index, field in ((1, "percent_prem"), (2, "fixed"), (3, "percent_sa"))
+    ]
+
+
+def renewal_expense_rates(
+    values: npt.NDArray[np.float64], claims: str
+) -> list[pl.Series | pl.Expr]:
+    """The renewal expense rates, the same on every policy; `claims` names the claim rate."""
+    return [
+        pl.lit(float(values[RENEWAL.index(category)]), dtype=pl.Float64).alias(field)
+        for category, field in (
+            ("Fixed expenses", "renewal_fixed_expense"),
+            ("% of Prem", "renewal_percent_prem_expense_rate"),
+            ("Claim expenses", claims),
+        )
+    ]
 
 
 def months_in_force(start: pl.Expr, valuation_date: date) -> pl.Expr:
@@ -263,12 +542,11 @@ class PolicyChecks:
             action="Supply a policy number for each blank identifier",
         )
 
-    def numeric_format(
-        self, frame: pl.DataFrame, column: str, values: pl.Series, template: str
-    ) -> pl.Series:
-        """Report unreadable values and return the mask for domain checks."""
+    def grouping(
+        self, frame: pl.DataFrame, column: str, identifier: str = "Policy Number"
+    ) -> pl.Series | None:
+        """Report the text values whose commas are not thousands groups, and return their mask."""
         grouping = ambiguous(frame, column)
-        finite = values.is_finite().fill_null(False)
         if grouping is not None:
             self.rows(
                 "error",
@@ -278,9 +556,18 @@ class PolicyChecks:
                 frame,
                 grouping,
                 column=column,
+                identifier=identifier,
                 accepted="unambiguous thousands groups",
                 action="Write numbers without separators or with comma thousands groups",
             )
+        return grouping
+
+    def numeric_format(
+        self, frame: pl.DataFrame, column: str, values: pl.Series, template: str
+    ) -> pl.Series:
+        """Report unreadable values and return the mask for domain checks."""
+        grouping = self.grouping(frame, column)
+        finite = values.is_finite().fill_null(False)
         self.rows(
             "error",
             "value.not_numeric",

@@ -21,6 +21,13 @@ dependencies = [
     { name = "pyyaml" },
 ]
 
+[package.optional-dependencies]
+ui = [
+    { name = "fastapi" },
+    { name = "uvicorn" },
+    { name = "xlsxwriter" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "fastapi", marker = "extra == 'ui'", specifier = ">=0.115,<1" },
@@ -28,9 +35,7 @@ requires-dist = [
     { name = "numba", specifier = "==0.67.0" },
     { name = "numba-cuda-mlir", extras = ["cu13"], marker = "extra == 'gpu'", specifier = "==0.5.3" },
     { name = "numpy", specifier = "==2.5.3" },
-    { name = "plotly", marker = "extra == 'ui'", specifier = ">=7,<8" },
     { name = "polars", specifier = "==1.44.2" },
-    { name = "psutil", marker = "extra == 'ui'", specifier = ">=7,<8" },
     { name = "pyarrow", specifier = "==25.0.1" },
     { name = "pydantic", specifier = "==2.13.5" },
     { name = "pyodbc", marker = "extra == 'mssql'", specifier = ">=5,<6" },
@@ -48,6 +53,8 @@ dev = [
     { name = "import-linter", specifier = "==2.15" },
     { name = "mypy", specifier = ">=2.3,<2.4" },
     { name = "nbmake", specifier = ">=1.5,<2" },
+    { name = "plotly", specifier = ">=7,<8" },
+    { name = "psutil", specifier = ">=7,<8" },
     { name = "pytest", specifier = ">=9,<10" },
     { name = "pytest-xdist", specifier = ">=3.8,<4" },
     { name = "ruff", specifier = ">=0.16,<0.17" },
@@ -215,14 +222,15 @@ name = "avk-agents"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [
-    { name = "actuary-valuation-kit" },
+    { name = "actuary-valuation-kit", extra = ["ui"] },
     { name = "duckdb" },
     { name = "fastapi" },
     { name = "fastmcp" },
+    { name = "httpx" },
+    { name = "keyring" },
     { name = "langchain" },
     { name = "langchain-anthropic" },
     { name = "langchain-core" },
-    { name = "langchain-mcp-adapters" },
     { name = "langgraph" },
     { name = "langgraph-checkpoint-sqlite" },
     { name = "mcp" },
@@ -246,7 +254,6 @@ postgres = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "import-linter" },
     { name = "langgraph-checkpoint-postgres" },
     { name = "mypy" },
@@ -259,14 +266,15 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "actuary-valuation-kit", directory = "../" },
+    { name = "actuary-valuation-kit", extras = ["ui"], directory = "../" },
     { name = "duckdb", specifier = ">=2,<3" },
     { name = "fastapi", specifier = ">=0.166.0" },
     { name = "fastmcp", specifier = ">=3,<4" },
+    { name = "httpx", specifier = ">=0.29.0" },
+    { name = "keyring", specifier = ">=25.7,<26" },
     { name = "langchain", specifier = ">=1,<2" },
     { name = "langchain-anthropic", specifier = ">=1,<2" },
     { name = "langchain-core", specifier = ">=1,<2" },
-    { name = "langchain-mcp-adapters", specifier = ">=0.3.2" },
     { name = "langgraph", specifier = ">=1,<2" },
     { name = "langgraph-checkpoint-postgres", marker = "extra == 'postgres'", specifier = ">=3.2,<3.3" },
     { name = "langgraph-checkpoint-sqlite", specifier = ">=3,<4" },
@@ -285,7 +293,6 @@ provides-extras = ["postgres", "objectstore"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx", specifier = ">=0.29.0" },
     { name = "import-linter", specifier = "==2.15" },
     { name = "langgraph-checkpoint-postgres", specifier = ">=3.2,<3.3" },
     { name = "mypy", specifier = ">=2.3,<2.4" },
@@ -1150,20 +1157,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/d3/5f/436d99f6a6b38abce39308821252a64a84266850b549b6a4ec909c211005/langchain_core-1.9.3.tar.gz", hash = "sha256:a92523cb5010380be076003aab4c08639a420197c9a4a76e120b08d4c5a5dcd6", size = 1040210, upload-time = "2026-12-09T19:29:50.715Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/80/b6/d5f77d203011283bfb97ff6fd6c5b9f986a0bb6fa753eb0f976c57e39bbb/langchain_core-1.9.3-py3-none-any.whl", hash = "sha256:50793cb59df4c466f0542c0be211f6461f0d49c033f35530003b89145ac3663a", size = 597253, upload-time = "2026-12-09T19:29:48.97Z" },
-]
-
-[[package]]
-name = "langchain-mcp-adapters"
-version = "0.3.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "langchain-core" },
-    { name = "mcp" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/05/49/f3b8497b64024ab50d10011f27e94d149668fef754da74c1c2ce6ebe4a30/langchain_mcp_adapters-0.3.2.tar.gz", hash = "sha256:61cd1a09597adb619a9bafb0642938ffc2a9463d699a753f7af0420ea46c381a", size = 47129, upload-time = "2026-08-06T06:15:04.094Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a3/5e/4f117d2500a661079a1895a6eb18954a906e458b1e45fa04a301fcdabd61/langchain_mcp_adapters-0.3.2-py3-none-any.whl", hash = "sha256:094e6b3096dbcc408417d5722f6915f164772e50c502ae3d8989405bf12c3c84", size = 28879, upload-time = "2026-08-06T06:15:02.832Z" },
 ]
 
 [[package]]
@@ -2546,6 +2539,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/11/56/b0b07917f9c85a4d24a37300f4ae888bfa7c20f08902dd6a5c61a0d1b26f/websockets-17.4-cp314-cp314t-win_amd64.whl", hash = "sha256:5ec906bb21b35e66cfdcc2ea0133f249f52b7d89e3e45ec8d2bd2d84a0255d7d", size = 219260, upload-time = "2026-10-30T15:09:10.832Z" },
     { url = "https://files.pythonhosted.org/packages/19/a6/a63113909ea602d3d22b0f32a7a9950d8d18b725cfdce735eab9b5f5d198/websockets-17.4-cp314-cp314t-win_arm64.whl", hash = "sha256:c00f0c45851a2c61efffd03dde8fb4d594026b5cc18196c94e15460f1225f2ed", size = 219176, upload-time = "2026-10-30T15:09:12.444Z" },
     { url = "https://files.pythonhosted.org/packages/eb/27/9db924cb0dbf22eade78d98fbae77790f9bf6bc729e6ab29aef9d68e4156/websockets-17.4-py3-none-any.whl", hash = "sha256:c6bd2c9781915592b209160d0f017d4c7c82ad53075e6b0c24d2a89299e7f9e9", size = 212900, upload-time = "2026-10-30T15:10:34.482Z" },
+]
+
+[[package]]
+name = "xlsxwriter"
+version = "3.3.7"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1b/46/2ab9447c2a7487fff33d8cf004108b64e65dc6c450317f565df672c3eb6a/xlsxwriter-3.3.7.tar.gz", hash = "sha256:2ccfa028fba09a864806f78894f3b225fe8691cf7cdad01c377fbefffafab97e", size = 242339, upload-time = "2026-12-19T00:03:03.309Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ec/ae/fff452ce6310e87e8b94ea9b941123320b0b1567367466afab7c9ef8d60c/xlsxwriter-3.3.7-py3-none-any.whl", hash = "sha256:84de3a3305e003b4d5a8dfaa48af9b62dc0f3c8a216bda967d032e9e6ec738ae", size = 194569, upload-time = "2026-12-19T00:03:02.077Z" },
 ]
 
 [[package]]

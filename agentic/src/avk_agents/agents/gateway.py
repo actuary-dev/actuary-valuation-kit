@@ -177,11 +177,6 @@ def fixture_path(name: str) -> Path:
     return Path(str(files("avk_agents.agents.fixtures").joinpath(f"{name}.json")))
 
 
-def fixture_names() -> list[str]:
-    folder = Path(str(files("avk_agents.agents.fixtures")))
-    return sorted(path.stem for path in folder.glob("*.json"))
-
-
 class FakeGateway:
     """Replays recorded tool results (the walkthrough fixtures) without any server.
 
@@ -204,13 +199,6 @@ class FakeGateway:
         self.missing: list[tuple[str, str, dict[str, Any]]] = []
         self.fail: dict[tuple[str, str], list[ToolError]] = {}
         self.crash_on: dict[tuple[str, str], int] = {}  # tool -> call number that crashes
-
-    @classmethod
-    def from_fixture(cls, *names: str) -> FakeGateway:
-        calls: list[FixtureCall] = []
-        for name in names:
-            calls.extend(load_fixture(name))
-        return cls(calls, name="+".join(names))
 
     def list_tools(self, server: str) -> list[str]:
         return sorted(self._tools.get(server, set()))
@@ -262,11 +250,6 @@ def load_fixture(name: str) -> list[FixtureCall]:
         )
         for entry in document["calls"]
     ]
-
-
-def fixture_meta(name: str) -> dict[str, Any]:
-    document: dict[str, Any] = json.loads(fixture_path(name).read_text("utf-8"))
-    return {key: value for key, value in document.items() if key != "calls"}
 
 
 # The guard ---------------------------------------------------------------------------------
@@ -431,17 +414,13 @@ class ToolResultGuard:
                 )
                 raise
             ctx.calls += 1
+        called = {"task_id": ctx.task_id, "server": server, "tool": tool}
         runtime.log.emit(
             ctx.thread_id,
             "tool_call",
             f"{server}/{tool}",
             node=ctx.node,
-            payload={
-                "task_id": ctx.task_id,
-                "server": server,
-                "tool": tool,
-                "arguments": loggable(arguments),
-            },
+            payload=called | {"arguments": loggable(arguments)},
         )
         try:
             raw = await runtime.gateway.call(server, tool, arguments)
@@ -462,13 +441,7 @@ class ToolResultGuard:
                 "tool_result",
                 f"{server}/{tool} failed: {failed.error.code}",
                 node=ctx.node,
-                payload={
-                    "task_id": ctx.task_id,
-                    "server": server,
-                    "tool": tool,
-                    "ok": False,
-                    "error": failed.error.model_dump(mode="json"),
-                },
+                payload=called | {"ok": False, "error": failed.error.model_dump(mode="json")},
             )
             raise
         items = evidence_in(value)
@@ -484,10 +457,8 @@ class ToolResultGuard:
             "tool_result",
             f"{server}/{tool}",
             node=ctx.node,
-            payload={
-                "task_id": ctx.task_id,
-                "server": server,
-                "tool": tool,
+            payload=called
+            | {
                 "ok": True,
                 "evidence_ids": [item.evidence_id for item in items],
                 "passage_ids": [passage.passage_id for passage in passages],
@@ -519,7 +490,7 @@ class ToolResultGuard:
             )
         for item in items:
             ctx.evidence.setdefault(item.evidence_id, item)
-        known = ledger.passages(ctx.thread_id)
+        known = ledger.passages(ctx.thread_id) if passages else {}
         new_passages = [
             passage
             for passage in passages

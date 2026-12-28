@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { Part } from "@/lib/questions";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { Setup, TableEdit } from "@/api/types";
 
@@ -54,6 +55,11 @@ interface StudioState {
   openRun: string | null;
   compare: [string | null, string | null];
   auditRun: string | null;
+  /** The table of the open run to show first, as when a figure is followed to its source. */
+  openTable: string | null;
+  /** The part of a run to show once, when a question asked for just that. */
+  part: Part | null;
+  auditPolicy: string | null;
   setWorkspace: (workspace: string | null, runFile?: string | null) => void;
   setRunFile: (runFile: string | null) => void;
   setTheme: (theme: Theme) => void;
@@ -63,6 +69,9 @@ interface StudioState {
   setOpenRun: (id: string | null) => void;
   setCompare: (pair: [string | null, string | null]) => void;
   setAuditRun: (id: string | null) => void;
+  setOpenTable: (table: string | null) => void;
+  setPart: (part: Part | null) => void;
+  setAuditPolicy: (policy: string | null) => void;
   mark: (key: string, saved: Saved, draft?: Draft) => void;
   /** Forget every draft and what was being worked on, as when the session ends. */
   forget: () => void;
@@ -75,7 +84,9 @@ export const LEGACY = "avk-studio";
 function firstTheme(): Theme {
   try {
     const old = JSON.parse(localStorage.getItem(LEGACY) ?? "null")?.state?.theme;
-    return (localStorage.getItem(THEME) ?? old) === "dark" ? "dark" : "light";
+    const chosen = localStorage.getItem(THEME) ?? old;
+    // index.html decides the same way before anything is drawn.
+    return (chosen ? chosen === "dark" : window.matchMedia?.("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
   } catch {
     return "light";
   }
@@ -97,6 +108,9 @@ export const useStudio = create<StudioState>()(
       openRun: null,
       compare: [null, null],
       auditRun: null,
+      openTable: null,
+      part: null,
+      auditPolicy: null,
       setWorkspace: (workspace, runFile = null) => set({ workspace, runFile }),
       setRunFile: (runFile) => set({ runFile }),
       setTheme: (theme) => {
@@ -128,6 +142,9 @@ export const useStudio = create<StudioState>()(
       setOpenRun: (openRun) => set({ openRun }),
       setCompare: (compare) => set({ compare }),
       setAuditRun: (auditRun) => set({ auditRun }),
+      setOpenTable: (openTable) => set({ openTable }),
+      setPart: (part) => set({ part }),
+      setAuditPolicy: (auditPolicy) => set({ auditPolicy }),
     }),
     {
       // What is open survives a reload of this tab. It holds names of books and runs, so it

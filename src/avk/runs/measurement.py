@@ -243,11 +243,22 @@ def group_sum(
     count: str | None = None,
 ) -> pl.DataFrame:
     """Sum `columns` by `keys` over a whole one-row-per-policy result, in first-seen key
-    order, independent of physical batches; `count` adds the number of rows per group."""
-    aggregations = [pl.col(list(columns)).sum()]
+    order, independent of physical batches; `count` adds the number of rows per group.
+
+    The values of a group are added one after another in row order. Polars adds a long column on
+    several threads, and then two equal runs can differ in the last digit."""
+    rows = frame.select(keys).with_row_index("_row")
+    groups = rows.group_by(list(keys), maintain_order=True).agg("_row")
+    sizes = groups["_row"].list.len()
+    group = np.empty(frame.height, dtype=np.int64)
+    group[groups["_row"].explode().to_numpy()] = np.repeat(np.arange(groups.height), sizes)
+    totals = [
+        pl.Series(name, np.bincount(group, frame[name].fill_null(0).to_numpy(), groups.height))
+        for name in columns
+    ]
     if count is not None:
-        aggregations.append(pl.len().alias(count))
-    return frame.group_by(list(keys), maintain_order=True).agg(*aggregations)
+        totals.append(sizes.alias(count))
+    return groups.drop("_row").with_columns(totals)
 
 
 def movement_residuals(
@@ -299,6 +310,9 @@ def risk_capital(
             values = immediate(
                 grid["sum_assured"] - grid["reins_sum_assured"], liability, covered, stress.factor
             )
+            if "policy_month" in grid:
+                # Nobody is insured yet, as in the best estimate, until the start is at hand.
+                values = np.where(grid["policy_month"] >= 0, values, 0.0)
         else:
             values = revaluation(liability, stressed[case.name], covered)
         capital[stress.risk] = (

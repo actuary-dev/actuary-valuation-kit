@@ -1,6 +1,7 @@
 """`avk-agents`: the agent service's command line (WP8; plan sections 12 and 14).
 
     avk-agents serve [--host 127.0.0.1] [--port 8770] [--transport in_process|stdio] [--world]
+                     [--studio-home DIR] [--console-only]
     avk-agents ask "question" [--yes] [--external] [--json]
     avk-agents demo init [--policies 500] [--seed 209] [--product UNIT_LINKED ...]
     avk-agents index-docs [--commit REV]
@@ -26,15 +27,20 @@ import argparse
 import asyncio
 import dataclasses
 import json
+import os
 import sys
 from collections.abc import Sequence
+from importlib import import_module
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from avk_agents.config import Settings
 from avk_agents.schemas.selection import RunSelection
 from avk_agents.schemas.service import AskRequest, PendingInterrupt, ResumeRequest, ThreadView
 from avk_agents.schemas.tools import Principal
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8770
@@ -45,7 +51,7 @@ CLI_REVIEWER = Principal(user_id="cli-reviewer", role="reviewer")
 def ensure_docs_index(settings: Settings) -> str | None:
     """Index the checkout's commit when it is not indexed yet (citations resolve against it).
     A remote docs server (`AVK_AGENTS_MCP_DOCS_URL`) indexes its own checkout (WP19)."""
-    if "docs" in settings.remote_mcp.urls:
+    if "docs" in settings.remote_mcp.urls or not settings.in_checkout:
         return None
     from avk_agents.mcp_servers.methodology_docs.indexer import (
         DocsIndexError,
@@ -66,16 +72,34 @@ def ensure_docs_index(settings: Settings) -> str | None:
 # serve -------------------------------------------------------------------------------------
 
 
-def serve(settings: Settings, host: str, port: int, transport: str, *, world: bool = False) -> int:
-    import uvicorn
+def _studio_home() -> Path:
+    """The Studio's own default folder, unless `AVK_STUDIO_HOME` names another."""
+    return Path(os.environ.get("AVK_STUDIO_HOME") or Path.home() / "avk-studio")
 
-    from .app import create_app
+
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def serve(
+    settings: Settings,
+    host: str,
+    port: int,
+    transport: str,
+    *,
+    world: bool = False,
+    studio_home: Path | None = None,
+    console_only: bool = False,
+) -> int:
+    """The Studio at /, the Console at /console and the assistant. The Studio answers one person
+    on their own computer, so another host, or `--world`, serves the Console alone at /."""
+    import uvicorn
 
     if world:
         # The invented demo world of the agent tests instead of the MCP servers: no engine, no
         # network (a review sample built with `scripts/build_review_sample.py`; WP14).
         from avk_agents.agents.fixtures.world import DemoWorld, WorldGateway
 
+        from .app import create_app
         from .wiring import StaticGateway
 
         offline = dataclasses.replace(settings, model_provider="offline", engine_lock=None)
@@ -83,8 +107,30 @@ def serve(settings: Settings, host: str, port: int, transport: str, *, world: bo
         app = create_app(offline, worker=False, tools=tools)
         uvicorn.run(app, host=host, port=port, log_level="info")
         return 0
-    ensure_docs_index(settings)
-    app = create_app(settings, transport="stdio" if transport == "stdio" else "in_process")
+
+    def load() -> None:
+        from . import app  # noqa: F401  (loading it is the slow part)
+
+        ensure_docs_index(settings)
+
+    def make() -> FastAPI:
+        from .app import create_app
+
+        return create_app(settings, transport="stdio" if transport == "stdio" else "in_process")
+
+    if host in LOOPBACK and not console_only:
+        from avk_agents.assistant.site import opened_site
+
+        from .later import later
+
+        home = studio_home or _studio_home()
+        app, link = opened_site(home, later(load, make), host, port)
+        shown = link.partition("#")[0] if os.environ.get("AVK_HIDE_KEY") else link
+        print(f"AVK Studio with the assistant: {shown}")
+        print("The Agent Console is at /console once that page is open.", flush=True)
+    else:
+        load()
+        app = make()
     uvicorn.run(app, host=host, port=port, log_level="info", loop=_uvicorn_loop(settings))
     return 0
 
@@ -144,7 +190,6 @@ async def ask_async(
     *,
     yes: bool,
     external: bool,
-    max_decisions: int = 12,
     selection: RunSelection | None = None,
 ) -> ThreadView:
     from .threads import ThreadManager
@@ -160,7 +205,7 @@ async def ask_async(
             AskRequest(question=question, tags=tags, selection=selection), requester
         )
         summary = await manager.wait(summary.thread_id)
-        for _ in range(max_decisions):
+        for _ in range(12):  # enough decisions for one question
             if summary.status != "awaiting_human" or not yes:
                 break
             view = await manager.view(summary.thread_id, requester.role)
@@ -377,34 +422,13 @@ def run_experiment(spec_path: Path, home: Path, *, live_model: bool) -> int:
 
 
 def mcp(name: str, transport: str, host: str, port: int | None, path: str = "/mcp") -> int:
+    module = import_module(f"avk_agents.mcp_servers.{name.replace('-', '_')}.server")
     if transport == "http":
         # The server's own entry point: bearer checks and a principal per request (WP19).
-        if name == "actuarial-data":
-            from avk_agents.mcp_servers.actuarial_data.server import main as server_main
-        elif name == "valuation-engine":
-            from avk_agents.mcp_servers.valuation_engine.server import main as server_main
-        else:
-            from avk_agents.mcp_servers.methodology_docs.server import main as server_main
-
         argv = ["--transport", "http", "--host", host, "--path", path]
-        server_main(argv + (["--port", str(port)] if port is not None else []))
-        return 0
-
-    settings = Settings.from_env()
-    server: Any
-    if name == "actuarial-data":
-        from avk_agents.mcp_servers.actuarial_data.server import build_server as data
-
-        server = data(settings)
-    elif name == "valuation-engine":
-        from avk_agents.mcp_servers.valuation_engine.server import build_server as engine
-
-        server = engine(settings)
+        module.main(argv + (["--port", str(port)] if port is not None else []))
     else:
-        from avk_agents.mcp_servers.methodology_docs.server import build_server as docs
-
-        server = docs(settings)
-    server.run(transport="stdio", show_banner=False)
+        module.build_server(Settings.from_env()).run(transport="stdio", show_banner=False)
     return 0
 
 
@@ -417,6 +441,16 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--transport", choices=("in_process", "stdio"), default="in_process")
     p.add_argument("--world", action="store_true", help="serve the invented demo world")
+    p.add_argument(
+        "--studio-home",
+        type=Path,
+        help="folder of the Studio's books and runs (default AVK_STUDIO_HOME, or ~/avk-studio)",
+    )
+    p.add_argument(
+        "--console-only",
+        action="store_true",
+        help="serve the Agent Console at / without the Studio and the assistant",
+    )
 
     p = commands.add_parser("ask", help="answer one question and print it with its audit")
     p.add_argument("question")
@@ -536,7 +570,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             credentials=settings.remote_mcp.credentials_file,
         )
     if args.command == "serve":
-        return serve(settings, args.host, args.port, args.transport, world=args.world)
+        return serve(
+            settings,
+            args.host,
+            args.port,
+            args.transport,
+            world=args.world,
+            studio_home=args.studio_home,
+            console_only=args.console_only,
+        )
     if args.command == "ask":
         from pydantic import ValidationError
 

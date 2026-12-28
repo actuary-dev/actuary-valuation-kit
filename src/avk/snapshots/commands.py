@@ -1,5 +1,7 @@
 """The snapshot commands: take, verify and acknowledge."""
 
+from __future__ import annotations
+
 import argparse
 from pathlib import Path
 
@@ -21,7 +23,7 @@ def add_snapshot_actions(parser: argparse.ArgumentParser) -> None:
 
 
 def add_snapshot_arguments(
-    commands: "argparse._SubParsersAction[argparse.ArgumentParser]",
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
     """Add `avk snapshot` to the main AVK parser."""
     add_snapshot_actions(

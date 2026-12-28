@@ -52,6 +52,10 @@ jobs:
           uv run ruff format --check .
           uv run mypy
           uv run lint-imports
+      - name: Import on Python 3.13, the oldest supported
+        run: >-
+          uv run --isolated --locked --no-default-groups --python 3.13
+          python ../scripts/check_imports.py avk_agents
       - run: uv run pytest -q -m "not engine and not live_model"
       - name: Check the engine baseline
         run: uv run python scripts/rebaseline.py --check

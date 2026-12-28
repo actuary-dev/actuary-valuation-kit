@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import runpy
 import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 from typing import Any
 
@@ -87,14 +90,35 @@ def report(root: Path, **fields: Any) -> Path:
     return path
 
 
+STARTED: set[Path] = set()  # each test has a project folder of its own
+
+
 def cli(root: Path, script: str, *args: str) -> subprocess.CompletedProcess[str]:
     path = root / "scripts" / script
     path.parent.mkdir(exist_ok=True)
     if (AGENTIC / "scripts" / script).is_file():
         shutil.copyfile(AGENTIC / "scripts" / script, path)
+    if args == ("--check",) and path in STARTED:  # it only reads
+        return cli_again(path, *args)
+    STARTED.add(path)
     return subprocess.run(
         [sys.executable, str(path), *args], cwd=root, text=True, capture_output=True, check=False
     )
+
+
+def cli_again(script: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """A command that this project already started once as a process of its own: here without the
+    seconds that each new process needs for its imports."""
+    out, err, path, code = StringIO(), StringIO(), str(script), 0
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sys, "argv", [path, *args])
+        patch.chdir(script.parents[1])
+        with redirect_stdout(out), redirect_stderr(err):
+            try:
+                runpy.run_path(path, run_name="__main__")
+            except SystemExit as ended:
+                code = ended.code if isinstance(ended.code, int) else int(ended.code is not None)
+    return subprocess.CompletedProcess([path, *args], code, out.getvalue(), err.getvalue())
 
 
 def cut(root: Path, version: str, path: Path) -> subprocess.CompletedProcess[str]:

@@ -20,7 +20,7 @@ from avk import api  # noqa: E402
 from avk.review.finished import file_digest  # noqa: E402
 from avk.ui.studio import jobs as module  # noqa: E402
 from avk.ui.studio import worker  # noqa: E402
-from avk.ui.studio.jobs import Job, JobManager  # noqa: E402
+from avk.ui.studio.jobs import Job, JobManager, reason  # noqa: E402
 from avk.ui.studio.server import create_app  # noqa: E402
 from avk.ui.studio.store import RunMeta, Store, now  # noqa: E402
 
@@ -229,3 +229,18 @@ def test_two_workbooks_of_one_second_have_their_own_folders(
     ids = [http.post(f"/api/runs/{run_id}/audit", json={"first": 1}).json()["id"] for _ in "ab"]
     assert ids == ["20261223-120000", "20261223-120000-2"]
     assert len(http.get(f"/api/runs/{run_id}").json()["audits"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("result", "says"),
+    [
+        ({"error": "InputError", "message": "Row 3 has no date."}, "Row 3 has no date."),
+        ({"error": "MemoryError", "message": ""}, "ran out of memory"),
+        ({"error": "WorkerExit", "message": "The worker ended"}, "Close other programs"),
+        ({"error": "KeyError", "message": "'x'", "traceback": "..."}, "(KeyError: 'x')"),
+        ({}, "Run it again"),
+    ],
+)
+def test_a_failed_job_says_what_to_do(result, says):
+    said = reason(result)
+    assert says in said and "InputError" not in said

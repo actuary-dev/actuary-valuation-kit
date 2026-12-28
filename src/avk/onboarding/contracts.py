@@ -1,20 +1,22 @@
 """Policy columns and the choices needed to give an extract actuarial meaning."""
 
+import csv
 import re
 from dataclasses import dataclass, field, replace
 from functools import cache
-from typing import Literal
+from importlib.resources import files
+from typing import Literal, cast
 
+from avk.extend.own_columns import PolicyColumn, WithOwnColumns
 from avk.products.credit_life import validation as credit
-from avk.products.immediate_annuity import bindings as annuity
+from avk.products.immediate_annuity.bindings import CODE as ANNUITY
 from avk.products.immediate_annuity.validation import REQUIRED as IMMEDIATE
-from avk.products.registry import ProductRegistry
+from avk.products.registry import ProductFactory, ProductRegistry, made_from
 from avk.products.rider.validation import OPTIONS
-from avk.products.savings.bindings import DEFERRED, DEFERRED_STATUS, ENDOWMENT
+from avk.products.savings.bindings import DEFERRED, ENDOWMENT
 from avk.products.savings.validation import DEFERRED_REQUIRED, ENDOWMENT_REQUIRED
 from avk.products.term import validation as term
 from avk.products.universal_life.bindings import CODE as UNIVERSAL
-from avk.products.universal_life.bindings import OPTION_CODES
 from avk.products.universal_life.validation import REQUIRED as LIFE_REQUIRED
 from avk.runtime.errors import ConfigError
 
@@ -49,7 +51,8 @@ class PolicyField:
 
     An identifier that `repeats` may name one policy on several rows. With `ask`, a person must
     say that an optional column is absent. A `nullable` cell may stay empty. `lookup` names the
-    basis table that must hold each value."""
+    basis table that must hold each value. A column that the product declares itself is `own`:
+    its declaration, not the kind, says which values are allowed."""
 
     name: str
     kind: Kind
@@ -65,6 +68,7 @@ class PolicyField:
     ask: bool = False
     nullable: bool = False
     lookup: str = ""
+    own: bool = False
 
 
 @dataclass(frozen=True)
@@ -78,6 +82,7 @@ class PolicyContract:
     premium_fields: tuple[str, ...]
     companions: tuple[str, ...]
     companion: bool = False
+    made_from: str = ""  # the built-in product whose columns these are, when it is another
 
 
 def normalise(text: str) -> str:
@@ -125,309 +130,114 @@ ANNUAL = (
 SINGLE = (UnitChoice("single", "Single premium", "Paid once at inception."),)
 
 
-def _field(
-    name: str,
-    kind: Kind,
-    meaning: str,
-    aliases: str = "",
-    units: tuple[UnitChoice, ...] = (),
-    values: dict[Value, str] | None = None,
-    synonyms: dict[str, Value] | None = None,
-    note: str = "",
-) -> PolicyField:
+YEARLY = (UnitChoice("annual", "Full year", "All instalments of one policy year added up."),)
+UNITS = {
+    "": (),
+    "years": (YEARS, MONTHS),
+    "months": (MONTHS, YEARS),
+    "age": AGE,
+    "rate": RATES,
+    "annual": ANNUAL,
+    "single": SINGLE,
+    "yearly": YEARLY,
+}
+
+
+def _choice(text: str) -> Value:
+    return int(text) if text.isdigit() else text
+
+
+def _pairs(text: str) -> list[tuple[str, str]]:
+    return [(key, value) for key, _, value in (pair.partition("=") for pair in text.split("|"))]
+
+
+def _described(row: dict[str, str]) -> PolicyField:
+    flags = row["flags"].split()
     return PolicyField(
-        name,
-        kind,
+        row["name"],
+        cast(Kind, row["kind"]),
+        "optional" not in flags,
+        row["meaning"],
+        tuple(row["aliases"].split()),
+        UNITS[row["units"]],
+        {_choice(k): v for k, v in _pairs(row["values"]) if k},
+        {k: _choice(v) for k, v in _pairs(row["synonyms"]) if k},
+        row["kind"] in ("years", "months", "code", "count"),
+        row["note"],
+        repeats="repeats" in flags,
+        ask="ask" in flags,
+        nullable="nullable" in flags,
+        lookup=row["lookup"],
+    )
+
+
+@cache
+def _dictionary() -> tuple[tuple[str, PolicyField], ...]:
+    text = files("avk.onboarding").joinpath("fields.csv").read_text(encoding="utf-8")
+    return tuple((row["table"], _described(row)) for row in csv.DictReader(text.splitlines()))
+
+
+def described(*tables: str) -> dict[str, PolicyField]:
+    """The fields of `fields.csv` by name; a later table's description replaces an earlier one.
+
+    `single` describes the products with one policy table and `book` the columns that the
+    unit-linked and participating books share."""
+    return {f.name: f for table in tables for t, f in _dictionary() if t == table}
+
+
+def product_field(product: str, *labels: str) -> PolicyField:
+    """The product column: it holds the product's code, or one of its `labels`."""
+    return PolicyField(
+        "Product Code",
+        "label",
         True,
-        meaning,
-        tuple(map(normalise, aliases.split())),
-        units,
-        values or {},
-        synonyms or {},
+        "The product, which must be the one you chose.",
+        ("product", "prodcode"),
+        values=dict.fromkeys((product, *labels), product),
+    )
+
+
+_OWN: dict[str, tuple[Kind, str]] = {  # type of a declared column -> kind and units
+    "amount": ("amount", ""),
+    "number": ("quantity", ""),
+    "whole number": ("count", ""),
+    "fraction": ("rate", "rate"),
+    "years": ("years", "years"),
+    "months": ("months", "months"),
+    "choice": ("code", ""),
+}
+
+
+def _own_field(column: PolicyColumn) -> PolicyField:
+    kind, units = _OWN[column.type]
+    optional = column.default is not None
+    note = "" if column.values else f"It holds {column.allowed}."
+    if column.default is not None:
+        note = f"{note} Where it is missing, {column.default:g} is used.".strip()
+    return PolicyField(
+        column.name,
+        kind,
+        not optional,
+        column.description,
+        (normalise(column.name),),
+        UNITS[units],
+        {key: told for key, told in column.values.items()},
+        {told: key for key, told in column.values.items()},
         kind in ("years", "months", "code", "count"),
         note,
+        ask=optional,
+        nullable=optional,
+        own=True,
     )
 
 
-def _premium(name: str, subject: str, aliases: str) -> PolicyField:
-    return _field(
-        name,
-        "amount",
-        f"The annual premium for {subject} before the modal factor "
-        "is multiplied by the factor for the frequency to give one instalment.",
-        aliases,
-        ANNUAL,
-        note="Divide an instalment by the basis modal factor to recover the annual premium.",
-    )
+def own_fields(factory: ProductFactory) -> tuple[PolicyField, ...]:
+    """The columns that a product declares beside those of its starting product."""
+    if not isinstance(factory, WithOwnColumns):
+        return ()
+    return tuple(_own_field(column) for column in factory.own_columns)
 
 
-_ID = _field(
-    "Policy Number",
-    "identifier",
-    "The unique policy reference, including leading zeroes.",
-    "polno policyno polnum polnumber policyid polid contractno contractnumber",
-)
-_DATE = _field(
-    "Policy Start Date",
-    "date",
-    "The date cover or the annuity contract began.",
-    "doc commencementdate dateofcommencement startdate issuedate inceptiondate",
-)
-_GENDER = _field(
-    "Gender",
-    "label",
-    "The sex used for the rate tables.",
-    "sex gendercode",
-    values={s: ("Male" if s in ("M", "Male") else "Female") for s in term.GENDERS},
-    synonyms={"M": "Male", "F": "Female"},
-)
-_SMOKE = _field(
-    "Smoking Status",
-    "label",
-    "The smoking class used to select mortality rates.",
-    "smk smoker smoking smokerstatus",
-    values={s: ("Smoker" if s in ("S", "Smoker") else "Non-smoker") for s in term.SMOKING},
-    synonyms={"Y": "Smoker", "N": "Non-Smoker", "Yes": "Smoker", "No": "Non-Smoker"},
-)
-_STATUS = _field(
-    "Policy Status",
-    "code",
-    "Each retained policy is projected as in force and premium paying where premiums are due.",
-    "stat status polstatus policystat",
-    values={1: "In force"},
-    synonyms={"IF": 1, "In force": 1, "Active": 1},
-    note="Exclude lapsed, paid-up and claim records outside the product scope.",
-)
-_FIELDS = {
-    f.name: f
-    for f in (
-        _ID,
-        replace(_ID, name="Policy ID", aliases=(*_ID.aliases, "policynumber")),
-        _DATE,
-        replace(_DATE, name="Policy start date"),
-        _GENDER,
-        _SMOKE,
-        replace(_SMOKE, name="Smoker", aliases=(*_SMOKE.aliases, "smokingstatus")),
-        _field(
-            "Policy Term (Years)",
-            "years",
-            "The original cover term in whole policy years.",
-            "term policyterm termmths termmonths termyears pt policytermmonths",
-            (YEARS, MONTHS),
-        ),
-        _field(
-            "Premium Payment Term",
-            "years",
-            "The period for paying premiums in whole policy years.",
-            "ppt payterm paymentterm premiumpayingterm premiumPaymentTermYears pptmths",
-            (YEARS, MONTHS),
-        ),
-        _field(
-            "Age at Policy Start",
-            "years",
-            "The age in completed years at the policy start.",
-            "age entryage ageatentry agelbd ageanb issueage",
-            AGE,
-        ),
-        _field(
-            "Sum Assured",
-            "amount",
-            "The benefit amount insured under the cover.",
-            "sa sumins suminsured cover faceamount",
-        ),
-        _premium("Premium Amount", "the policy", "prem premium premamt annualpremium modalpremium"),
-        _premium("Rider Premium", "the rider", "riderprem prem premium"),
-        _premium(
-            "Base Premium",
-            "the base policy used for rider benefits",
-            "baseprem basicpremium prem premium",
-        ),
-        _premium("Planned Premium", "the planned payment schedule", "plannedprem prem premium"),
-        _field(
-            "Premium Frequency",
-            "code",
-            "The number of premium instalments a year.",
-            "premmode mode frequency premfreq premiummode",
-            values={n: f"{n} per year" for n in term.FREQUENCIES},
-            synonyms={
-                "M": 12,
-                "Monthly": 12,
-                "Q": 4,
-                "Quarterly": 4,
-                "H": 2,
-                "Half yearly": 2,
-                "A": 1,
-                "Y": 1,
-                "Annual": 1,
-                "Yearly": 1,
-            },
-        ),
-        _field(
-            "Distribution Channel",
-            "code",
-            "The channel key in the basis lapse or surrender and commission tables.",
-            "chnl channel distchannel channelcode",
-        ),
-        _field(
-            "Premium",
-            "amount",
-            "The single premium paid when the loan cover starts.",
-            "prem singlepremium premiumamount",
-            SINGLE,
-        ),
-        _field("Loan Amount", "amount", "The original loan principal.", "principal loan"),
-        _field("EMI amount", "amount", "The monthly loan repayment.", "emi repayment"),
-        _field(
-            "Interest Rate",
-            "rate",
-            "The annual loan rate divided by twelve for monthly interest.",
-            "rate loanrate roi",
-            RATES,
-        ),
-        _field(
-            "Mode",
-            "code",
-            "Credit life accepts only a single premium.",
-            "premmode",
-            values={1: "Single premium"},
-            synonyms={"Single": 1},
-        ),
-        _field(
-            "Moratorium Period (months)",
-            "months",
-            "The loan repayment holiday in whole months.",
-            "moratorium holiday",
-            (MONTHS, YEARS),
-        ),
-        _field(
-            "Interest Accrue",
-            "code",
-            "This determines whether the loan accrues interest.",
-            "accrueinterest",
-            values={0: "No interest", 1: "Accrue interest"},
-        ),
-        _field(
-            "Reducing SA",
-            "code",
-            "This determines whether cover tracks the loan balance.",
-            "reducingcover",
-            values={0: "Level", 1: "Reducing"},
-        ),
-        _field(
-            "Mortality Table Loading Flag",
-            "code",
-            "This selects flat or loaded mortality.",
-            "mortalityflag",
-            values={0: "Flat rate", 1: "Loaded table"},
-        ),
-        _field(
-            "Maturity Sum Assured",
-            "amount",
-            "The guaranteed amount payable at maturity.",
-            "maturitySA maturitybenefit",
-        ),
-        _field(
-            "Death Sum Assured",
-            "amount",
-            "The death benefit before the premium floor.",
-            "deathsa deathbenefit",
-        ),
-        _field(
-            "Premiums Paid to Date",
-            "amount",
-            "The total amount of premiums already paid.",
-            "premiumspaid totalpremiums",
-        ),
-        _field(
-            "Deferral Period (Years)",
-            "years",
-            "Whole years from inception to vesting.",
-            "deferral deferralperiod",
-            (YEARS, MONTHS),
-        ),
-        _field(
-            "Guaranteed Crediting Rate",
-            "rate",
-            "The guaranteed annual rate during deferral.",
-            "creditingrate guaranteedrate",
-            RATES,
-        ),
-        _field(
-            "Account Value", "amount", "The policy account balance at valuation.", "av fundvalue"
-        ),
-        _field(
-            "Monthly Income", "amount", "The income per monthly annuity payment.", "monthlyannuity"
-        ),
-        _field(
-            "Guarantee Period (Months)",
-            "months",
-            "The guaranteed payment period in whole months.",
-            "guaranteeperiod guaranteemonths",
-            (MONTHS, YEARS),
-        ),
-        _field(
-            "Payment Timing",
-            "label",
-            "Payments fall at the start or end of each month.",
-            "timing",
-            values={
-                k: "Start of month" if v else "End of month"
-                for k, v in annuity.TIMING_CODES.items()
-            },
-        ),
-        _field(
-            "Annuitant Status",
-            "label",
-            "This determines whether life payments continue.",
-            "lifestatus",
-            values={
-                k: "Living" if v else "Guarantee only" for k, v in annuity.STATUS_CODES.items()
-            },
-        ),
-        _field(
-            "Face Amount", "amount", "The face amount used for the death benefit.", "sa sumassured"
-        ),
-        _field(
-            "Death Benefit Option",
-            "label",
-            "This determines how the account enters the benefit.",
-            "dbo benefitoption",
-            values={
-                k: "Face plus account" if v else "Level cover" for k, v in OPTION_CODES.items()
-            },
-        ),
-        _field(
-            "Premium Pattern",
-            "code",
-            "The basis key for the proportion of planned premium paid.",
-            "pattern",
-        ),
-        _field(
-            "Minimum Credited Rate",
-            "rate",
-            "The annual floor on the credited rate.",
-            "minrate floor",
-            RATES,
-        ),
-        _field(
-            "Grace Months Elapsed",
-            "months",
-            "The time already spent in grace in whole months.",
-            "gracemonths",
-            (MONTHS, YEARS),
-        ),
-        replace(_STATUS, required=False),
-        replace(
-            _field(
-                "Currency",
-                "label",
-                "The book holds one three-letter currency code.",
-                "ccy curr currencycode",
-            ),
-            required=False,
-        ),
-    )
-}
 _RIDER = tuple(c for c in term.REQUIRED if c != "Premium Amount") + (
     "Rider Premium",
     "Base Premium",
@@ -439,7 +249,7 @@ _REQUIRED = {
     "CREDIT_LIFE": credit.REQUIRED,
     ENDOWMENT: ENDOWMENT_REQUIRED,
     DEFERRED: DEFERRED_REQUIRED,
-    annuity.CODE: IMMEDIATE,
+    ANNUITY: IMMEDIATE,
     UNIVERSAL: LIFE_REQUIRED,
 }
 _RIDER_LABELS = {1: "Accidental Death", 2: "Critical Illness", 3: "Disability Rider"}
@@ -449,63 +259,43 @@ def supported_products() -> tuple[str, ...]:
     return tuple(_REQUIRED)
 
 
-@cache
 def _registry() -> ProductRegistry:
+    """Read each time: a product can be put in use while the app is open."""
     return ProductRegistry.default()
 
 
 def policy_contract(code: str) -> PolicyContract:
-    """Use the validator's order and the factory's table for each supported book."""
-    if code in ("UNIT_LINKED", "PARTICIPATING"):
-        guide = code.lower().replace("_", "-")
+    """Use the validator's order and the factory's table for each supported book. A product made
+    from another one has the policy columns of that one."""
+    base = made_from(code)
+    if base in ("UNIT_LINKED", "PARTICIPATING"):
+        guide = base.lower().replace("_", "-")
         raise ConfigError(
-            f"The wizard does not import {code} because the book also needs "
-            f"companion tables and policy history. See docs/products/{guide}.md. "
-            "The command line imports its tables together as one book. "
-            "See docs/inputs/importing-policies.md."
+            f"{code} has a book of several tables, so its one policy table is not enough. "
+            f"Import the tables together. See docs/products/{guide}.md and "
+            "docs/inputs/importing-policies.md."
         )
-    if code not in _REQUIRED:
+    if base not in _REQUIRED:
         raise ConfigError(f"Unknown import product {code}. Choose a supported product.")
     factory = _registry().for_code(code)
-    fields = _FIELDS.copy()
-    products: dict[Value, str] = {code: code}
-    if code in OPTIONS.values():
-        option = next(n for n, c in OPTIONS.items() if c == code)
-        products[_RIDER_LABELS[option]] = code
-        fields["Rider Option"] = _field(
-            "Rider Option",
-            "code",
-            "The option selects the rider.",
-            "ridercode",
-            values={option: _RIDER_LABELS[option]},
-        )
-    if code == DEFERRED:
-        fields["Policy Status"] = _field(
-            "Policy Status",
-            "label",
-            "The annuity is deferred, in payment or paying only its remaining guarantee.",
-            "stat status polstatus",
-            values={k: k for k in DEFERRED_STATUS},
-        )
-    elif code == annuity.CODE:
-        fields["Policy Status"] = replace(
-            _STATUS,
-            required=False,
-            meaning="Each retained contract must be an annuity in payment, including any "
-            "remaining guaranteed payments.",
-            note="",
-        )
-    fields["Product Code"] = replace(
-        _field(
-            "Product Code",
-            "label",
-            "The product must agree with the chosen factory.",
-            "product prodcode",
-            values=products,
-        ),
-        required=False,
-    )
-    names = tuple(dict.fromkeys((*_REQUIRED[code], "Policy Status", "Currency", "Product Code")))
-    ordered = tuple(fields[k] for k in names)
+    fields = described("single", base)
+    labels = []
+    for option, rider in OPTIONS.items():
+        if rider == base:
+            labels.append(_RIDER_LABELS[option])
+            fields["Rider Option"] = PolicyField(
+                "Rider Option",
+                "code",
+                True,
+                "The option selects the rider.",
+                ("ridercode",),
+                values={option: _RIDER_LABELS[option]},
+                whole=True,
+            )
+    fields["Product Code"] = replace(product_field(code, *labels), required=False)
+    names = tuple(dict.fromkeys((*_REQUIRED[base], "Policy Status", "Currency", "Product Code")))
+    ordered = tuple(fields[k] for k in names) + own_fields(factory)
     premiums = tuple(f.name for f in ordered if f.units in (ANNUAL, SINGLE))
-    return PolicyContract(code, factory.policy_table, ordered, premiums, factory.companion_tables)
+    return PolicyContract(
+        code, factory.policy_table, ordered, premiums, factory.companion_tables, made_from=base
+    )

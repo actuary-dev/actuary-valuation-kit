@@ -10,11 +10,12 @@ every dependent part; an independent column never reads a dependent one.
 
 The driver `run_rows` is CPU-specific: `prange` over work items (scenario tile, logical block
 of `BLOCK` policies of the current batch `[lo, hi)`), each adding its policies in input order
-into its block's accumulator `part[s, b]`, skipping NaN like `np.nansum`, and copying any
+into its block's partial `part[s, b]`, skipping NaN like `np.nansum`, and copying any
 requested grid rows and slices. A block that straddles two batches continues where it
-stopped, so neither threads, tiles nor batch sizes change a bit. The default driver adds
-through a buffer of the work item laid out like the dependent scratch; the `reference`
-driver adds into `part` directly. Both make the same additions in the same order.
+stopped, so neither threads, tiles nor batch sizes change a bit.
+
+This module is the reference: runs use the vector code of `avk.model.emit.lanes`, which must
+agree with it in every bit. It also runs as pure Python.
 
 Arguments, in order: `fld (NF, P)` fields, `key (NK, P)` dense keymap indices, `ist (NI,)`
 integer-axis starts, `prm (NP,)` product parameters then run parameters, `scn (NS, S, M)`
@@ -30,8 +31,6 @@ DECORATOR = '_jit = numba.njit(error_model="numpy", cache=True)'
 DRIVER = 'numba.njit(error_model="numpy", cache=True, parallel=True)'
 # Bound the size of each function Numba's live-variable analysis sees.
 MAX_STAGE_COLUMNS = 160
-# The drivers `emit` can generate: `local` by default, `reference` as the test oracle.
-DRIVERS = ("local", "reference")
 
 
 def _arguments(layout: Layout) -> str:
@@ -75,9 +74,8 @@ def _stage(ir: ProductIR, layout: Layout, index: int, part: str) -> list[str]:
     return [*helpers, "", "", *lines, f"{name} = _jit({name})"]
 
 
-def emit(ir: ProductIR, *, driver: str = "local") -> tuple[str, Layout]:
-    """The kernel module's source and the layout of its arguments; `driver` names the
-    driver's reduction (see `_drivers`)."""
+def emit(ir: ProductIR) -> tuple[str, Layout]:
+    """The kernel module's source and the layout of its arguments."""
     layout = Layout.of(ir)
     args = _arguments(layout)
     lines = [
@@ -115,27 +113,14 @@ def emit(ir: ProductIR, *, driver: str = "local") -> tuple[str, Layout]:
     if not calls:
         lines.append("    pass")
     lines += ["", "", "project_one = _jit(project_one)"]
-    lines += _drivers(args, driver)
+    lines += _driver(args)
     return "\n".join(lines) + "\n", layout
 
 
-def _drivers(args: str, driver: str = "local") -> list[str]:
+def _driver(args: str) -> list[str]:
     """The one driver, `run_rows`. Aggregate-only projections call it with no grid or slice
     rows: Numba optimizes every function it links in again for each top-level function, so
-    a second driver would roughly double the drivers' share of the compile.
-
-    The `local` driver adds each policy into a buffer of the work item, `acc (C, M, st)`,
-    laid out like the dependent scratch `od (ND, M, st)`, so the innermost loop runs over
-    adjacent scenarios on both sides; the work item's partials are read into it before its
-    first policy and written back after its last. A scenario-independent output column
-    receives the same values in the same order on every path, so its partial is equal on
-    every path: it is added once, in `acc[c, :, 0]`, and copied to each path. A NaN adds
-    `-0.0`, which leaves every float64 (including `-0.0`) unchanged, exactly as skipping it.
-    Every partial therefore receives the same additions in the same order as with the
-    `reference` driver (the earlier one, kept as the test oracle), so no bit changes.
-    """
-    if driver not in DRIVERS:
-        raise ValueError(f"unknown driver {driver!r}; expected one of {DRIVERS}")
+    a second driver would roughly double the drivers' share of the compile."""
     loop = [
         "    S = part.shape[0]",
         "    nt = (S + st - 1) // st",
@@ -148,63 +133,24 @@ def _drivers(args: str, driver: str = "local") -> list[str]:
         "        oi = np.empty((NI, M))",
         "        od = np.empty((ND, M, st))",
     ]
-    if driver == "reference":
-        head = [
-            *loop,
-            "        for i in range(max(lo, b * BLOCK), min(hi, (b + 1) * BLOCK)):",
-            f"            project_one(oi, od, s0, ns, i, {args})",
-            "            for c in range(out_idx.shape[0]):",
-            "                r = out_idx[c]",
-            "                if r < NI:",
-            "                    for t in range(M):",
-            "                        v = oi[r, t]",
-            "                        if v == v:",
-            "                            for u in range(ns):",
-            "                                part[s0 + u, b, c, t] += v",
-            "                else:",
-            "                    for t in range(M):",
-            "                        for u in range(ns):",
-            "                            v = od[r - NI, t, u]",
-            "                            if v == v:",
-            "                                part[s0 + u, b, c, t] += v",
-        ]
-        tail: list[str] = []
-    else:
-        head = [
-            *loop,
-            "        nc = out_idx.shape[0]",
-            "        acc = np.empty((nc, M, st))",
-            "        for c in range(nc):",
-            "            if out_idx[c] < NI:",
-            "                for t in range(M):",
-            "                    acc[c, t, 0] = part[s0, b, c, t]",
-            "            else:",
-            "                for t in range(M):",
-            "                    for u in range(ns):",
-            "                        acc[c, t, u] = part[s0 + u, b, c, t]",
-            "        for i in range(max(lo, b * BLOCK), min(hi, (b + 1) * BLOCK)):",
-            f"            project_one(oi, od, s0, ns, i, {args})",
-            "            for c in range(nc):",
-            "                r = out_idx[c]",
-            "                if r < NI:",
-            "                    for t in range(M):",
-            "                        v = oi[r, t]",
-            "                        if v == v:",
-            "                            acc[c, t, 0] += v",
-            "                else:",
-            "                    q = r - NI",
-            "                    for t in range(M):",
-            "                        for u in range(ns):",
-            "                            v = od[q, t, u]",
-            "                            acc[c, t, u] += v if v == v else -0.0",
-        ]
-        tail = [
-            "        for c in range(nc):",
-            "            one = 0 if out_idx[c] < NI else 1",
-            "            for u in range(ns):",
-            "                for t in range(M):",
-            "                    part[s0 + u, b, c, t] = acc[c, t, u * one]",
-        ]
+    adds = [
+        "        for i in range(max(lo, b * BLOCK), min(hi, (b + 1) * BLOCK)):",
+        f"            project_one(oi, od, s0, ns, i, {args})",
+        "            for c in range(out_idx.shape[0]):",
+        "                r = out_idx[c]",
+        "                if r < NI:",
+        "                    for t in range(M):",
+        "                        v = oi[r, t]",
+        "                        if v == v:",
+        "                            for u in range(ns):",
+        "                                part[s0 + u, b, c, t] += v",
+        "                else:",
+        "                    for t in range(M):",
+        "                        for u in range(ns):",
+        "                            v = od[r - NI, t, u]",
+        "                            if v == v:",
+        "                                part[s0 + u, b, c, t] += v",
+    ]
     rows = [
         "            for g in range(grid_idx.shape[0]):",
         "                r = grid_idx[g]",
@@ -227,9 +173,9 @@ def _drivers(args: str, driver: str = "local") -> list[str]:
         "",
         f"def run_rows(lo, hi, {args}, st, out_idx, part, grid_idx, grid_out, sel_idx, sel_step, "
         "sel_out):",
-        *head,
+        *loop,
+        *adds,
         *rows,
-        *tail,
         "",
         "",
         f"run_rows = {DRIVER}(run_rows)",

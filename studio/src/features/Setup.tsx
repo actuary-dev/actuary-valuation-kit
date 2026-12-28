@@ -6,7 +6,7 @@ import { Button, Card, Chip, Field, InfoTip, Input, NumberInput, Notice, PageHea
 import { useCapabilities } from "@/api/client";
 import { useRunSetup } from "@/hooks/useRunSetup";
 import { unsupportedRunTypes } from "@/lib/capabilities";
-import { cn, runTypeLabel } from "@/lib/format";
+import { cn, fmtDate, runTypeLabel } from "@/lib/format";
 import { basisLabel, productLabel, readable, tableLabel, variableHint } from "@/lib/labels";
 import { navigate } from "@/shell/router";
 import { NeedRunFile } from "@/shell/Shell";
@@ -54,9 +54,9 @@ function SetupBody() {
   const s = useRunSetup();
   const runType = s.value<string>("Run_Type");
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader title="Run setup" subtitle={`Starting from ${s.runFile}. What you change is highlighted, and the run file itself stays as it is.`} />
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-5 @5xl/main:grid-cols-2">
         <RunCard />
         <div className="flex flex-col gap-5">
           <ProductsCard />
@@ -79,14 +79,14 @@ function RunCard() {
   const runType = s.value<string>("Run_Type");
   const unsupported = unsupportedRunTypes(capabilities.data ?? [], s.products);
   // Technical provisions need a block of settings that this screen does not write.
-  if (!s.value("Technical_Provisions")) unsupported.TechnicalProvisions ??= "Start from a run file that holds Technical_Provisions settings.";
+  if (!s.value("Technical_Provisions")) unsupported.TechnicalProvisions ??= "choose a run file made for them on Books.";
   const device = s.value<string>("Device") ?? "cpu";
   const field = (key: string) => ({ edited: s.isEdited(key), onReset: () => s.resetValue(key) });
   return (
     <Card title="Run" subtitle="What is valued, when and how far">
       <div className="grid grid-cols-2 gap-4">
         <Field label="Run label" className="col-span-2" hint="Shown in results and comparisons">
-          <Input value={s.draft.label} placeholder={`${runTypeLabel(s.value<string>("Run_Type"))} ${s.products.map(productLabel).join(", ")}`} onChange={(e) => s.updateDraft((d) => ({ ...d, label: e.target.value }))} />
+          <Input value={s.draft.label} placeholder={`${runTypeLabel(s.value<string>("Run_Type"))} ${[s.products.map(productLabel).join(", "), fmtDate(s.value<string>("Valuation_Date") ?? "")].filter(Boolean).join(", ")}`} onChange={(e) => s.updateDraft((d) => ({ ...d, label: e.target.value }))} />
         </Field>
         <Labelled label="Run type" {...field("Run_Type")} className="col-span-2" hint="Valuation: reserves, best estimate liability, profits and capital. Sensitivities: named cases. Stress capital: stresses combined by correlation. IFRS 17: the general model or the variable fee approach, with an optional roll-forward.">
           <Segmented label="Run type" value={runType} onChange={(v) => s.setValue("Run_Type", v)} options={RUN_TYPES} disabled={unsupported} />
@@ -103,7 +103,7 @@ function RunCard() {
             </ul>
           )}
         </Labelled>
-        <Labelled label="Valuation date" {...field("Valuation_Date")} hint="Projection step 1 is the row reported at this date.">
+        <Labelled label="Valuation date" {...field("Valuation_Date")} hint="The results are reported at this date.">
           <Input type="date" aria-label="Valuation date" edited={s.isEdited("Valuation_Date")} value={normaliseDate(s.value<string>("Valuation_Date"))} onChange={(e) => s.setValue("Valuation_Date", e.target.value)} />
         </Labelled>
         <Labelled label="Fiscal year starts" {...field("fiscal_start_month")}>
@@ -162,25 +162,32 @@ function ProductsCard() {
     const next = Object.keys(s.catalog ?? {}).filter((c) => (c === code ? !chosen.has(c) : chosen.has(c)));
     if (next.length) s.setValue("Products_to_run", next);
   };
+  const row = (p: (typeof all)[number]) => {
+    const available = inputs.has(p.policy_table);
+    return (
+      <label key={p.code} className={cn("flex cursor-pointer items-start gap-2 rounded-lg border border-border p-2.5 has-disabled:cursor-not-allowed", chosen.has(p.code) && "border-accent bg-accent-soft/50", !available && "bg-surface-2")}>
+        <input type="checkbox" className="mt-0.5" checked={chosen.has(p.code)} disabled={!available && !chosen.has(p.code)} onChange={() => toggle(p.code)} />
+        <span className="min-w-0">
+          <span className="block font-medium">{productLabel(p.code)}</span>
+          <span className="type-caption block font-normal text-text-2">
+            {[readable(p.family), modelLabel(p.measurement_model), p.bases.map(basisLabel).join(", ")].join(" · ")}
+          </span>
+          {!available && <span className="type-caption block font-normal text-text-2">Needs the table <span className="font-medium" title={variableHint(p.policy_table)}>{tableLabel(p.policy_table)}</span></span>}
+        </span>
+      </label>
+    );
+  };
+  const usable = all.filter((p) => inputs.has(p.policy_table) || chosen.has(p.code));
+  const rest = all.filter((p) => !usable.includes(p));
   return (
-    <Card title="Products and riders" subtitle="Each product needs its policy table among the inputs of the run">
+    <Card title="Products and riders" subtitle="What this run values">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {all.map((p) => {
-          const available = inputs.has(p.policy_table);
-          return (
-            <label key={p.code} className={cn("flex cursor-pointer items-start gap-2 rounded-lg border border-border p-2.5 has-disabled:cursor-not-allowed", chosen.has(p.code) && "border-accent bg-accent-soft/50", !available && "bg-surface-2")}>
-              <input type="checkbox" className="mt-0.5" checked={chosen.has(p.code)} disabled={!available && !chosen.has(p.code)} onChange={() => toggle(p.code)} />
-              <span className="min-w-0">
-                <span className="block font-medium">{productLabel(p.code)}</span>
-                <span className="type-caption block font-normal text-text-2">
-                  {[readable(p.family), modelLabel(p.measurement_model), p.bases.map(basisLabel).join(", ")].join(" · ")}
-                </span>
-                {!available && <span className="type-caption block font-normal text-text-2">Needs the table <span className="font-medium" title={variableHint(p.policy_table)}>{tableLabel(p.policy_table)}</span></span>}
-              </span>
-            </label>
-          );
-        })}
+        {usable.map(row)}
       </div>
+      {rest.length > 0 && <details className="mt-3">
+        <summary>{rest.length} more products, which this book has no policies for</summary>
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{rest.map(row)}</div>
+      </details>}
       <Reset edited={s.isEdited("Products_to_run")} onReset={() => s.resetValue("Products_to_run")} />
     </Card>
   );
@@ -190,14 +197,14 @@ function ScopeCard() {
   const s = useRunSetup();
   const count = s.draft.selected.length;
   return (
-    <Card title="Model points" subtitle="Value the whole book, or only the policies you select">
+    <Card title="Policies" subtitle="Value the whole book, or only the policies you select">
       <div className="flex flex-col gap-3">
         <Segmented label="Policies to value" value={s.draft.scope} onChange={(scope) => s.updateDraft((d) => ({ ...d, scope }))} options={[["all", "Whole book"], ["selected", `Selected (${count})`]]} />
         {s.draft.scope === "selected" && !count && <Notice tone="warn">No policy is selected yet.</Notice>}
         <div className="type-small text-text-2">
           An audit workbook can take up to 50 of the selected policies.{" "}
           <button className="font-medium text-accent-text underline" onClick={() => navigate("policies")}>
-            Choose model points
+            Choose policies
           </button>
         </div>
       </div>
@@ -361,7 +368,7 @@ function CaseEditor({ item, shocks, onChange, onDelete }: { item: Obj; shocks: s
                   })}
                 </tbody>
               </table></div>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-3">
                 <Field label="Mass lapse, as a fraction">
                   <NumberInput value={(item.Mass_Lapse as number) ?? null} onChange={(v) => { const c = { ...item }; if (v === null) delete c.Mass_Lapse; else c.Mass_Lapse = v; onChange(c); }} placeholder="None" />
                 </Field>
@@ -452,7 +459,7 @@ function StressCard() {
   const correlation = obj.Correlation as Obj | string | undefined;
   return (
     <Card title="Stress capital" subtitle="Stresses, their correlations and the capital settings" actions={<Reset edited={s.isEdited("Stress_Set")} onReset={() => s.resetValue("Stress_Set")} />}>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 @3xl/main:grid-cols-3">
         <Field label="Aggregation">
           <Select value={String(settings.Aggregation ?? "portfolio")} onChange={(v) => put("Aggregation", v)} options={[["portfolio", "Portfolio"], ["policy", "Policy"]]} />
         </Field>
@@ -475,7 +482,7 @@ function StressCard() {
           </div>
         </Field>
       </div>
-      <div className="mt-4 grid grid-cols-1 gap-4 2xl:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 @7xl/main:grid-cols-2">
         {cases && !Array.isArray(cases) && typeof cases.CSV === "string" ? <AnalysisFile path={cases.CSV} title="Stress cases" /> : <div><div className="type-caption mb-1 text-text-2">Stress cases, as JSON</div><JsonEditor value={cases ?? []} onApply={(v) => s.setValue("Stress_Set", { ...obj, Cases: v })} /></div>}
         {correlation && typeof correlation === "object" && typeof correlation.CSV === "string" ? <AnalysisFile path={correlation.CSV} title="Correlations" /> : typeof correlation === "string" && correlation.endsWith(".csv") ? <AnalysisFile path={correlation} title="Correlations" /> : <div><div className="type-caption mb-1 text-text-2">Correlations, as JSON</div><JsonEditor value={correlation ?? null} onApply={(v) => s.setValue("Stress_Set", { ...obj, Correlation: v })} /></div>}
       </div>
@@ -507,7 +514,7 @@ function Ifrs17Card() {
   const vfa = s.productInfo.some((p) => p.measurement_model === "VFA");
   return (
     <Card title="IFRS 17" subtitle={vfa ? "Variable fee approach for unit-linked business, the general model for the rest" : "General measurement model by portfolio, cohort and profitability group"} actions={<Reset edited={s.isEdited("IFRS17")} onReset={() => s.resetValue("IFRS17")} />}>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 @3xl/main:grid-cols-3">
         <Field label="Reporting months" hint="1 to 120">
           <NumberInput value={block.Reporting_Months as number} step={1} min={1} max={120} onChange={(v) => put("Reporting_Months", v === null ? null : Math.round(v))} />
         </Field>
@@ -541,7 +548,7 @@ function Ifrs17Card() {
       <div className="mt-4 rounded-lg border border-border p-3">
         <Toggle checked={!!roll} onChange={(on) => put("Roll_Forward", on ? { Opening: { Valuation_Date: "", Policy_Data: {} }, Opening_Balances: "opening_balances" } : null)} label="Roll forward from opening balances" />
         {roll && (
-          <div className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-3">
+          <div className="mt-3 grid grid-cols-2 gap-4 @3xl/main:grid-cols-3">
             <Field label="Opening valuation date">
               <Input type="date" value={normaliseDate(opening.Valuation_Date as string)} onChange={(e) => put("Roll_Forward", { ...roll, Opening: { ...opening, Valuation_Date: e.target.value } })} />
             </Field>
@@ -579,7 +586,7 @@ function ScenarioCard() {
       </div>
       <Toggle checked={!!summary} onChange={(on) => s.setValue("Scenario_Summary", on ? { Percentiles: [0.5, 0.95], CTE_Levels: [0.95], Tail: "upper" } : undefined)} label="Write a summary over the paths: percentiles and tail averages" />
       {summary && (
-        <div className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <div className="mt-3 grid grid-cols-2 gap-4 @3xl/main:grid-cols-3">
           <Field label="Percentiles" hint="From 0 to 1, separated by commas">
             <ListInput value={(summary.Percentiles as number[]) ?? []} onChange={(v) => s.setValue("Scenario_Summary", { ...summary, Percentiles: v })} />
           </Field>

@@ -276,9 +276,7 @@ def load_cases(cfg: "RunConfig", root: Path) -> tuple[Case, ...]:
         for key, factors in payload.items():
             if key not in SHOCK_NAMES:
                 raise ConfigError(f"{name}: unknown shock {key}")
-            if key == "morbidity" and not any(
-                code.endswith("_RIDER") for code in cfg.products_to_run
-            ):
+            if key == "morbidity" and not any(key in f.usable_shocks for f in factories):
                 raise ConfigError(f"{name}: shock morbidity is not used by this run")
             for factory in factories:
                 if key not in factory.supported_shocks:

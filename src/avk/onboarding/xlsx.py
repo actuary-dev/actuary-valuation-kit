@@ -358,7 +358,9 @@ def _read_sheet(book: _Workbook, sheet: str | None, header_row: int) -> SheetRow
             f"{book.name}: choose a sheet from {', '.join(sheets) or 'no worksheets'}."
         )
     if not sheets:
-        raise InputError(f"{book.name}: Excel workbook has no worksheets. Add a policy sheet.")
+        raise InputError(
+            f"{book.name}: this Excel file has no sheets. Add a sheet with the policies."
+        )
     for part in (book.sheets[sheet],) if sheet is not None else book.sheets.values():
         book.reserve(part)
     for part in book.related.values():
@@ -372,7 +374,8 @@ def _read_sheet(book: _Workbook, sheet: str | None, header_row: int) -> SheetRow
         )
         if len(populated) > 1:
             raise InputError(
-                f"{book.name}: more than one sheet has data ({', '.join(populated)}). Set sheet."
+                f"{book.name}: more than one sheet has data ({', '.join(populated)}). Choose "
+                "the sheet to read."
             )
         sheet = populated[0] if populated else sheets[0]
 
@@ -438,16 +441,6 @@ _WORKBOOK_FAILURES = (
 )
 
 
-def sheet_names(path: str | Path) -> tuple[str, ...]:
-    """List visible and hidden worksheets in workbook order."""
-    name = Path(path).name
-    try:
-        with ZipFile(path) as archive:
-            return tuple(_Workbook(archive, name).sheets)
-    except _WORKBOOK_FAILURES as exc:
-        raise InputError(f"{name}: cannot read Excel workbook. Re-export as .xlsx or CSV.") from exc
-
-
 def read_sheet(
     source: Path | BinaryIO | SpooledTemporaryFile[bytes],
     sheet: str | None = None,
@@ -462,4 +455,7 @@ def read_sheet(
         with ZipFile(source) as archive:
             return _read_sheet(_Workbook(archive, name), sheet, header_row)
     except _WORKBOOK_FAILURES as exc:
-        raise InputError(f"{name}: cannot read Excel workbook. Re-export as .xlsx or CSV.") from exc
+        raise InputError(
+            f"{name}: this Excel file is damaged or is not a workbook. Open it in Excel and save "
+            "it again as .xlsx or CSV."
+        ) from exc

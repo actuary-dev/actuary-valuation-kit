@@ -148,6 +148,8 @@ def test_import_and_reuse(tmp_path, monkeypatch):
     assert ok(http.get(url))["mapping"] == proposal["mapping"]  # one bad answer applies none
     proposal = ok(http.post(url + "/answers", json={"answers": answers}))
     assert proposal["questions"] == []
+    samples = proposal["source"]["samples"]
+    assert samples["POL_NO"] == ["PRI…", "PRI…"] and samples["SUM_INS"] == ["12.35"]
     confirmed = ok(http.post(url + "/confirm", json={"by": "Reviewer", "name": "Legacy term"}))
     assert confirmed["mapping"]["version"] == 1
     http = client(Store(store.home))
@@ -185,6 +187,9 @@ def test_import_and_reuse(tmp_path, monkeypatch):
 
         patch.setattr(Store, "add_workspace", full)
         assert http.post(url + "/use", json=use).status_code == 422
+    bases = ok(http.get(BASE + "/bases", params={"product": "TERM"}))["bases"]
+    assert use["run_file"] in {item["file"] for item in bases}
+    assert ok(http.get(BASE + "/bases", params={"product": "WHOLE_LIFE"}))["bases"] == []
     linked = ok(http.post(url + "/use", json=use))  # the failed attempt left nothing behind
     assert ok(http.post(url + "/use", json=use)) == linked
     write_json(demo.with_name("other.json"), data)
@@ -211,6 +216,68 @@ def test_import_and_reuse(tmp_path, monkeypatch):
     next_book = ok(
         http.post(url + "/write", json={**next_month, "accept_rejected": "Blank footer"})
     )
+    # The next list goes on from the book before it, and can take over its assumptions.
+    assert reused["follows"] == linked["workspace"]
+    use = {**linked, "allow_demo_basis": True}
+    late = http.post(url + "/use", json=use)
+    assert late.status_code == 422 and "valuation date" in late.text
+    following = ok(http.post(url + "/use", json={**use, "allow_other_date": True}))
+    after = store.workspace(following["workspace"])
+    assert after.follows == linked["workspace"]
+    values = json.loads((after.path() / following["run_file"]).read_text(encoding="utf-8"))
+    assert values["Valuation_Date"] == next_month["valuation_date"]
     assert http.delete(url).is_success
     assert original.read_text(encoding="utf-8") == EXTRACT
     assert Path(next_book["written"]["policy_file"]).is_file()
+
+    # An import that was given up saves its matching under the new name, but no book.
+    given_up = ok(http.post(BASE + "/sessions/from-path", json={"path": str(original)}))
+    url = BASE + "/sessions/" + given_up["id"]
+    ok(http.post(url + "/propose", json={"product": "TERM", "options": {}}))
+    ok(http.post(url + "/confirm", json={"by": "Next reviewer", "name": "March"}))
+    assert http.delete(url).is_success
+    again = ok(http.post(BASE + "/sessions/from-path", json={"path": str(original)}))
+    url = BASE + "/sessions/" + again["id"]
+    again = ok(http.post(url + "/propose", json={"product": "TERM", "options": {}}))
+    assert again["follows"] == following["workspace"]
+
+
+def test_a_new_column_replaces_the_fixed_value_of_last_month(tmp_path):
+    http = client(Store(tmp_path / "home"))
+    lines = [line.split(",") for line in EXTRACT.splitlines()[:3]]
+    earlier = "\n".join(",".join(line[:9] + line[10:]) for line in lines)  # without SMK
+
+    def propose(name, text):
+        session = ok(
+            http.post(BASE + "/sessions", params={"name": name}, content=text, headers=RAW)
+        )
+        url = BASE + "/sessions/" + session["id"]
+        return url, ok(http.post(url + "/propose", json={"product": "TERM", "options": {}}))
+
+    url, first = propose("january.csv", earlier)
+    settings = {
+        "Policy Start Date": {"date_formats": ["%d/%m/%Y"]},
+        "Policy Term (Years)": {"unit": "months"},
+        "Premium Payment Term": {"unit": "years"},
+        "Age at Policy Start": {"unit": "completed"},
+        "Sum Assured": {"scale": "1"},
+        "Premium Amount": {"scale": "1", "unit": "annual"},
+        "Premium Frequency": {"codes": {"A": 1}},
+        "Smoking Status": {"constant": "S"},
+        "Policy Status": {"codes": {"IF": 1}},
+    }
+    asked = {question["field"] for question in first["questions"]} | settings.keys()
+    answers = [
+        {"field": field, "changes": {**settings.get(field, {}), "confirmed": True}}
+        for field in sorted(asked)
+    ]
+    assert ok(http.post(url + "/answers", json={"answers": answers}))["questions"] == []
+    ok(http.post(url + "/confirm", json={"by": "Reviewer", "name": "Monthly list"}))
+    _, same = propose("february.csv", earlier)
+    assert same["reused"] and same["mapping"]["fields"]["Smoking Status"]["constant"] == "S"
+    assert same["questions"] == []
+    _, more = propose("march.csv", EXTRACT)
+    assert more["reused"]
+    field = more["mapping"]["fields"]["Smoking Status"]
+    assert (field["source"], field["constant"]) == ("SMK", None)
+    assert "Smoking Status" in {question["field"] for question in more["questions"]}

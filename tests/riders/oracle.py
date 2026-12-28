@@ -11,7 +11,8 @@ assured once, then has its base premium waived while it lives, until the rider e
 
 import csv
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
+from functools import cached_property
 from pathlib import Path
 
 MORBIDITY = {
@@ -26,13 +27,22 @@ def _rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-Rates = dict[tuple[int, str], float]
+class Rates(dict[tuple[int, str], float]):
+    """Rates by age or year and column."""
+
+    @cached_property
+    def ends(self) -> dict[str, tuple[int, int]]:
+        """Each column's first and last row."""
+        rows: dict[str, list[int]] = {}
+        for number, name in self:
+            rows.setdefault(name, []).append(number)
+        return {name: (min(numbers), max(numbers)) for name, numbers in rows.items()}
 
 
 def _lookup(table: Rates, row: int, column: str) -> float:
     """A rate by age or year; the first and last rows also serve what lies outside."""
-    numbers = [number for number, name in table if name == column]
-    return table[(min(max(row, min(numbers)), max(numbers)), column)]
+    first, last = table.ends[column]
+    return table[(min(max(row, first), last), column)]
 
 
 def _monthly(annual: float) -> float:
@@ -57,7 +67,7 @@ class Basis:
     def read(cls, folder: Path, code: str) -> "Basis":
         def table(name: str, row: str, column: str) -> Rates:
             rows = _rows(folder / f"{name}.csv")
-            return {(int(r[row]), r[column]): float(r["value"]) for r in rows}
+            return Rates({(int(r[row]), r[column]): float(r["value"]) for r in rows})
 
         expenses = _rows(folder / "expenses_rider.csv")
         initial: dict[str, list[float]] = {}
@@ -85,6 +95,16 @@ class Basis:
                 if r["product"] == code
             },
         )
+
+    def monthly_curves(self, months: int) -> dict[str, list[float]]:
+        """The expected return and the market curve, month by month."""
+        return {
+            name: [
+                (1 + self.curves[((t - 1) // 12 + 1, name)]) ** (1 / 12) - 1 if t else 0.0
+                for t in range(months)
+            ]
+            for name in ("roi", "reference_forward_rates")
+        }
 
     def initial_rate(self, field: str, cover: float) -> float:
         """A straight line between two bands, level outside them."""
@@ -118,11 +138,13 @@ class Policy:
         for r in _rows(path):
             start = date.fromisoformat(r["Policy Start Date"])
             months = (valuation.year - start.year) * 12 + valuation.month - start.month
+            last_day = (valuation + timedelta(days=1)).day == 1
             policies.append(
                 cls(
                     r["Policy Number"],
-                    # The month under way counts, unless its day has not come yet.
-                    months + 1 - (valuation.day < start.day),
+                    # The month under way counts, unless its day has not come yet. Its last day
+                    # stands for the days it does not have.
+                    months + 1 - (valuation.day < start.day and not last_day),
                     int(r["Age at Policy Start"]),
                     int(r["Policy Term (Years)"]) * 12,
                     int(r["Premium Payment Term"]) * 12,
@@ -199,7 +221,10 @@ def project(policy: Policy, basis: Basis, months: int) -> dict[str, Columns]:
     _cession(best, [ceded_cover(reserving, t) for t in range(months)])
     _cashflows(policy, basis, best, waived, False, best["reins_premiums"])
     held = [r * n for r, n in zip(reserving["net_reserve_pp"], best["covered"], strict=True)]
-    best["be_reserves"] = [0.0, *held[1:]]
+    # A rider in force brings its reserve, floored at the unearned premium of the valuation date.
+    # One that starts later sets it up in month 1.
+    opening = max(net[0] / lives[0], 0.0, reserving["unearned"][0]) * best["covered"][0]
+    best["be_reserves"] = [opening if policy.duration > 0 else 0.0, *held[1:]]
     return {"reserving": reserving, "BE": best}
 
 
@@ -246,7 +271,8 @@ def _states(policy: Policy, basis: Basis, months: int, reserving: bool) -> Colum
         # What the last instalment still pays for: half of this month and the months to come.
         instalment = policy.premium * basis.modal[policy.frequency]
         unearned = instalment * (period - (month - 1) % period - 0.5) / period
-        held = t > 0 and 1 <= month <= policy.paying_months and month < policy.months
+        if not (1 <= month <= policy.paying_months and month < policy.months):
+            unearned = 0.0
         values = {
             "month": float(month),
             "lives_begin": begin,
@@ -261,7 +287,8 @@ def _states(policy: Policy, basis: Basis, months: int, reserving: bool) -> Colum
             "covered": active + matured + eligible,
             "i": (1 + annual) ** (1 / 12) - 1,
             "ceded_rate": _monthly(ceded),
-            "upr": unearned if held else 0.0,
+            "unearned": unearned,
+            "upr": unearned if t else 0.0,
         }
         for name, value in values.items():
             out.setdefault(name, []).append(value)

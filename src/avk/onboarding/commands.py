@@ -1,5 +1,7 @@
 """Expose the policy import workflow through the AVK command line."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -23,7 +25,7 @@ from avk.onboarding.mapping import Mapping, answer, confirm, load_mapping, save_
 from avk.onboarding.proposal import Question, is_number, open_questions, propose
 from avk.onboarding.reading import read_source
 from avk.onboarding.source import Finding, SourceOptions
-from avk.onboarding.tables import book_products, book_tables, contract_for
+from avk.onboarding.tables import book_tables, contract_for, has_tables
 from avk.onboarding.totals import Control
 from avk.runtime.errors import InputError
 
@@ -353,7 +355,7 @@ def _date(raw: str) -> date:
 def import_command(args: argparse.Namespace) -> int:
     """Run the chosen import step and print its review evidence or location."""
     if args.action == "fields":
-        if args.table is None and args.product in book_products():
+        if args.table is None and has_tables(args.product):
             print("Choose a table with --table:")
             for name, required in book_tables(args.product).items():
                 print(f"{name} | {'Required' if required else 'Optional'}")

@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from datetime import date
-from importlib.metadata import entry_points
+from importlib import import_module
 from types import MappingProxyType
 from typing import Any
 
@@ -22,6 +22,7 @@ from avk.products.capabilities import Capabilities, matrix_rows
 from avk.products.diagnostics import ProductDiagnostics
 from avk.products.shock_scope import ShockChannel
 from avk.runtime.errors import ConfigError
+from avk.runtime.plugins import entry_points
 
 STANDARD_SHOCKS = frozenset({"mortality", "morbidity", "lapse", "expense", "inflation", "interest"})
 
@@ -56,16 +57,28 @@ class ProductFactory(ABC):
     capital_step = 1
     capital_bel_sign = 1.0
     policy_capital_output: str | None = None
+    # Settings the formulas declare and may never read, with the value that asks for nothing.
+    unread_settings: Mapping[str, float] = MappingProxyType({})
     # Supported run modes and bases (`products/capabilities.py`); None keeps the product's
     # own run-type checks.
     capabilities: Capabilities | None = None
 
     @property
+    def made_from(self) -> str:
+        """The code of the built-in product whose rules this one follows: its own code for a
+        built-in product, the starting product's for one made from it."""
+        named = {(f"avk.products.{package}.factory", name): code
+                 for code, (package, name) in BUILT_IN.items()}  # fmt: skip
+        places = ((kind.__module__, kind.__name__) for kind in type(self).__mro__)
+        return next((named[place] for place in places if place in named), self.code)
+
+    @property
     def usable_shocks(self) -> frozenset[str]:
-        """The shocks a run of this product alone accepts. Only riders use morbidity rates, so
-        a case with a morbidity shock needs a rider in the run."""
-        rider = self.code.endswith("_RIDER")
-        return self.supported_shocks if rider else self.supported_shocks - {"morbidity"}
+        """The shocks a run of this product alone accepts. A morbidity shock needs a product
+        that reads morbidity rates, such as a rider or a term plan with illness cover."""
+        if "morbidity" in self.assumption_spec().tables:
+            return self.supported_shocks
+        return self.supported_shocks - {"morbidity"}
 
     def required_companions(self, tables: Mapping[str, Table]) -> tuple[str, ...]:
         """Companion input names after the run's assumptions have been loaded."""
@@ -81,7 +94,7 @@ class ProductFactory(ABC):
 
     def capital_sources(self) -> dict[str, tuple[str, str | None]]:
         """Kernel columns and bases for the standard stress measures."""
-        return {
+        return {"policy_month": ("policy_month", None)} | {
             name: (name, "be")
             for name in (
                 "bel_pp",
@@ -206,9 +219,27 @@ class ProductFactory(ABC):
         return ProductDiagnostics()
 
 
+# Each built-in product's package and factory: a product is imported when it is first used.
+BUILT_IN = {
+    "TERM": ("term", "TermFactory"),
+    "ACCIDENTAL_DEATH_RIDER": ("rider", "AccidentalDeathFactory"),
+    "CRITICAL_ILLNESS_RIDER": ("rider", "CriticalIllnessFactory"),
+    "DISABILITY_RIDER": ("rider", "DisabilityFactory"),
+    "CREDIT_LIFE": ("credit_life", "CreditLifeFactory"),
+    "UNIT_LINKED": ("unit_linked", "UnitLinkedFactory"),
+    "PARTICIPATING": ("participating", "ParticipatingFactory"),
+    "IMMEDIATE_ANNUITY": ("immediate_annuity", "ImmediateAnnuityFactory"),
+    "NONPAR_SAVINGS": ("savings", "NonparSavingsFactory"),
+    "DEFERRED_ANNUITY": ("savings", "DeferredAnnuityFactory"),
+    "UNIVERSAL_LIFE": ("universal_life", "UniversalLifeFactory"),
+}
+
+
 class ProductRegistry:
     def __init__(self) -> None:
-        self._factories: dict[str, ProductFactory] = {}
+        # None marks a built-in product that nothing has asked for yet.
+        self._factories: dict[str, ProductFactory | None] = {}
+        self._left_out: dict[str, str] = {}  # enabled packages that cannot be used, and why
 
     def register(self, factory: ProductFactory) -> None:
         if not isinstance(factory, ProductFactory) or not factory.code:
@@ -221,9 +252,17 @@ class ProductRegistry:
 
     def for_code(self, code: str) -> ProductFactory:
         try:
-            return self._factories[code]
+            factory = self._factories[code]
         except KeyError as exc:
-            raise ConfigError(f"Unknown product code: {code}") from exc
+            why = f" ({self._left_out[code]})" if code in self._left_out else ""
+            raise ConfigError(f"Unknown product code: {code}{why}") from exc
+        if factory is None:
+            package, name = BUILT_IN[code]
+            built_in: ProductFactory = getattr(
+                import_module(f"avk.products.{package}.factory"), name
+            )()
+            self._factories[code] = factory = built_in
+        return factory
 
     def codes(self) -> tuple[str, ...]:
         return tuple(sorted(self._factories))
@@ -232,7 +271,7 @@ class ProductRegistry:
         """Product x run mode x basis: Supported is true or false where the product declares
         its capabilities, null where it keeps its own run-type checks."""
         return pl.DataFrame(
-            matrix_rows((code, self._factories[code].capabilities) for code in self.codes()),
+            matrix_rows((code, self.for_code(code).capabilities) for code in self.codes()),
             schema={
                 "Product": pl.String,
                 "Run_Mode": pl.String,
@@ -243,36 +282,30 @@ class ProductRegistry:
         )
 
     @classmethod
-    def default(cls) -> "ProductRegistry":
-        from avk.products.credit_life.factory import CreditLifeFactory
-        from avk.products.immediate_annuity.factory import ImmediateAnnuityFactory
-        from avk.products.participating.factory import ParticipatingFactory
-        from avk.products.rider.factory import (
-            AccidentalDeathFactory,
-            CriticalIllnessFactory,
-            DisabilityFactory,
-        )
-        from avk.products.savings.factory import DeferredAnnuityFactory, NonparSavingsFactory
-        from avk.products.term.factory import TermFactory
-        from avk.products.unit_linked.factory import UnitLinkedFactory
-        from avk.products.universal_life.factory import UniversalLifeFactory
-
+    def default(cls, *, extensions: bool = True) -> "ProductRegistry":
+        """The built-in and installed products, and the product packages this user enabled."""
         registry = cls()
-        registry.register(TermFactory())
-        registry.register(AccidentalDeathFactory())
-        registry.register(CriticalIllnessFactory())
-        registry.register(DisabilityFactory())
-        registry.register(CreditLifeFactory())
-        registry.register(UnitLinkedFactory())
-        registry.register(ParticipatingFactory())
-        registry.register(ImmediateAnnuityFactory())
-        registry.register(NonparSavingsFactory())
-        registry.register(DeferredAnnuityFactory())
-        registry.register(UniversalLifeFactory())
+        registry._factories.update(dict.fromkeys(BUILT_IN))
         for entry in entry_points(group="avk.products"):
             try:
                 loaded = entry.load()
                 registry.register(loaded() if isinstance(loaded, type) else loaded)
             except Exception as exc:
                 raise ConfigError(f"Cannot load product entry point {entry.name}: {exc}") from exc
+        if extensions:
+            from avk.extend.packages import usable_factories
+
+            for code, product in usable_factories():
+                if isinstance(product, str):
+                    registry._left_out[code] = product
+                elif code not in registry._factories:
+                    registry.register(product)
         return registry
+
+
+def made_from(code: str) -> str:
+    """`ProductFactory.made_from` by product code. A code that nothing has stays as it is."""
+    if code in BUILT_IN:
+        return code
+    registry = ProductRegistry.default()
+    return registry.for_code(code).made_from if code in registry.codes() else code

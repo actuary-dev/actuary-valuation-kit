@@ -47,9 +47,9 @@ def test_lookup_dependencies() -> None:
 
 
 def test_lagged_state_lists_itself_once() -> None:
-    state = "ifrs_premium_block_rate"
-    result = Lineage().explain("TERM", state, None, 8)
-    assert f"prev({state}, 0)" in result.expression
+    state = "tpp_pp@reserving"  # the premiums paid to date: last month's and this month's
+    result = Lineage().explain(PRODUCT, "tpp_pp", None, 8)
+    assert f"prev({state}, " in result.expression
     assert [d.depth for d in result.dependencies if d.name == state] == [1]
 
 

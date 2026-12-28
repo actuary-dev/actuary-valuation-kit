@@ -31,9 +31,9 @@ database = sqlite3.connect("book/contracts.db")
 database.execute(
     "CREATE TABLE contracts (number TEXT, start TEXT, term INTEGER, paying INTEGER, age INTEGER, "
     "cover REAL, premium REAL, frequency INTEGER, channel INTEGER, gender TEXT, smoker TEXT, "
-    "status INTEGER, portfolio TEXT, changed TEXT)"
+    "status INTEGER, portfolio TEXT, currency TEXT, changed TEXT)"
 )
-marks = ",".join("?" * 14)
+marks = ",".join("?" * 15)
 for policy in policies:
     database.execute(
         f"INSERT INTO contracts VALUES ({marks})", [*policy.values(), "2025-12-30 18:00:00"]
@@ -56,7 +56,7 @@ Describe what you want in a request:
   "tables": [
     {
       "name": "policies_term",
-      "select": "SELECT number AS \"Policy Number\", start AS \"Policy Start Date\", term AS \"Policy Term (Years)\", paying AS \"Premium Payment Term\", age AS \"Age at Policy Start\", cover AS \"Sum Assured\", premium AS \"Premium Amount\", frequency AS \"Premium Frequency\", channel AS \"Distribution Channel\", gender AS \"Gender\", smoker AS \"Smoking Status\", status AS \"Policy Status\", portfolio AS \"IFRS_Profitability\", changed AS \"Changed\" FROM contracts",
+      "select": "SELECT number AS \"Policy Number\", start AS \"Policy Start Date\", term AS \"Policy Term (Years)\", paying AS \"Premium Payment Term\", age AS \"Age at Policy Start\", cover AS \"Sum Assured\", premium AS \"Premium Amount\", frequency AS \"Premium Frequency\", channel AS \"Distribution Channel\", gender AS \"Gender\", smoker AS \"Smoking Status\", status AS \"Policy Status\", portfolio AS \"IFRS_Profitability\", currency AS \"Currency\", changed AS \"Changed\" FROM contracts",
       "key": ["Policy Number"],
       "columns": {
         "Policy Number": {"type": "text"},
@@ -72,6 +72,7 @@ Describe what you want in a request:
         "Smoking Status": {"type": "text"},
         "Policy Status": {"type": "integer"},
         "IFRS_Profitability": {"type": "text"},
+        "Currency": {"type": "text"},
         "Changed": {"type": "timestamp"}
       },
       "watermark": {"column": "Changed", "upto": "2025-12-31 23:59:59"},

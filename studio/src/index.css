@@ -229,6 +229,17 @@
 }
 
 @layer base {
+  /* A finger needs more room than the words of a small link or chip take. */
+  @media (pointer: coarse) {
+    :where(main, [role="dialog"]) :where(button, a, summary) {
+      position: relative;
+    }
+    :where(main, [role="dialog"]) :where(button, a, summary)::after {
+      content: "";
+      position: absolute;
+      inset: -4px -2px;
+    }
+  }
   html,
   body,
   #root {
@@ -336,7 +347,13 @@
   border-bottom: 1px solid var(--grid);
   white-space: nowrap;
 }
-.grid-table td.whitespace-normal {
+@media (max-width: 640px) {
+  .grid-table :is(th, td):first-child:not(:has(input)) {
+    white-space: normal;
+    min-width: 8rem;
+  }
+}
+.grid-table :is(th, td).whitespace-normal {
   white-space: normal;
 }
 .grid-table :is(th, td):first-child {
@@ -395,7 +412,7 @@
 /* A screen arrives with a short rise; nothing moves for people who ask for less motion. */
 @keyframes rise {
   from {
-    opacity: 0;
+    opacity: 0.4;
     transform: translateY(6px);
   }
   to {
@@ -405,6 +422,36 @@
 }
 .rise {
   animation: rise 0.28s ease-out both;
+}
+@keyframes from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes from-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+.slide-left {
+  animation: from-left 0.2s ease-out;
+}
+.slide-right {
+  animation: from-right 0.18s ease-out;
+}
+@keyframes thinking {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+.thinking {
+  animation: thinking 1.1s ease-in-out infinite;
 }
 @keyframes sweep {
   from {
@@ -420,6 +467,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .rise,
+  .slide-left,
+  .slide-right,
+  .thinking,
   .progress-live,
   .animate-pulse {
     animation: none;

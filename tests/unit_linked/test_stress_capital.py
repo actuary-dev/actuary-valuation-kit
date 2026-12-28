@@ -61,6 +61,7 @@ def test_stress_capital_run(tmp_path, projection_threads):
     path.write_text(json.dumps(config))
     report = check(path)
     result = run(path)
+    set_num_threads(min(4, projection_threads))  # for all that follows, the second run too
     by_name = {p.name: p for p in result.files}
     aggregate = pl.read_csv(by_name["UNIT_LINKED_StressCapital_aggregate_output.csv"])
     seriatim_path = by_name["UNIT_LINKED_StressCapital_seriatim_output.csv"]
@@ -113,7 +114,6 @@ def test_stress_capital_run(tmp_path, projection_threads):
     assert step1["CAPITAL_INTEREST"] == pytest.approx(
         np.nansum(np.maximum(capital_up, capital_down)[:, 1])
     )
-    set_num_threads(min(4, projection_threads))
     config.update(Batch_Size=253, Output_path=str(tmp_path / "batch"))
     path.write_text(json.dumps(config))
     rerun = run(path)

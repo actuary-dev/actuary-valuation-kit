@@ -12,8 +12,12 @@ would change the answer (`clarify_scope`, plan 8.5):
 
 from __future__ import annotations
 
+import csv
+import json
 import re
 from collections.abc import Mapping
+from functools import cache
+from importlib.resources import files
 from typing import Any
 
 from avk_agents.agents.state import Family, IntakeResult, Interpretation
@@ -121,6 +125,24 @@ def shock_family(text: str) -> str | None:
     return None
 
 
+@cache
+def _choices(ambiguity: str) -> tuple[Interpretation, ...]:
+    """The readings offered for one ambiguity, from `interpretations.csv`; the first is the
+    default."""
+    text = files("avk_agents.agents.offline").joinpath("interpretations.csv")
+    rows = csv.DictReader(text.read_text(encoding="utf-8").splitlines())
+    return tuple(
+        Interpretation(
+            key=row["key"],
+            label=row["label"],
+            default=i == 0,
+            description=row["description"],
+            scope=json.loads(row["scope"]),
+        )
+        for i, row in enumerate(row for row in rows if row["ambiguity"] == ambiguity)
+    )
+
+
 def classify(question: str, *, user: Mapping[str, Any] | None = None) -> IntakeResult:
     """Deterministic intake (plan 8.3): family, products, measure family and ambiguity."""
     user = user or {}
@@ -151,48 +173,14 @@ def classify(question: str, *, user: Mapping[str, Any] | None = None) -> IntakeR
             products=products,
             read_only=read_only,
             ambiguity="Which annuity product does the question mean?",
-            interpretations=(
-                Interpretation(
-                    key="deferred",
-                    label="Deferred annuity",
-                    default=True,
-                    description="The deferred annuity block.",
-                    scope={"products": ["DEFERRED_ANNUITY"]},
-                ),
-                Interpretation(
-                    key="immediate",
-                    label="Immediate annuity",
-                    description="The immediate annuity block.",
-                    scope={"products": ["IMMEDIATE_ANNUITY"]},
-                ),
-            ),
+            interpretations=_choices("annuity"),
         )
     if family == "unknown":
         return IntakeResult(
             family="unknown",
             products=products,
             ambiguity="Which kind of analysis does the question ask for?",
-            interpretations=(
-                Interpretation(
-                    key="movement_driver",
-                    label="Drivers of a movement",
-                    default=True,
-                    description="What drove a balance between an opening and a closing valuation.",
-                    scope={"family": "movement_driver"},
-                ),
-                Interpretation(
-                    key="cross_basis",
-                    label="Bases compared",
-                    description="Why IFRS 17 and Solvency II measures move differently.",
-                    scope={"family": "cross_basis", "option": "scr"},
-                ),
-                Interpretation(
-                    key="asymmetry",
-                    label="Shock asymmetry",
-                    description="Why downward and upward shocks differ.",
-                    scope={"family": "asymmetry", "shock_family": "interest"},
-                ),
-            ),
+            interpretations=_choices("unknown"),
         )
     if family == "movement_driver":
         measures, ambiguous = measure_family(text, user)
@@ -212,21 +200,7 @@ def classify(question: str, *, user: Mapping[str, Any] | None = None) -> IntakeR
                 measure_family="ifrs",
                 ambiguity="You report under IFRS 17 by default, so 'reserves' could mean the "
                 "insurance contract liabilities or the statutory reserve.",
-                interpretations=(
-                    Interpretation(
-                        key="ifrs",
-                        label="IFRS 17 insurance contract liabilities",
-                        default=True,
-                        description="The CSM roll-forward and the IFRS 17 balances.",
-                        scope={"measure_family": "ifrs"},
-                    ),
-                    Interpretation(
-                        key="reserving",
-                        label="Statutory reserve",
-                        description="The total reserve on the reserving basis.",
-                        scope={"measure_family": "reserving"},
-                    ),
-                ),
+                interpretations=_choices("movement_driver"),
             )
         return IntakeResult(
             family=family,
@@ -250,31 +224,7 @@ def classify(question: str, *, user: Mapping[str, Any] | None = None) -> IntakeR
                 measure_family="capital",
                 ambiguity="IFRS 17 has no capital measure, and Solvency II 'capital' can mean "
                 "the SCR or own funds. The readings lead to different answers.",
-                interpretations=(
-                    Interpretation(
-                        key="scr",
-                        label="CSM against the SCR",
-                        default=True,
-                        description="IFRS 17 CSM against the Solvency II SCR and "
-                        "the risk-margin proxy.",
-                        scope={"option": "scr"},
-                    ),
-                    Interpretation(
-                        key="own_funds",
-                        label="CSM against an own-funds proxy",
-                        description="IFRS 17 CSM against market-consistent value "
-                        "in force less the cost-of-capital proxy (a proxy: assets "
-                        "and own funds are not modelled).",
-                        scope={"option": "own_funds"},
-                    ),
-                    Interpretation(
-                        key="provisions",
-                        label="Liabilities against provisions",
-                        description="IFRS 17 insurance contract liabilities against "
-                        "Solvency II style technical provisions.",
-                        scope={"option": "provisions"},
-                    ),
-                ),
+                interpretations=_choices("cross_basis"),
             )
         return IntakeResult(
             family=family,
@@ -297,27 +247,7 @@ def classify(question: str, *, user: Mapping[str, Any] | None = None) -> IntakeR
             products=products,
             read_only=read_only,
             ambiguity=note,
-            interpretations=(
-                Interpretation(
-                    key="interest",
-                    label="Interest-rate shocks",
-                    default=True,
-                    description="Equal and opposite interest-rate shocks.",
-                    scope={"shock_family": "interest"},
-                ),
-                Interpretation(
-                    key="lapse",
-                    label="Lapse shocks",
-                    description="Equal and opposite lapse shocks.",
-                    scope={"shock_family": "lapse"},
-                ),
-                Interpretation(
-                    key="mortality",
-                    label="Mortality shocks",
-                    description="Equal and opposite mortality shocks.",
-                    scope={"shock_family": "mortality"},
-                ),
-            ),
+            interpretations=_choices("asymmetry"),
         )
     return IntakeResult(family=family, products=products, shock_family=shocks, read_only=read_only)
 

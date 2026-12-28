@@ -26,7 +26,7 @@ uv sync --locked --extra ui --extra sql --dev
 ```
 
 This installs the locked package and development tools into the chosen environment.
-The ui extra supplies Plotly for notebooks; the sql extra supports the full
+The development tools include Plotly for the notebooks; the sql extra supports the full
 development suite and is not needed for CSV/Parquet examples.
 Python downloads are disabled here. If a supported Python is missing, install
 one, or select an installed interpreter with `$env:UV_PYTHON = '3.13'`

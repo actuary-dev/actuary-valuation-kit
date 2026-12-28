@@ -19,15 +19,14 @@ from avk.model.lang import (
     PayoutProduct,
     by_basis,
     clip,
-    curve,
     int_axis,
     keymap,
     param,
-    scen,
     table,
 )
 from avk.products.common.case_shocks import ExpenseInflation, RateShocks
-from avk.products.common.payout import PayoutCashflows, PayoutLives, PayoutReserves
+from avk.products.common.payout import PaymentBasis, PayoutCashflows, PayoutLives, PayoutReserves
+from avk.products.common.sharing import shares
 
 
 class AnnuitantMortality(RateShocks):
@@ -82,14 +81,9 @@ class AnnuitantMortality(RateShocks):
         return (self.policy_month(t) == self.terminal_month(t)) * (t > 0)
 
 
+@shares(PaymentBasis)
 class AnnuityIncome(RateShocks, ExpenseInflation):
     """The income, its guarantee and timing, the per-payment expense and the discount rate."""
-
-    expense_amount = param("expense_per_payment")
-    mad_expense = by_basis(reserving=param("prudent_margin_expense"), be=0.0)
-    valuation_rate = by_basis(reserving=scen("vroi"), be=scen("reference_forward"))
-    # The curve the scenario generator reads for `vroi` and `reference_forward`.
-    interest_curve = curve("interest_rates")
 
     def initial_alive(self, t):
         """1 when the annuitant is alive at the valuation date, 0 when only the guarantee
@@ -100,10 +94,6 @@ class AnnuityIncome(RateShocks, ExpenseInflation):
         """The guarantee covers the payments of policy months 1 to its length."""
         return self.policy.Guarantee_Months
 
-    def in_advance(self, t):
-        """1 for payment at the start of each month, 0 for payment at its end."""
-        return self.policy.Payment_Advance
-
     def payment_due(self, t):
         """A payment falls due every month after the valuation instant."""
         return 1.0 * (t > 0)
@@ -111,20 +101,6 @@ class AnnuityIncome(RateShocks, ExpenseInflation):
     def payment_amount(self, t):
         """The level monthly income."""
         return self.policy.Monthly_Income
-
-    def expense_per_payment(self, t):
-        """The maintenance expense of one payment, with the case shock, inflated from the
-        valuation date and loaded by the expense margin on the reserving basis."""
-        return (
-            (self.expense_amount + self.expense_add[t])
-            * self.expense_mult[t]
-            * self.inflation_factor(t)
-            * (1 + self.mad_expense)
-        )
-
-    def discount_rate(self, t):
-        """The basis's monthly discount rate: VROI on reserving, reference forward on BE."""
-        return self.valuation_rate[t]
 
 
 class ImmediateAnnuity(

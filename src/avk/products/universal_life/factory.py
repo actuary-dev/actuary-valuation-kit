@@ -1,33 +1,25 @@
 """UNIVERSAL_LIFE definition-layer factory: loading specification, preparation, validation
 and the labelled Valuation outputs."""
 
-from collections.abc import Mapping
 from typing import Literal
 
-from avk.assumptions.context import AssumptionSpec, declare
+from avk.assumptions.context import AssumptionSpec
 from avk.assumptions.models import (
     CommissionAssumption,
-    ExpenseAssumption,
-    InterestCurveAssumption,
-    LapseAssumption,
-    ModalFactorAssumption,
     TabularAssumption,
 )
-from avk.inputs.policies import ModelPointAdapter
-from avk.model.data import Table
-from avk.model.manifest import table_bindings
 from avk.outputs.names import output_name
 from avk.outputs.schema import OutputSchema
 from avk.products.authoring import (
-    LAYERS,
-    POLICY_MONTH_KEYS,
+    ACCOUNT_IMPACT_METRICS,
+    ACCOUNT_SCENARIOS,
+    AssumptionTables,
+    DefinedProductFactory,
+    account_ratios,
+    account_schema,
     declare_age_sex,
-    declare_interest_curves,
-    layered,
 )
-from avk.products.registry import ProductFactory
-from avk.products.term.bindings import INITIAL, RENEWAL, SEX
-from avk.products.term.factory import SCENARIOS
+from avk.products.term.bindings import SEX
 from avk.products.universal_life.bindings import (
     CAPABILITIES,
     CODE,
@@ -51,17 +43,6 @@ from avk.products.universal_life.output_columns import (
 )
 from avk.products.universal_life.preparation import UniversalLifeModelPointAdapter
 from avk.products.universal_life.validation import UniversalLifePolicyValidator
-from avk.runtime.errors import ConfigError
-
-BASES = ("reserving", "be")
-# The economic variables the formulas read: the return the declared rate follows (`roi`),
-# the valuation rate, the reference curve (the market-consistent numeraire) and the IFRS
-# reference curve the frictional cost of capital reads.
-UNIVERSAL_LIFE_SCENARIOS = tuple(
-    variable
-    for variable in SCENARIOS
-    if variable.name in ("roi", "vroi", "reference_forward", "ifrs_reference_forward")
-)
 
 
 class SurrenderChargeAssumption(TabularAssumption):
@@ -76,178 +57,55 @@ class PremiumPatternAssumption(TabularAssumption):
     kind: Literal["universal_life_year_key"]
 
 
-class UniversalLifeFactory(ProductFactory):
+class UniversalLifeFactory(DefinedProductFactory):
     """Universal life: Valuation (deterministic or stochastic) and Cases on the reserving and
     best-estimate bases."""
 
     code = CODE
     policy_table = POLICY_TABLE
     definition_class = UniversalLife
+    adapter_class = UniversalLifeModelPointAdapter
+    validator_class = UniversalLifePolicyValidator
     parameter_column = CODE
     capabilities = CAPABILITIES
     supported_shocks = frozenset({"mortality", "lapse", "expense", "inflation", "interest"})
-    case_impact_metrics = (
-        "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
-        "CASHFLOWS_NET_RESERVE_PP_RESERVING",
-        "CASHFLOWS_BE_RESERVES_BE",
-        "MCEV_BEL_BE",
-        "MCEV_PVFP_BE",
-        "MCEV_PV_PREMIUM_BE",
-        "MCEV_FCC_BE",
-        "CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE",
-    )
-
-    def definition(self, extensions: tuple[str, ...] = ()) -> type[UniversalLife]:
-        if extensions:
-            raise ConfigError(f"{self.code} extensions are not implemented: {extensions}")
-        return self.definition_class
+    case_impact_metrics = ACCOUNT_IMPACT_METRICS
 
     def assumption_spec(self) -> AssumptionSpec:
-        declared = table_bindings(self.definition_class)
-        tables = {
-            "mortality": declare_age_sex(declared, "mortality", SEX),
-            COI_RATES: declare_age_sex(declared, COI_RATES, SEX),
-            SURRENDER_RATES: declare(
-                declared, SURRENDER_RATES, LapseAssumption, "year_channel", "probability"
-            ),
-            SURRENDER_CHARGES: declare(
-                declared,
-                SURRENDER_CHARGES,
-                SurrenderChargeAssumption,
-                "year_channel",
-                "probability",
-            ),
-            COMMISSIONS: declare(
-                declared, COMMISSIONS, CommissionAssumption, "year_channel", "probability"
-            ),
-            PREMIUM_PATTERNS: declare(
-                declared,
-                PREMIUM_PATTERNS,
-                PremiumPatternAssumption,
-                "universal_life_year_key",
-                "fraction",
-                format_name="avk_ul_year_key_v1",
-            ),
-            EXPENSES: declare(
-                declared,
-                EXPENSES,
-                ExpenseAssumption,
-                "knots",
-                "mixed",
-                columns=INITIAL,
-                below="clamp",
-                above="clamp",
-            ),
-            f"{EXPENSES}/renewal": declare(
-                declared,
-                f"{EXPENSES}/renewal",
-                ExpenseAssumption,
-                "categories",
-                "mixed",
-                columns=RENEWAL,
-                below="error",
-                above="error",
-                logical_name=EXPENSES,
-                format_name="avk_expenses_v1",
-            ),
-            "premium_frequency_factors": declare(
-                declared,
-                "premium_frequency_factors",
-                ModalFactorAssumption,
-                "frequency",
-                "fraction",
-                columns=(self.parameter_column,),
-                below="error",
-                above="error",
-            ),
-            "interest_rates": declare_interest_curves(declared),
-            "ifrs17_interest_rates": declare(
-                declared,
-                "ifrs17_interest_rates",
-                InterestCurveAssumption,
-                "annual_curve",
-                "annual_effective",
-                columns=(
-                    "if17_Current_ROI",
-                    "if17_Locked_in_Rate",
-                    "if17_Reference Forward Rates",
-                ),
-                below="error",
-                above="error",
-            ),
-        }
+        tables = AssumptionTables(self.definition_class)
+        for name in ("mortality", COI_RATES):
+            tables[name] = declare_age_sex(tables.declared, name, SEX)
+        tables.year_channel(SURRENDER_RATES)
+        tables.year_channel(SURRENDER_CHARGES, SurrenderChargeAssumption)
+        tables.year_channel(COMMISSIONS, CommissionAssumption)
+        tables.add(
+            PREMIUM_PATTERNS,
+            PremiumPatternAssumption,
+            "universal_life_year_key",
+            "fraction",
+            format_name="avk_ul_year_key_v1",
+        )
+        tables.expenses(EXPENSES)
+        tables.modal_factors(self.parameter_column)
+        tables.curve()
+        tables.ifrs17_curve()
         return AssumptionSpec(
-            self.code, tables, UNIVERSAL_LIFE_SCENARIOS, parameter_column=self.parameter_column
+            self.code, tables, ACCOUNT_SCENARIOS, parameter_column=self.parameter_column
         )
-
-    def model_point_adapter(self, tables: Mapping[str, Table]) -> ModelPointAdapter:
-        return UniversalLifeModelPointAdapter(
-            self.code, self.policy_table, tables, self.definition_class.FIELDS
-        )
-
-    def validator(self) -> UniversalLifePolicyValidator:
-        return UniversalLifePolicyValidator(self.code)
 
     def output_schema(self, run_type: str) -> OutputSchema:
-        """The universal life's labelled outputs in file order.
-
-        Decrements and cashflows on both bases (with the reserves), the policy account per
-        policy in force (shared) and for the expected lives in force (both bases) with the
-        interest the floor adds, the best-estimate profit chain and capital, and the present
-        values. The per-policy-month file also leads each row with the contract's charges,
-        rates and grace state (`contract_*`), which the aggregate file does not sum. The
-        seriatim file holds each policy's opening account, reserves and present values at
-        step 0 and its annualised premium at step 1.
-        """
-        res, be = "reserving", "BE"
-        decrements = layered("decrements", EXITS, BASES)
-        cashflows = tuple(
-            (output_name("CASHFLOWS", name, res), name, "reserving") for name in CASHFLOWS
-        )
-        best_estimate = (
-            *((output_name("CASHFLOWS", name, be), column, "be") for name, column in BE_LAYER),
-            ("CASHFLOWS_BE_MATURITY_BENEFITS_BE", "maturity_benefits", "be"),
-            ("CASHFLOWS_DISCOUNTED_NET_CF_BE", "discounted_net_cf", "be"),
-            ("CASHFLOWS_GROSS_RESERVE_PP_BE", "gross_reserve_pp", "be"),
-            *((output_name("MCEV", name, be), column, "be") for name, column in PRESENT_VALUES),
-        )
-        ledger = (
-            *((output_name("LEDGER", name, "PP"), name, None) for name, _, _ in LEDGER_PER_POLICY),
-            *(
-                (output_name("LEDGER", name, LAYERS[basis]), name, basis)
-                for basis in BASES
-                for name in LEDGER_IN_FORCE
-            ),
-        )
-        seriatim = (
-            ("LEDGER_OPENING_ACCOUNT", "account_begin", None, 0),
-            *(
-                (output_name("MCEV", name, be), name, "be", 0)
-                for name in ("pvfp", "pv_premium", "bel", "fcc")
-            ),
-            ("CASHFLOWS_OPENING_RESERVE_PP_RESERVING", "ceding_reserve_pp", "reserving", 0),
-            ("CASHFLOWS_OPENING_RESERVE_PP_BE", "ceding_reserve_pp", "be", 0),
-            ("ANNUALISED_PREMIUM", "annualised_premium", None, 1),
-        )
-        return OutputSchema(
-            entries=decrements + cashflows + best_estimate + ledger,
-            keys=(
-                *POLICY_MONTH_KEYS,
-                ("MODAL_FACTOR", "modal_factor", None),
-                *((output_name("CONTRACT", name), name, None) for name in CONTRACT),
-            ),
-            integer_keys=frozenset({"Policy_Month"}),
-            seriatim=seriatim,
+        return account_schema(
+            exits=EXITS,
+            cashflows=CASHFLOWS,
+            be_layer=BE_LAYER,
+            present_values=PRESENT_VALUES,
+            per_policy=LEDGER_PER_POLICY,
+            in_force=LEDGER_IN_FORCE,
+            # The contract's charges, rates and grace state lead each per-policy-month row;
+            # the aggregate file does not sum them.
+            keys=tuple((output_name("CONTRACT", name), name, None) for name in CONTRACT),
         )
 
     def aggregate_ratios(self, schema: OutputSchema) -> dict[str, tuple[str, str, str, float]]:
-        """The reserve ratios of every product, and the per-policy account as averages over
-        the best-estimate lives in force."""
-        ratios = super().aggregate_ratios(schema)
-        ratios.update(
-            {
-                output_name("LEDGER", name, "PP"): (numerator, lives, "be", 1.0)
-                for name, numerator, lives in LEDGER_PER_POLICY
-            }
-        )
-        return ratios
+        """The reserve ratios of every product, and the per-policy account."""
+        return super().aggregate_ratios(schema) | account_ratios(LEDGER_PER_POLICY)

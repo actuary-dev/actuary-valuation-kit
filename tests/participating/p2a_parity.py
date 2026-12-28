@@ -101,7 +101,13 @@ def compare_book(
                 result, policy, basis, parameters, ratio=ifrs17 == "ratio"
             )
         elif valuation:
-            comparisons = valuation_comparisons(result, policy, basis, parameters)
+            comparisons = valuation_comparisons(
+                result,
+                policy,
+                basis,
+                parameters,
+                dearer=basis.stress_sizes[4] if stress == 5 else 0.0,
+            )
             skipped_risk_ratio += int(result.risk_capital["nonhedgeable"] <= 0)
         else:
             comparisons = _engine_comparisons(result.monthly, policy, basis, options)

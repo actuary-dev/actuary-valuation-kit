@@ -16,11 +16,11 @@ Every column reads the best-estimate basis explicitly, so each is computed once.
 
 The three schedules are monthly curves built before the kernel from the product's annual IFRS 17
 renewal-expense table: each year's amount in the first month of the year, zero in the other
-months and beyond the projection. Each is read along the policy's own months (index
+months and beyond the table. Each is read along the policy's own months (index
 `policy_month - 1`), so a year's amount falls on the policy anniversary.
 """
 
-from avk.model.lang import Component, at_basis, curve, if_, nxt, param, prev, scen
+from avk.model.lang import Component, at_basis, curve, if_, nxt, param, scen
 
 
 class IfrsBestEstimate(Component):
@@ -87,35 +87,9 @@ class IfrsBestEstimate(Component):
             * self.ifrs_case_price(t)
         )
 
-    def ifrs_premium_block_pulse(self, t):
-        """From month 2, the %-of-premium rate falling in the 12-month block holding month `t`,
-        read along the policy's own months (zero where the schedule has none)."""
-        return self.ifrs_premium_schedule[
-            12 * ((self.policy_month(t) - t) // 12 + 1 + (t - 2) // 12)
-        ]
-
-    def ifrs_premium_block_rate(self, t):
-        """The block's rate where it is nonzero, else the previous block's; none before month 2
-        (`adjust_prem_expenses`)."""
-        return if_(
-            t >= 2,
-            if_(
-                self.ifrs_premium_block_pulse(t) != 0,
-                self.ifrs_premium_block_pulse(t),
-                prev(self.ifrs_premium_block_rate, 0.0),
-            ),
-            0.0,
-        )
-
     def ifrs_premium_rate(self, t):
-        """The %-of-premium renewal rate: the schedule at the policy's month for yearly
-        premiums (and every premium before month 2); the block rate for premiums paid more
-        often than yearly."""
-        return if_(
-            (self.policy.Premium_Frequency > 1) and (t >= 2),
-            self.ifrs_premium_block_rate(t),
-            self.ifrs_premium_schedule[self.policy_month(t) - 1],
-        )
+        """The %-of-premium renewal rate of the policy year, for every premium paid in it."""
+        return self.ifrs_premium_schedule[12 * ((self.policy_month(t) - 1) // 12)]
 
     def ifrs_renewal_expenses(self, t):
         """Commission, the fixed renewal expense and the %-of-premium renewal expense."""

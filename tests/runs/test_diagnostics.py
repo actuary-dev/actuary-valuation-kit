@@ -73,7 +73,7 @@ def test_masked_and_revealed_maturity_finding(tmp_path):
     )
     result = _diagnose(path)
     assert result.error == "InputError"
-    [finding] = result.findings
+    [finding] = [item for item in result.findings if item.severity == "error"]
     assert isinstance(finding, api.Finding)
     assert isinstance(finding.sample[0], api.Occurrence)
     assert (finding.code, finding.product, finding.table, finding.file) == (
@@ -83,11 +83,12 @@ def test_masked_and_revealed_maturity_finding(tmp_path):
         str(book),
     )
     masked = result.to_dict()
-    assert masked["counts"] == {"error": 1, "warning": 0, "info": 0}
+    assert masked["counts"] == {"error": 1, "warning": 1, "info": 0}
     assert "DEMO" not in json.dumps(masked)
-    [hidden] = masked["findings"]
+    [hidden] = [item for item in masked["findings"] if item["severity"] == "error"]
     assert hidden["observed"] is None and hidden["file"] == "policies.csv"
-    [shown] = result.to_dict(reveal=True)["findings"]
+    revealed = result.to_dict(reveal=True)["findings"]
+    [shown] = [item for item in revealed if item["severity"] == "error"]
     assert shown["policy_id"] == "DEMO2" and shown["observed"] == "1"
     assert shown["file"] == str(book) and shown["row"] == 3
 
@@ -98,7 +99,8 @@ def test_warning_information_and_preflight(tmp_path):
     report = api.check(path)
     result = _diagnose(path)
     assert result.ok and result.summaries == report.product_summaries
-    warning = next(item for item in result.findings if item.severity == "warning")
+    unread, warning = (item for item in result.findings if item.severity == "warning")
+    assert unread.code == "basis.unread_parameter" and unread in report.findings
     assert "zero premium" in warning.message and warning.product == "TERM"
     assert warning in report.findings
     assert any(
@@ -181,7 +183,7 @@ def test_streamed_policy_failures(tmp_path, empty):
     config["Batch_Size"] = 2
     config["Inputs"]["Replace"]["policies_term"].update(Path=str(source), Source="parquet")
     path.write_text(json.dumps(config))
-    [finding] = _diagnose(path).findings
+    [finding] = [item for item in _diagnose(path).findings if item.severity == "error"]
     assert finding.code == ("policy.empty" if empty else "policy.duplicate_id")
     assert (finding.table, finding.file, finding.product) == ("policies_term", str(source), "TERM")
 

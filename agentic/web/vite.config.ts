@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitest/config";
 import { loadEnv } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
+import "./scripts/unpack_recordings.mjs";
 
 const showcaseDescription = "An Agent Console demo for Actuary Valuation Kit. Explore recorded invented demo threads, evidence chips, approvals and waterfalls.";
 const showcaseCsp = "default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'";

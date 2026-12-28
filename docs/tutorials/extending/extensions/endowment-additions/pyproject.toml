@@ -1,0 +1,18 @@
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "avk-ext-endowment-additions"
+version = "0.1.0"
+description = "Endowment with guaranteed additions"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.entry-points."avk.products"]
+endowment_additions = "avk_ext_endowment_additions.factory:EndowmentAdditionsFactory"
+
+[tool.avk]
+name = "Endowment with guaranteed additions"
+code = "ENDOWMENT_ADDITIONS"
+base = "NONPAR_SAVINGS"

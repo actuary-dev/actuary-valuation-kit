@@ -12,6 +12,7 @@ from avk.demo.generate import generate
 from avk.onboarding.contracts import _registry
 from avk.onboarding.importing import _digest, _read_manifest
 from avk.onboarding.mapping import load_mapping
+from avk.products.registry import made_from
 from avk.runs.workbench import describe_product, describe_run, read_input
 from avk.runtime.errors import AvkError, InputError
 
@@ -123,7 +124,7 @@ def basis_checklist(run_file: str | Path, product: str) -> list[BasisItem]:
                 ) from None
     result = []
     with TemporaryDirectory() as temporary:
-        demo = describe_run(generate(Path(temporary), product, 1, 1))
+        demo = describe_run(generate(Path(temporary), made_from(product), 1, 1))
         demo_paths = {
             item.name: Path(item.path) for item in demo.inputs if item.exists and item.path
         }

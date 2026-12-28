@@ -1,0 +1,71 @@
+{
+  "Valuation_Date": "2025-12-31",
+  "fiscal_start_month": 1,
+  "Projection_Term": 31,
+  "Run_Type": "Valuation",
+  "Products_to_run": [
+    "TERM_ROP"
+  ],
+  "Output_path": "../.build/output",
+  "Output_seriatim_cf_flag": 1,
+  "Batch_Size": 8192,
+  "Inputs": {
+    "Replace": {
+      "mortality": {
+        "Path": "basis/mortality.csv",
+        "Format": "avk_mortality_v1"
+      },
+      "reinsurance_mortality": {
+        "Path": "basis/reinsurance_mortality.csv",
+        "Format": "avk_mortality_v1"
+      },
+      "mortality_loadings_term": {
+        "Path": "basis/mortality_loadings_term.csv",
+        "Format": "avk_bands_v1"
+      },
+      "reinsurance_mortality_loadings_term": {
+        "Path": "basis/reinsurance_mortality_loadings_term.csv",
+        "Format": "avk_bands_v1"
+      },
+      "lapse_rates_term": {
+        "Path": "basis/lapse_rates_term.csv",
+        "Format": "avk_lapse_v1"
+      },
+      "commissions_term": {
+        "Path": "basis/commissions_term.csv",
+        "Format": "avk_commission_v1"
+      },
+      "expenses_term": {
+        "Path": "basis/expenses_term.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "ifrs17_initial_expenses_term": {
+        "Path": "basis/ifrs17_initial_expenses_term.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "ifrs17_renewal_expenses_term": {
+        "Path": "basis/ifrs17_renewal_expenses_term.csv",
+        "Format": "avk_expenses_v1"
+      },
+      "interest_rates": {
+        "Path": "basis/interest_rates.csv",
+        "Format": "avk_curves_v1"
+      },
+      "ifrs17_interest_rates": {
+        "Path": "basis/ifrs17_interest_rates.csv",
+        "Format": "avk_curves_v1"
+      },
+      "premium_frequency_factors": {
+        "Path": "basis/premium_frequency_factors.csv",
+        "Format": "avk_frequencies_v1"
+      },
+      "product_parameters": {
+        "Path": "basis/product_parameters.csv",
+        "Format": "avk_parameters_v1"
+      },
+      "policies_term": {
+        "Path": "policies.csv"
+      }
+    }
+  }
+}

@@ -1,15 +1,21 @@
 """Term model points: vectorized preparation from the run's validated tables."""
 
-from collections.abc import Mapping
+from datetime import date
 
 import numpy as np
 import polars as pl
 
-from avk.inputs.policies import ModelPointAdapter, PreparationConfig, dates, numeric
+from avk.inputs.policies import PreparationConfig, dates, numeric
 from avk.inputs.validation import Issue, Stage, row_finding
-from avk.model.data import ModelPoints, Table
-from avk.products.authoring import age_faults, key_faults
-from avk.products.term.bindings import RENEWAL
+from avk.model.data import ModelPoints
+from avk.products.authoring import (
+    ProductModelPointAdapter,
+    age_faults,
+    initial_expense_rates,
+    key_faults,
+    months_in_force,
+    renewal_expense_rates,
+)
 from avk.products.term.validation import GENDER_CODES, SMOKING_CODES
 from avk.runtime.errors import InputError
 
@@ -21,21 +27,7 @@ KEYED_LOOKUPS = (
 )
 
 
-class TermModelPointAdapter(ModelPointAdapter):
-    def __init__(
-        self, code: str, table: str, tables: Mapping[str, Table], fields: tuple[str, ...]
-    ) -> None:
-        self.code = code
-        self.table = table
-        self.tables = tables
-        self.fields = fields
-
-    def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        for name in ("Product_Code", "Product Code"):
-            if name in frame.columns:
-                return frame[name].cast(pl.String).rename("Product_Code")
-        return pl.repeat(self.code, frame.height, dtype=pl.String, eager=True).alias("Product_Code")
-
+class TermModelPointAdapter(ProductModelPointAdapter):
     def key_faults(self, frame: pl.DataFrame) -> list[Issue]:
         """Rows whose keyed lookups would miss their table, each for the first table it misses."""
         return key_faults(frame, self.tables, self.table, KEYED_LOOKUPS, prefix="")
@@ -81,23 +73,19 @@ class TermModelPointAdapter(ModelPointAdapter):
             action="Correct the entry age or start date, or extend the age table",
         )
 
-    def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
-        faults = self.key_faults(frame)
+    def policy_columns(
+        self, frame: pl.DataFrame, config: PreparationConfig, premium: str, *also: pl.Expr
+    ) -> pl.DataFrame:
+        """The rows with the fields that the protection products read alike."""
         codes = self.dispatched_codes(frame, config)
         start = dates("Policy Start Date", frame.schema["Policy Start Date"])
-        duration = (
-            (config.valuation_date.year - start.dt.year()) * 12
-            + config.valuation_date.month
-            - start.dt.month()
-            + 1
-        )
         prepared = frame.with_columns(
             start.alias("Policy Start Date"),
             numeric("Policy Term (Years)").alias("Policy_Term"),
             numeric("Premium Payment Term").cast(pl.Int64).alias("Premium_Payment_Term"),
             numeric("Age at Policy Start").cast(pl.Int64).alias("Age_at_Entry"),
             numeric("Sum Assured").alias("Sum_Assured"),
-            numeric("Premium Amount").alias("Premium_Amount"),
+            numeric(premium).alias("Premium_Amount"),
             numeric("Premium Frequency").cast(pl.Int64).alias("Premium_Frequency"),
             numeric("Distribution Channel").cast(pl.Int64).alias("Distribution_Channel"),
             pl.col("Gender").replace_strict(GENDER_CODES).cast(pl.Int64).alias("Gender_Code"),
@@ -105,11 +93,20 @@ class TermModelPointAdapter(ModelPointAdapter):
             .replace_strict(SMOKING_CODES)
             .cast(pl.Int64)
             .alias("Smoking_Status_Code"),
-            duration.cast(pl.Int64).alias("Duration_in_Months"),
+            self.duration(start, config.valuation_date).cast(pl.Int64).alias("Duration_in_Months"),
             pl.col("Policy Number").cast(pl.String).alias("Policy_Number"),
             codes,
+            *also,
         )
-        prepared = self.prepare_status(prepared)
+        return self.prepare_status(prepared)
+
+    def duration(self, start: pl.Expr, valuation_date: date) -> pl.Expr:
+        """The policy month at the valuation date."""
+        return months_in_force(start, valuation_date)
+
+    def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
+        faults = self.key_faults(frame)
+        prepared = self.policy_columns(frame, config, "Premium Amount")
         additions: list[pl.Series | pl.Expr] = []
         sa = prepared["Sum_Assured"].to_numpy()
         smoker = prepared["Smoking_Status_Code"].to_numpy()
@@ -153,23 +150,10 @@ class TermModelPointAdapter(ModelPointAdapter):
             ("expenses_term", "initial"),
             ("ifrs17_initial_expenses_term", "ifrs_initial"),
         ):
-            values = self.tables[name].values
-            for index, field in ((1, "percent_prem"), (2, "fixed"), (3, "percent_sa")):
-                additions.append(
-                    pl.Series(
-                        f"{prefix}_{field}_expense_rate",
-                        np.interp(sa, values[:, 0], values[:, index]),
-                    )
-                )
+            additions += initial_expense_rates(self.tables[name].values, sa, prefix)
         # Renewal expense categories are resolved here, like the initial-expense knots.
         renewal = self.tables["expenses_term/renewal"].values
-        for category, field in (
-            ("Fixed expenses", "renewal_fixed_expense"),
-            ("% of Prem", "renewal_percent_prem_expense_rate"),
-            ("Claim expenses", "claim_expense_percent"),
-        ):
-            value = float(renewal[RENEWAL.index(category)])
-            additions.append(pl.lit(value, dtype=pl.Float64).alias(field))
+        additions += renewal_expense_rates(renewal, "claim_expense_percent")
         faults += self.age_faults(frame, prepared, ("mortality", "reinsurance_mortality"))
         self.refuse(faults)
         return ModelPoints(prepared.with_columns(additions), self.fields)

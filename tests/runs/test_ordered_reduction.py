@@ -7,6 +7,7 @@ the order in which blocks complete must not change a bit, including for a book w
 sums are deliberately sensitive to the order of addition.
 """
 
+import json
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -36,10 +37,12 @@ from avk.model.kernel import Kernel
 from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport, run_factory
 from avk.runs.compile import product_kernel
+from avk.runs.measurement import group_sum
 from avk.runs.valuation import Valuation
 
 POLICIES = 2049
 PATHS = 3
+YEARS = 5
 
 
 @dataclass
@@ -74,6 +77,9 @@ def _label(kernel: Kernel, column: str, basis: str | None) -> str:
 def book(tmp_path_factory):
     folder = tmp_path_factory.mktemp("ordered")
     config = generate(folder, "TERM", POLICIES, 209)
+    # The order in which blocks are added does not depend on how far they are projected.
+    settings = json.loads(config.read_text())
+    config.write_text(json.dumps(settings | {"Projection_Term": YEARS}))
     policies = folder / "policies.csv"
     frame = pl.read_csv(policies)
     # Alternate logical blocks differ by 2**40 in size, so adding block sums in another
@@ -292,3 +298,17 @@ def test_project_rejects_paths_outside_the_set(book):
         project(book.kernel, inputs, book.request, paths=PathTile(0, 2, 4))
     with pytest.raises(ValueError, match="window"):
         project(book.kernel, inputs, book.request, window=0)
+
+
+def test_group_totals_add_the_policies_in_row_order():
+    """Threads must not change the order: the totals of 60,000 policies are exact equals."""
+    draw = np.random.default_rng(5)
+    cohort, paid = draw.integers(0, 7, 60_000), draw.normal(0, 1e6, 60_000)
+    book = pl.DataFrame({"cohort": cohort, "paid": paid, "policies": np.ones(60_000)})
+    expected = dict.fromkeys(cohort.tolist(), 0.0)
+    for key, value in zip(cohort.tolist(), paid.tolist(), strict=True):
+        expected[key] += value
+    totals = group_sum(book, ["cohort"], ["paid", "policies"], count="rows")
+    assert dict(totals.select("cohort", "paid").iter_rows()) == expected
+    assert totals["cohort"].to_list() == list(expected)  # the order in which they first appear
+    assert totals["policies"].to_list() == totals["rows"].to_list()

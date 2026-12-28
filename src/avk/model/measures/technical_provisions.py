@@ -7,7 +7,7 @@ reinsurer's expected recoveries less its premiums, an asset when positive.
 
 import numpy as np
 
-from avk.model.measures.ifrs17 import pv
+from avk.model.measures.reductions import pv
 from avk.model.measures.stress import Array, combine, cost_and_pv, operational
 
 

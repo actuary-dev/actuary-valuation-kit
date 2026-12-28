@@ -9,6 +9,8 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "Set up",
         (
+            "start",
+            "connect",
             "demo",
             "import",
             "snapshot",
@@ -34,9 +36,10 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     ("Review and approve", ("replicate", "pack", "report", "approvals")),
-    ("Product tools", ("check-product", "compare-models", "ul", "par", "guarantee-cost")),
+    ("Product tools", ("extend", "check-product", "compare-models", "ul", "par", "guarantee-cost")),
 )
 EXAMPLES = (
+    ("avk start", "see a first result in the browser"),
     ("avk demo generate demo --product TERM", "write an invented book and its run files"),
     ("avk check demo/valuation.json", "validate a run without projecting it"),
     ("avk run demo/valuation.json", "project it and write the results"),

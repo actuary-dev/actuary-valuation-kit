@@ -1,0 +1,193 @@
+<file path='whole-life/src/avk_ext_whole_life/formulas.py'>
+"""Whole life with guaranteed additions, made from the savings endowment."""
+
+from avk.model.lang import Component, at_basis, override, param
+from avk.products.savings.formulas import NonparSavings
+
+
+class GuaranteedAdditions(Component):
+    """A share of the sum assured is added at the end of every policy year."""
+
+    REQUIRES = ("policy_year", "lives_begin")
+    addition_rate = param("guaranteed_addition_rate")
+
+    def additions_pp(self, t):
+        """The additions a death in the month receives: one for each completed policy year."""
+        return (
+            self.addition_rate * self.policy.Death_Sum_Assured * (max(self.policy_year(t), 1) - 1)
+        )
+
+    def additions_in_force(self, t):
+        """The additions of the lives at the start of the month."""
+        return self.additions_pp(t) * at_basis("be", self.lives_begin)(t) * (t > 0)
+
+
+class WholeLife(GuaranteedAdditions, NonparSavings):
+    """Cover for life. The policy term runs to age 100, when a survivor is paid the sum
+    assured and all additions."""
+
+    CODE = "WHOLE_LIFE"
+    LABEL = "Whole life with guaranteed additions"
+
+    @override
+    def death_benefit_pp(self, t):
+        """The sum assured and additions, at least the declared multiple of the premiums paid
+        and at least the surrender value."""
+        return max(
+            self.policy.Death_Sum_Assured + self.additions_pp(t),
+            self.death_premium_multiple * self.account_end(t),
+            self.surrender_value_pp(t),
+        )
+
+    @override
+    def maturity_benefit_pp(self, t):
+        """The sum assured and an addition for every year of the term."""
+        return self.policy.Maturity_Sum_Assured * (1 + self.addition_rate * self.policy.Policy_Term)
+</file>
+<file path='whole-life/src/avk_ext_whole_life/factory.py'>
+"""What a run needs to know about Whole life with guaranteed additions; the rest is inherited."""
+
+from collections.abc import Mapping
+from dataclasses import replace
+
+import numpy as np
+import numpy.typing as npt
+import polars as pl
+
+from avk.assumptions.context import AssumptionContext, AssumptionSpec
+from avk.inputs.validation import Issue, Stage, row_finding
+from avk.outputs.schema import OutputSchema
+from avk.products.savings.factory import NonparSavingsFactory
+from avk_ext_whole_life.formulas import WholeLife
+
+LAST_AGE = 100
+
+
+class WholeLifeFactory(NonparSavingsFactory):
+    code = "WHOLE_LIFE"
+    definition_class = WholeLife
+
+    def assumption_spec(self) -> AssumptionSpec:
+        """The savings assumptions, and the addition rate a run may replace."""
+        spec = super().assumption_spec()
+        defaults = {**spec.parameter_defaults, "guaranteed_addition_rate": 0.02}
+        return replace(spec, parameter_defaults=defaults)
+
+    def output_schema(self, run_type: str) -> OutputSchema:
+        schema = super().output_schema(run_type)
+        added = (("CASHFLOWS_ADDITIONS_IN_FORCE_BE", "additions_in_force", None),)
+        return replace(schema, entries=schema.entries + added)
+
+    def decrement_issues(
+        self,
+        contexts: Mapping[str, AssumptionContext],
+        points: pl.DataFrame,
+        parameters: Mapping[str, float | npt.NDArray[np.float64]],
+        months: int,
+    ) -> list[Issue]:
+        """Cover for life has one term and one sum assured."""
+        issues = super().decrement_issues(contexts, points, parameters, months)
+        rules = (
+            (
+                points["Policy_Term"] != LAST_AGE - points["Age_at_Entry"],
+                "Policy Term (Years)",
+                f"{LAST_AGE} less the age at policy start",
+            ),
+            (
+                points["Maturity_Sum_Assured"] != points["Death_Sum_Assured"],
+                "Maturity Sum Assured",
+                "the death sum assured",
+            ),
+        )
+        for wrong, column, accepted in rules:
+            if wrong.any():
+                issues.append(
+                    row_finding(
+                        "error",
+                        "whole_life.terms",
+                        f"{self.code}: {column} is not {accepted}",
+                        points,
+                        wrong,
+                        column=column,
+                        accepted=accepted,
+                        action=f"Set {column} to {accepted}",
+                        stage=Stage.BASIS,
+                        identifier="Policy_Number",
+                    )
+                )
+        return issues
+</file>
+<file path='term-return-of-premium/src/avk_ext_term_return_of_premium/formulas.py'>
+"""Term with return of premium: Term assurance that pays the premiums back at the end."""
+
+from avk.model.lang import Component, override
+from avk.products.term.formulas import Term
+from avk_ext_term_return_of_premium.npr_basis import NprBasis
+
+
+class ReturnOfPremium(Component):
+    """Every annual premium of the contract is paid back to a policy that reaches the end of
+    its term, without interest and without the loading for paying in instalments."""
+
+    REQUIRES = ("maturities",)
+
+    def returned_premiums(self, t):
+        """The annual premiums of the whole payment term, for each policy that matures."""
+        return (
+            self.policy.Premium_Amount
+            * self.policy.Premium_Payment_Term
+            * self.maturities(t)
+            * (t > 0)
+        )
+
+
+class TermReturnOfPremium(ReturnOfPremium, NprBasis, Term):
+    """Term with return of premium."""
+
+    CODE = "TERM_ROP"
+    LABEL = "Term with return of premium"
+
+    @override
+    def benefit_outgo(self, t):
+        """Death benefits, surrender benefits and the premiums paid back."""
+        return self.death_benefits(t) + self.surrender_benefits(t) + self.returned_premiums(t)
+</file>
+<file path='term-return-of-premium/src/avk_ext_term_return_of_premium/factory.py'>
+"""What a run needs to know about Term with return of premium; everything else is inherited."""
+
+from dataclasses import replace
+
+from avk.extend.added_basis import AddedBasis, WithAddedBasis
+from avk.outputs.schema import OutputSchema
+from avk.products.capabilities import Capabilities
+from avk.products.term.factory import TermFactory
+from avk_ext_term_return_of_premium.formulas import TermReturnOfPremium
+
+
+class TermReturnOfPremiumFactory(WithAddedBasis, TermFactory):
+    code = "TERM_ROP"
+    definition_class = TermReturnOfPremium
+    added_basis = AddedBasis(
+        "npr",
+        parameters={
+            "npr_interest_rate": 0.03,
+            "npr_mortality_margin": 0.1,
+            "npr_zillmer_rate": 0.0,
+        },
+        net_premium=True,
+        tables={"mortality/npr_age": "mortality"},
+    )
+    capabilities = Capabilities(
+        {"Valuation": ("reserving", "be"), "Cases": ("reserving", "be")},
+        bases=("reserving", "be"),
+        note="a product package supports valuations and cases",
+    )
+
+    def output_schema(self, run_type: str) -> OutputSchema:
+        schema = super().output_schema(run_type)
+        added = (
+            ("CASHFLOWS_RETURNED_PREMIUMS_RESERVING", "returned_premiums", "reserving"),
+            ("CASHFLOWS_RETURNED_PREMIUMS_BE", "returned_premiums", "be"),
+        )
+        return replace(schema, entries=schema.entries + added)
+</file>

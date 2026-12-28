@@ -39,7 +39,6 @@ from avk.model.lang import (
     PayoutProduct,
     by_basis,
     clip,
-    curve,
     if_,
     int_axis,
     keymap,
@@ -47,12 +46,13 @@ from avk.model.lang import (
     override,
     param,
     prev,
-    scen,
     table,
 )
 from avk.products.common.case_shocks import ExpenseInflation, RateShocks
 from avk.products.common.ledger import AccountLedger
-from avk.products.common.payout import PayoutCashflows, PayoutLives, PayoutReserves
+from avk.products.common.payout import PaymentBasis, PayoutCashflows, PayoutLives, PayoutReserves
+from avk.products.common.premiums import Instalments
+from avk.products.common.sharing import shares
 from avk.products.immediate_annuity.formulas import AnnuitantMortality
 
 
@@ -141,33 +141,13 @@ class DeferralDecrements(RateShocks):
         )
 
 
+@shares(Instalments)
 class DeferredAccount(Component):
     """The accumulation ledger's ports: premiums in, charges out, guaranteed crediting."""
 
     REQUIRES = ("policy_month", "accumulating", "account_begin")
-    modal_factors = table(
-        "premium_frequency_factors",
-        axes=(keymap("Premium_Frequency", unknown="error", above="error"),),
-    )
     management_charge = param("annual_management_charge")
     policy_fee = param("monthly_policy_fee")
-
-    def modal_factor(self, t):
-        """The loading of an instalment paid more often than yearly."""
-        return self.modal_factors[self.policy.Premium_Frequency]
-
-    def premium_due(self, t):
-        """1 in a month an instalment falls due, from issue to the premium payment term."""
-        return (
-            if_(
-                self.policy.Premium_Frequency == 12,
-                1,
-                self.policy_month(t) % (12 / self.policy.Premium_Frequency) == 1,
-            )
-            * (t > 0)
-            * (self.policy_month(t) >= 1)
-            * (self.policy_month(t) <= self.policy.Premium_Payment_Term * 12)
-        )
 
     def premium_pp(self, t):
         """The instalment premium per life in deferral, before the payment indicator."""
@@ -248,6 +228,7 @@ class DeferralBenefits(Component):
         return self.account_end(t) * self.vestings(t)
 
 
+@shares(PaymentBasis)
 class ConversionIncome(RateShocks, ExpenseInflation):
     """The income bought at vesting and the payout contract's ports."""
 
@@ -259,11 +240,6 @@ class ConversionIncome(RateShocks, ExpenseInflation):
             keymap("Guarantee_Months", unknown="error", above="error"),
         ),
     )
-    expense_amount = param("expense_per_payment")
-    mad_expense = by_basis(reserving=param("prudent_margin_expense"), be=0.0)
-    valuation_rate = by_basis(reserving=scen("vroi"), be=scen("reference_forward"))
-    # The curve the scenario generator reads for `vroi` and `reference_forward`.
-    interest_curve = curve("interest_rates")
 
     def vesting_age(self, t):
         """The age at vesting: entry age plus the deferral years."""
@@ -296,10 +272,6 @@ class ConversionIncome(RateShocks, ExpenseInflation):
         """The guarantee covers the payments of the months after vesting, to its length."""
         return self.vesting_month(t) + self.policy.Guarantee_Months
 
-    def in_advance(self, t):
-        """1 for payment at the start of each month, 0 for payment at its end."""
-        return self.policy.Payment_Advance
-
     def payment_due(self, t):
         """A payment falls due in every projected month after the vesting month."""
         return (self.policy_month(t) > self.vesting_month(t)) * (t > 0)
@@ -307,20 +279,6 @@ class ConversionIncome(RateShocks, ExpenseInflation):
     def payment_amount(self, t):
         """The income per contract in payment."""
         return self.monthly_income(t)
-
-    def expense_per_payment(self, t):
-        """The maintenance expense of one payment, with the case shock, inflated from the
-        valuation date and loaded by the expense margin on the reserving basis."""
-        return (
-            (self.expense_amount + self.expense_add[t])
-            * self.expense_mult[t]
-            * self.inflation_factor(t)
-            * (1 + self.mad_expense)
-        )
-
-    def discount_rate(self, t):
-        """The basis's monthly discount rate: VROI on reserving, reference forward on BE."""
-        return self.valuation_rate[t]
 
 
 class DeferralCashflows(RateShocks, ExpenseInflation):

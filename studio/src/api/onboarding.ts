@@ -1,4 +1,5 @@
 import { ApiError, qs } from "./client";
+import type { RunFileInfo } from "./types";
 
 const base = "/api/import";
 
@@ -9,7 +10,6 @@ export interface Question {
   field: string;
   kind: "column" | "unit" | "scale" | "modal_factors" | "number_format" | "date_format"
     | "codes" | "identifier" | "constant" | "status" | "currency" | "confirm";
-  prompt: string;
   options: Option[];
   suggested: Choice | null;
   reason: string;
@@ -18,18 +18,25 @@ export interface PolicyField {
   name: string;
   meaning: string;
   kind: string;
+  required?: boolean;
   note: string;
   values: Record<string, string>;
+  /** Declared by the product itself, beside the columns of the product it was made from. */
+  own?: boolean;
 }
-export interface Product { product: string; label: string; fields: PolicyField[] }
+/** A further table of the same book, such as the funds each policy holds. */
+export interface Part { table: string; label: string; meaning: string; required: boolean; fields: PolicyField[] }
+export interface Product { product: string; label: string; fields: PolicyField[]; parts?: Part[]; made_from?: string }
 export interface Unavailable { product: string; label: string; reason: string }
 export interface Version { id: string; name: string; version: number }
 export interface SourceOptions { sheet?: string; delimiter?: string; header_row?: number; encoding?: string }
-export interface Proposal { product: string; options: SourceOptions; mapping?: string }
+/** `table` and `book` say that the file is a further table of another import. */
+export interface Proposal { product: string; options: SourceOptions; mapping?: string; table?: string; book?: string }
 export interface FieldMapping {
   source: string | null;
   constant: Value | null;
   absent: boolean;
+  match?: string;
   reason: string;
   unit: string | null;
   number_format?: string | null;
@@ -48,9 +55,9 @@ export interface Mapping {
   unused: string[];
   reader: SourceOptions;
 }
-export interface Finding { severity: string; message: string; remedy?: string }
-interface Source { rows: number; blank_rows: number; columns: string[]; findings: Finding[] }
-export interface Control { name: string; expected: number; tolerance?: number }
+export interface Finding { severity: string; message: string; remedy?: string; action?: string }
+interface Source { rows: number; blank_rows: number; columns: string[]; findings: Finding[]; samples?: Record<string, string[]> }
+export interface Control { name: string; expected: number; tolerance?: number; table?: string }
 export interface Check { valuation_date: string; controls: Control[] }
 export interface Rows { source: number; blank: number; excluded: number; rejected: number; written: number }
 export interface Total {
@@ -75,6 +82,8 @@ export interface Preview {
   questions: Question[];
   validation: Finding[];
   examples: { row: number; reason: string; source: Record<string, unknown>; avk: Record<string, unknown> }[];
+  /** The checks of the further tables, by table. */
+  parts?: Record<string, Preview>;
 }
 export interface BasisItem {
   name: string;
@@ -84,12 +93,16 @@ export interface BasisItem {
   present: boolean | null;
   origin: "demonstration" | "supplied" | null;
 }
+/** A run file whose assumptions can value the imported policies. */
+export interface Basis extends RunFileInfo { workspace: string; name: string }
 export interface Linked { workspace: string; run_file: string }
 export interface ImportSession {
   id: string;
   name: string;
   source?: Source;
   reused?: string | null;
+  /** The book of last month, when its columns are reused. */
+  follows?: string | null;
   mapping?: Mapping;
   questions?: Question[];
   confirmed?: boolean;
@@ -97,6 +110,8 @@ export interface ImportSession {
   preview?: Preview | null;
   written?: { policy_file: string; fingerprint: string };
   linked?: Linked;
+  /** The files of the further tables, by table. */
+  parts?: Record<string, ImportSession>;
 }
 
 interface ReaderChoice {
@@ -134,13 +149,15 @@ const session = (id: string) => "/sessions/" + encodeURIComponent(id);
 
 export const onboarding = {
   products: () => call<{ products: Product[]; unavailable: Unavailable[] }>("/products"),
-  mappings: (product: string) => call<{ mappings: Version[] }>("/mappings" + qs({ product })),
+  mappings: (product: string, table?: string) => call<{ mappings: Version[] }>("/mappings" + qs({ product, ...(table && { table }) })),
   upload: (file: File) => call<ImportSession>("/sessions" + qs({ name: file.name }), {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: file,
   }),
   fromPath: (path: string) => json<ImportSession>("/sessions/from-path", { path }),
+  /** The same file once more, for a table on another sheet of the workbook. */
+  again: (id: string) => json<ImportSession>(session(id) + "/again", {}),
   get: (id: string) => call<ImportSession>(session(id)),
   propose: (id: string, proposal: Proposal) => json<ImportSession>(session(id) + "/propose", proposal),
   answer: (id: string, answers: { field: string; changes: Record<string, unknown> }[]) =>
@@ -150,10 +167,11 @@ export const onboarding = {
   preview: (id: string, check: Check) => json<ImportSession>(session(id) + "/preview", check),
   write: (id: string, check: Check, accept_rejected: string) =>
     json<ImportSession>(session(id) + "/write", { ...check, accept_rejected }),
+  bases: (product: string) => call<{ bases: Basis[] }>("/bases" + qs({ product })),
   basis: (workspace: string, file: string, product: string) =>
     call<{ items: BasisItem[] }>("/basis" + qs({ workspace, file, product })),
-  use: (id: string, workspace: string, run_file: string, allow_demo_basis: boolean) =>
-    json<Linked>(session(id) + "/use", { workspace, run_file, allow_demo_basis }),
+  use: (id: string, workspace: string, run_file: string, allow_demo_basis: boolean, allow_other_date: boolean) =>
+    json<Linked>(session(id) + "/use", { workspace, run_file, allow_demo_basis, allow_other_date }),
   remove: (id: string) => call<void>(session(id), { method: "DELETE" }),
-  rejected: (id: string) => base + session(id) + "/rejected",
+  rejected: (id: string, table?: string) => base + session(id) + "/rejected" + (table ? qs({ table }) : ""),
 };

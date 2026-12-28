@@ -15,8 +15,9 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
+from avk.model.cache import cache_root
 from avk.model.compiler import DefinitionError, build_ir, restrict
 from avk.model.compiler import explain as explain_ir
 from avk.model.ir import ProductIR
@@ -26,6 +27,7 @@ from avk.model.kernel import (
     compile_product,
     emit_product,
     is_compiled,
+    is_loaded,
 )
 from avk.model.lang import Product
 from avk.model.manifest import Manifest
@@ -77,6 +79,25 @@ def read_columns(
     return frozenset(found)
 
 
+_KERNELS: dict[tuple[Any, ...], Kernel] = {}
+
+
+def _kernel(definition: type[Product], outputs: frozenset[tuple[str, str | None]] | None) -> Kernel:
+    """The kernel, written out once per process and cache folder: neither a class nor the
+    code generated from it changes after import."""
+    key = definition, outputs, cache_root()
+    known = _KERNELS.get(key)
+    if known is not None and is_loaded(known.identity):
+        return replace(known, cache_hit=True, compile_seconds=0.0)
+    kernel = compile_product(
+        definition, bases=tuple(getattr(definition, "BASES", ())), outputs=outputs
+    )
+    if len(_KERNELS) >= 64:
+        _KERNELS.clear()
+    _KERNELS[key] = kernel
+    return kernel
+
+
 def product_kernel(
     definition: type[Product],
     *,
@@ -91,9 +112,7 @@ def product_kernel(
         raise ConfigError("GPU execution is not available in this release")
     try:
         with stage("compile"):
-            kernel = compile_product(
-                definition, bases=tuple(getattr(definition, "BASES", ())), outputs=outputs
-            )
+            kernel = _kernel(definition, outputs if outputs is None else frozenset(outputs))
         audit = ACTIVE.get()
         if audit is not None:
             build = {

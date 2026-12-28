@@ -52,7 +52,7 @@ from avk.products.participating.bindings import (
     STATUSES,
     VARIANTS_TABLE,
 )
-from avk.products.unit_linked.features import rule_findings, table_fault
+from avk.products.unit_linked.features import rule_findings, table_rule
 from avk.products.unit_linked.validation import RowRules, structure
 from avk.runtime.errors import keep_first_stage
 
@@ -228,10 +228,6 @@ class ParticipatingPolicyValidator(PolicyValidator):
         return r.faults
 
 
-def policy_messages(frame: pl.DataFrame, code: str = CODE) -> list[str]:
-    return [f.message for f in policy_findings(frame, code)]
-
-
 def policy_findings(frame: pl.DataFrame, code: str = CODE) -> list[Issue]:
     if missing := structure(frame, POLICY_COLUMNS, POLICY_TABLE):
         return missing
@@ -278,10 +274,6 @@ def policy_findings(frame: pl.DataFrame, code: str = CODE) -> list[Issue]:
         "Revival Date is required for Policy Status 2 and must be empty otherwise",
     )
     return r.faults + r.group_warnings()
-
-
-def dated_messages(frame: pl.DataFrame, valuation_date: date) -> list[str]:
-    return [f.message for f in dated_findings(frame, valuation_date)]
 
 
 def dated_findings(frame: pl.DataFrame, valuation_date: date) -> list[Issue]:
@@ -361,7 +353,8 @@ def check_tables(tables: Mapping[str, Table]) -> list[str]:
     return [f.message for f in table_findings(tables)]
 
 
-def _parameter_finding(name: str, message: str) -> Issue:
+def _parameter_finding(name: str, rule: str) -> Issue:
+    message = f"product_parameters: {rule}"
     return parameter_fault(name, message, message).findings[0]
 
 
@@ -381,9 +374,9 @@ def table_findings(tables: Mapping[str, Table]) -> list[Issue]:
         messages.extend(rule_findings(rates, (derived,), BONUS_RATES_TABLE))
     elif (rates["bonus_mode"] == 1).any():
         messages.append(
-            table_fault(
+            table_rule(
                 BONUS_RATES_TABLE,
-                f"{BONUS_RATES_TABLE}: {derived.name} is required when bonus_mode is 1",
+                f"{derived.name} is required when bonus_mode is 1",
             )
         )
     for rule in features.BONUS_SCALE_FIELDS:
@@ -401,19 +394,14 @@ def table_findings(tables: Mapping[str, Table]) -> list[Issue]:
         (regulation, REGULATION_TABLE, "regime_id"),
     ):
         if frame[field].is_duplicated().any():
-            messages.append(table_fault(name, f"{name}: {field} must be unique"))
+            messages.append(table_rule(name, f"{field} must be unique"))
     if not set(variants["regime_id"].to_list()) <= set(regulation["regime_id"].to_list()):
-        messages.append(
-            table_fault(
-                VARIANTS_TABLE, f"{VARIANTS_TABLE}: regime_id must exist in {REGULATION_TABLE}"
-            )
-        )
+        messages.append(table_rule(VARIANTS_TABLE, f"regime_id must exist in {REGULATION_TABLE}"))
     if set(rates["key"]) != set(variants["key"]):
         messages.append(
-            table_fault(
+            table_rule(
                 BONUS_RATES_TABLE,
-                f"{BONUS_RATES_TABLE}: keys must be exactly the Product Variants "
-                f"of {VARIANTS_TABLE}",
+                f"keys must be exactly the Product Variants of {VARIANTS_TABLE}",
             )
         )
     variant_ids = {int(v) for v in variants["variant_id"]}
@@ -426,9 +414,9 @@ def table_findings(tables: Mapping[str, Table]) -> list[Issue]:
     ):
         if {int(k) for k in table.axes[1].keys} != ids:
             source = VARIANTS_TABLE if owner == "variant_id" else REGULATION_TABLE
-            message = f"{name}: keys must be exactly the {owner}s of {source}"
-            if not any(item.message == message for item in messages):
-                messages.append(table_fault(name, message))
+            found = table_rule(name, f"keys must be exactly the {owner}s of {source}")
+            if found not in messages:
+                messages.append(found)
     if messages:
         return messages
     messages.extend(_variant_findings(tables, variants))
@@ -437,32 +425,26 @@ def table_findings(tables: Mapping[str, Table]) -> list[Issue]:
     messages.extend(_lapse_response_findings(tables))
     weights = float(mix["weight"].sum())
     if abs(weights - 1) > WEIGHT_TOLERANCE:
-        messages.append(table_fault(FUND_MIX_TABLE, f"{FUND_MIX_TABLE}: weights must sum to 1"))
+        messages.append(table_rule(FUND_MIX_TABLE, "weights must sum to 1"))
     for name in ("nh_capital_flat", "nh_capital_ratio", "nf_capital_flat", "nf_capital_ratio"):
         if parameter(tables, name) < 0:
-            messages.append(
-                _parameter_finding(name, f"product_parameters: {name} must be nonnegative")
-            )
+            messages.append(_parameter_finding(name, f"{name} must be nonnegative"))
     if not 0 <= parameter(tables, "nsp_threshold") <= 1:
         messages.append(
-            _parameter_finding(
-                "nsp_threshold", "product_parameters: nsp_threshold must be between 0 and 1"
-            )
+            _parameter_finding("nsp_threshold", "nsp_threshold must be between 0 and 1")
         )
     if parameter(tables, "stress_capital_source") not in (0, 1):
         messages.append(
-            _parameter_finding(
-                "stress_capital_source", "product_parameters: stress_capital_source must be 0 or 1"
-            )
+            _parameter_finding("stress_capital_source", "stress_capital_source must be 0 or 1")
         )
     net = expected_return(mix) - parameter(tables, "investment_expense")
     curves = tables[FUND_CURVES_TABLE]
     column = curves.axes[1].keys.index("par_fund_return")
     if (np.abs(np.asarray(curves.values)[:, column] - net) > RETURN_TOLERANCE).any():
         messages.append(
-            table_fault(
+            table_rule(
                 FUND_CURVES_TABLE,
-                f"{FUND_CURVES_TABLE}: par_fund_return must equal the expected net return of "
+                "par_fund_return must equal the expected net return of "
                 f"{FUND_MIX_TABLE} (sum of weight x expected_return less investment_expense) "
                 "in every year",
             )
@@ -470,18 +452,14 @@ def table_findings(tables: Mapping[str, Table]) -> list[Issue]:
     return messages
 
 
-def _bonus_rule_messages(rates: pl.DataFrame) -> list[str]:
-    return [f.message for f in _bonus_rule_findings(rates)]
-
-
 def _bonus_rule_findings(rates: pl.DataFrame) -> list[Issue]:
     messages = []
     for row in rates.iter_rows(named=True):
-        prefix = f"{BONUS_RATES_TABLE}: variant {row['key']}"
+        prefix = f"variant {row['key']}"
         if row["dynamic_bonus"] == 0:
             if row["dynamic_lapses"] == 1:
                 messages.append(
-                    table_fault(
+                    table_rule(
                         BONUS_RATES_TABLE, f"{prefix}: dynamic_lapses requires dynamic_bonus"
                     )
                 )
@@ -489,7 +467,7 @@ def _bonus_rule_findings(rates: pl.DataFrame) -> list[Issue]:
         floor, cap = row["rule_rate_floor"], row["rule_rate_cap"]
         if floor > cap:
             messages.append(
-                table_fault(
+                table_rule(
                     BONUS_RATES_TABLE, f"{prefix}: rule_rate_floor must not exceed rule_rate_cap"
                 )
             )
@@ -500,7 +478,7 @@ def _bonus_rule_findings(rates: pl.DataFrame) -> list[Issue]:
             steps = row[field] / step if step > 0 else 0.0
             if abs(steps - round(steps)) > STEP_TOLERANCE * max(1.0, abs(steps)):
                 messages.append(
-                    table_fault(
+                    table_rule(
                         BONUS_RATES_TABLE,
                         f"{prefix}: {field} must be a whole multiple of rule_rate_step",
                     )
@@ -509,7 +487,7 @@ def _bonus_rule_findings(rates: pl.DataFrame) -> list[Issue]:
         for field in fields:
             if not floor <= row[field] <= cap:
                 messages.append(
-                    table_fault(
+                    table_rule(
                         BONUS_RATES_TABLE,
                         f"{prefix}: {field} must be between rule_rate_floor and rule_rate_cap",
                     )
@@ -517,23 +495,17 @@ def _bonus_rule_findings(rates: pl.DataFrame) -> list[Issue]:
     return messages
 
 
-def _lapse_response_messages(tables: Mapping[str, Table]) -> list[str]:
-    return [f.message for f in _lapse_response_findings(tables)]
-
-
 def _lapse_response_findings(tables: Mapping[str, Table]) -> list[Issue]:
     keys = tables["product_parameters"].axes[0].keys
     missing = [name for name in DYNAMIC_LAPSE_PARAMETERS if name not in keys]
     if missing:
         return [
-            _parameter_finding(
-                name, f"product_parameters: required variable {name!r} is missing or NA for {CODE}"
-            )
+            _parameter_finding(name, f"required variable {name!r} is missing or NA for {CODE}")
             for name in missing
         ]
     cut, rise, floor, cap = (parameter(tables, name) for name in DYNAMIC_LAPSE_PARAMETERS)
     return [
-        _parameter_finding(name, f"product_parameters: {name} {message}")
+        _parameter_finding(name, f"{name} {message}")
         for name, (valid, message) in zip(
             DYNAMIC_LAPSE_PARAMETERS,
             (
@@ -548,37 +520,31 @@ def _lapse_response_findings(tables: Mapping[str, Table]) -> list[Issue]:
     ]
 
 
-def _variant_messages(tables: Mapping[str, Table], variants: pl.DataFrame) -> list[str]:
-    return [f.message for f in _variant_findings(tables, variants)]
-
-
 def _variant_findings(tables: Mapping[str, Table], variants: pl.DataFrame) -> list[Issue]:
     messages = []
     in_force = bonus_scale(tables, "terminal_in_force")
     paid_up = bonus_scale(tables, "terminal_paid_up")
     years = in_force.axes[0].size
     for row in variants.iter_rows(named=True):  # over variants, never policies
-        name = f"{VARIANTS_TABLE}: variant {row['key']}"
+        name = f"variant {row['key']}"
         if row["min_entry_age"] > row["max_entry_age"]:
             messages.append(
-                table_fault(VARIANTS_TABLE, f"{name}: min_entry_age must not exceed max_entry_age")
+                table_rule(VARIANTS_TABLE, f"{name}: min_entry_age must not exceed max_entry_age")
             )
         if row["min_term"] > row["max_term"]:
             messages.append(
-                table_fault(VARIANTS_TABLE, f"{name}: min_term must not exceed max_term")
+                table_rule(VARIANTS_TABLE, f"{name}: min_term must not exceed max_term")
             )
         limited = [row[f"limited_ppt_{k}"] for k in range(1, LIMITED_TERM_SLOTS + 1)]
         if any(term >= row["max_term"] for term in limited if term > 0):
             messages.append(
-                table_fault(
-                    VARIANTS_TABLE, f"{name}: a limited premium term must be below max_term"
-                )
+                table_rule(VARIANTS_TABLE, f"{name}: a limited premium term must be below max_term")
             )
         if years < row["max_term"]:
             messages.append(
-                table_fault(
+                table_rule(
                     BONUS_SCALES_TABLE,
-                    f"{BONUS_SCALES_TABLE}: the scales must cover every completed year up to "
+                    "the scales must cover every completed year up to "
                     f"max_term (variant {row['key']})",
                 )
             )
@@ -588,27 +554,23 @@ def _variant_findings(tables: Mapping[str, Table], variants: pl.DataFrame) -> li
             paid_up.values[:early, column] != 0
         ).any():
             messages.append(
-                table_fault(
+                table_rule(
                     BONUS_SCALES_TABLE,
-                    f"{BONUS_SCALES_TABLE}: terminal rates must be nil below "
+                    "terminal rates must be nil below "
                     f"terminal_bonus_first_year (variant {row['key']})",
                 )
             )
     return messages
 
 
-def _regulation_messages(tables: Mapping[str, Table], regulation: pl.DataFrame) -> list[str]:
-    return [f.message for f in _regulation_findings(tables, regulation)]
-
-
 def _regulation_findings(tables: Mapping[str, Table], regulation: pl.DataFrame) -> list[Issue]:
     messages = []
     gsv_years = tables[GSV_SCALES_TABLE].axes[0].size
     for row in regulation.iter_rows(named=True):  # over regimes
-        name = f"{REGULATION_TABLE}: regime {row['key']}"
+        name = f"regime {row['key']}"
         if row["death_multiple_age_2"] > row["death_multiple_age_3"]:
             messages.append(
-                table_fault(
+                table_rule(
                     REGULATION_TABLE,
                     f"{name}: death-multiple band ages must satisfy "
                     "0 < death_multiple_age_2 <= death_multiple_age_3",
@@ -617,7 +579,7 @@ def _regulation_findings(tables: Mapping[str, Table], regulation: pl.DataFrame) 
         share = row["policyholder_share"]
         if abs(row["shareholder_fraction"] - (1 - share) / share) > FRACTION_TOLERANCE:
             messages.append(
-                table_fault(
+                table_rule(
                     REGULATION_TABLE,
                     f"{name}: shareholder_fraction must equal "
                     "(1 - policyholder_share) / policyholder_share",
@@ -625,9 +587,9 @@ def _regulation_findings(tables: Mapping[str, Table], regulation: pl.DataFrame) 
             )
         if gsv_years < row["gsv_prescribed_years"]:
             messages.append(
-                table_fault(
+                table_rule(
                     GSV_SCALES_TABLE,
-                    f"{GSV_SCALES_TABLE}: the scale must hold at least gsv_prescribed_years "
+                    "the scale must hold at least gsv_prescribed_years "
                     f"policy years (regime {row['key']})",
                 )
             )

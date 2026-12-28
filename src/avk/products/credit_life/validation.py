@@ -10,7 +10,6 @@ from avk.model.data import Table
 from avk.products.authoring import (
     ROW_COUNT,
     PolicyChecks,
-    ambiguous,
     blank_text,
     ignored_policy_status,
     product_labels,
@@ -42,6 +41,9 @@ CODE = "CREDIT_LIFE"
 
 
 class CreditLifePolicyValidator(PolicyValidator):
+    def __init__(self, code: str = CODE) -> None:
+        self.code = code
+
     def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
         # term_months takes whole months of the loan term.
         return maturity(points)
@@ -90,20 +92,7 @@ class CreditLifePolicyValidator(PolicyValidator):
         converted = frame.select(numeric(column) for column in NUMERIC)
         for column in NUMERIC:
             values = converted[column]
-            grouping = ambiguous(frame, column)
-            if grouping is not None:
-                checks.rows(
-                    "error",
-                    "value.ambiguous_grouping",
-                    f"column '{column}' has ambiguous digit grouping; {ROW_COUNT}. Write numbers "
-                    "without separators or with comma thousands groups such as 1,200.50",
-                    frame,
-                    grouping,
-                    column=column,
-                    identifier=self.identifier,
-                    accepted="unambiguous thousands groups",
-                    action="Write numbers without separators or with comma thousands groups",
-                )
+            grouping = checks.grouping(frame, column, self.identifier)
             blank = (
                 blank_text(frame[column])
                 if column in DEFAULTS
@@ -171,7 +160,7 @@ class CreditLifePolicyValidator(PolicyValidator):
                 accepted=f"one of {list(labels)}",
                 action="Use one of the accepted labels exactly",
             )
-        product_labels(checks, frame, CODE, identifier=self.identifier)
+        product_labels(checks, frame, self.code, identifier=self.identifier)
         ignored_policy_status(checks, frame, identifier=self.identifier)
         return checks.issues
 

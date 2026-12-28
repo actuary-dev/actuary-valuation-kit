@@ -64,11 +64,12 @@ from avk.analysis.projection import ProductCase, output_folder, product_cases
 from avk.assumptions.models import InterestCurveAssumption
 from avk.inputs.registry import Location
 from avk.model.executor import OutputRequest
+from avk.products.registry import ProductRegistry
+from avk.products.term.factory import TermFactory
 from avk.runs.config import RunConfig, load_run_config
 from avk.runs.valuation import BASE
 from avk.runtime.errors import ConfigError, InputError, OutputError
 
-SUPPORTED = ("TERM",)
 PURPOSE = "A movement explanation"
 # Settings that change a value without being an input: the two run files must agree on them.
 SETTINGS = ("projection_term", "fiscal_start_month", "dynamic_lapse", "device")
@@ -141,8 +142,8 @@ def _base_run(cfg: RunConfig, product: str | None) -> RunConfig:
     codes = cfg.products_to_run if product is None else (product,)
     if len(codes) != 1 or codes[0] not in cfg.products_to_run:
         raise ConfigError(f"{PURPOSE} covers one product: name one of {list(cfg.products_to_run)}")
-    if codes[0] not in SUPPORTED:
-        raise ConfigError(f"{PURPOSE} supports {list(SUPPORTED)}, not {codes[0]}")
+    if not isinstance(ProductRegistry.default().for_code(codes[0]), TermFactory):
+        raise ConfigError(f"{PURPOSE} supports TERM and products made from it, not {codes[0]}")
     return _changed(
         cfg,
         run_type="Valuation",

@@ -1,0 +1,63 @@
+name,source,affects,section
+Default provider,AVK_AGENTS_MODEL_PROVIDER,Selects the model factory's default execution mode.,12
+Anthropic API key,ANTHROPIC_API_KEY,Supplies credentials for Anthropic model calls.,12
+Anthropic output token limit,src/avk_agents/agents/models.py#MAX_TOKENS,Caps generated tokens per Anthropic call.,8.3
+Nodes,src/avk_agents/agents/graph.py#build_graph,"Registration order. Branches, parallel specialists and retries affect execution order.",8.1
+Specialists,src/avk_agents/agents/nodes/planning.py#AGENTS,Agents available to the planner and dispatcher.,8.3
+Graph step limit,src/avk_agents/service/threads.py#RECURSION_LIMIT,Maximum LangGraph steps per console invocation.,8.4
+Clarifications,src/avk_agents/agents/nodes/intake.py#MAX_CLARIFICATIONS,Maximum interactive clarification rounds.,8.5
+Plan rejections,src/avk_agents/agents/nodes/planning.py#MAX_REJECTIONS,Stops a planner that repeatedly submits an invalid plan.,8.4
+Compute tasks per plan,src/avk_agents/agents/nodes/planning.py#MAX_COMPUTE_TASKS,Caps planned compute tasks.,8.4
+Audit re-plans,src/avk_agents/agents/runtime.py#MAX_AUDIT_REPLANS,Allows a new plan after a failed audit or return for rework.,8.6
+Tool retries per task,src/avk_agents/agents/runtime.py#MAX_RETRIES_PER_TASK,Caps each task's tool-error retries.,8.4
+Tool calls per question,src/avk_agents/agents/runtime.py#MAX_TOOL_CALLS,Caps tool calls across a question's branches.,8.4
+Model seconds per question,src/avk_agents/agents/runtime.py#MAX_MODEL_SECONDS,Caps model time across a question's branches.,8.4
+Job poll seconds,src/avk_agents/agents/runtime.py#AgentRuntime.poll_seconds,Long-poll duration of each job wait.,8.4
+Long job estimate seconds,src/avk_agents/agents/runtime.py#LONG_JOB_SECONDS,Threshold for the job-running notice.,8.4
+clarify_scope,src/avk_agents/agents/nodes/intake.py#intake,Ambiguity that needs the requester to choose an interpretation.,8.5
+approve_compute,src/avk_agents/agents/nodes/compute.py#approval_gate,"Pending compute that requires approval, including specialist submissions.",8.5
+approve_override,src/avk_agents/agents/nodes/compute.py#card,A compute request with an assumption or parameter override.,8.5
+release_answer,src/avk_agents/agents/nodes/answer.py#audit_gate,A qualified answer or one tagged external or regulatory.,8.5
+job_running,src/avk_agents/agents/nodes/compute.py#job_waiter,A job that has a long estimate and is still running.,8.5
+A1,src/avk_agents/governance/audit.py#_check_a1,Every figure in the draft uses an evidence placeholder.,8.6
+A2,src/avk_agents/governance/audit.py#_check_a2,Evidence exists on this thread and is within the selected scope.,8.6
+A3,src/avk_agents/governance/audit.py#_check_a3,"Re-fetches values and checks source digests. Uses the column parity class, with rate handling for ratio and percentage units.",8.6
+A4,src/avk_agents/governance/audit.py#_check_a4,"Recomputes derived evidence from its parents. Uses the registered analytic parity class where applicable, preserving decrement and exact column classes.",8.6
+A5,src/avk_agents/governance/audit.py#_check_a5,"Checks claimed units, direction, sensitivity and primary driver against evidence.",8.6
+A6,src/avk_agents/governance/audit.py#_check_a6,Checks reproduction of official runs using the comparison's per-column parity.,8.6
+A7,src/avk_agents/governance/audit.py#_check_a7,"Requires a closure proof from the analytic or roll-forward, or disclosure of its unexplained residual.",8.6
+A8,src/avk_agents/governance/audit.py#_check_a8,"Checks engine build, kernel, lineage and basis comparability.",8.6
+A9,src/avk_agents/governance/audit.py#_check_a9,"Checks policy privacy, cell sizes and scope.",8.6
+A10,src/avk_agents/governance/audit.py#_check_a10,Checks citations against the methodology passages at the run's commit.,8.6
+Critic,src/avk_agents/governance/audit.py#audit,Runs after deterministic checks pass. Safe caveats can qualify an answer.,8.6
+Critic enabled,src/avk_agents/agents/nodes/answer.py#audit_gate,Controls whether the gate runs the critic. See Models for the provider and model.,8.6
+Critic tier,src/avk_agents/agents/models.py#ROLE_TIERS,Selects the model tier for advisory review.,8.6
+Monetary absolute floor,avk.testing.parity.VALUE_ABSOLUTE_FLOOR,Sets the minimum allowed value-class currency difference.,8.6
+Percentage change absolute floor,avk.testing.parity.CHANGE_PCT_ABSOLUTE_FLOOR,Sets the minimum rate tolerance for change percentage columns.,8.6
+Approval token lifetime (seconds),src/avk_agents/config.py#Settings.approval_ttl_seconds,Time an approval stays valid for its requester and job spec.,8.5
+Cold compile business hours,src/avk_agents/config.py#Settings.business_hours,Local start and end hour of the cold compile restriction.,6.1
+Approval signing key,src/avk_agents/jobs/approvals.py#KEY_FILE,Signs and verifies job approval tokens.,12
+Pseudonymisation key,src/avk_agents/governance/pseudonymise.py#KEY_FILE,Keys policy pseudonyms in tool errors.,15
+Product entitlements,AVK_AGENTS_PRODUCTS,Limits product access for the service principal. Null allows all products.,15
+Legal entity entitlements,src/avk_agents/schemas/tools.py#Principal.legal_entities,Limits entity access where supported by tools. Null allows all entities.,15
+Minimum audited cell size,src/avk_agents/governance/audit.py#AuditScope.min_cell,Protects small policy groupings in the released answer.,8.6
+Redacted fields,src/avk_agents/governance/redaction.py#DENIED_FIELDS,"Filters private identifiers and credentials from text, payloads and evidence.",15
+Tool result character limit,src/avk_agents/agents/gateway.py#MODEL_VIEW_CHARS,Caps tool result text sent to the model.,8.3
+Tool result item limit,src/avk_agents/agents/gateway.py#MODEL_VIEW_ITEMS,Caps list items sent to the model.,8.3
+SQL row limit,src/avk_agents/mcp_servers/actuarial_data/sql_guard.py#MAX_ROWS,Caps query result size.,15
+SQL preview rows,src/avk_agents/mcp_servers/actuarial_data/sql_guard.py#PREVIEW_ROWS,Caps rows in a result preview.,15
+SQL timeout (seconds),src/avk_agents/mcp_servers/actuarial_data/sql_guard.py#TIMEOUT_S,Limits execution time for aggregate SQL.,15
+Sandbox output count,src/avk_agents/mcp_servers/sandbox/runner.py#MAX_OUTPUTS,Caps named outputs.,7
+Sandbox vector length,src/avk_agents/mcp_servers/sandbox/runner.py#MAX_VECTOR,Caps vector input and output length.,7
+Sandbox script length,src/avk_agents/mcp_servers/sandbox/runner.py#MAX_SCRIPT,Caps the script at this many characters.,7
+Sandbox tool timeout (seconds),src/avk_agents/mcp_servers/valuation_engine/service.py#run_sandbox_process,Limits elapsed time for the outer sandbox process.,7
+Measures,src/avk_agents/semantic/measures.yaml,Semantic measures and their output definitions.,6.2
+Sign conventions,src/avk_agents/semantic/sign_conventions.yaml,Sign and aggregation definitions.,6.2
+Column classes,src/avk_agents/semantic/column_classes.yaml,Explicit identifier and text column entries used in parity checks.,8.6
+Cross-basis map,src/avk_agents/semantic/crossbasis_map.yaml,"Count of mechanism entries, product maps and bridge lines.",6.2
+AoC groups,src/avk_agents/semantic/aoc_groups.yaml,Input groups counted across products in the chained AoC.,6.1
+Ladder column maps,src/avk_agents/semantic/aoc_groups.yaml,Product-level shock ladder column maps.,6.1
+Capabilities,src/avk_agents/semantic/product_capabilities.yaml,"Products with declared run types, shocks and reporting capabilities.",6.1
+Thresholds,evals/thresholds.yaml,Release thresholds are unavailable without the evaluation files.,14
+Online score sample rate,AVK_AGENTS_ONLINE_SAMPLE_RATE,Share of answers scored online; 0.1 in production.,14
+Online review sample rate,AVK_AGENTS_ONLINE_REVIEW_SAMPLE_RATE,"Share of answers sent to the annotation queue for review, drawn independently.",14

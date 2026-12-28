@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { create } from "zustand";
 import { approveScope, freezeScope, runScope, scopeKey, scopeStatus, short, usable, useRunScope, type RunScope, type ScopeBody } from "@/api/scopes";
 import { Button, Dialog, Field, Input, Notice, Num, StatusChip } from "@/components/ui";
-import { cn, fmtNumber, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
+import { cn, fmtDate, fmtNumber, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { basisLabel, productLabel, summaryText } from "@/lib/labels";
 import { stageLabel } from "@/lib/status";
 import { navigate } from "@/shell/router";
@@ -38,6 +38,13 @@ export function timeText(scope: RunScope): string {
   return `${span}, judged from “${t.label}”: ${fmtSeconds(t.seconds)} for ${count(t.policy_months)} policy-months.`;
 }
 
+/** What is about to be valued, in one sentence. */
+export function leadText(body: ScopeBody): string {
+  const books = body.products.map((code) => plural(body.policies[code] ?? 0, `${productLabel(code)} policy`, `${productLabel(code)} policies`));
+  const cases = body.cases.length > 1 ? `, with ${plural(body.cases.length, "case")}` : "";
+  return `${runTypeLabel(body.run_type)} of ${books.join(", ")} at ${fmtDate(body.valuation_date)}${cases}.`;
+}
+
 /** The run's currency, or each one with what it belongs to; empty when none is stated. */
 export function currencyText(body: ScopeBody): string {
   if (body.currency) return body.currency;
@@ -65,7 +72,7 @@ export function ScopeFacts({ body, digest }: { body: ScopeBody; digest: string }
     <div className="flex flex-col gap-4">
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Fact label="Run type">{runTypeLabel(body.run_type)}</Fact>
-        <Fact label="Valuation date">{body.valuation_date}</Fact>
+        <Fact label="Valuation date">{fmtDate(body.valuation_date)}</Fact>
         <Fact label="Projection term">{plural(body.projection_term, "year")}</Fact>
         <Fact label="Currency">{currency || <span className="text-warn">Not stated</span>}</Fact>
         <Fact label="Cases">{named(body.cases)}</Fact>
@@ -198,8 +205,8 @@ function Review() {
       {scope?.state === "failed" && (
         <Notice tone="error">
           <div role="alert">
-            <strong className="block">The check did not pass. Correct the setup or its inputs, then check again.</strong>
-            <span className="font-mono text-[12px] break-words whitespace-pre-wrap">{scope.error}</span>
+            <strong className="block">The check did not pass. Correct what it names, then check again.</strong>
+            <span className="break-words whitespace-pre-wrap">{scope.error}</span>
           </div>
         </Notice>
       )}
@@ -211,10 +218,13 @@ function Review() {
       )}
       {scope?.scope && scope.digest && (
         <>
-          <ScopeFacts body={scope.scope} digest={scope.digest} />
+          <div>
+            <p className="type-title text-pretty">{leadText(scope.scope)}</p>
+            <p className="type-small mt-0.5 text-text-2">{timeText(scope)}</p>
+          </div>
           {!currencyText(scope.scope) && <Notice tone="warn">The currency is not stated, so this run cannot be checked against another run’s currency. Set it in Run setup.</Notice>}
           <section>
-            <h3 className="type-subhead mb-1">Changes to {scope.run_file}</h3>
+            <h3 className="type-subhead mb-1">What you changed</h3>
             {scope.changes.length ? (
               <ul className="type-small list-disc pl-5">
                 {scope.changes.map((c, i) => (
@@ -224,9 +234,13 @@ function Review() {
                 ))}
               </ul>
             ) : (
-              <p className="type-small text-text-2">None. The run file runs as it is.</p>
+              <p className="type-small text-text-2">Nothing. {scope.run_file} runs as it is.</p>
             )}
           </section>
+          <details className="group rounded-lg border border-border">
+            <summary className="w-full px-3 py-2">Everything that was checked</summary>
+            <div className="flex flex-col gap-4 border-t border-border p-3">
+          <ScopeFacts body={scope.scope} digest={scope.digest} />
           <section>
             <h3 className="type-subhead mb-1">Checks</h3>
             <ul className="type-small list-disc pl-5 text-text-2">
@@ -235,13 +249,15 @@ function Review() {
           </section>
           {scope.work && (
             <section>
-              <h3 className="type-subhead mb-1">Size and time</h3>
+              <h3 className="type-subhead mb-1">Size</h3>
               <p className="type-small text-text-2">
                 Up to {count(scope.work.policy_months)} policy-months: {plural(scope.work.policies, "policy", "policies")}, {plural(scope.work.months, "month")}, {plural(scope.work.projections, "projection")}.
-                {scope.work.detail_rows > 0 && ` The cashflow files hold up to ${fmtNumber(scope.work.detail_rows)} rows.`} {timeText(scope)}
+                {scope.work.detail_rows > 0 && ` The cashflow files hold up to ${fmtNumber(scope.work.detail_rows)} rows.`}
               </p>
             </section>
           )}
+            </div>
+          </details>
         </>
       )}
       {scope?.approval && <Notice tone="ok">Approved{scope.approval.by ? ` by ${scope.approval.by}` : ""} on {fmtTime(scope.approval.at)}.</Notice>}

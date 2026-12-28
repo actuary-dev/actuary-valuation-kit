@@ -28,7 +28,7 @@ from avk.assumptions.models import InterestCurveAssumption, ProductParameters, T
 from avk.esg import registry as generators
 from avk.inputs.book import BookFindings, DayMonthRule, UniqueIdentifierRule, near_names
 from avk.inputs.registry import InputSpec
-from avk.inputs.sources import ResolvedInputs, Sources, map_spool, policy_spool
+from avk.inputs.sources import ResolvedInputs, Sources, map_spool, policy_spool, release_pages
 from avk.inputs.validation import Issue, Stage, batch_scope, book_issues, row_finding
 from avk.model.compiler import bound
 from avk.model.data import ModelPoints, ScenarioSet, Table
@@ -105,14 +105,9 @@ class CheckReport:
     )
 
     def release_prepared_pages(self) -> None:
-        """Release clean prepared pages on platforms supporting mmap advice."""
-        advice = getattr(mmap, "MADV_DONTNEED", None)
-        if (
-            self.prepared_mapping is not None
-            and advice is not None
-            and hasattr(self.prepared_mapping, "madvise")
-        ):
-            self.prepared_mapping.madvise(advice)
+        """Give the memory of the prepared book back; its file is read again when needed."""
+        if self.prepared_mapping is not None:
+            release_pages(self.prepared_mapping)
 
     @property
     def product_summaries(self) -> tuple[str, ...]:
@@ -155,7 +150,7 @@ def output_factory(code: str, run_type: str) -> ProductFactory:
             IfrsCriticalIllnessFactory,
             IfrsDisabilityFactory,
         )
-        from avk.products.term.factory import IfrsTermFactory
+        from avk.products.term.factory import IfrsTermFactory, TermFactory, measured
         from avk.products.unit_linked.factory import IfrsUnitLinkedFactory
 
         factories: dict[str, type[ProductFactory]] = {
@@ -168,6 +163,9 @@ def output_factory(code: str, run_type: str) -> ProductFactory:
         }
         if code in factories:
             return factories[code]()
+        factory = ProductRegistry.default().for_code(code)
+        # A product made from term is measured on its own formulas, as term is on its own.
+        return measured(factory) if isinstance(factory, TermFactory) else factory
     return ProductRegistry.default().for_code(code)
 
 
@@ -275,6 +273,27 @@ def _carry_findings(report: CheckReport, factory: ProductFactory | None = None) 
         raise
 
 
+def _unread_settings(factory: ProductFactory, held: Mapping[str, float]) -> list[Issue]:
+    """One warning about the settings a basis asks for although no formula reads them."""
+    neutral = factory.unread_settings
+    names = [name for name in neutral if name in held and held[name] != neutral[name]]
+    if not names:
+        return []
+    return [
+        Issue(
+            "warning",
+            f"{factory.code} does not use these settings of the basis, so no figure depends on "
+            f"them: {', '.join(names)}",
+            "basis.unread_parameter",
+            table="product_parameters",
+            action="Do not rely on these settings",
+            count=len(names),
+            total=len(neutral),
+            stage=Stage.BASIS,
+        )
+    ]
+
+
 def _raise_errors(issues: list[Issue], report: CheckReport, factory: ProductFactory) -> None:
     findings = [
         _finding_context(report.origin.locate(item, factory.policy_table), factory, report.inputs)
@@ -342,7 +361,8 @@ def _check_runoff(factory: ProductFactory, report: CheckReport) -> None:
             points,
             steps,
             months,
-            required=factory.code in horizon.REQUIRED,
+            made_from=factory.made_from,
+            required=factory.made_from in horizon.REQUIRED,
             valuation_date=valuation,
         )
     if _COMPLETE_RUNOFF.get():
@@ -363,11 +383,15 @@ def _check_runoff(factory: ProductFactory, report: CheckReport) -> None:
 def check_decrements(report: CheckReport, parameters: Mapping[str, Any]) -> None:
     """Final decrement probabilities of every product for one projection's run parameters
     (the base's, a case's or a stress's), before that projection."""
+    from avk.products.horizon import expense_year_findings
+
     for child in (report.products or {report.config.products_to_run[0]: report}).values():
         assert child.points is not None
         months = child.config.projection_term * 12
         factory = run_factory(child.config)
-        issues = factory.decrement_issues(child.contexts, child.points.frame, parameters, months)
+        frame = child.points.frame
+        issues = factory.decrement_issues(child.contexts, frame, parameters, months)
+        issues += expense_year_findings(factory.code, frame, child.contexts, months)
         before = len(child.findings)
         _raise_errors(issues, child, factory)
         if child is not report:
@@ -683,13 +707,16 @@ def _prepare_single(
             and all(old.curves[name] is item for name, item in context.curves.items())
             else context
         )
+    reached = {name for context in report.contexts.values() for name in context.params}
+    held = {name: parameters.require(name) for name in set(declared.params) - reached}
+    _raise_errors(_unread_settings(factory, held), report, factory)
     report.tables.update({name: item.table for name, item in assumptions.items()})
     report.tables["product_parameters"] = (
         shared.tables["product_parameters"]
         if shared is not None
         and inputs.fingerprints["product_parameters"]
         == shared.inputs.fingerprints["product_parameters"]
-        else ProductParameters.load_table(inputs, spec.parameter_column or spec.product, months)
+        else ProductParameters.load_table(inputs, spec.settings_of(inputs), months)
     )
 
     report.points = _prepare(

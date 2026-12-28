@@ -1,0 +1,52 @@
+# Written after the parser was finished, saved before the first score, and scored once: 26 of 40
+# right, 11 asked back, 3 wrong. The three showed another screen than the one meant; no wrong change
+# was proposed. Their causes are corrected since, so write new ones before quoting a score again.
+# Form as in traps.yaml.
+
+# A valuation manager
+- {say: "Please run credit life with claims from death 12% above today", trap: by, tool: propose_run, with: {product: CREDIT_LIFE, changes: [{assumption: mortality, multiply_by: 1.12}]}, wrong: {product: CREDIT_LIFE, changes: [{assumption: mortality, multiply_by: 0.12}]}}
+- {say: "lower the expenses by a quarter", tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 0.75}]}}
+- {say: "lower the expenses to a quarter of what they are", trap: to, tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 0.25}]}, wrong: {changes: [{assumption: expense, multiply_by: 0.75}]}}
+- {say: "we lose a third as many customers again", trap: again, tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 1.33333}]}, wrong: {changes: [{assumption: lapse, multiply_by: 0.33333}]}}
+- {say: "move the discount rate from 4 percent to 3.5 percent", trap: from, tool: propose_run, with: {changes: [{assumption: interest, add: -0.005}]}, wrong: {changes: [{assumption: interest, add: -0.035}]}}
+- {say: "surrenders 3 percentage points lower, not 3 percent lower", trap: points, tool: propose_run, with: {changes: [{assumption: lapse, add: -0.03}]}, wrong: {changes: [{assumption: lapse, multiply_by: 0.97}]}}
+- {say: "break the change in reserve down by step", tool: explain_movement, with: {measure: reserve}}
+- {say: "set up the end of February 2026 run with inforce_feb.csv", tool: propose_repeat, with: {date: "2026-02-28"}}
+- {say: "show the interest curve", tool: show_table, with: {table: interest}}
+- {say: "are there strange results in this run", tool: check_run}
+
+# A chief executive
+- {say: "what if fewer people die, say 15%", trap: direction, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 0.85}]}, wrong: {changes: [{assumption: mortality, multiply_by: 1.15}]}}
+- {say: "give me the headline", tool: describe_run}
+- {say: "How would we look if a recession doubled surrenders?", tool: propose_run, with: {changes: [{assumption: lapse, multiply_by: 2.0}]}}
+- {say: "what is the worst that can happen", ask: true}
+- {say: "costs are not going down, they are going up 6%", trap: negation, tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 1.06}]}, wrong: {changes: [{assumption: expense, multiply_by: 0.94}]}}
+- {say: "write me one page I can read on the plane about this result", tool: propose_report}
+- {say: "how did profit develop between the two runs", tool: explain_movement, or: compare_runs}
+- {say: "did we make more than in the previous run", tool: compare_runs, or: explain_movement}
+- {say: "what if inflation stays and costs rise 4%", trap: negation, tool: propose_run, with: {changes: [{assumption: expense, multiply_by: 1.04}]}, wrong: {changes: [{assumption: expense, multiply_by: 1.04}, {assumption: inflation, multiply_by: 1.04}]}}
+- {say: "what happens to profit next year", trap: date, ask: true}
+
+# A trainee in their first week
+- {say: "what's a surrender", tool: explain_term}
+- {say: "how is profit worked out", tool: trace_figure, with: {measure: profit}}
+- {say: "can I try it with made up policies", tool: propose_demo}
+- {say: "make everyone die 10 percent more, but just the men", trap: limit, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1, column: male}]}, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: "deaths up 10% for the over 60s and nobody else", trap: limit, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 1.1, from_age: 61}]}, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: "which five policies lost the most", tool: largest_policies, with: {count: 5}}
+- {say: "where are the results saved", tool: open_screen}
+- {say: "I think I broke it", ask: true}
+- {say: "lapses go up and expenses go down, 5% both", trap: two changes, tool: propose_run, or: propose_impacts, with: {changes: [{assumption: lapse, multiply_by: 1.05}, {assumption: expense, multiply_by: 0.95}]}, wrong: {changes: [{assumption: lapse, multiply_by: 1.05}, {assumption: expense, multiply_by: 1.05}]}}
+- {say: "what does it cost us when a customer leaves", ask: true}
+
+# A reinsurance broker
+- {say: "value the unit linked book but leave everything unchanged", trap: negation, tool: propose_run, with: {product: UNIT_LINKED}, wrong: {product: TERM}}
+- {say: "mortality at 90 percent of table for credit life, and 90 percent lapses", trap: two changes, ask: true, wrong: {product: CREDIT_LIFE, changes: [{assumption: mortality, multiply_by: 0.9}]}}
+- {say: "deaths up 10% in the first year, 5% after that", trap: limit, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1, from_year: 1, to_year: 1}]}}
+- {say: "15% deaths off", trap: direction, tool: propose_run, with: {changes: [{assumption: mortality, multiply_by: 0.85}]}, wrong: {changes: [{assumption: mortality, multiply_by: 1.15}]}}
+- {say: "as it was at 30 September 2025, with interest 1 point down", trap: date, ask: true, wrong: {changes: [{assumption: interest, add: -0.01}]}}
+- {say: "put the ten largest policies into excel", tool: propose_workbook}
+- {say: "which assumption matters most for capital", tool: propose_sensitivities, with: {measure: capital}}
+- {say: "deaths up 10% on all books except credit life", trap: product, ask: true, wrong: {product: CREDIT_LIFE, changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: "raise deaths 10%, and undo the lapse change from before", trap: direction, ask: true, wrong: {changes: [{assumption: mortality, multiply_by: 1.1}]}}
+- {say: "compare it with the run before that", after: ["show the results of the last run"], tool: compare_runs}

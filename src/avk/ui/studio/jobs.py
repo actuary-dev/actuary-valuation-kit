@@ -204,6 +204,29 @@ class JobManager:
             return process.wait()
 
 
+def reason(result: dict[str, Any]) -> str:
+    """Why a job failed and what to do next, for the person who started it.
+
+    What AVK refuses says so itself. Anything else is unexpected: its log holds the details."""
+    kind, message = str(result.get("error") or ""), str(result.get("message") or "")
+    if kind == "MemoryError":
+        return (
+            "This computer ran out of memory. Close other programs or value fewer policies, "
+            "then run it again."
+        )
+    if kind == "WorkerExit":
+        return (
+            f"{message}. The computer may have run out of memory. Close other programs, then run "
+            "it again."
+        )
+    if result.get("traceback"):
+        return (
+            f"AVK met something it did not expect ({kind}: {message}). Run it again. If it fails "
+            "again, send its log to whoever looks after AVK here."
+        )
+    return message or "No reason was given. Run it again."
+
+
 def _stopped(job: Job) -> dict[str, Any]:
     return {"ok": False, "error": "Stopped", "message": job.message}
 

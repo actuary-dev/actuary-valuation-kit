@@ -1,0 +1,3 @@
+# Left out of the archive that GitHub makes of the source, which each first start downloads.
+# A clone has them; the tests that compare results need them.
+/tests/saved export-ignore

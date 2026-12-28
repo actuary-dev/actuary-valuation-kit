@@ -12,6 +12,12 @@ Participating opening seriatim values and case impact rows use step 0.
 Valuation and stress-capital runs retain the net reserve at the internal instant;
 IFRS 17 masks that opening reserve. Product-specific reserve floors still apply.
 
+For term, credit life and the riders, a policy that has started by the valuation date brings its
+reserve to month 1. `CASHFLOWS_BE_RESERVES_BE` shows it at step 0 in every run type, with the floors
+that month 1 has, and it earns interest in month 1. A policy that starts later shows no reserve there
+and pays for its first reserve in month 1. The sums at risk and the two parts of the capital follow it
+at step 0, where the required solvency capital itself is zero.
+
 The held reserve is **CASHFLOWS_BE_RESERVES_BE**, a book amount net of reinsurance,
 on best-estimate eligible lives. Do not substitute a gross reserve, a per-survivor
 ratio or the similarly named MCEV BEL. MCEV BEL is a present-value cashflow measure;
@@ -66,11 +72,10 @@ both the base and the stressed renewal-expense amounts, so it cancels in expense
 capital. In IFRS 17 measurement, acquisition expenses are discounted from the
 start of each month on the locked-in curve.
 
-For frequent-payer IFRS premium-related expenses, the preceding nonzero schedule
-rate carries across a zero pulse. A rate of 0.015 followed by zero therefore
-continues at 0.015 in that carry path. A schedule lookup outside the horizon
-returns zero, but the carried rate can remain nonzero. Do not interpret every
-zero schedule entry as cancelling the carried expense.
+The premium share of the IFRS renewal expense is charged on every premium, at the
+rate of the premium's policy year. The three schedules count years from the start
+of the policy, so a policy in force can read a year beyond the length of the
+projection. A table that ends before a policy year that the projection reaches is refused.
 
 Initial-expense rates use linear interpolation and clamp beyond the end knots.
 Term and riders index by sum assured; credit life indexes by outstanding loan.
@@ -88,7 +93,9 @@ Term and credit life use the IFRS reference curve at the policy's own month offs
 FCC here means frictional cost of capital; it is distinct from IFRS fulfilment cashflows.
 
 Term and credit life count calendar months. Riders subtract one month when the
-valuation day precedes the issue day; the internal duration also includes its
+valuation day precedes the issue day. The last day of a month stands for the days that the
+month does not have: a rider issued on 31 March and valued on 28 February counts February in
+full, as one issued on 1 March does. The internal duration also includes its
 declared starting-month offset. Future policy durations can be negative.
 For an issue on 18 August 2025 and valuation on 15 June 2026, the calendar
 difference is 10 months. The prepared Term duration is 11 and the rider duration

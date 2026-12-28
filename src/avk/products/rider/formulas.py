@@ -23,6 +23,7 @@ from avk.model.lang import (
 )
 from avk.products.common.case_shocks import CaseShocks
 from avk.products.common.cashflows import NetCashflows
+from avk.products.common.decrements import PremiumDateLapses
 from avk.products.common.ifrs17 import IfrsMeasurement
 from avk.products.common.ifrs_bel import IfrsBestEstimate
 from avk.products.common.lives import LivesAndExits
@@ -30,81 +31,15 @@ from avk.products.common.mcev import MarketConsistentValue
 from avk.products.common.profit import ProfitSignature
 from avk.products.common.reinsurance import SurplusReinsurance
 from avk.products.common.reserves import PolicyReserves
+from avk.products.common.sharing import shares
 from avk.products.common.solvency import SolvencyCapital
 from avk.products.common.upr import UnearnedPremiumReserve
 from avk.products.term.formulas import Term, TermCashflows
 
 
+@shares(PremiumDateLapses)
 class RiderRates(CaseShocks):
     """Rider mortality, lapse eligibility and a separate table for morbidity."""
-
-    REQUIRES = ("policy_month", "age")
-    mortality = table(
-        "mortality",
-        axes=(
-            int_axis("age", below="error", above="clamp"),
-            keymap("Gender_Code", unknown="error", above="error"),
-        ),
-    )
-    persistency = table(
-        "lapse_rates_term",
-        value="Lapse Rate",
-        axes=(
-            int_axis("policy_year", below="clamp", above="clamp"),
-            keymap("Distribution_Channel", unknown="error", above="error"),
-        ),
-    )
-    mad_mortality = by_basis(reserving=param("prudent_margin_mortality"), be=0.0)
-    mad_lapse = by_basis(reserving=param("prudent_margin_lapse"), be=0.0)
-
-    def policy_month(self, t):
-        """Day-adjusted elapsed months plus the projection month."""
-        return self.policy.Duration_in_Months + t
-
-    def policy_year(self, t):
-        """Policy year, from 1."""
-        return (self.policy_month(t) - 1) // 12 + 1
-
-    def age(self, t):
-        """Entry age plus completed policy years."""
-        return self.policy.Age_at_Entry + (self.policy_month(t) - 1) // 12
-
-    def term_months(self, t):
-        """Rider term in months."""
-        return self.policy.Policy_Term * 12
-
-    def maturity(self, t):
-        """All remaining lives mature in the rider's last policy month."""
-        return self.policy_month(t) == self.term_months(t)
-
-    def lapse_rate(self, t):
-        """Annual lapse rate by policy year/channel on a lapse-due month."""
-        return (
-            clip(
-                (
-                    self.persistency[self.policy_year(t), self.policy.Distribution_Channel]
-                    + self.lapse_add[t]
-                )
-                * self.lapse_mult[t],
-                max(
-                    0.0,
-                    self.persistency[self.policy_year(t), self.policy.Distribution_Channel]
-                    - self.lapse_maximum_decrease[t],
-                ),
-                1.0,
-            )
-            * (self.lapse_due(t))
-            * (1 + self.mad_lapse)
-            * if_(
-                self.lapses_after_payment_term,
-                1.0,
-                self.policy_month(t) <= self.policy.Premium_Payment_Term * 12,
-            )
-        )
-
-    def w(self, t):
-        """Monthly lapse rate, with the payment frequency exponent; none at step 0."""
-        return (1 - (1 - self.lapse_rate(t)) ** (1 / self.policy.Premium_Frequency)) * (t > 0)
 
     mortality_proportion = param("Qx Mortality Proportion")
     mad_morbidity = by_basis(reserving=param("prudent_margin_morbidity"), be=0.0)
@@ -123,6 +58,7 @@ class RiderRates(CaseShocks):
         ),
     )
 
+    @override
     def mortality_rate(self, t):
         """Annual mortality times the rider proportion and basis margin, capped at 1."""
         return min(
@@ -140,6 +76,7 @@ class RiderRates(CaseShocks):
             1.0,
         )
 
+    @override
     def q(self, t):
         """Monthly mortality is zero at the valuation instant and before inception."""
         return (1 - (1 - self.mortality_rate(t)) ** (1 / 12)) * (self.policy_month(t) > 0) * (t > 0)
@@ -314,6 +251,15 @@ class RiderReserves(PolicyReserves, UnearnedPremiumReserve):
     def net_reserve_pp(self, t):
         """The net prospective reserve, floored at UPR."""
         return max(self.discounted_cf_with_reins(t) / self.reserve_lives(t), 0.0, self.upr_floor(t))
+
+    @override
+    def opening_reserve_pp(self, t):
+        """The net prospective reserve, floored at the unearned premium of the valuation date."""
+        return max(
+            nxt(self.pv_net_cf_with_reinsurance, 0.0) / self.reserve_lives(t),
+            0.0,
+            self.unearned_premium(t),
+        )
 
 
 class RiderSolvency(SolvencyCapital):

@@ -9,6 +9,7 @@ import csv
 import math
 from dataclasses import dataclass
 from datetime import date
+from functools import cached_property
 from pathlib import Path
 
 FEMALE = {"F", "Female"}
@@ -35,28 +36,41 @@ def _rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def _lookup(table: dict[tuple[int, str], float], row: int, column: str) -> float:
+class Rates(dict[tuple[int, str], float]):
+    """Rates by age or year and column."""
+
+    @cached_property
+    def ends(self) -> dict[str, tuple[int, int]]:
+        """Each column's first and last row."""
+        rows: dict[str, list[int]] = {}
+        for number, name in self:
+            rows.setdefault(name, []).append(number)
+        return {name: (min(numbers), max(numbers)) for name, numbers in rows.items()}
+
+
+def _lookup(table: Rates, row: int, column: str) -> float:
     """A rate by age or year; the first and last rows also serve what lies outside."""
-    numbers = [number for number, name in table if name == column]
-    return table[(min(max(row, min(numbers)), max(numbers)), column)]
+    first, last = table.ends[column]
+    return table[(min(max(row, first), last), column)]
 
 
 @dataclass(frozen=True)
 class Basis:
-    mortality: dict[tuple[int, str], float]
-    ceded: dict[tuple[int, str], float]
-    loading: dict[tuple[int, str], float]
-    lapse: dict[tuple[int, str], float]
-    commission: dict[tuple[int, str], float]
-    curves: dict[tuple[int, str], float]
+    mortality: Rates
+    ceded: Rates
+    loading: Rates
+    lapse: Rates
+    commission: Rates
+    curves: Rates
     initial: dict[str, list[float]]  # sa, of_prem, fixed, of_sa by band
     renewal: dict[str, float]
     parameters: dict[str, float]
 
     @classmethod
     def read(cls, folder: Path) -> "Basis":
-        def table(name: str, row: str, column: str) -> dict[tuple[int, str], float]:
-            return {(int(r[row]), r[column]): float(r["value"]) for r in _rows(folder / name)}
+        def table(name: str, row: str, column: str) -> Rates:
+            rows = _rows(folder / name)
+            return Rates({(int(r[row]), r[column]): float(r["value"]) for r in rows})
 
         expenses = _rows(folder / "expenses_credit_life.csv")
         initial: dict[str, list[float]] = {}
@@ -78,6 +92,16 @@ class Basis:
                 if r["product"] == "CREDIT_LIFE"
             },
         )
+
+    def monthly_curves(self, months: int) -> dict[str, list[float]]:
+        """The expected return and the market curve, month by month."""
+        return {
+            name: [
+                (1 + self.curves[((t - 1) // 12 + 1, name)]) ** (1 / 12) - 1 if t else 0.0
+                for t in range(months)
+            ]
+            for name in ("roi", "reference_forward_rates")
+        }
 
     def initial_rate(self, field: str, cover: float) -> float:
         """A straight line between two bands, level outside them."""
@@ -140,11 +164,17 @@ class Policy:
         payment holiday names, or in the first month."""
         if not self.reducing:
             return self.loan
-        balance = self.loan
-        for m in range(1, month + 1):
-            interest = balance * self.rate / 12 if self.accrue else 0.0
-            balance = max(balance + interest - (self.instalment if m >= self.holiday else 0), 0.0)
-        return balance
+        known = self._balances
+        for m in range(len(known), month + 1):
+            interest = known[-1] * self.rate / 12 if self.accrue else 0.0
+            paid = self.instalment if m >= self.holiday else 0
+            known.append(max(known[-1] + interest - paid, 0.0))
+        return known[max(month, 0)]
+
+    @cached_property
+    def _balances(self) -> list[float]:
+        """The loan after each month so far worked out, from the start."""
+        return [self.loan]
 
 
 def project(policy: Policy, basis: Basis, months: int) -> dict[str, dict[str, list[float]]]:
@@ -159,7 +189,9 @@ def project(policy: Policy, basis: Basis, months: int) -> dict[str, dict[str, li
             reserving["net_reserve_pp"], best["lives_end"], best["maturities"], strict=True
         )
     ]
-    best["be_reserves"] = [0.0, *held[1:]]
+    # A loan in force brings its reserve. One that starts later sets it up in month 1.
+    opening = reserving["opening"][0] * (best["lives_end"][0] + best["maturities"][0])
+    best["be_reserves"] = [opening if policy.duration > 0 else 0.0, *held[1:]]
     return {"reserving": reserving, "BE": best}
 
 
@@ -287,11 +319,12 @@ def _reserves(policy: Policy, basis: Basis, v: dict[str, list[float]]) -> None:
     earned = policy.premium - commission - basis.initial_rate("of_sa", opening) * policy.loan
     short = policy.months <= p["Max term for which UPR to be held (months)"]
 
-    def floor(t: int) -> float:
+    def unearned(t: int) -> float:
         share = (policy.months - (policy.duration + t) + 0.5) / policy.months
-        paid = t > 0 and policy.duration + t > 0
-        unearned = max(earned * share, 0.0) if short and paid else 0.0
-        return max(v["sv"][t], unearned)
+        return max(earned * share, 0.0) if short and policy.duration + t > 0 else 0.0
+
+    def floor(t: int) -> float:
+        return max(v["sv"][t], unearned(t) if t else 0.0)
 
     gross = _present_values(v["net_cashflows"], v["i"])
     v["ceding"] = [max(floor(t), gross[t] / lives[t], 0.0) for t in range(months)]
@@ -313,4 +346,8 @@ def _reserves(policy: Policy, basis: Basis, v: dict[str, list[float]]) -> None:
     net = _present_values(with_cession, v["i"])
     v["discounted_cf_with_reins"] = net
     v["net_reserve_pp"] = [max(floor(t), net[t] / lives[t], 0.0) for t in range(months)]
+    # What a loan in force brings: the same reserve and floors on the loan of the valuation date.
+    left = max(policy.months - policy.duration, 0) / policy.months
+    surrender = 0.5 * policy.premium * left * min(opening / policy.loan, 1.0)
+    v["opening"] = [max(net[0] / lives[0], surrender, unearned(0), 0.0)]
     assert all(math.isfinite(x) for x in v["net_reserve_pp"])

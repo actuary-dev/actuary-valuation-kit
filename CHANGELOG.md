@@ -2,6 +2,114 @@
 
 ## Unreleased
 
+- **Figures change: three faults that the second calculation found are mended.** The
+  [validation report](docs/validation-report.md) has the smallest case of each. The amounts are for
+  the invented demo of 10,000 policies.
+  - IFRS 17 at the current rate now earns interest from the first month, for term, credit life and
+    the riders. Term's best estimate moves by 0.30% at 31 December and by 1.97% at 30 June.
+  - The premium share of the IFRS 17 renewal expense is charged on every premium, at the rate of its
+    policy year. Only premiums paid more often than yearly are affected, so the demo does not move.
+    A policy in force also keeps its renewal expenses in policy years beyond the length of the
+    projection. They were missing there.
+  - Term cedes the share of the cover above the retention that its basis names (`Reinsurance
+    Retention Limit proportion`), as credit life and the riders do. In the demo a quarter less is
+    ceded, and the required solvency capital rises: by 6.0% in months 1 and 12 and by 5.6% in month
+    60. A share below 0 or above 1 is refused. A reserving basis that you add to term, after
+    reinsurance or with its own required capital, follows the same share.
+- **Figures change: a policy in force now brings its own reserve.** Term, credit life and the riders
+  charged the whole opening reserve to the first month, as if a policy that is years old set it up
+  then. The first month showed a loss that nobody made. Now the reserve is there at the valuation
+  date and earns interest. A policy that starts after the valuation date still pays for its first
+  reserve. For the invented demo of 10,000 policies, in millions:
+
+  | Product | Value of future profits at the valuation date | Net profit of month 1 |
+  | --- | --- | --- |
+  | Term | 32.74 to 35.07 | -2.96 to -0.62 |
+  | Credit life | -2.00 to 10.00 | -12.33 to -0.29 |
+  | Accidental death rider | 11.09 to 12.69 | -1.54 to 0.07 |
+  | Critical illness rider | 13.38 to 21.17 | -8.60 to -0.78 |
+  | Disability rider | 16.93 to 21.04 | -4.28 to -0.16 |
+
+  Net profit is before the cost of capital. An IFRS 17 run shows the same values. They move at
+  projection step 0, so a result page or a case comparison that reads month 1 shows the same value of
+  future profits as before. Reserves per policy, required solvency capital, stress capital, every
+  IFRS 17 measure and all later months stay the same. Products made from these five move in the same
+  way. A product of your own that replaces `net_reserve_pp`, as a basis that is held does, must also
+  replace `opening_reserve_pp`: AVK refuses to load it until it does. The [validation report](docs/validation-report.md) has more.
+- `avk check` names each Term setting that is set and that no formula reads.
+- **Figures change:** stress capital and the IFRS 17 risk adjustment held catastrophe capital for a
+  policy months before its cover started. They now count it from the month end before the start, as
+  the best estimate does. Only a catastrophe that is taken at once, as a share of the lives, is
+  affected. The demo has none: it raises mortality for a year instead, so its results do not move.
+- **Figures change:** a rider that starts on the 29th, 30th or 31st, valued at the end of a shorter
+  month, was one month late: a premium due on 31 March 2026 arrived in April in a valuation at
+  28 February. The last day of a month now stands for the days that the month does not have. Every
+  demo policy starts on the 1st, so the demo does not move.
+- An IFRS 17 renewal expense table that ends before a policy year that the run reaches is refused.
+  The missing years cost nothing before.
+- A reinsurance retention below 0 is refused for term, credit life and the riders. It ceded more
+  than the cover.
+- A case that changes a setting of one product no longer changes it for another product of the run
+  that reads the same settings, such as term and a product made from it.
+- IFRS 17 group totals and the scenario totals of the guarantee cost add their rows in a fixed order.
+  Before, the last digit could depend on the number of threads of the computer. The invented
+  unit-linked book now has the same opening balances each time that it is made.
+
+- Start: the browser opens at once, and less is downloaded and installed. The packages for the
+  notebooks and for measuring are no longer installed with AVK.
+- Start: on Linux and macOS a closed terminal or a `kill` also stops AVK, and the next start uses
+  the same address. The start log no longer holds the key to the Studio.
+- Home answers a sentence such as "what if deaths go up by 10%" with a run, without an AI model.
+- Results: press any figure for its formula in words, its inputs and its largest policies. Show one
+  answer full screen, copy it as a picture or a table, or save the results as an Excel workbook.
+- Compare names the policies behind a change, and its parts add up to the headline.
+- Import: next month's list keeps last month's choices and is compared with that book.
+- The Studio works on a phone and with the keyboard. It no longer goes blank when its server stops.
+- The assistant checks a run for anything odd, repeats it for a new month, writes a report and shows
+  what each change does alone and together. It takes several requests in one message and asks when
+  it did not use one of your words.
+- A reserving basis can be described in the chat or in a file. It can be after reinsurance, show the
+  capital that it would require, or become the reserve that is held. Before that last step, AVK lists
+  every result that moves. `avk extend new --basis` also writes the reserve by hand and the second
+  calculation. See [which products can take a basis](docs/extending.md#which-products-can-take-a-basis).
+- `avk extend`: nine finished example products, the newest a family income plan that pays every month
+  after a death. By hand you can start from every built-in product, now also credit life and the riders.
+- A product made from term also runs stress capital, IFRS 17 and its roll-forward, and the movement
+  between two valuations is explained for it.
+- A page for people who do not program: [ten minutes](docs/tutorials/ten-minutes.md) from a
+  double-click to an Excel file. `Start AVK.cmd` now brings the assistant too.
+- An illness shock works for every product that reads illness rates, not only for riders.
+- Runs are faster: AVK now computes eight policies at once, and reads, checks and measures faster. On one
+  laptop (Intel Core i7-13620H, Windows 11), a valuation of 100,000 term policies went from 4.34 to
+  0.57 seconds, stress capital for them from 19.42 to 2.15, and an IFRS 17 measurement of 1,000
+  unit-linked policies from 8.43 to 0.80. The first unit-linked run on a computer went from 117 to 6
+  seconds. Each figure is the best of six runs, that first run excepted. "From" is the development
+  version of 24 December 2026, and the compared runs wrote the same bytes. The new engine has never been run on a Mac. See
+  [run times](docs/run-times.md).
+- A policy without a `Currency` stops the run, and the message names it. Every invented book is now
+  in INR.
+- `avk connect` finds the settings of each tool on Windows, macOS and Linux as its maker documents.
+  A script builds an extension file for Claude Desktop.
+
+- `avk start` goes from nothing to an open Studio with a demo in one command. `avk-mcp` offers the
+  engine to other AI tools as one small server, and `avk connect` adds it to Claude, Cursor,
+  VS Code, OpenCode and Gemini CLI, with a preview and an undo. See [connect](docs/connect.md).
+
+- The Studio has an assistant. Ask in plain words for a run, a changed assumption, a sensitivity,
+  a comparison or what moved between two runs. It shows what it will run and waits for approval,
+  and every figure comes from a run. It uses the model you choose, and answers the common requests
+  without any. See [the assistant](agentic/docs/assistant.md).
+
+- `avk extend` adds a product, a feature or a reserving basis as a small package in your own
+  workspace, checked by a second calculation before runs may use it. The builder writes such a
+  package from a description. See [extending](docs/extending.md).
+
+- An independent validation of the engine recomputes cash flows, IFRS 17 measurement and stress
+  capital outside the compiled code, and lists the faults it found. See the
+  [validation report](docs/validation-report.md).
+
+- `avk` starts on Python 3.13.
+
 - A rider or credit life policy that starts after the valuation date pays no claim or surrender
   value before its start, and holds no unearned premium or surrender value; the present value
   of its future amounts is still held. Before, riders paid claims and held an unearned premium,

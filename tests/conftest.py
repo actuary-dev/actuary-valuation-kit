@@ -2,25 +2,36 @@
 
 import json
 import os
+from collections import Counter
 from pathlib import Path
-
-import polars as pl
-import pytest
-
-HEAVY = Path(__file__).with_name("heavy_tests.txt")
 
 # Under pytest-xdist (`-n`), share the cores between the worker processes: each worker's
 # Numba threads are capped at its share, but never below four, the most any thread-invariance
-# test asks for. Set before anything imports Numba, so this file imports `avk` only inside
-# functions; an explicit NUMBA_NUM_THREADS wins.
+# test asks for, and its Polars threads at its share. Set before anything imports Numba or
+# Polars, so this file imports `avk` only inside functions; explicit settings win.
 _WORKERS = os.environ.get("PYTEST_XDIST_WORKER_COUNT")
-if _WORKERS and "NUMBA_NUM_THREADS" not in os.environ:
-    os.environ["NUMBA_NUM_THREADS"] = str(max(4, (os.cpu_count() or 4) // int(_WORKERS)))
+if _WORKERS:
+    _SHARE = (os.cpu_count() or 4) // int(_WORKERS)
+    os.environ.setdefault("NUMBA_NUM_THREADS", str(max(4, _SHARE)))
+    os.environ.setdefault("POLARS_MAX_THREADS", str(max(1, _SHARE)))
+
+import polars as pl  # noqa: E402
+import pytest  # noqa: E402
+
+HEAVY = Path(__file__).with_name("heavy_tests.txt")
+
+# Products that a developer has enabled on this computer never enter the tests.
+os.environ["AVK_EXTENSIONS_FILE"] = str(Path(__file__).with_name("no-extensions.json"))
 
 
 def _heavy_names() -> set[str]:
     lines = HEAVY.read_text(encoding="utf-8").splitlines()
     return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    if hasattr(config.option, "loadscopereorder"):  # pytest-xdist is installed
+        config.option.loadscopereorder = False  # hand files out in the order set below
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -39,6 +50,10 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         raise pytest.UsageError(
             "tests/heavy_tests.txt names tests that no longer exist: " + ", ".join(missing)
         )
+    if _WORKERS:  # a long file started last would leave the other workers waiting for it
+        size = Counter(item.path for item in items)
+        heavy = Counter(item.path for item in items if item.get_closest_marker("heavy"))
+        items.sort(key=lambda item: (-heavy[item.path], -size[item.path]))
 
 
 class Book:

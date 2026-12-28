@@ -113,7 +113,7 @@ def test_batch_size_threads_and_parquet_change_nothing(term_book, traced, tmp_pa
     parquet = folder / "policies.parquet"
     pl.read_csv(folder / "policies.csv", infer_schema=False).with_columns(
         pl.exclude("Policy Number", "Policy Start Date", "Gender", "Smoking Status")
-        .exclude("IFRS_Profitability")
+        .exclude("IFRS_Profitability", "Currency")
         .cast(pl.Float64)
     ).write_parquet(parquet)
     inputs = json.loads(term_book.read_text())["Inputs"]

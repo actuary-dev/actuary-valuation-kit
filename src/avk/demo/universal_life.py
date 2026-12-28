@@ -5,17 +5,29 @@ The basis tables use plain arithmetic on decimal constants, so the written files
 identical on every platform; book amounts are rounded to whole currency units.
 """
 
-import json
-from collections.abc import Callable
-from datetime import date
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import polars as pl
 
+from avk.demo.common import (
+    CURRENCY,
+    MORTALITY_BY_SEX,
+    Locations,
+    Put,
+    channel_rows,
+    expense_rows,
+    issue_dates,
+    own_tables,
+    save,
+    save_valuation_and_cases,
+    step,
+    streams,
+    valuation_config,
+    year_key_rows,
+)
 from avk.demo.mortality import base_mortality
-from avk.demo.savings import own_tables
 from avk.products.universal_life.bindings import (
     CODE,
     COI_RATES,
@@ -27,12 +39,7 @@ from avk.products.universal_life.bindings import (
     SURRENDER_RATES,
 )
 
-Put = Callable[[str, list[dict[str, Any]], str], None]
-TABLES = (COI_RATES, SURRENDER_RATES, SURRENDER_CHARGES, COMMISSIONS, PREMIUM_PATTERNS, EXPENSES)
 YEARS = 32  # policy-year rows of the year-keyed tables
-VALUATION = date(2025, 12, 31)
-# Instalment per unit of annual premium: modal loadings for more frequent payment.
-MODAL_FACTORS = {1: 1.0, 2: 0.51, 4: 0.2575, 12: 0.0875}
 PARAMETERS = {
     "Inflation": 0.025,
     "Tax Rate": 0.20,
@@ -55,33 +62,20 @@ PARAMETERS = {
 }
 # The cost-of-insurance rate per unit of net amount at risk: the demo mortality loaded by 25%.
 COI_LOADING = 1.25
-# Premium patterns: the share of the planned premium paid in each policy year.
+# Premium patterns: the share of the planned premium paid, by the policy year it starts in.
 PATTERNS = {
-    0: "every planned premium",
-    1: "planned premiums for five years, then none",
-    2: "planned premiums for five years, then half",
-    3: "no premium after the first year",
+    0: {1: 1.0},  # every planned premium
+    1: {1: 1.0, 6: 0.0},  # planned premiums for five years, then none
+    2: {1: 1.0, 6: 0.5},  # planned premiums for five years, then half
+    3: {1: 1.0, 2: 0.0},  # no premium after the first year
 }
+# Invented annual rates of channel 0 by the policy year they start in; channel 1 adds 0.5%.
+SURRENDERS = {1: 0.07, 2: 0.05, 3: 0.04, 6: 0.03}
+COMMISSION = {1: 0.30, 2: 0.05, 4: 0.02}
 # Minimum credited rates by issue year: contracts sold when rates were higher carry a higher
 # floor. With the demo curves the declared rate is 4.0% - 1.5% = 2.5% a year, so the 3%
 # floor binds on the deterministic path and the lower floors bind only when rates fall.
 FLOORS = ((2012, 0.03), (2019, 0.02), (9999, 0.01))
-
-
-def premium_fraction(year: int, pattern: int) -> float:
-    """The invented premium pattern: the share of the planned premium paid in a policy year."""
-    if pattern == 0:
-        return 1.0
-    if pattern == 1:
-        return 1.0 if year <= 5 else 0.0
-    if pattern == 2:
-        return 1.0 if year <= 5 else 0.5
-    return 1.0 if year == 1 else 0.0
-
-
-def surrender_rate(year: int) -> float:
-    """Invented annual surrender rate by policy year (channel 0)."""
-    return 0.07 if year == 1 else 0.05 if year == 2 else 0.04 if year <= 5 else 0.03
 
 
 def surrender_charge(year: int) -> float:
@@ -90,92 +84,25 @@ def surrender_charge(year: int) -> float:
     return max(0.0, 0.11 - 0.01 * year)
 
 
-def commission_rate(year: int) -> float:
-    """Invented commission on premiums paid (channel 0)."""
-    return 0.30 if year == 1 else 0.05 if year <= 3 else 0.02
-
-
 def universal_life_basis(put: Put) -> None:
     """Write the universal life's tables (only its own demo folder holds them)."""
-    put(
-        COI_RATES,
-        [
-            {
-                "age": age,
-                "field": field,
-                "value": min(1.0, base_mortality(age) * sex * COI_LOADING),
-            }
-            for age in range(121)
-            for field, sex in (("male", 1.0), ("female", 0.82), ("transgender", 0.91))
-        ],
-        "mortality",
-    )
-    channels = (0, 1)
-    put(
-        SURRENDER_RATES,
-        [
-            {"year": y, "channel": c, "value": surrender_rate(y) + 0.005 * c}
-            for y in range(1, YEARS + 1)
-            for c in channels
-        ],
-        "lapse",
-    )
-    put(
-        SURRENDER_CHARGES,
-        [
-            {"year": y, "channel": c, "value": surrender_charge(y)}
-            for y in range(1, YEARS + 1)
-            for c in channels
-        ],
-        "lapse",
-    )
-    put(
-        COMMISSIONS,
-        [
-            {"year": y, "channel": c, "value": commission_rate(y) + 0.005 * c}
-            for y in range(1, YEARS + 1)
-            for c in channels
-        ],
-        "commission",
-    )
-    put(
-        PREMIUM_PATTERNS,
-        [
-            {
-                "year": y,
-                "key": k,
-                "field": "premium_fraction",
-                "value": premium_fraction(y, k),
-            }
-            for y in range(1, YEARS + 1)
-            for k in PATTERNS
-        ],
-        "ul_year_key",
-    )
-    initial = [
-        {"section": "initial", "index": face, "field": field, "value": value}
-        for face in (0.0, 2000000.0)
-        for field, value in (("sa", face), ("of_prem", 0.05), ("fixed", 150.0), ("of_sa", 0.0001))
+    insurance = [
+        {"age": age, "field": field, "value": min(1.0, base_mortality(age) * sex * COI_LOADING)}
+        for age in range(121)
+        for field, sex in MORTALITY_BY_SEX
     ]
-    renewal = [
-        {"section": "renewal", "index": 0.0, "field": field, "value": value}
-        for field, value in (("fixed_expenses", 48.0), ("claim_expenses", 0.002), ("of_prem", 0.01))
-    ]
-    put(EXPENSES, initial + renewal, "expenses")
-
-
-def frequency_rows() -> list[dict[str, Any]]:
-    """The universal life's modal factors, as rows of the shared premium frequency table."""
-    return [
-        {"frequency": frequency, "field": CODE.lower(), "value": factor}
-        for frequency, factor in MODAL_FACTORS.items()
-    ]
-
-
-def parameter_rows() -> list[dict[str, Any]]:
-    return [
-        {"product": CODE, "parameter": key, "value": value} for key, value in PARAMETERS.items()
-    ]
+    put(COI_RATES, insurance, "mortality")
+    put(SURRENDER_RATES, channel_rows(YEARS, lambda y, c: step(SURRENDERS, y) + 0.005 * c), "lapse")
+    put(SURRENDER_CHARGES, channel_rows(YEARS, lambda y, c: surrender_charge(y)), "lapse")
+    commissions = channel_rows(YEARS, lambda y, c: step(COMMISSION, y) + 0.005 * c)
+    put(COMMISSIONS, commissions, "commission")
+    fractions = year_key_rows(
+        range(1, YEARS + 1), PATTERNS, lambda y, k: {"premium_fraction": step(PATTERNS[k], y)}
+    )
+    put(PREMIUM_PATTERNS, fractions, "ul_year_key")
+    initial = {"of_prem": 0.05, "fixed": 150.0, "of_sa": 0.0001}
+    renewal = {"fixed_expenses": 48.0, "claim_expenses": 0.002, "of_prem": 0.01}
+    put(EXPENSES, expense_rows(2000000.0, initial, renewal), "expenses")
 
 
 def universal_life_book(count: int, seed: int) -> pl.DataFrame:
@@ -188,30 +115,24 @@ def universal_life_book(count: int, seed: int) -> pl.DataFrame:
     first projected month unless it dies first; new business (5%) starts after the valuation
     date with no account.
     """
-    if count <= 0:
-        raise ValueError("require a positive policy count")
-    streams = [np.random.default_rng(s) for s in np.random.SeedSequence([seed, 10]).spawn(10)]
-    ages = streams[0].integers(25, 61, count)
-    terms = streams[1].integers(10, 31, count)
-    payment_terms = np.where(streams[2].random(count) < 0.8, terms, np.minimum(terms, 10))
-    premium = streams[3].choice([1200.0, 2400.0, 6000.0, 12000.0], count)
-    frequency = streams[4].choice([1, 2, 4, 12], count, p=[0.4, 0.1, 0.15, 0.35])
-    gender = streams[5].choice(["M", "F"], count)
-    channel = streams[6].integers(0, 2, count)
-    pattern = streams[7].choice([0, 1, 2, 3], count, p=[0.6, 0.15, 0.15, 0.1])
-    face = np.round(premium * streams[8].choice([15.0, 25.0, 40.0], count), -3)
-    option = np.where(streams[9].random(count) < 0.7, "Level", "Increasing")
+    draws = streams(count, seed, 10, 10)
+    ages = draws[0].integers(25, 61, count)
+    terms = draws[1].integers(10, 31, count)
+    payment_terms = np.where(draws[2].random(count) < 0.8, terms, np.minimum(terms, 10))
+    premium = draws[3].choice([1200.0, 2400.0, 6000.0, 12000.0], count)
+    frequency = draws[4].choice([1, 2, 4, 12], count, p=[0.4, 0.1, 0.15, 0.35])
+    gender = draws[5].choice(["M", "F"], count)
+    channel = draws[6].integers(0, 2, count)
+    pattern = draws[7].choice([0, 1, 2, 3], count, p=[0.6, 0.15, 0.15, 0.1])
+    face = np.round(premium * draws[8].choice([15.0, 25.0, 40.0], count), -3)
+    option = np.where(draws[9].random(count) < 0.7, "Level", "Increasing")
     # Months in force at the valuation date (the valuation month counts): from 1 to one month
     # before maturity, at most 20 years; 5% are new business issued after the valuation date.
     shared = np.random.default_rng(np.random.SeedSequence([seed, 10, 1]))
     elapsed = 1 + np.floor(shared.random(count) * np.minimum(terms * 12 - 1, 240)).astype(int)
     future = shared.random(count) < 0.05
     duration = np.where(future, -1, elapsed)
-    months = VALUATION.year * 12 + VALUATION.month - duration  # zero-based month of issue
-    issue_year = months // 12
-    starts = pl.DataFrame({"year": issue_year, "month": months % 12 + 1}).select(
-        pl.date("year", "month", 1).dt.strftime("%Y-%m-%d")
-    )
+    issue_year, starts = issue_dates(duration)
     floor = np.select(
         [issue_year < FLOORS[0][0], issue_year < FLOORS[1][0]],
         [FLOORS[0][1], FLOORS[1][1]],
@@ -220,7 +141,7 @@ def universal_life_book(count: int, seed: int) -> pl.DataFrame:
     # Planned annual premiums paid to date: whole policy years elapsed, within the payment
     # term, each at the pattern's fraction.
     years_paid = np.minimum(np.maximum(duration, 0) / 12, payment_terms)
-    fractions = np.array([[premium_fraction(y, k) for k in PATTERNS] for y in range(1, YEARS + 1)])
+    fractions = np.array([[step(p, y) for p in PATTERNS.values()] for y in range(1, YEARS + 1)])
     cumulative = np.vstack([np.zeros(len(PATTERNS)), np.cumsum(fractions, axis=0)])
     whole = np.floor(years_paid).astype(int)
     paid_years = (
@@ -235,7 +156,7 @@ def universal_life_book(count: int, seed: int) -> pl.DataFrame:
     return pl.DataFrame(
         {
             "Policy Number": ids,
-            "Policy Start Date": starts.to_series(),
+            "Policy Start Date": starts,
             "Policy Term (Years)": terms,
             "Premium Payment Term": payment_terms,
             "Age at Policy Start": ages,
@@ -254,58 +175,38 @@ def universal_life_book(count: int, seed: int) -> pl.DataFrame:
 
 
 def generate_universal_life(
-    folder: Path, count: int, seed: int, locations: dict[str, dict[str, str]], horizon: int
+    folder: Path, count: int, seed: int, locations: Locations, horizon: int
 ) -> Path:
     """Write the universal life's own tables, the book and the Valuation, Cases and
     stochastic guarantee run files."""
-    locations = own_tables(
-        folder, locations, universal_life_basis, parameter_rows(), frequency_rows()
-    )
-    universal_life_book(count, seed).write_csv(folder / "policies.csv")
-    inputs: dict[str, Any] = {
-        "Replace": {**locations, POLICY_TABLE: {"Path": str(folder / "policies.csv")}}
-    }
-    config = {
-        "Valuation_Date": VALUATION.isoformat(),
-        "fiscal_start_month": 1,
-        "Projection_Term": horizon,
-        "Run_Type": "Valuation",
-        "Products_to_run": [CODE],
-        "Output_path": str(folder / "output/valuation"),
-        "Output_seriatim_cf_flag": 0,
-        "Batch_Size": 8192,
-        "Inputs": inputs,
-    }
-    result = folder / "valuation.json"
-    result.write_text(json.dumps(config, indent=2) + "\n")
-    cases = {
-        **config,
-        "Output_path": str(folder / "output/cases"),
-        "Cases": [
-            {"Name": "mortality increase", "Shocks": {"mortality": {"Multiplicative": 1.15}}},
-            {"Name": "surrender increase", "Shocks": {"lapse": {"Multiplicative": 1.5}}},
-        ],
-    }
-    (folder / "cases.json").write_text(json.dumps(cases, indent=2) + "\n")
+    locations = own_tables(folder, locations, universal_life_basis, CODE, PARAMETERS)
+    universal_life_book(count, seed).with_columns(CURRENCY).write_csv(folder / "policies.csv")
+    books = {POLICY_TABLE: "policies.csv"}
+    config = valuation_config(folder, CODE, horizon, locations, **books)
     # Risk-neutral Hull-White paths for the paired guarantee cost (avk guarantee-cost).
-    stochastic = {
-        **config,
-        "Output_path": str(folder / "output/guarantee"),
-        "Output_Request": {"Aggregate_Only": True},
-        "Inputs": {
-            **inputs,
-            "Scenarios": {
-                "Source": "generator",
-                "Generator": "HullWhiteRatesESG",
-                "Settings": {
-                    "Scenarios": 200,
-                    "Seed": 2026,
-                    "Measure": "risk_neutral",
-                    "Mean_Reversion": 0.05,
-                    "Volatility": 0.01,
-                },
-            },
+    scenarios: dict[str, Any] = {
+        "Source": "generator",
+        "Generator": "HullWhiteRatesESG",
+        "Settings": {
+            "Scenarios": 200,
+            "Seed": 2026,
+            "Measure": "risk_neutral",
+            "Mean_Reversion": 0.05,
+            "Volatility": 0.01,
         },
     }
-    (folder / "guarantee.json").write_text(json.dumps(stochastic, indent=2) + "\n")
-    return result
+    save(
+        folder,
+        "guarantee",
+        config,
+        Output_Request={"Aggregate_Only": True},
+        Inputs=config["Inputs"] | {"Scenarios": scenarios},
+    )
+    return save_valuation_and_cases(
+        folder,
+        config,
+        {
+            "mortality increase": ("mortality", {"Multiplicative": 1.15}),
+            "surrender increase": ("lapse", {"Multiplicative": 1.5}),
+        },
+    )

@@ -9,11 +9,16 @@ import polars as pl
 
 from avk.assumptions.context import AssumptionContext
 from avk.inputs.policies import numeric
-from avk.inputs.validation import Issue, MaturityRule, PolicyValidator, Stage
+from avk.inputs.validation import Issue, MaturityRule, Stage
 from avk.model.data import Table
 from avk.model.lang import Binding, Product
-from avk.products.authoring import DUPLICATE_ID, ROW_COUNT, PolicyChecks, blank_text
 from avk.products.authoring import GROUPED as GROUPED
+from avk.products.authoring import (
+    ROW_COUNT,
+    PolicyChecks,
+    ProductPolicyValidator,
+    blank_text,
+)
 from avk.products.authoring import ambiguous as ambiguous
 from avk.products.horizon import horizon_findings, maturity
 from avk.products.term.bindings import SEX
@@ -47,6 +52,7 @@ SMOKING = list(SMOKING_CODES)
 # instalments, so a frequency must divide the year. A single premium is one annual
 # instalment: Premium Frequency 1 with Premium Payment Term 1.
 FREQUENCIES = (1, 2, 3, 4, 6, 12)
+RANGE_PART = 100_000  # policies whose table ranges are taken together
 # The formulas read no status: every policy is projected as in force and premium-paying.
 # The demo writes 1 and a blank is accepted. Any other code needs a model-owner decision.
 STATUS_COLUMNS = ("Policy_Status", "Policy Status")
@@ -55,7 +61,7 @@ TERMS = ("Policy Term (Years)", "Premium Payment Term")
 AGE = "Age at Policy Start"
 
 
-class TermPolicyValidator(PolicyValidator):
+class TermPolicyValidator(ProductPolicyValidator):
     def final_steps(self, points: pl.DataFrame, tables: Mapping[str, Table]) -> pl.Series:
         # Rider duration already adjusts for the day. Claim stock and waiver end at term.
         return maturity(points)
@@ -63,11 +69,8 @@ class TermPolicyValidator(PolicyValidator):
     maturity_rule = MaturityRule("Policy Start Date", "Policy Term (Years)")
 
     def __init__(self, code: str, *, premium_column: str = "Premium Amount") -> None:
-        self.prefix = f"[{code}] policy data"
+        super().__init__(code)
         self.premium_column = premium_column
-
-    def duplicate_template(self) -> str:
-        return f"{self.prefix}: {DUPLICATE_ID.format(column=self.identifier)}"
 
     def validate(self, frame: pl.DataFrame) -> list[Issue]:
         checks = PolicyChecks(self.prefix)
@@ -261,23 +264,28 @@ def _reachable_rows(
         ends.append((pl.col("Policy_Term") * 12).cast(pl.Int64))
     if gated:
         ends.append((pl.col("Premium_Payment_Term") * 12).cast(pl.Int64))
-    # Distinct ranges are few; no policy array is copied out of a streamed book.
-    ranges = (
-        points.select(
-            pl.col("Distribution_Channel").cast(pl.Int64).alias("channel"),
-            pl.max_horizontal(
-                duration + (0 if every_step else 1), pl.lit(first_lapse, pl.Int64)
-            ).alias("first"),  # a null is ignored
-            pl.min_horizontal(*ends).alias("last"),
+
+    def distinct(part: pl.DataFrame) -> pl.DataFrame:
+        return (
+            part.select(
+                pl.col("Distribution_Channel").cast(pl.Int64).alias("channel"),
+                pl.max_horizontal(
+                    duration + (0 if every_step else 1), pl.lit(first_lapse, pl.Int64)
+                ).alias("first"),  # a null is ignored
+                pl.min_horizontal(*ends).alias("last"),
+            )
+            .filter(pl.col("last") >= pl.col("first"))
+            .select(
+                "channel",
+                (((pl.col("first") - 1) // 12 + 1 - start).clip(0, size - 1)).alias("low"),
+                (((pl.col("last") - 1) // 12 + 1 - start).clip(0, size - 1)).alias("high"),
+            )
+            .unique()
         )
-        .filter(pl.col("last") >= pl.col("first"))
-        .select(
-            "channel",
-            (((pl.col("first") - 1) // 12 + 1 - start).clip(0, size - 1)).alias("low"),
-            (((pl.col("last") - 1) // 12 + 1 - start).clip(0, size - 1)).alias("high"),
-        )
-        .unique()
-    )
+
+    # Distinct ranges are few: taken part by part, a large book needs no more memory.
+    parts = range(0, max(1, points.height), RANGE_PART)
+    ranges = pl.concat([distinct(points.slice(first, RANGE_PART)) for first in parts]).unique()
     return rows_by_key(ranges, "channel", size)
 
 
@@ -446,6 +454,7 @@ def probability_issues(
     return issues
 
 
+RETENTION = "Reinsurance Retention Limit abs"
 CEDED_SHARE = "Reinsurance Retention Limit proportion"
 
 
@@ -479,10 +488,41 @@ def parameter_issues(
     ]
 
 
+# Settings the basis must hold for Term although no formula reads them, each with the value
+# that asks for nothing. The check warns about any other value.
+UNREAD = {
+    "Use Male Mortality for Female": 0.0,
+    "Setback in years": 0.0,
+    "Reserving Method": 1.0,
+    "Operational Risk Charge - Earned Premium": 0.0,
+    "Operational risk charge - Technical provisions": 0.0,
+    "Cost of Capital Charge": 0.0,
+    "Minimum SA Multiplier": 1.0,
+    "Capital Expense Multiplier": 1.0,
+    "Capital Expense Inflation Addition": 0.0,
+    "Mass Lapse Stress Factor": 0.0,
+    "Catastrophe Risk Factor": 0.0,
+    "Diversification Floor Factor": 0.0,
+    "IFRS17 Multiplier Renewal Expenses": 1.0,
+    "IFRS17 Addition Renewal Expenses": 0.0,
+    "IFRS 17 RA Ratio": 0.0,
+    "IFRS 17 RI RA Ratio": 0.0,
+    "IFRS17 Multiplier Initial Commission": 1.0,
+}
+
+
 def ceded_share(value: float) -> bool:
     """A share of the cover above the retention. Beyond 1 the reinsurer would pay more than
     the policy does; below 0 the insurer would."""
     return 0 <= value <= 1
+
+
+# What the reinsurance of term, credit life and the riders accepts. A retention below 0 would
+# cede more than the cover.
+CESSION: Mapping[str, tuple[Callable[[float], bool], str]] = {
+    RETENTION: (lambda value: value >= 0, "an amount of 0 or more"),
+    CEDED_SHARE: (ceded_share, "a share between 0 and 1"),
+}
 
 
 def runoff(code: str, points: pl.DataFrame, months: int) -> list[Issue]:

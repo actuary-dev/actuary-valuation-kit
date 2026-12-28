@@ -12,6 +12,7 @@ import { TableEditor } from "@/components/TableEditor";
 import { AssumptionsScreen } from "./Assumptions";
 import { AuditScreen } from "./Audit";
 import { CompareScreen } from "./Compare";
+import { HomeScreen } from "./Home";
 import { OperationsScreen } from "./Operations";
 import { ResultsScreen } from "./Results";
 import { ReviewPackScreen } from "./ReviewPack";
@@ -175,12 +176,12 @@ describe("a demo book", () => {
 });
 
 describe("the selection", () => {
-  it("does not hold a workspace that no longer exists", async () => {
+  it("leaves a book that no longer exists for one that does", async () => {
     useStudio.setState({ workspace: "gone", runFile: "valuation.json", saved: { "gone::valuation.json": { revision: 0, state: "saved" } }, drafts: { "gone::valuation.json": emptyDraft() } });
     routes["/api/workspaces/gone/runfiles"] = refuse(404, "gone");
     routes["/api/workspaces/gone/describe"] = refuse(404, "gone");
     await show(<TopBar />);
-    await until(() => expect(useStudio.getState().workspace).toBeNull());
+    await until(() => expect(useStudio.getState().workspace).toBe("a"));
   });
 
   it("keeps its run file when the open workspace is chosen again", async () => {
@@ -206,7 +207,7 @@ describe("governed jobs", () => {
     await show(<OperationsScreen />);
     await until(() => expect(button("Another run file")).toBeDefined());
     await press("Another run file");
-    const file = host.querySelector<HTMLInputElement>('input[placeholder^="C:/books"]')!;
+    const file = host.querySelector<HTMLInputElement>('input[placeholder="The full path of the file"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(file, "C:/books/run.json");
       file.dispatchEvent(new Event("input", { bubbles: true }));
@@ -244,7 +245,7 @@ describe("governed jobs", () => {
     await show(<OperationsScreen />);
     await until(() => expect(button("Another run file")).toBeDefined());
     await press("Another run file");
-    const file = host.querySelector<HTMLInputElement>('input[placeholder^="C:/books"]')!;
+    const file = host.querySelector<HTMLInputElement>('input[placeholder="The full path of the file"]')!;
     const type = (value: string) => act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(file, value);
       file.dispatchEvent(new Event("input", { bubbles: true }));
@@ -291,10 +292,10 @@ describe("the operator", () => {
     await until(() => expect(page()).toContain("Policy number"));
     const trace = [...host.querySelectorAll("button")].filter((b) => b.textContent === "Trace").at(-1)!;
     await act(async () => trace.click());
-    await until(() => expect(page()).toContain("Term, Base, step 1"));
+    await until(() => expect(page()).toContain("Term, Base, at the valuation date"));
     expect(page()).toContain("The 2 policy values add up to 42");
     await typeIn("Policy number", "7");
-    expect(page()).not.toContain("Term, Base, step 1");
+    expect(page()).not.toContain("Term, Base, at the valuation date");
     expect(page()).toContain("have changed since the last trace");
   });
 
@@ -309,7 +310,7 @@ describe("the operator", () => {
     await press("Trace");
     await until(() => expect(page()).toContain("Policy number"));
     await act(async () => [...host.querySelectorAll("button")].filter((b) => b.textContent === "Trace").at(-1)!.click());
-    await until(() => expect(page()).toContain("Term, Base, step 1"));
+    await until(() => expect(page()).toContain("Term, Base, at the valuation date"));
   };
   const ticked = () => host.querySelector(".lucide-circle-check, .lucide-check-circle-2, .lucide-circle-check-big") !== null;
 
@@ -389,6 +390,19 @@ describe("an audit workbook", () => {
     await until(() => expect(page()).toContain("Interrupted"));
     expect(page()).toContain("Generate it again");
   });
+
+  it("of a stress run names no case, and one policy is enough", async () => {
+    const sent: unknown[] = [];
+    routes["/api/runs"] = { runs: [run("a1", { run_type: "StressCapital" })] };
+    routes["/api/runs/a1"] = { ...detail(run("a1", { run_type: "StressCapital" })), files: [{ path: "TERM_StressCapital_seriatim_output.csv", kind: "seriatim", product: "TERM", case: "StressCapital" }] };
+    routes["/api/runs/a1/output"] = { columns: ["Policy_Number"], all_columns: ["Policy_Number"], dtypes: { Policy_Number: "text" }, total: 3, offset: 0, rows: [["P1"], ["P2"], ["P3"]] };
+    routes["POST /api/runs/a1/audit"] = (init: RequestInit | undefined) => (sent.push(JSON.parse(String(init?.body))), book("running"));
+    useStudio.setState({ auditPolicy: "P2" });
+    await show(<AuditScreen />);
+    await until(() => expect(page()).toContain("P2."));
+    await press("Make the workbook");
+    await until(() => expect(sent).toMatchObject([{ case: null, policies: ["P2"] }]));
+  });
 });
 
 describe("a review pack", () => {
@@ -449,5 +463,38 @@ describe("the screens under Prepare", () => {
     useStudio.setState({ workspace: "a", runFile: "valuation.json", saved: { "a::valuation.json": { state: "saved", revision: 1 } } });
     await show(<AssumptionsScreen />);
     await until(() => expect(page()).toContain("valuation.json is not valid JSON"));
+  });
+});
+
+describe("the first page", () => {
+  it("asks about a book as soon as it is added", async () => {
+    useStudio.setState({ workspace: "a" });
+    await show(<HomeScreen />);
+    await until(() => expect(button("Add another book: my own list, or a demo")).toBeDefined());
+    await press("Add another book: my own list, or a demo");
+    expect(page()).toContain("Try the demo");
+    await act(async () => useStudio.setState({ workspace: "b" }));
+    await until(() => expect(page()).toContain("About Book b"));
+    expect(page()).not.toContain("Try the demo");
+  });
+
+  it("does not judge a question that is still being typed", async () => {
+    routes["/api/assistant/status"] = { available: false };
+    useStudio.setState({ workspace: "a" });
+    await show(<HomeScreen />);
+    await until(() => expect(document.querySelector("textarea")).toBeTruthy());
+    const box = document.querySelector("textarea")!;
+    const type = (text: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const said = "That was not understood";
+    await type("What if deaths");
+    expect(page()).not.toContain(said);
+    await act(async () => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(page()).toContain(said);
+    await type("What if deaths go");
+    expect(page()).not.toContain(said);
+    await vi.waitFor(async () => { await act(async () => undefined); expect(page()).toContain(said); }, { timeout: 3000 });
   });
 });

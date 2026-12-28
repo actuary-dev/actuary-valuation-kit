@@ -11,7 +11,8 @@ license = "Apache-2.0"
 requires-python = ">=3.13,<3.15"  # the engine's own range
 dependencies = [
     # Path source in development (below); a pinned wheel in production.
-    "actuary-valuation-kit",
+    # The `ui` extra is the Studio, which the assistant works through.
+    "actuary-valuation-kit[ui]",
     # Identical to the engine's pins; tests/test_project.py checks this.
     "pydantic==2.13.5",
     "polars==1.44.2",
@@ -22,7 +23,6 @@ dependencies = [
     "langgraph>=1,<2",
     "langchain>=1,<2",
     "langchain-core>=1,<2",
-    "langchain-mcp-adapters>=0.3.2",
     "langchain-anthropic>=1,<2",
     "langgraph-checkpoint-sqlite>=3,<4",
     "sqlglot>=30.39.0",
@@ -30,6 +30,10 @@ dependencies = [
     "uvicorn>=0.56.0",
     "opentelemetry-api>=1.46.1",
     "opentelemetry-sdk>=1.46.1",
+    # The assistant's model adapter and the operating system's key store. Both were already in the
+    # lock, through fastmcp.
+    "httpx>=0.29.0",
+    "keyring>=25.7,<26",
 ]
 
 [project.optional-dependencies]
@@ -55,6 +59,7 @@ avk-agents = "avk_agents.service.cli:main"
 avk-data-mcp = "avk_agents.mcp_servers.actuarial_data.server:main"
 avk-engine-mcp = "avk_agents.mcp_servers.valuation_engine.server:main"
 avk-docs-mcp = "avk_agents.mcp_servers.methodology_docs.server:main"
+avk-mcp = "avk_agents.connect.server:main"
 
 [dependency-groups]
 dev = [
@@ -63,7 +68,6 @@ dev = [
     "mypy>=2.3,<2.4",
     "import-linter==2.15",
     "types-pyyaml>=6,<7",
-    "httpx>=0.29.0",
     # The `postgres` extra, so mypy and the opt-in Postgres tests see it in development.
     "langgraph-checkpoint-postgres>=3.2,<3.3",
     "psycopg[binary,pool]>=3.2,<4",
@@ -116,6 +120,11 @@ allow_indirect_imports = true  # avk.api itself imports the engine
 ignore_imports = [
     "avk_agents.** -> avk.api",
     "avk_agents.** -> avk.testing.parity",
+    # The assistant starts and reads runs through the Studio's own HTTP app, in one process.
+    "avk_agents.assistant.** -> avk.ui.studio.**",
+    # The builder makes and tests packages with the engine's own extension tools.
+    "avk_agents.builder.engine -> avk.extend.**",
+    "avk_agents.builder.engine -> avk.runtime.errors",
 ]
 
 [[tool.importlinter.contracts]]

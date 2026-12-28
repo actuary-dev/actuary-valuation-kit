@@ -1,12 +1,18 @@
 """Contract endpoints on the projection grid, including step zero."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date
+from typing import TYPE_CHECKING
 
 import polars as pl
 
 from avk.inputs.validation import Stage, row_finding
+from avk.products.term.bindings import IFRS_SCHEDULES
 from avk.runtime.errors import Finding
+
+if TYPE_CHECKING:
+    from avk.assumptions.context import AssumptionContext
 
 REQUIRED = {"UNIVERSAL_LIFE", "DEFERRED_ANNUITY", "IMMEDIATE_ANNUITY"}
 
@@ -25,6 +31,43 @@ def required_years(last: int) -> int:
 def calendar_month(valuation: date, step: int) -> str:
     year, month = divmod(valuation.year * 12 + valuation.month - 1 + step, 12)
     return f"{year:04}-{month + 1:02}"
+
+
+def expense_year_findings(
+    code: str, points: pl.DataFrame, contexts: Mapping[str, "AssumptionContext"], months: int
+) -> list[Finding]:
+    """The IFRS 17 renewal expenses are read by policy year. A year that the table does not have
+    would cost nothing, so it is refused."""
+    held = {
+        item.table.name: item.table.values.shape[0]
+        for context in contexts.values()
+        for name, item in context.curves.items()
+        if name in IFRS_SCHEDULES
+    }
+    if not held:
+        return []
+    last = pl.min_horizontal(
+        pl.col("Duration_in_Months") + months - 1, (pl.col("Policy_Term") * 12).floor()
+    )
+    reached = points.select(((last + 11) // 12).cast(pl.Int64)).to_series()
+    furthest = reached.to_frame().max().item()
+    return [
+        row_finding(
+            "error",
+            "basis.expense_years",
+            f"{table}: {years} policy years, but {{count}} of {{total}} {code} policies reach "
+            f"policy year {furthest} (first at data row {{row}})",
+            points,
+            reached > years,
+            column="Policy Term (Years)",
+            identifier="Policy_Number",
+            accepted=f"a table of at least {furthest} years",
+            action=f"Add the later policy years to {table}",
+            stage=Stage.BASIS,
+        )
+        for table, years in held.items()
+        if (reached > years).any()
+    ]
 
 
 def dated(issue: Finding, steps: pl.Series, valuation: date) -> Finding:
@@ -47,8 +90,11 @@ def horizon_findings(
     months: int,
     *,
     required: bool,
+    made_from: str | None = None,
     valuation_date: date | None = None,
 ) -> list[Finding]:
+    """`made_from` is the built-in product whose endpoint a product of another code has."""
+    made_from = made_from or code
     short = steps >= max(months, 1)
     if not short.any():
         return []
@@ -57,24 +103,24 @@ def horizon_findings(
     years = required_years(latest)
     action = f"Set Projection_Term to at least {years} years for the full runoff"
     column = "Policy Term (Years)"
-    if code == "UNIT_LINKED":
+    if made_from == "UNIT_LINKED":
         settlement = short & (points["V_settlement_on"] == 1)
         if settlement.any():
             required = True
             short = settlement
     if required:
         end = "maturity"
-        if code in ("IMMEDIATE_ANNUITY", "DEFERRED_ANNUITY"):
+        if made_from in ("IMMEDIATE_ANNUITY", "DEFERRED_ANNUITY"):
             end = "last possible payment"
             column = "Guarantee Period (Months)"
         message = (
             f"Projection_Term {months // 12} years ends before the {end} of "
             f"{{count}} {code} policies; set it to at least {{needed}} years"
         )
-        if code == "UNIT_LINKED":
+        if made_from == "UNIT_LINKED":
             message = "policies_ul: settlement period extends beyond Projection_Term"
     else:
-        end = "end" if code.endswith("_RIDER") or code == "CREDIT_LIFE" else "maturity"
+        end = "end" if made_from.endswith("_RIDER") or made_from == "CREDIT_LIFE" else "maturity"
         message = (
             f"{code}: truncated projection: Projection_Term {months // 12} years ends before "
             f"the {end} of {{count}} of {{total}} policies (first at data row {{row}}). "

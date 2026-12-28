@@ -132,16 +132,6 @@ def ifrs_measures(semantic: SemanticLayer, product: str) -> tuple[str, ...]:
     )
 
 
-def guarantee_measures(semantic: SemanticLayer, product: str) -> tuple[str, ...]:
-    return tuple(
-        sorted(
-            m.key
-            for m in _product_measures(semantic, product)
-            if m.sign == "outgo_positive" and "Valuation" in m.run_types
-        )
-    )
-
-
 def sensitivity_measures(semantic: SemanticLayer, product: str) -> tuple[str, ...]:
     """Measures read at every ladder point: MC and BE liabilities, the reserve, then floors."""
     keys: list[str] = []

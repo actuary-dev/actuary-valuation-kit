@@ -53,18 +53,20 @@ class ExpenseAssumption(TabularAssumption):
     kind: Literal["knots", "categories", "annual_schedule"]
 
     def schedule(self, horizon: int) -> npt.NDArray[np.float64]:
-        """An annual schedule of one value column as a monthly curve over the projection: each
-        year's amount falls in its first month (months 0, 12, 24, ...), the other months hold
-        zero, and nothing lies beyond the projection's last month."""
+        """An annual schedule of one value column as a monthly curve: each year's amount falls in
+        its first month (months 0, 12, 24, ...) and the other months hold zero.
+
+        It covers the projection and every later year of the table: a policy in force reads the
+        year since its start, which can lie beyond the projection's last month."""
         if self.kind != "annual_schedule" or self.table.values.ndim != 2:
             raise InputError(f"{self.table.name}: only an annual schedule is a monthly curve")
         if self.table.values.shape[1] != 1:
             raise InputError(f"{self.table.name}: a curve reads exactly one value column")
-        years = -(-horizon // 12)
-        if self.table.values.shape[0] < years:
+        years = self.table.values.shape[0]
+        if years * 12 < horizon:
             raise InputError(f"{self.table.name}: not enough years for the projection term")
-        monthly = np.zeros(horizon)
-        monthly[::12] = self.table.values[:years, 0]
+        monthly = np.zeros(years * 12)
+        monthly[::12] = self.table.values[:, 0]
         return monthly
 
 

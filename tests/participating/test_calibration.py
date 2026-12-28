@@ -7,7 +7,7 @@ import pytest
 from avk.api import InputError, par_calibrate
 
 from .conftest import VALUATION, par_policy
-from .oracle import monthly_rate, project
+from .oracle import monthly_rate, payout_ratio
 from .oracle_inputs import oracle_basis, oracle_options, oracle_policy, oracle_switches
 
 
@@ -34,9 +34,7 @@ def test_three_rates_hit_target_on_their_own_flat_paths(par_run, par_case, tmp_p
         trial = replace(options, fund_returns=flat)
 
         def oracle_ratio(declared_rate, trial=trial):
-            return project(
-                policy, basis, replace(trial, declared_rate_override=declared_rate)
-            ).bonus["payout_ratio"]
+            return payout_ratio(policy, basis, replace(trial, declared_rate_override=declared_rate))
 
         expected = {"payout_ratio": oracle_ratio(rate)}
         assert expected["payout_ratio"] == pytest.approx(options.payout_target, abs=1e-10, rel=0)

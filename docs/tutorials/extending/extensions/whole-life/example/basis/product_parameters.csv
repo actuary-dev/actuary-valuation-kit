@@ -1,0 +1,15 @@
+product,parameter,value
+NONPAR_SAVINGS,Inflation,0.025
+NONPAR_SAVINGS,Tax Rate,0.2
+NONPAR_SAVINGS,profit_transfer_rate,0.015
+NONPAR_SAVINGS,prudent_margin_mortality,0.12
+NONPAR_SAVINGS,prudent_margin_lapse,-0.1
+NONPAR_SAVINGS,prudent_margin_expense,0.1
+NONPAR_SAVINGS,reserve_capital_factor,0.04
+NONPAR_SAVINGS,sum_at_risk_capital_factor,0.003
+NONPAR_SAVINGS,reserve_reinsurance_credit_floor,0.85
+NONPAR_SAVINGS,sum_at_risk_reinsurance_credit_floor,0.5
+NONPAR_SAVINGS,target_capital_ratio,1.5
+NONPAR_SAVINGS,death_benefit_premium_multiple,1.05
+NONPAR_SAVINGS,lapses_after_payment_term,1.0
+NONPAR_SAVINGS,renewal_premium_expense_after_payment_term,0.0

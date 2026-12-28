@@ -14,7 +14,7 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from avk_agents.agents import gateway, interrupts, prompts
 from avk_agents.agents.fixtures.world import DemoWorld, WorldGateway
 from avk_agents.agents.graph import build_graph
-from avk_agents.agents.models import MAX_TOKENS, ROLE_TIERS, TEMPERATURE, TIERS, ModelFactory
+from avk_agents.agents.models import MAX_TOKENS, ROLE_TIERS, TIERS, ModelFactory
 from avk_agents.agents.nodes import intake, planning
 from avk_agents.agents.runtime import AgentRuntime, Budget
 from avk_agents.analytics.crossbasis import mapping_registry
@@ -145,7 +145,6 @@ def test_model_and_prompt_values(client: TestClient, models: ModelFactory) -> No
     expected: dict[str, TuningValue] = {
         "Default provider": models.provider,
         "Anthropic API key": "not set",
-        "Anthropic temperature": TEMPERATURE,
         "Anthropic output token limit": MAX_TOKENS,
     }
     for tier in TIERS:

@@ -48,8 +48,9 @@ export interface ProductInfo {
   tables: TableInfo[];
   outputs: OutputColumn[];
   seriatim: string[];
-  seriatim_steps: Record<string, number>;
   headline_metrics: string[];
+  /** The projection step each column of the policy output stands at. */
+  seriatim_steps?: Record<string, number>;
   headline_step: number;
   run_types: string[];
 }
@@ -68,6 +69,8 @@ export interface Workspace {
   created: string;
   origin: string;
   note: string;
+  /** The imported book this one continues, such as the list of the month before. */
+  follows?: string;
 }
 
 export interface RunFileInfo {
@@ -133,8 +136,6 @@ export interface SessionInfo {
   id: string;
   state: "new" | "active" | "ended";
   expires_at: string;
-  idle_minutes: number;
-  private: boolean;
   time: string;
   drafts: { workspace: string; run_file: string; revision: number; updated: string }[];
 }
@@ -149,7 +150,6 @@ export interface DraftAnswer<T> {
 export interface ColumnSummary {
   name: string;
   dtype: string;
-  nulls: number;
   distinct: number;
   minimum?: number | null;
   maximum?: number | null;
@@ -342,7 +342,6 @@ export interface AuditRecord {
     case: string | null;
     basis: string | null;
     reconciled_with: string | null;
-    tested: string[];
     policies: number;
     columns: number;
     months: number;
@@ -354,7 +353,6 @@ export interface AuditRecord {
       ok: boolean;
       seconds: number;
       notes: string[];
-      markdown: string;
       results: VerificationRow[];
     } | null;
   } | null;

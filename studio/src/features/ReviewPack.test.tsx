@@ -76,7 +76,8 @@ describe("Review pack", () => {
     });
     await render();
     await until(() => expect(host.textContent).toContain("Create a review pack"));
-    expect(button("Create review pack").disabled).toBe(true);
+    expect(host.querySelector("select")!.value).toBe("a"); // the latest completed run is ready to press
+    expect(button("Create review pack").disabled).toBe(false);
     expect(host.textContent).toContain("never included");
     expect(host.textContent).not.toContain("Term c");
     await until(() => expect(host.textContent).toContain("1 pack cannot be read any more"));

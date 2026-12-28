@@ -74,8 +74,8 @@ def test_cases_report_the_basis(book, mode, basis, run_type):
     assert impact[metric][0] == base[metric][0]
 
 
-@pytest.mark.parametrize(("mode", "basis"), [c for c in CELLS if c[0] not in SUPPORTED])
-def test_unsupported_mode_fails_in_preflight(book, mode, basis):
+@pytest.mark.parametrize("mode", [mode for mode in RUN_MODES if mode not in SUPPORTED])
+def test_unsupported_mode_fails_in_preflight(book, mode):
     """Rejected before any input is read: the policy table does not even exist."""
     (book.folder / "policies.csv").unlink()
     path = book.run_file("rejected", **REJECTED[mode])
