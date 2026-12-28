@@ -390,6 +390,8 @@ def _openai(
         body["temperature"] = 0
     if price_of(held, held.model):  # else the count is of no use, and not every service knows it
         body["stream_options"] = {"include_usage": True}
+        own = held.plug.uses in ("openai", "azure")
+        body["max_completion_tokens" if own else "max_tokens"] = need.longest
     if tools:
         body["tools"] = [
             {

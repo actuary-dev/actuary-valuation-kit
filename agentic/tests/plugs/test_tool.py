@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -17,7 +18,7 @@ import pytest
 from avk_agents.builder.shapes import Spec
 from avk_agents.plugs.ask import Shaped, model_for
 from avk_agents.plugs.plug import Plug, supplied
-from avk_agents.plugs.talk import WITHHELD, Connection, ModelError, Reply, Tool
+from avk_agents.plugs.talk import WITHHELD, Connection, ModelError, Reply, Tool, whole
 from avk_agents.plugs.tool import arguments, variables
 
 from ..builder.scripted import spec
@@ -92,6 +93,9 @@ def test_the_model_is_chosen_among_those_an_agent_has() -> None:
     assert "[model=large]" in ask(named("large")).text
     error = refused(named("huge"))
     assert "has no model huge" in error.message and "small, large" in error.action
+    # The answer to one choice says what the next one offers.
+    later = Connection(agent("modes", mode="plan").plug, "large")
+    assert "[model=large]" in ask(later).text
 
 
 @pytest.mark.parametrize(
@@ -124,6 +128,7 @@ def test_an_agent_that_acts_without_asking_is_stopped() -> None:
         ("refuses", "declined"),
         ("fails", "Prompt failed"),
         ("dies", "no memory"),
+        ("cancels", "broke off its answer"),
     ],
 )
 def test_an_agent_that_gives_no_answer_says_why(behaviour: str, told: str) -> None:
@@ -136,7 +141,7 @@ def test_a_cut_answer_is_marked() -> None:
 
 def test_the_limits_of_time_and_money_end_an_agent(tmp_path: Path) -> None:
     error = refused(agent("spends", dollars=2.0))
-    assert "limit of 2.00 US dollars" in error.message and error.cost == 3.0
+    assert "reached its money limit" in error.message and error.cost == 2.0
     started = time.monotonic()
     assert "took longer" in refused(agent("silent", minutes=0.03)).message
     record = tmp_path / "seen"
@@ -186,16 +191,32 @@ def test_a_command_that_fails_or_hangs_is_told() -> None:
     assert "no-such-program is not installed" in refused(missing).message
 
 
+def test_the_money_limit_counts_every_answer_of_a_job() -> None:
+    held = command("json", answer="result", cost="total_cost_usd", dollars=0.2)
+    model = model_for(held)
+
+    async def twice() -> None:
+        for _ in range(3):  # each costs 0.12 dollars
+            await whole(model, "", ASKED)
+
+    with pytest.raises(ModelError, match="reached its money limit"):
+        asyncio.run(twice())
+
+
+def test_a_question_is_taken_back_when_the_person_stops() -> None:
+    stop = threading.Event()
+    threading.Timer(1.0, stop.set).start()
+    started = time.monotonic()
+    with pytest.raises(ModelError, match="You stopped this"):
+        Shaped(agent("silent")).ask("", [{"role": "user", "content": "x"}], Spec, 1.0, stop)
+    assert time.monotonic() - started < 15  # the tool's own limit is 30 seconds
+
+
 def test_a_tool_asks_for_the_tools_of_avk_in_words() -> None:
     asked = json.dumps({"tool": "list_runs", "arguments": {"limit": 2}})
     held = command("json", answer="result", env={"FAKE_ANSWER": f"I look.\n{asked}"})
 
-    async def run() -> Reply:
-        pieces = [piece async for piece in model_for(held).stream("Be short.", ASKED, [RUNS])]
-        assert isinstance(pieces[-1], Reply)
-        return pieces[-1]
-
-    reply = asyncio.run(run())
+    reply = ask(held, tools=(RUNS,))
     assert [(call.name, call.arguments) for call in reply.calls] == [("list_runs", {"limit": 2})]
 
 
@@ -244,13 +265,7 @@ def test_rows_of_policies_stay_here_unless_allowed(tmp_path: Path) -> None:
         held = command("text", **given)
         held = Connection(held.plug, "", journal=sent)
 
-        async def run() -> str:
-            async for piece in model_for(held).stream("", history, [RUNS]):
-                last = piece
-            assert isinstance(last, Reply)
-            return last.text
-
-        return asyncio.run(run())
+        return asyncio.run(whole(model_for(held), "", history, [RUNS])).text
 
     assert "P1" not in (said := heard()) and WITHHELD in said
     assert "P1" in heard(policies=True)

@@ -9,13 +9,12 @@ from typing import Any
 
 import httpx
 import pytest
-from anthropic import transform_schema
 
 from avk_agents.builder.shapes import Code, Second, Spec
 from avk_agents.plugs import ask as asking
 from avk_agents.plugs.ask import Shaped, model_for
 from avk_agents.plugs.plug import Plug
-from avk_agents.plugs.talk import ChatModel, Connection, ModelError, Reply
+from avk_agents.plugs.talk import ChatModel, Connection, ModelError, Reply, whole
 
 from ..builder.scripted import spec
 from .test_address import block, chunk, connection, delta, service, sse
@@ -50,7 +49,7 @@ def test_anthropic_holds_the_answer_to_the_form() -> None:
     reply = model.ask("system", TALK, Spec, 9.0)
     assert reply.answer == spec() and reply.cost == pytest.approx(4.0 + 0.2 + 2.0)
     body = json.loads(seen[0].content)
-    assert body["output_config"]["format"]["schema"] == transform_schema(Spec)
+    assert body["output_config"]["format"]["schema"] == Spec.model_json_schema()
     assert body["max_tokens"] == 64_000 and "tools" not in body
     turns = [*TALK, {"role": "assistant", "content": reply.turn}, {"role": "user", "content": "x"}]
     with pytest.raises(ModelError, match="money limit"):
@@ -114,7 +113,7 @@ def test_every_form_is_a_schema_the_service_accepts(shape: Any) -> None:
         )
         return whole and all(map(closed, node.values()))
 
-    assert closed(transform_schema(shape))
+    assert closed(shape.model_json_schema())
 
 
 class Theirs:
@@ -133,7 +132,7 @@ def test_another_package_can_offer_a_model(monkeypatch: pytest.MonkeyPatch) -> N
     def said(model: ChatModel) -> str:
         import asyncio
 
-        return asyncio.run(asking._whole(model, "", [{"role": "user", "text": "?"}], ())).text
+        return asyncio.run(whole(model, "", [{"role": "user", "text": "?"}], ())).text
 
     with pytest.raises(ModelError, match="No installed package offers theirs"):
         said(model_for(held))

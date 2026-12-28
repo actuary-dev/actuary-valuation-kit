@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Protocol
 
+from avk_agents.plugs.files import read_table
 from avk_agents.plugs.plug import PlugError
 
 KEY_SERVICE = "AVK assistant"
@@ -28,11 +29,7 @@ class FileKeys:
         self.protect = protect
 
     def _read(self) -> dict[str, str]:
-        try:
-            held = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return held if isinstance(held, dict) else {}
+        return read_table(self.path)
 
     def _write(self, held: Mapping[str, str]) -> None:
         folder = self.path.parent

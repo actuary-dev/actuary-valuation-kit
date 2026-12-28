@@ -74,6 +74,9 @@ def test_a_service_is_added_tested_and_removed(
     assert run("add", "mine", "--address", "http://localhost:9/v1", "--model", "m")[0] == 0
     assert run("remove", "groq")[0] == 0 and plugs.jobs() == Jobs(write="mine", explain="mine")
     assert "There is no plug called groq" in run("jobs", "--write", "groq")[1]
+    assert run("add", "deepseek", "--format", "anthropic", key=SECRET)[0] == 0
+    assert plugs.connection("deepseek") is not None  # read back as it was agreed to
+    assert "not known to take" in run("add", "groq", "--format", "anthropic", key=SECRET)[1]
 
 
 def test_a_tool_of_your_own_is_added_and_answers(run: Callable[..., tuple[int, str]]) -> None:

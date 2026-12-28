@@ -16,7 +16,7 @@ import httpx
 
 from avk_agents.connect.server import studio_home
 from avk_agents.plugs.ask import model_for
-from avk_agents.plugs.plug import PINNED, Format, Plug, PlugError, notice, supplied
+from avk_agents.plugs.plug import PINNED, Format, Plug, PlugError, notice, speaking, supplied
 from avk_agents.plugs.store import Jobs, Plugs, Second
 from avk_agents.plugs.talk import ModelError, Need, test_connection
 
@@ -100,6 +100,8 @@ def _made(args: argparse.Namespace, plugs: Plugs, agents: Callable[[], dict[str,
         for name in ("model", "address", "format", "key", "minutes", "dollars")
         if getattr(args, name) is not None
     }
+    if "format" in given and "address" not in given and base.uses:
+        base = speaking(base, given["format"])
     if args.command:
         words = shlex.split(args.command, posix=os.name != "nt")
         given["command"] = tuple(word.strip('"') for word in words)

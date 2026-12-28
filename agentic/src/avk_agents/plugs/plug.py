@@ -7,16 +7,17 @@ plugs as well, in `supplied.toml`; a person's own file can start from one of the
 from __future__ import annotations
 
 import functools
-import hashlib
 import ipaddress
 import json
 import re
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Literal, get_args
 from urllib.parse import urlsplit
+
+from avk_agents.plugs.files import fingerprint
 
 Kind = Literal["address", "agent", "command", "python"]
 Format = Literal["openai", "anthropic"]
@@ -93,7 +94,7 @@ class Plug:
         model or limit needs no new agreement."""
         told: list[Any] = [self.kind, self.address, self.format, self.command, dict(self.env)]
         told += [dict(self.files), self.mode, self.entry, self.key, self.policies]
-        return hashlib.sha256(json.dumps(told, sort_keys=True).encode()).hexdigest()
+        return fingerprint(told)
 
 
 # Addresses --------------------------------------------------------------------------------
@@ -127,11 +128,11 @@ def origin(url: str) -> str:
 
 def speaking(plug: Plug, wanted: Format) -> Plug:
     """The same service in the other of the two formats, at the address it has for it."""
-    if wanted == plug.format:
-        return plug
-    if wanted == "openai" or not plug.anthropic_address:
+    base = supplied().get(plug.uses, plug)
+    address = base.address if wanted == base.format else base.anthropic_address
+    if wanted != plug.format and not address:
         raise PlugError(f"{plug.name} is not known to take the {wanted} format.")
-    return replace(plug, format=wanted, address=plug.anthropic_address)
+    return plug if wanted == plug.format else replace(plug, format=wanted, address=address)
 
 
 def package(command: tuple[str, ...]) -> str:
@@ -189,7 +190,7 @@ def read(held: Mapping[str, Any], plug_id: str) -> Plug:
             raise PlugError(f"There is no setting called {name}.")
         now = getattr(base, name)
         if name in _LISTS:
-            ok = isinstance(value, list | tuple)
+            ok = isinstance(value, list | tuple) and _fits(name, value)
         elif name in ("env", "files"):
             ok = isinstance(value, dict) and all(isinstance(v, str) for v in value.values())
         elif isinstance(now, float):
@@ -202,6 +203,15 @@ def read(held: Mapping[str, Any], plug_id: str) -> Plug:
             values[name] = tuple(map(float if name == "price" else str, value))
     made = replace(base, **values)
     return checked(made)
+
+
+def _fits(name: str, value: Sequence[object]) -> bool:
+    if name == "command":
+        return all(isinstance(word, str) for word in value)
+    return len(value) in (0, 2, 3) and all(
+        type(amount) in (int, float) and 0 <= amount < 1e6  # type: ignore[operator]
+        for amount in value
+    )
 
 
 def values_of(held: object, name: str) -> Mapping[str, Any]:
@@ -219,7 +229,8 @@ def checked(plug: Plug) -> Plug:
         raise PlugError(
             "The kind is address, agent, command or python, and the format openai or anthropic."
         )
-    if not MODEL.fullmatch(plug.model) or plug.model.startswith("-"):
+    on_a_command_line = not MODEL.fullmatch(plug.model) or plug.model.startswith("-")
+    if on_a_command_line if plug.tool else not plug.model.isprintable():
         raise PlugError(f"{plug.model!r} is not a model name.")
     if plug.key and not VARIABLE.fullmatch(plug.key):
         raise PlugError("`key` is the name of the key, such as MY_SERVICE_KEY, never the key.")

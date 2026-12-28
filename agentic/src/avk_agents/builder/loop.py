@@ -31,9 +31,14 @@ class Model(Protocol):
     label: str
 
     def ask[T: Shape](
-        self, system: str, messages: list[dict[str, Any]], shape: type[T], dollars: float
+        self,
+        system: str,
+        messages: list[dict[str, Any]],
+        shape: type[T],
+        dollars: float,
+        stop: threading.Event,
     ) -> Answer[T]:
-        """The answer to a conversation, for at most `dollars`."""
+        """The answer to a conversation, for at most `dollars`. `stop` takes the question back."""
         ...
 
 
@@ -170,9 +175,11 @@ class Loop(Build):
                 raise Stopped(f"The time limit of {self.limits.minutes:g} minutes is reached.")
             left = self.limits.dollars - (self.state.spent - self.spent_before)
             try:
-                reply = (model or self.model).ask(system, talk, shape, left)
+                reply = (model or self.model).ask(system, talk, shape, left, self.stop)
             except ModelError as error:
                 self.state.spent += error.cost
+                if self.stop.is_set():
+                    raise Cancelled("You stopped this build.") from error
                 if attempt == 1 and error.again:
                     continue
                 raise Stopped(error.told) from error

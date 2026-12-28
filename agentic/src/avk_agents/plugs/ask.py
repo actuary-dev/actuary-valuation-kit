@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable, Sequence
+import threading
+from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from typing import Any
@@ -22,6 +23,7 @@ from avk_agents.plugs.talk import (
     Record,
     Reply,
     Tool,
+    whole,
 )
 from avk_agents.plugs.tool import AgentModel, CommandModel
 
@@ -79,12 +81,15 @@ class Shaped:
         self.label = f"{name} ({connection.model})" if connection.model else name
 
     def ask[T: BaseModel](
-        self, system: str, messages: list[dict[str, Any]], shape: type[T], dollars: float
+        self,
+        system: str,
+        messages: list[dict[str, Any]],
+        shape: type[T],
+        dollars: float,
+        stop: threading.Event | None = None,
     ) -> Answer[T]:
-        """The answer to a conversation of users' texts and earlier turns."""
-        from anthropic import transform_schema  # the package takes seconds to load
-
-        plug, schema = self.connection.plug, transform_schema(shape)
+        """The answer to a conversation of users' texts and earlier turns. `stop` ends it early."""
+        plug, schema = self.connection.plug, shape.model_json_schema()
         enforced = plug.kind == "address" and enforces(plug)
         history = [
             item["content"]
@@ -106,7 +111,8 @@ class Shaped:
         longest = self._longest(left, size, LONGEST if enforced else MAX_TOKENS)
         need = Need(self.job, longest, left, schema if enforced else None)
         try:
-            reply = asyncio.run(_whole(self.make(self.connection, need), system, history, tools))
+            asking = whole(self.make(self.connection, need), system, history, tools)
+            reply = asyncio.run(_until(stop, asking))
         except ModelError as error:
             self.spent += error.cost
             raise
@@ -130,7 +136,7 @@ class Shaped:
     def _longest(self, dollars: float, size: int, most: int) -> int:
         """How many tokens the money allows, or `ModelError` when it is used up."""
         price = price_of(self.connection, self.connection.model)
-        if price:
+        if price and price[1]:
             left = dollars - size / 3 * 1.25 * price[0] / 1e6  # about three characters to a token
             most = min(most, int(left * 1e6 / price[1]))
         if dollars < LEAST or most < SHORTEST:
@@ -138,11 +144,12 @@ class Shaped:
         return most
 
 
-async def _whole(
-    model: ChatModel, system: str, history: Sequence[Record], tools: Sequence[Tool]
-) -> Reply:
-    reply = Reply()
-    async for piece in model.stream(system, history, tools):
-        if isinstance(piece, Reply):
-            reply = piece
-    return reply
+async def _until(stop: threading.Event | None, asking: Coroutine[Any, Any, Reply]) -> Reply:
+    """The reply, unless the person stops the job first: then the question is taken back."""
+    task = asyncio.create_task(asking)
+    while not (await asyncio.wait([task], timeout=0.2))[0]:
+        if stop is not None and stop.is_set():
+            task.cancel()
+            await asyncio.wait([task])
+            raise ModelError("You stopped this.")
+    return task.result()

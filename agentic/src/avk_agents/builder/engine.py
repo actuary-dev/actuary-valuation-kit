@@ -12,7 +12,6 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from avk.conformance.checks import FIGURES
 from avk.extend.bases import Basis, fitted, formulas, parse_basis, read_basis
 from avk.extend.basis_checks import write_basis_checks
 from avk.extend.checks import HAND, Report, check_package, last_report
@@ -32,6 +31,7 @@ from avk.runtime.errors import AvkError, ConfigError
 
 # The names of checks. The first four need figures of somebody else; the rest are AVK's own.
 SECOND = "The second calculation agrees"
+FIGURES = "The independent figures agree"
 OPINIONS = (HAND, FIGURES, SECOND, "What changed from ")
 COLUMNS = "Its own policy columns are read"
 

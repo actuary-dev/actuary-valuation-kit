@@ -125,12 +125,33 @@ class Model:
     def __init__(self, connection: Connection, need: Need | None = None) -> None:
         self.connection, self.need = connection, need or Need()
         self.tools = connection.tools
+        self.spent = 0.0  # by this model, over all its answers
+
+    def left(self) -> float:
+        """US dollars that the job may still cost, as far as anybody tells the cost."""
+        limit = self.need.dollars
+        return (self.connection.plug.dollars if limit is None else limit) - self.spent
+
+    def used_up(self, cost: float = 0.0) -> ModelError:
+        told = f"{self.connection.plug.name} reached its money limit for one job."
+        return ModelError(told, "Allow more in AI settings.", cost=cost)
 
     async def stream(
         self, system: str, history: Sequence[Record], tools: Sequence[Tool]
     ) -> AsyncIterator[str | Reply]:
+        if self.left() <= 0:
+            raise self.used_up()
         history, rows = self._allowed(history)
         self._note(system, history, rows)
+        async for piece in self._either(system, history, tools):
+            if isinstance(piece, Reply):
+                self.spent += piece.cost or 0.0
+            yield piece
+
+    async def _either(
+        self, system: str, history: Sequence[Record], tools: Sequence[Tool]
+    ) -> AsyncIterator[str | Reply]:
+        """With tool calls of its own, or told about them in words."""
         if self.tools or not tools:
             try:
                 async for piece in self._ask(system, history, tools):
@@ -288,7 +309,6 @@ async def _worded(
     call = _asked(text, {t.name for t in tools})
     if call is None and len(text) > shown:
         yield text[shown:]
-        shown = len(text)
     said, calls = (text[:shown].strip(), [call]) if call else (text, [])
     yield Reply(said, calls, cut=whole.cut, cost=whole.cost)
 
@@ -308,10 +328,18 @@ def _asked(text: str, names: set[str]) -> Call | None:
     return None
 
 
+async def whole(
+    model: ChatModel, system: str, history: Sequence[Record], tools: Sequence[Tool] = ()
+) -> Reply:
+    """The reply without its pieces."""
+    reply = Reply()
+    async for piece in model.stream(system, history, tools):
+        if isinstance(piece, Reply):
+            reply = piece
+    return reply
+
+
 async def test_connection(model: ChatModel) -> str:
     """One short question. Returns what the model said."""
     asked = [{"role": "user", "text": "Answer with the single word: ready"}]
-    said = ""
-    async for piece in model.stream("Answer in one word.", asked, ()):
-        said = piece.text if isinstance(piece, Reply) else said
-    return said.strip()
+    return (await whole(model, "Answer in one word.", asked)).text.strip()

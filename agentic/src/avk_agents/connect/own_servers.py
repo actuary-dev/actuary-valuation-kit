@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import hashlib
 import json
 import os
 import re
@@ -36,6 +35,8 @@ from fastmcp.client.transports import (
     StreamableHttpTransport,
 )
 from mcp.types import TextContent
+
+from avk_agents.plugs.files import fingerprint, replace_text
 
 from .clients import ConnectError
 from .server import personal_settings, result_text
@@ -69,10 +70,6 @@ class OwnServer:
         }
 
 
-def _fingerprint(entry: Mapping[str, Any]) -> str:
-    return hashlib.sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest()
-
-
 def _json(path: Path) -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -99,7 +96,7 @@ def servers(home: Path) -> list[OwnServer]:
         if not isinstance(entry, dict) or ("command" in entry) == ("url" in entry):
             raise ConnectError(f"{path}: {name} needs either a `command` or a `url`.")
         switch = switches.get(name, {})
-        same = switch.get("entry") == _fingerprint(entry)
+        same = switch.get("entry") == fingerprint(entry)
         found.append(
             OwnServer(
                 name,
@@ -121,13 +118,10 @@ def switch(home: Path, name: str, on: bool, allowed: Sequence[str] = ()) -> OwnS
     switches = _json(home / SWITCHES)
     switches[name] = {
         "on": on,
-        "entry": _fingerprint(held[name].entry),
+        "entry": fingerprint(held[name].entry),
         "allowed": sorted(set(allowed)) if on else [],
     }
-    path = home / SWITCHES
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(switches, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    replace_text(home / SWITCHES, json.dumps(switches, indent=2) + "\n")
     return next(server for server in servers(home) if server.name == name)
 
 
@@ -189,8 +183,7 @@ class Connections:
         if result.structured_content is not None:
             value: Any = result.structured_content
         else:
-            texts = [part.text for part in result.content if isinstance(part, TextContent)]
-            value = "\n".join(texts)
+            value = "\n".join(p.text for p in result.content if isinstance(p, TextContent))
         return result_text({"error": value} if result.is_error else {"result": value})
 
 

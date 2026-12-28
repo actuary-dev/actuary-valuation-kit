@@ -14,7 +14,9 @@ class Scripted:
         self.answers, self.cost = list(answers), cost
         self.asked: list[tuple[str, list[dict[str, Any]]]] = []
 
-    def ask(self, system: str, messages: list[dict[str, Any]], shape: Any, dollars: float) -> Any:
+    def ask(
+        self, system: str, messages: list[dict[str, Any]], shape: Any, dollars: float, stop: Any
+    ) -> Any:
         self.asked.append((system, list(messages)))
         if dollars < self.cost:
             raise ModelError("The money limit of this build is reached.")

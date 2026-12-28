@@ -200,7 +200,8 @@ def test_the_cost_is_told_where_a_price_is_known() -> None:
     held = connection("mistral", transport)
     assert ask(AddressModel(held))[1].cost is None  # nobody told a price, so nobody guesses
     priced = replace(held, plug=replace(held.plug, price=(1e5, 2e5)))
-    assert ask(AddressModel(priced))[1].cost == pytest.approx(2.0)
+    assert ask(AddressModel(priced, Need(longest=9_000, dollars=3.0)))[1].cost == pytest.approx(2.0)
+    assert json.loads(seen[1].content)["max_tokens"] == 9_000  # what the money allows
     assert "stream_options" not in json.loads(seen[0].content)
     assert json.loads(seen[1].content)["stream_options"] == {"include_usage": True}
 

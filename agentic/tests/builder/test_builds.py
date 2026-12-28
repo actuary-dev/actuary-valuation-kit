@@ -187,6 +187,16 @@ def test_figures_left_out_go_to_the_author_of_the_second_calculation(
     assert "leaves out 4 values" in str(model.asked[3][1][-1])
 
 
+def test_the_names_of_the_checks_are_those_of_the_engine() -> None:
+    from avk.conformance import checks
+    from avk.extend import child
+
+    source = Path(child.__file__).read_text(encoding="utf-8")
+    assert checks.FIGURES == engine.FIGURES
+    for name in (engine.SECOND, engine.COLUMNS, "What changed from "):
+        assert f'"{name}' in source
+
+
 def label_of(builds: Builds, made: str) -> tuple[str, str]:
     shown = builds.shown(made)
     assert shown["status"] == "ready", shown["detail"]

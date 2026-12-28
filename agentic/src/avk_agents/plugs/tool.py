@@ -116,8 +116,7 @@ class ToolModel(Model):
                 path.write_text(text, encoding="utf-8")
             asked = Path(outer, "system.txt")
             asked.write_text(f"{system}\n\n{WORDS_ONLY}", encoding="utf-8")
-            dollars = self.need.dollars or held.plug.dollars
-            values = {"model": held.model, "system": str(asked), "dollars": f"{dollars:.2f}"}
+            values = {"model": held.model, "system": str(asked), "dollars": f"{self.left():.2f}"}
             with log.open("wb") as errors:
                 try:
                     process = await asyncio.create_subprocess_exec(
@@ -191,13 +190,9 @@ class CommandModel(ToolModel):
         try:
             told = json.loads(said)
             cost = told.get(plug.cost) if plug.cost else None
-            return str(told[plug.answer]), None if cost is None else float(cost), _is_error(told)
+            return str(told[plug.answer]), cost and float(cost), bool(told.get("is_error"))
         except (ValueError, KeyError, TypeError, AttributeError):
             return said, None, True
-
-
-def _is_error(told: Mapping[str, Any]) -> bool:
-    return bool(told.get("is_error"))
 
 
 # The Agent Client Protocol ----------------------------------------------------------------
@@ -228,7 +223,8 @@ class AgentModel(ToolModel):
             request: dict[str, Any] = {"cwd": str(folder), "mcpServers": []}
             question, system = spoken(history), f"{system}\n\n{WORDS_ONLY}"
             if able.get("systemPrompt") is not None:
-                request["systemPrompt"] = {"content": [{"type": "text", "text": system}]}
+                words = [{"type": "text", "text": system}]
+                request["systemPrompt"] = {"mode": "append", "content": words}
             else:
                 question = f"{system}\n\n{question}"
             session = await line.call("session/new", request)
@@ -246,6 +242,8 @@ class AgentModel(ToolModel):
                 raise ModelError(
                     f"{name} declined to answer this.", "Word it differently.", cost=line.cost or 0
                 )
+            if stop == "cancelled":
+                raise ModelError(f"{name} broke off its answer.", "retry", cost=line.cost or 0)
             if not text.strip():
                 raise self._failed("", log, line.cost or 0.0)
             yield Reply(text, cut=stop.startswith("max_"), cost=line.cost)
@@ -270,7 +268,7 @@ class AgentModel(ToolModel):
                         f"It has: {', '.join(values[:12])}.",
                     )
                 setting = {"sessionId": session, "configId": option["id"], "value": wanted}
-                await line.call("session/set_config_option", setting)
+                told = {**told, **await line.call("session/set_config_option", setting)}
                 break
 
 
@@ -392,13 +390,8 @@ class Line:
         if kind == "usage_update" and (cost := update.get("cost")):
             if cost.get("currency") == "USD":
                 self.cost = float(cost.get("amount") or 0)
-            limit = self.model.need.dollars or self.plug.dollars
-            if self.cost and self.cost > limit:
-                raise ModelError(
-                    f"{self.plug.name} reached its limit of {limit:.2f} US dollars.",
-                    "Allow more in AI settings.",
-                    cost=self.cost,
-                )
+            if self.cost and self.cost >= self.model.left():
+                raise self.model.used_up(self.cost)
         if kind not in ("tool_call", "tool_call_update"):
             return ""
         call = self.calls.setdefault(update.get("toolCallId"), {"kind": "other"})

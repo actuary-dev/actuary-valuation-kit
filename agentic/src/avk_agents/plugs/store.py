@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from avk_agents.plugs.address import headers, trust
+from avk_agents.plugs.files import read_table, replace_text, table
 from avk_agents.plugs.keys import FileKeys, Keys, SystemKeys, anthropic_login
 from avk_agents.plugs.plug import (
     ModelInfo,
@@ -110,9 +111,9 @@ class Plugs:
         earlier = self.home / "providers.json"
         if self.folder.exists() or not earlier.is_file():
             return
-        held = _json(earlier)
+        held = read_table(earlier)
         chosen = held.get("chosen")
-        for name, value in _table(held.get("providers")).items():
+        for name, value in table(held.get("providers")).items():
             if name not in supplied() or not isinstance(value, dict):
                 continue
             given = {"model": value.get("model") or "", "address": value.get("base_url") or ""}
@@ -130,19 +131,19 @@ class Plugs:
         return self.folder / f"{plug_id}.toml"
 
     def _write(self, plug: Plug) -> None:
-        _replace(self._file(plug.id), written(plug))
+        replace_text(self._file(plug.id), written(plug))
         self._note("agreed", plug.id, plug.fingerprint())
 
     def _noted(self, name: str) -> dict[str, Any]:
-        return _table(_json(self.folder / "state.json").get(name))
+        return table(read_table(self.folder / "state.json").get(name))
 
     def _note(self, name: str, plug_id: str, value: object) -> None:
         with self._lock:
             path = self.folder / "state.json"
-            state = _json(path)
-            held = _table(state.get(name)) | {plug_id: value}
+            state = read_table(path)
+            held = table(state.get(name)) | {plug_id: value}
             state[name] = {k: v for k, v in held.items() if v is not None}
-            _replace(path, json.dumps(state, indent=1) + "\n")
+            replace_text(path, json.dumps(state, indent=1) + "\n")
 
     def read(self) -> tuple[dict[str, Plug], dict[str, str]]:
         """The person's plugs, and what is wrong with the files that are none."""
@@ -196,7 +197,7 @@ class Plugs:
             raise PlugError("The second check is none, fresh or others.")
         if jobs.second == "others" and not jobs.check:
             raise PlugError("Choose at least one other AI for the second check.")
-        _replace(self.home / "jobs.toml", as_toml(asdict(jobs)))
+        replace_text(self.home / "jobs.toml", as_toml(asdict(jobs)))
 
     # Keys
 
@@ -391,8 +392,7 @@ class Plugs:
     async def listing(self) -> list[dict[str, Any]]:
         """Every plug for the settings screen, with the models it says it has."""
         held, without = self.held(), self._noted("no_tools")
-        shown = [held.get(name, plug) for name, plug in supplied().items()]
-        shown += [plug for name, plug in held.items() if name not in supplied()]
+        shown = list((supplied() | held).values())
         found = await self._look(shown, held)
         rows = []
         for plug, models in zip(shown, found, strict=True):
@@ -444,7 +444,9 @@ class Plugs:
         asked = [self._looking[plug.id] for plug in plugs]
         await asyncio.wait(asked, timeout=LOOK_FOR)
         return [
-            task.result() if task.done() else self._listed.get(plug.id, (0.0, ()))[1]
+            task.result()
+            if task.done() and not task.cancelled()
+            else self._listed.get(plug.id, (0.0, ()))[1]
             for plug, task in zip(plugs, asked, strict=True)
         ]
 
@@ -492,26 +494,6 @@ def _tool(plug: Plug) -> dict[str, Any]:
         "download": fetched if fetched != program else "",
         "licence": plug.licence,
     }
-
-
-def _json(path: Path) -> dict[str, Any]:
-    try:
-        held = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return held if isinstance(held, dict) else {}
-
-
-def _table(held: object) -> dict[str, Any]:
-    return held if isinstance(held, dict) else {}
-
-
-def _replace(path: Path, text: str) -> None:
-    """Write a file whole: whoever reads it meanwhile sees the old one."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    new = path.with_name(f"{path.name}.new")
-    new.write_text(text, encoding="utf-8", newline="\n")
-    new.replace(path)
 
 
 async def _asked(client: httpx.AsyncClient, method: str, url: str, **options: Any) -> Any:

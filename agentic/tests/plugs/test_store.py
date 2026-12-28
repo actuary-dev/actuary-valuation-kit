@@ -79,6 +79,7 @@ def test_the_settings_of_an_earlier_version_go_on(
 ) -> None:
     gateway = {"model": "m", "base_url": "https://gateway.example.com/v1"}
     chosen = {"openai": gateway, "groq": {"model": "q", "no_tools": ["q"]}}
+    chosen["lmstudio"] = {"model": r"C:\Models\My model.gguf"}
     earlier = tmp_path / "providers.json"
     earlier.write_text(json.dumps({"chosen": "openai", "providers": chosen}), encoding="utf-8")
     FileKeys(tmp_path / "k.json").set("openai", SECRET)
@@ -92,6 +93,8 @@ def test_the_settings_of_an_earlier_version_go_on(
     plugs.save("groq", "q", None, SECRET)
     held = make().connection("groq")
     assert held is not None and not held.tools
+    held = make().connection("lmstudio")
+    assert held is not None and held.model.endswith("My model.gguf")
     assert earlier.is_file()  # an older AVK still finds its own settings
 
 
@@ -145,7 +148,12 @@ def test_every_supplied_plug_survives_its_file(name: str) -> None:
         ({"kind": "address", "adress": "x"}, "no setting called adress"),
         ({"kind": "robot"}, "The kind is"),
         ({"key": "sk-0123 456"}, "never the key"),
-        ({"model": "--allow-everything"}, "not a model name"),
+        ({"kind": "agent", "command": ["x"], "model": "--allow-all"}, "not a model name"),
+        ({"model": "a\nb"}, "not a model name"),
+        ({"price": [1]}, "does not have the form"),
+        ({"price": [1, {}]}, "does not have the form"),
+        ({"price": [1, float("nan")]}, "does not have the form"),
+        ({"kind": "agent", "command": ["x", 1]}, "does not have the form"),
         ({"kind": "agent"}, "Give the command"),
         ({"kind": "agent", "command": ["npx", "tool"]}, "exact version"),
         ({"kind": "agent", "command": ["npx", "tool@latest"]}, "exact version"),
@@ -296,6 +304,21 @@ def test_a_slow_program_does_not_hold_the_list(
         ]
 
     assert asyncio.run(look()) == [False, True]
+
+
+def test_a_choice_saved_meanwhile_does_not_break_the_list(make: Callable[..., Plugs]) -> None:
+    async def never(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(60)
+        raise AssertionError
+
+    async def look() -> int:
+        plugs = make(transport=httpx.MockTransport(never))
+        listing = asyncio.create_task(plugs.listing())
+        await asyncio.sleep(0.1)
+        plugs.save("ollama", "m")
+        return len(await listing)
+
+    assert asyncio.run(look()) == len(supplied())
 
 
 def test_local_models_are_found_with_their_tools(make: Callable[..., Plugs]) -> None:

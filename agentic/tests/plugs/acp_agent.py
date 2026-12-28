@@ -14,6 +14,7 @@ from typing import Any
 type Message = dict[str, Any]
 type Id = str | int
 MODELS = ("small", "large")
+MODES = {"id": "mode", "category": "mode", "name": "Mode", "type": "select", "currentValue": "act"}
 
 
 def send(**fields: Any) -> None:
@@ -105,7 +106,7 @@ class Agent:
                 blocks = system.get("content", [])
                 if system and (
                     self.mode != "answer"
-                    or system.get("mode", "append") != "append"
+                    or system.get("mode") != "append"
                     or any(b["type"] != "text" for b in blocks)
                 ):
                     send(id=mid, error={"code": -32602, "message": "Unsupported system prompt"})
@@ -115,6 +116,9 @@ class Agent:
                 result: Message = {"sessionId": "s"}
                 if self.mode == "answer":
                     result["configOptions"] = [config(self.model)]
+                if self.mode == "modes":  # its models are listed once a mode is chosen
+                    options = [{"value": "plan", "name": "Plan"}]
+                    result["configOptions"] = [{**MODES, "options": options}]
                 send(id=mid, result=result)
             case "session/set_config_option":
                 if (
@@ -123,6 +127,9 @@ class Agent:
                     and params.get("value") in MODELS
                 ):
                     self.model = params["value"]
+                    send(id=mid, result={"configOptions": [config(self.model)]})
+                elif self.mode == "modes" and params.get("configId") == "mode":
+                    self.mode = "answer"
                     send(id=mid, result={"configOptions": [config(self.model)]})
                 else:
                     send(id=mid, error={"code": -32602, "message": "Invalid model"})
@@ -168,6 +175,9 @@ class Agent:
                 return
             case "refuses":
                 return self.finish("refusal")
+            case "cancels":
+                chunk("Partial answer")
+                return self.finish("cancelled")
             case "cut":
                 chunk("Partial answer")
                 return self.finish("max_tokens")

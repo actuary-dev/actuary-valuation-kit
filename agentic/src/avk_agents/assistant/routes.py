@@ -115,9 +115,8 @@ def router(assistant: Assistant) -> APIRouter:
                 raise PlugError(missing or "Choose a model for this provider first.")
             await test_connection(model_for(connection, Need("test", fetch=True)))
         except (PlugError, ModelError) as error:
-            action = getattr(error, "action", "")
-            action = "" if action == "retry" else f" {action}".rstrip()
-            return {"ok": False, "message": f"{error}{action}", "latency_ms": None}
+            told = error.told if isinstance(error, ModelError) else str(error)
+            return {"ok": False, "message": told, "latency_ms": None}
         took = round((time.perf_counter() - started) * 1000)
         message = "It answered."
         if not connection.tools:
