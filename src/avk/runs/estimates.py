@@ -122,6 +122,8 @@ def workload(report: CheckReport) -> Workload:
                     config.scenario_summary,
                     request,
                     config.dynamic_lapse,
+                    # Older records have no such block: leave it out of their digest.
+                    *((config.solvency_ii,) if config.solvency_ii is not None else ()),
                 )
             )
         ),

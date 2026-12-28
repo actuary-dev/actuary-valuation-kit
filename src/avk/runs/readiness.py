@@ -39,6 +39,11 @@ def _outputs(
         sources = _measurement_sources(factory, computed)
         wanted = (*factory.capital_sources().values(), *(sources[port] for port in BE_PORTS))
         return read_columns(definition, wanted)
+    if run_type == "SolvencyII":
+        from avk.runs.solvency_ii_cashflows import CASHFLOWS
+
+        sources = CASHFLOWS[factory.made_from].sources().values()
+        return read_columns(factory.definition(), sources)
     raise ConfigError(f"Run type {run_type} does not say which kernels it uses")
 
 

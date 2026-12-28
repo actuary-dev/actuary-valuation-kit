@@ -1,0 +1,197 @@
+"""Any product's cashflows on the Solvency II curve, and their present values.
+
+Section 1 of docs/solvency-ii.md gives the formulas. The products keep their own projection:
+only the investment returns change, and they all become the risk-free forward rate.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+import numpy as np
+
+from avk.model.measures.reductions import pv
+from avk.model.measures.stress import Array
+from avk.products.registry import ProductFactory
+from avk.products.unit_linked.bindings import ASSET_CLASSES
+from avk.runs.check import CheckReport
+from avk.runs.solvency_ii_curve import monthly_forwards
+
+# The scenario variables that are investment returns. The reserving basis keeps its own rate.
+RETURNS = frozenset(
+    {"roi", "reference_forward", "par_fund_return", *(f"ret_{a}" for a in ASSET_CLASSES)}
+)
+SPOTS = "par_spot_rates"
+
+
+@dataclass(frozen=True)
+class Cashflows:
+    """The columns of one product's cashflows, each with the sign that makes it an outgo."""
+
+    basis: str = "be"
+    start: Mapping[str, int] = field(
+        default_factory=lambda: {"premium_income": -1, "acquisition_cost": 1, "expense_outgo": 1}
+    )
+    end: Mapping[str, int] = field(
+        default_factory=lambda: {"benefit_outgo": 1, "claim_expenses": 1}
+    )
+    ceded: tuple[str, str] | None = ("reins_premiums", "reins_recoveries")
+    units: str | None = None
+    # Who can surrender and what each is paid, for a mass lapse. Units come on top.
+    surrender: tuple[tuple[str, str | None], ...] = (("lives_end", None),)
+    # Expenses at the start and at the end of the month, where the engine's own expense
+    # shock does not reach the basis.
+    expenses: tuple[tuple[str, ...], tuple[str, ...]] | None = None
+    # Columns that only the life risks read.
+    other: tuple[str, ...] = ()
+
+    def sources(self) -> dict[str, tuple[str, str | None]]:
+        names = (
+            *self.start,
+            *self.end,
+            *(self.ceded or ()),
+            *((self.units,) if self.units else ()),
+        )
+        return {name: (name, self.basis) for name in names}
+
+    def extra_sources(self) -> dict[str, tuple[str, str | None]]:
+        """What the life risks read besides the cashflows, from the unchanged projection."""
+        pairs = (*self.surrender, *(self.expenses or ()))
+        names = [name for pair in pairs for name in pair if name is not None]
+        if self.ceded is not None:
+            names.append("lives_begin")
+        return {name: (name, self.basis) for name in dict.fromkeys((*names, *self.other))}
+
+
+SAVINGS = (("lives_end", "surrender_value_pp"),)
+CLAIMS_IN_PAYMENT = Cashflows(other=("claim_stock", "q", "base_premium_due"))
+
+
+CASHFLOWS: Mapping[str, Cashflows] = {
+    "TERM": Cashflows(),
+    "ACCIDENTAL_DEATH_RIDER": Cashflows(),
+    "CREDIT_LIFE": Cashflows(surrender=(("lives_end", "sv"),)),
+    "NONPAR_SAVINGS": Cashflows(surrender=SAVINGS),
+    "UNIVERSAL_LIFE": Cashflows(surrender=SAVINGS),
+    "CRITICAL_ILLNESS_RIDER": CLAIMS_IN_PAYMENT,
+    "DISABILITY_RIDER": CLAIMS_IN_PAYMENT,
+    # One net amount a month, carried to the month's end at the same rate that discounts it.
+    "IMMEDIATE_ANNUITY": Cashflows(
+        start={}, end={"net_cashflows": 1}, ceded=None, surrender=(), other=("payment_outgo",)
+    ),
+    "DEFERRED_ANNUITY": Cashflows(
+        start={},
+        end={"total_net_cashflows": 1},
+        ceded=None,
+        surrender=SAVINGS,
+        other=("payment_outgo",),
+    ),
+    "UNIT_LINKED": Cashflows(
+        "mc",
+        start={},
+        end={"mc_net_cf": -1},
+        ceded=None,
+        units="unit_reserve",
+        surrender=(("eligible_reserve_lives", "sv_non_unit_pp"),),
+    ),
+    # Its bonuses on this basis do not answer to experience, so a change leaves them as they are.
+    "PARTICIPATING": Cashflows(
+        "mc",
+        end={"benefit_outgo": 1, "claim_expense_outgo": 1},
+        ceded=None,
+        surrender=(("active_end", "sv_pp"), ("paid_up_end", "pup_sv_payable")),
+        expenses=(("acquisition_expense", "maintenance_expense"), ("claim_expense_outgo",)),
+    ),
+}
+
+
+@dataclass(frozen=True)
+class CurveSpots:
+    """The spot rate at each month whose discount factor is exactly the curve's."""
+
+    rates: Array
+
+    def schedule(self, horizon: int) -> Array:
+        months = np.arange(horizon)
+        logs = np.cumsum(np.log1p(self.rates[:horizon]))
+        spots: Array = np.expm1(12 * logs / np.maximum(months, 1))
+        spots[0] = spots[1] if horizon > 1 else 0.0
+        return spots
+
+
+def on_curve(report: CheckReport, spots: Array) -> tuple[CheckReport, Array]:
+    """One product's checked inputs with every investment return on the curve, and the
+    monthly rates that discount its cashflows."""
+    assert report.scenarios is not None
+    rates = monthly_forwards(spots, report.config.projection_term * 12)
+    scenarios = replace(
+        report.scenarios,
+        variables={
+            name: rates[None, :] if name in RETURNS else values
+            for name, values in report.scenarios.variables.items()
+        },
+    )
+    curve: Any = CurveSpots(rates)
+    contexts = {
+        basis: context.model_copy(update={"curves": {**context.curves, SPOTS: curve}})
+        if SPOTS in context.curves
+        else context
+        for basis, context in report.contexts.items()
+    }
+    return replace(report, scenarios=scenarios, contexts=contexts, dumps={}), rates
+
+
+@dataclass(frozen=True)
+class Value:
+    """Present values of a block of policies at every month end, and the recoverable times its
+    modified duration at the valuation date."""
+
+    gross: Array
+    recoverable: Array
+    duration: Array
+
+    @property
+    def net(self) -> Array:
+        return self.gross - self.recoverable
+
+
+def present_values(factory: ProductFactory, grid: Mapping[str, Array], rates: Array) -> Value:
+    """G(s), A(s) and M of the method page for one block of policies."""
+    flows = CASHFLOWS[factory.made_from]
+    shape = next(iter(grid.values())).shape
+
+    def outgo(signs: Mapping[str, int]) -> Array:
+        total = np.zeros(shape)
+        for name, sign in signs.items():
+            total += sign * grid[name]
+        return total
+
+    gross = pv(outgo(flows.end), rates)
+    if flows.start:
+        gross += pv(outgo(flows.start), rates, start=True)
+    if flows.units is not None:
+        gross += grid[flows.units]
+    if flows.ceded is None:
+        return Value(gross, np.zeros(shape), np.zeros(shape[0]))
+    premiums, recoveries = (grid[name] for name in flows.ceded)
+    recoverable = pv(recoveries, rates) - pv(premiums, rates, start=True)
+    weights = _duration_weights(rates)
+    duration = (recoveries[:, 1:] * weights[1:]).sum(axis=1)
+    duration -= (premiums[:, 1:] * weights[:-1]).sum(axis=1)
+    return Value(gross, recoverable, duration)
+
+
+def _duration_weights(rates: Array) -> Array:
+    """(t / 12) v(t) / (1 + z(t)): the modified-duration weight of 1 paid at month end t."""
+    months = np.arange(len(rates))
+    weights: Array = (
+        months / 12 / np.cumprod(1 + rates) / (1 + CurveSpots(rates).schedule(len(rates)))
+    )
+    return weights
+
+
+def default_adjustment(duration: float, probability: float | None) -> float:
+    """The expected loss if the reinsurer defaults (DR 61): zero without a probability."""
+    if probability is None:
+        return 0.0
+    return max(0.5 * probability / (1 - probability) * duration, 0.0)

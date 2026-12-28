@@ -58,6 +58,7 @@ class RunTypeRegistry:
     @classmethod
     def default(cls) -> "RunTypeRegistry":
         from avk.runs.ifrs17 import IFRS17
+        from avk.runs.solvency_ii import SolvencyII
         from avk.runs.stress_capital import StressCapital
         from avk.runs.technical_provisions import TechnicalProvisions
         from avk.runs.valuation import Sensitivities, Valuation
@@ -68,6 +69,7 @@ class RunTypeRegistry:
         registry.register(StressCapital())
         registry.register(IFRS17())
         registry.register(TechnicalProvisions())
+        registry.register(SolvencyII())
         for entry in entry_points(group="avk.run_types"):
             try:
                 loaded = entry.load()

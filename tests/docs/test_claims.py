@@ -73,7 +73,8 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
             said |= {"Cases"} if "cases" in runs else set()
             said |= {"StressCapital"} if "stress capital" in runs else set()
             said |= {"IFRS17", "IFRS17 roll-forward"} if "IFRS 17" in runs else set()
-            assert said == can - {"TechnicalProvisions"}, name
+            # Every product runs Solvency II, so the table does not repeat it.
+            assert said == can - {"TechnicalProvisions", "SolvencyII"}, name
             if "IFRS 17" in runs:
                 assert ("variable fee" in runs) == ("VFA" in str(product["measurement_model"])), (
                     name

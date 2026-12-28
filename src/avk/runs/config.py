@@ -12,6 +12,7 @@ from avk.inputs.registry import FrozenSpec, InputSpec
 from avk.products.registry import made_from
 from avk.runs.run_file import describe_errors, normalize, read_run_file
 from avk.runs.scenario_statistics import Tail
+from avk.runs.solvency_ii_settings import SolvencySettings
 from avk.runtime.errors import ConfigError
 
 ProductConfig = ProductParameters
@@ -22,6 +23,7 @@ RUN_TYPES = (
     "StressCapital",
     "IFRS17",
     "TechnicalProvisions",
+    "SolvencyII",
 )
 
 
@@ -99,6 +101,9 @@ class RunConfig(FrozenSpec):
     stress_set: str | dict[str, Any] | None = Field(None, alias="Stress_Set")
     ifrs17: dict[str, Any] | None = Field(None, alias="IFRS17")
     technical_provisions: dict[str, Any] | None = Field(None, alias="Technical_Provisions")
+    solvency_ii: SolvencySettings | None = Field(
+        None, alias="Solvency_II", exclude_if=lambda value: value is None
+    )
     scenario_summary: ScenarioSummary | None = Field(None, alias="Scenario_Summary")
     output_request: OutputRequestSpec | None = Field(None, alias="Output_Request")
     dynamic_lapse: DynamicLapse | None = Field(None, alias="Dynamic_Lapse")
@@ -135,6 +140,8 @@ class RunConfig(FrozenSpec):
             raise ValueError("Products_to_run must not contain duplicates")
         if (self.technical_provisions is not None) != (self.run_type == "TechnicalProvisions"):
             raise ValueError("Run_Type TechnicalProvisions requires Technical_Provisions settings")
+        if (self.solvency_ii is not None) != (self.run_type == "SolvencyII"):
+            raise ValueError("Run_Type SolvencyII requires Solvency_II settings")
         if self.scenario_summary is not None and self.run_type != "Valuation":
             raise ValueError("Scenario_Summary requires Run_Type Valuation")
         if self.output_request is not None:
@@ -146,10 +153,10 @@ class RunConfig(FrozenSpec):
                     "set Output_seriatim_cf_flag to 0"
                 )
         if self.dynamic_lapse is not None and (
-            self.run_type != "Valuation"
+            self.run_type not in ("Valuation", "SolvencyII")
             or not any(made_from(code) == "UNIT_LINKED" for code in self.products_to_run)
         ):
-            raise ValueError("Dynamic_Lapse requires UNIT_LINKED in a Valuation run")
+            raise ValueError("Dynamic_Lapse requires UNIT_LINKED in a Valuation or SolvencyII run")
         return self
 
 

@@ -16,6 +16,9 @@ from avk.runs.compile import DEVICES, product_ir
 from avk.runs.config import RUN_TYPES, RunConfig
 from avk.runs.ifrs17 import GROUP_KEYS, PORTS
 from avk.runs.ifrs17_rollforward_settings import BALANCES, KEYS, NB_PERIOD
+from avk.runs.solvency_ii import NAME as S2
+from avk.runs.solvency_ii import OUTPUTS as S2_OUTPUTS
+from avk.runs.solvency_ii_cashflows import CASHFLOWS
 from avk.runs.stress_capital import METRICS
 from avk.runs.technical_provisions import ELIGIBLE, FRAMEWORK
 from avk.runtime.errors import ConfigError, Finding
@@ -74,7 +77,7 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
     if mode == "Cases":
         conditions.append("Cases require one deterministic path and a Cases list or CSV.")
 
-    if mode in ("IFRS17", ROLL, TP, "StressCapital"):
+    if mode in ("IFRS17", ROLL, TP, S2, "StressCapital"):
         conditions.append("A single scenario path is required.")
     if mode in ("IFRS17", ROLL):
         conditions.append("Use deterministic curves and supply IFRS17 settings.")
@@ -84,6 +87,8 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         conditions.append("Supply Stress_Set without Cases.")
     if mode == TP:
         conditions.append("Provide capital settings and valid Technical_Provisions settings.")
+    if mode == S2:
+        conditions.append("Supply Solvency_II settings with a published curve.")
     if output == "LIABILITY_BASE":
         conditions.append("Supply stress capital modules.")
     if output in METRICS.values():
@@ -92,7 +97,7 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         conditions.append("Supply at least two scenarios.")
     if output in ("seriatim", "policy_month") and mode in ("Valuation", "Cases"):
         conditions.append("Leave Aggregate_Only off.")
-    if output == "policy_month":
+    if output == "policy_month" or (mode == S2 and output in ("seriatim", "Policy_Number")):
         conditions.append("Set Output_seriatim_cf_flag to 1.")
     if output in ("policy_capital", "Nonfinancial_Capital", "Nonhedgeable_Capital"):
         conditions.append("Use one product with nonfinancial and nonhedgeable scopes.")
@@ -208,6 +213,8 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
             "POOLED_RISK_MARGIN",
             "DIVERSIFICATION_BENEFIT",
         ]
+    if mode == S2:
+        return list(S2_OUTPUTS)
     if mode == "StressCapital":
         names = [
             "aggregate",
@@ -240,6 +247,8 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
 
 
 def _bases(factory: ProductFactory, mode: str, bases: tuple[str, ...]) -> tuple[str, ...]:
+    if mode == S2:
+        return (CASHFLOWS[factory.made_from].basis,)
     if factory.capabilities:
         return factory.capabilities.modes.get(mode, ())
     if mode == "StressCapital":
@@ -260,6 +269,14 @@ def _device_errors(device: str) -> list[str]:
 
 def _check_mode(factory: ProductFactory, request: SimpleNamespace, mode: str) -> None:
     code = factory.code
+    if mode == S2:
+        # The run values the cashflows of a Valuation, which every product supports.
+        if factory.made_from not in CASHFLOWS:
+            raise ConfigError(
+                f"{S2} does not know the cashflows of {code}; it values {', '.join(CASHFLOWS)} "
+                "and products made from them"
+            )
+        return
     require_supported(code, factory.capabilities, request)
     if mode == TP and code not in ELIGIBLE:
         raise ConfigError(
@@ -324,6 +341,8 @@ def _answer(
             reasons.append(str(exc))
         if roll_forward and (run_type != "IFRS17" or cases):
             reasons.append("IFRS17 roll-forward requires IFRS17 without additional Cases")
+        if cases and run_type == S2:
+            reasons.append(f"{S2} cannot also supply Cases")
         if cases and run_type in ("StressCapital", TP):
             reasons.append(f"{run_type} needs Stress_Set and cannot also supply Cases")
         if not reasons and basis is not None:
@@ -355,7 +374,9 @@ def config_support(config: RunConfig) -> tuple[Support, ...]:
     """Report each product in run-file order."""
     registry = ProductRegistry.default()
     output = "seriatim"
-    if config.run_type == TP or (config.output_request and config.output_request.aggregate_only):
+    if config.run_type in (TP, S2) or (
+        config.output_request and config.output_request.aggregate_only
+    ):
         output = "aggregate"
     elif config.output_seriatim_cf_flag and config.run_type != "StressCapital":
         output = "policy_month"
@@ -389,7 +410,7 @@ def _product(registry: ProductRegistry, code: str) -> dict[str, Any]:
     factory = registry.for_code(code)
     bases = product_ir(factory.definition()).bases
     modes = {}
-    for mode in (*RUN_MODES, TP):
+    for mode in (*RUN_MODES, TP, S2):
         run_type = {"Cases": "Valuation", ROLL: "IFRS17"}.get(mode, mode)
         answer = _answer(registry, code, run_type, cases=mode == "Cases", roll_forward=mode == ROLL)
         modes[mode] = dict(
