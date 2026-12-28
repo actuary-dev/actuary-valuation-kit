@@ -308,20 +308,22 @@ def add_start_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def add_connect_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("options", nargs=argparse.REMAINDER, help="the tool; then --help for more")
+def add_agent_arguments(parser: argparse.ArgumentParser, help: str) -> None:
+    parser.add_argument("options", nargs=argparse.REMAINDER, help=f"{help}; then --help for more")
 
 
-def connect_command(args: argparse.Namespace) -> int:
-    """`avk connect` belongs to the agent layer, which has the tools it connects."""
+def agent_command(args: argparse.Namespace) -> int:
+    """`avk connect` and `avk plug` belong to the agent layer, which has what they set up."""
     if importlib.util.find_spec("avk_agents") is None:
+        what = "tools for other apps are" if args.command == "connect" else "AI layer is"
         raise StartError(
-            "The tools for other apps are in a second package. Install both with:\n"
+            f"The {what} in a second package. Install both with:\n"
             f'  uv tool install "actuary-valuation-kit[ui] @ {SOURCE}" '
             f'--with "avk-agents @ {SOURCE}#subdirectory=agentic"'
         )
-    connect = importlib.import_module("avk_agents.connect.cli")
-    return int(connect.main(args.options or ["--help"]))
+    package = {"connect": "connect", "plug": "plugs"}[args.command]
+    layer = importlib.import_module(f"avk_agents.{package}.cli")
+    return int(layer.main(args.options or ["--help"]))
 
 
 def start_command(args: argparse.Namespace) -> int:

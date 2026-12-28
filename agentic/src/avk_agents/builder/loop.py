@@ -13,9 +13,9 @@ from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from avk_agents.builder import engine, prompts
+from avk_agents.builder.engine import Label, Outcome
+from avk_agents.builder.engine import Second as Opinion
 from avk_agents.builder.hand import HandError, work_out
-from avk_agents.builder.label import Label, Outcome
-from avk_agents.builder.label import Second as Opinion
 from avk_agents.builder.shapes import Code, Second, Shape, Spec
 from avk_agents.plugs.ask import Answer
 from avk_agents.plugs.talk import ModelError

@@ -17,7 +17,7 @@ from pydantic import Field
 from avk_agents.assistant.reading import listed
 from avk_agents.assistant.specs import Args
 from avk_agents.builder import engine
-from avk_agents.builder.label import AVK, AVK_AGAIN, Label, Second
+from avk_agents.builder.engine import Label, Second
 from avk_agents.builder.loop import Build, Stopped, check_lines
 from avk_agents.builder.shapes import BASES
 
@@ -32,6 +32,7 @@ PERCENT = {
     "zillmer_rate": "Zillmer allowance, % of the sum assured",
 }
 
+AVK, AGAIN = "AVK, from your settings", "other code that comes with AVK"  # for the label
 # The products that a basis can be added to, in words.
 CARRIERS = {code: BASES[code] for code in ("TERM", "NONPAR_SAVINGS")} | {
     "IMMEDIATE_ANNUITY": "Immediate annuity"
@@ -219,7 +220,7 @@ class Described(Build):
                 f"A result moved that was not in the list: {api.column_label(surprise[0])}"
             )
         now = datetime.now().astimezone().isoformat(timespec="seconds")
-        label = Label(report.digest, now, AVK, (Second(AVK_AGAIN, "agrees"),),
+        label = Label(report.digest, now, AVK, (Second(AGAIN, "agrees"),),
                       engine.unchecked(report.checks))  # fmt: skip
         label.write(folder)
         state.report = basis_report(folder, held, report, label)

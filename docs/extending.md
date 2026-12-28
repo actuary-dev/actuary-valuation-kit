@@ -17,16 +17,18 @@ Run these from your workspace folder:
 ```sh
 uv run avk extend new my-term --from TERM --label "My term plan"
 uv run avk extend check my-term
-uv run avk extend test my-term
+uv run avk extend test my-term     # optional: also a second calculation
 uv run avk extend enable my-term
 ```
 
 1. `new` writes `extensions/my-term/` with the formulas to change and an invented example.
 2. `check` reads the code, compiles the product and runs the example.
 3. `test` also compares the results with your hand figures and with a second calculation.
-4. `enable` lets your runs use the product. It works only for the exact code that passed `test`.
+4. `enable` lets your runs use the product. It works only for the exact code that
+   passed AVK's own checks, and it prints the product's label: whether a second calculation agrees,
+   differs or was not made.
 
-`avk extend list` shows what is enabled. `avk extend disable my-term` stops the use of a product
+`avk extend list` shows the label of each product and whether it is enabled. `avk extend disable my-term` stops the use of a product
 and keeps its files.
 
 ### What is in the package
@@ -226,7 +228,7 @@ What happens:
    corrections and the estimated cost.
 
 You choose who works the figures out again, on the AI settings page or with
-`python -m avk_agents.plugs jobs`:
+`avk plug jobs`:
 
 | Choice | What happens |
 |---|---|

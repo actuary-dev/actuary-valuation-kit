@@ -281,10 +281,10 @@ above, also with typing mistakes, and says which words it read as others. To tal
 the AI settings page, or at the command line:
 
 ```sh
-uv run python -m avk_agents.plugs list            # yours, and those you can add
-uv run python -m avk_agents.plugs add codex       # says what that means and asks first
-uv run python -m avk_agents.plugs test codex      # a few small tasks
-uv run python -m avk_agents.plugs jobs --write codex --explain ollama
+avk plug list            # yours, and those you can add
+avk plug add codex       # says what that means and asks first
+avk plug test codex      # a few small tasks
+avk plug jobs --write codex --explain ollama
 ```
 
 | Kind | Supplied |

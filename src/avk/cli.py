@@ -46,9 +46,9 @@ from avk.runs.scenarios import generate_scenarios, scenario_library
 from avk.runtime.errors import AvkError
 from avk.snapshots.commands import add_snapshot_arguments, snapshot_command
 from avk.start import (
-    add_connect_arguments,
+    add_agent_arguments,
     add_start_arguments,
-    connect_command,
+    agent_command,
     start_command,
 )
 
@@ -399,10 +399,15 @@ def _parser() -> AvkParser:
     add_start_arguments(
         commands.add_parser("start", help="Open Valuation Studio on a ready demonstration")
     )
-    add_connect_arguments(
+    add_agent_arguments(
         commands.add_parser(
             "connect", help="Use AVK from Claude, Cursor, VS Code, OpenCode or Gemini CLI"
-        )
+        ),
+        "the tool",
+    )
+    add_agent_arguments(
+        commands.add_parser("plug", help="Add the AIs that write, check and explain for you"),
+        "list, add, test, accept, jobs or remove",
     )
     demo = commands.add_parser("demo", help="Work with invented demonstration books")
     demo_actions = demo.add_subparsers(dest="action", required=True)
@@ -635,7 +640,8 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "capability-manifest": _manifest_command,
     "capabilities": _capabilities_command,
     "start": start_command,
-    "connect": connect_command,
+    "connect": agent_command,
+    "plug": agent_command,
     "demo": _demo_command,
     "ul": _ul_command,
     "config": _config_command,

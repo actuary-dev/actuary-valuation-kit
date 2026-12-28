@@ -8,7 +8,7 @@ those worked out by hand (`checks/hand.csv`) and a second calculation in plain P
 
 import json
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -24,6 +24,10 @@ from avk.runtime.progress import replace_file
 SECONDS = 900.0
 RULES = "The code keeps to the rules"
 HAND = "The figures worked out by hand"
+SECOND = "The second calculation agrees"
+FIGURES = "The independent figures agree"
+COLUMNS = "Its own policy columns are read"
+OPINIONS = (HAND, SECOND, FIGURES, "What changed from ")  # they need figures of somebody else
 Told = Callable[[dict[str, str]], None]
 
 
@@ -101,6 +105,28 @@ def last_report(package: Package) -> dict[str, Any] | None:
         return None
     same = isinstance(content, dict) and content.get("digest") == package.digest
     return content if same else None
+
+
+def own_faults(checks: Iterable[Mapping[str, str]]) -> list[Mapping[str, str]]:
+    """What AVK's own checks found. A second calculation that differs is not among them."""
+    return [
+        item
+        for item in checks
+        if (item["status"] == FAILED and not item["name"].startswith(OPINIONS))
+        or (item["name"] == COLUMNS and item["status"] != PASSED)
+    ]
+
+
+def passed(package: Package) -> dict[str, Any]:
+    """The report of exactly this code, if it passed AVK's own checks. A second calculation is
+    the person's choice: the label tells about it, and it never keeps a product from use."""
+    report = last_report(package)
+    if report is None:
+        raise ConfigError(f"{package.slug} has not been checked as it is now")
+    checks = report.get("checks")
+    if not report.get("proven") and (not checks or own_faults(checks)):
+        raise ConfigError(f"{package.slug} did not pass AVK's own checks")
+    return report
 
 
 def _work(

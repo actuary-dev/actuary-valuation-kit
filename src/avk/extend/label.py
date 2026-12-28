@@ -7,8 +7,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from avk.extend.checks import OPINIONS, last_report
+from avk.extend.child import FAILED, NOT_CHECKED, PASSED
+from avk.extend.packages import Package
+
 FILE = "label.json"
-AVK, AVK_AGAIN = "AVK, from your settings", "other code that comes with AVK"
 Outcome = Literal["agrees", "differs", "open"]
 HEADLINES = {  # the worst first
     "differs": ("A second calculation differs", "warn"),
@@ -63,9 +66,7 @@ class Label:
 
     def shown(self, digest: str) -> dict[str, Any]:
         """For a screen: a headline, its tone and the sentences. `digest` is of today's code."""
-        outcomes = {item.outcome for item in self.second}
-        worst = next((name for name in HEADLINES if name in outcomes), "")
-        headline, tone = HEADLINES.get(worst, ("No second calculation", "neutral"))
+        headline, tone = _headline({item.outcome for item in self.second})
         lines = self.lines()
         if digest != self.digest:
             headline, tone = "Changed since it was checked", "warn"
@@ -80,6 +81,27 @@ def read(folder: Path) -> Label | None:
         return Label(**held | {"second": second, "unchecked": tuple(held.get("unchecked", ()))})
     except (OSError, ValueError, TypeError, KeyError):
         return None
+
+
+def of(package: Package) -> dict[str, Any] | None:
+    """The label of a package as `Label.shown` gives it. One that was written by hand has it from
+    the report of its last checks. Nothing, when the code it has now was not checked."""
+    if held := read(package.folder):
+        return held.shown(package.digest)
+    report = last_report(package)
+    if report is None:
+        return None
+    outcomes: dict[str, Outcome] = {PASSED: "agrees", FAILED: "differs", NOT_CHECKED: "open"}
+    looked = [item for item in report.get("checks", ()) if item["name"].startswith(OPINIONS)]
+    headline, tone = _headline({outcomes[item["status"]] for item in looked})
+    lines = [f"{item['name']}: {item['status']}. {item['detail']}" for item in looked]
+    lines = lines or ["Nobody has worked out the figures a second time."]
+    return {"headline": headline, "tone": tone, "lines": ["AVK's own checks passed.", *lines]}
+
+
+def _headline(outcomes: set[Outcome]) -> tuple[str, str]:
+    worst = next((name for name in HEADLINES if name in outcomes), "")
+    return HEADLINES.get(worst, ("No second calculation", "neutral"))
 
 
 def _capital(text: str) -> str:

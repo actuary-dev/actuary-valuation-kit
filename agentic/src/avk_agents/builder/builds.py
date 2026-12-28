@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
-from avk_agents.builder import engine, label
+from avk_agents.builder import engine
 from avk_agents.builder.described import Described
 from avk_agents.builder.loop import Build, Limits, Loop, Model, State
 from avk_agents.plugs.ask import Make, Shaped, model_for
@@ -315,14 +315,7 @@ class Builds:
             package = engine.read_package(self.package(state))
         except engine.AvkError:
             return None
-        held = label.read(package.folder)
-        if held is None:  # built before products had labels: the same AI always made both
-            if not (engine.last_report(package) or {}).get("proven"):
-                return None
-            when = datetime.fromtimestamp(state.updated, UTC).isoformat(timespec="seconds")
-            made, again = state.model or label.AVK, state.model or label.AVK_AGAIN
-            held = label.Label(package.digest, when, made, (label.Second(again, "agrees"),))
-        return held.shown(package.digest)
+        return engine.label_of(package)
 
     def shown(self, build_id: str) -> dict[str, Any]:
         state = self.state(build_id)

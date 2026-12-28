@@ -429,7 +429,7 @@ def test_a_package_changed_after_its_checks_cannot_be_enabled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     builds, made = build(tmp_path, monkeypatch, Scripted(*answers()))
-    with pytest.raises(BuildError, match="was changed after its checks"):
+    with pytest.raises(BuildError, match="as it is now. Ask for a change"):
         builds.enable(made)
     assert not builds.shown(made)["enabled"]
 

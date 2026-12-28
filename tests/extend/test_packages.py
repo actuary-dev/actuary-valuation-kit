@@ -7,9 +7,9 @@ import polars as pl
 import pytest
 
 from avk.cli import main
-from avk.extend.checks import check_package, last_report
-from avk.extend.child import FAILED, _second
-from avk.extend.commands import require_proof
+from avk.extend import label
+from avk.extend.checks import SECOND, check_package, last_report, passed
+from avk.extend.child import FAILED, PASSED, _second
 from avk.extend.create import BASES, for_product, new_package
 from avk.extend.packages import disable, enable, find_packages, on_trial, read_package
 from avk.products.registry import ProductRegistry
@@ -133,6 +133,30 @@ def test_only_a_tested_package_can_be_enabled(package, tmp_path, capsys):
     assert main(["extend", "disable", *where]) == 0
 
 
+def test_a_second_calculation_is_the_persons_choice(package, tmp_path, capsys):
+    """AVK's own checks are always needed. What others found goes on the label."""
+
+    def reported(compared, **checks):
+        names = {"own": "The product loads", "second": SECOND}
+        (package / ".build").mkdir(exist_ok=True)
+        held = read_package(package)
+        found = [{"name": names[key], "status": was, "detail": "x"} for key, was in checks.items()]
+        content = {"digest": held.digest, "compared": compared, "checks": found}
+        (package / ".build" / "report.json").write_text(json.dumps(content))
+        code = main(["extend", "enable", "plain-term", "--workspace", str(tmp_path)])
+        return code, (label.of(held) or {}).get("headline"), capsys.readouterr()
+
+    code, headline, told = reported(False, own=PASSED)
+    assert (code, headline) == (0, "No second calculation")
+    assert "Nobody has worked out the figures a second time." in told.out
+    assert reported(True, own=PASSED, second=PASSED)[:2] == (0, "A second calculation agrees")
+    code, headline, told = reported(True, own=PASSED, second=FAILED)
+    assert (code, headline) == (0, "A second calculation differs")
+    assert f"{SECOND}: failed. x" in told.out
+    assert reported(True, own=FAILED, second=PASSED)[0] == 1
+    assert main(["extend", "list", "--workspace", str(tmp_path)]) == 0
+
+
 def test_checks_that_stopped_early_prove_nothing(package):
     """Whatever stopped them, and although the checks until then passed."""
 
@@ -142,8 +166,8 @@ def test_checks_that_stopped_early_prove_nothing(package):
     (package / "checks" / "hand.csv").write_text("Column,Step,Value,Tolerance\n")
     with pytest.raises(OSError, match="disk is full"):
         check_package(package, compare=True, told=broken)
-    with pytest.raises(ConfigError, match="did not pass its tests"):
-        require_proof(read_package(package))
+    with pytest.raises(ConfigError, match="did not pass AVK's own checks"):
+        passed(read_package(package))
 
     config = package / "example" / "run.json"
     settings = json.loads(config.read_text(encoding="utf-8"))
@@ -151,8 +175,8 @@ def test_checks_that_stopped_early_prove_nothing(package):
     config.write_text(json.dumps(settings), encoding="utf-8")
     with pytest.raises(ConfigError, match="names no table"):
         check_package(package, compare=True)
-    with pytest.raises(ConfigError, match="did not pass its tests"):
-        require_proof(read_package(package))
+    with pytest.raises(ConfigError, match="did not pass AVK's own checks"):
+        passed(read_package(package))
     report = last_report(read_package(package))
     assert report["checks"][-1]["status"] == FAILED
     assert "names no table" in report["checks"][-1]["detail"]

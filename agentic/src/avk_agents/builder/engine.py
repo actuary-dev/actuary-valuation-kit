@@ -10,16 +10,26 @@ import shutil
 import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any
 
 from avk.extend.bases import Basis, fitted, formulas, parse_basis, read_basis
 from avk.extend.basis_checks import write_basis_checks
-from avk.extend.checks import HAND, Report, check_package, last_report
+from avk.extend.checks import (
+    COLUMNS,
+    FIGURES,
+    OPINIONS,
+    SECOND,
+    Report,
+    check_package,
+    last_report,
+    own_faults,
+    passed,
+)
 from avk.extend.create import base_factory, for_product, new_package, run_types
 from avk.extend.held import moves_in_other_runs, results_that_move
+from avk.extend.label import Label, Outcome, Second
+from avk.extend.label import of as label_of
 from avk.extend.own_columns import PolicyColumn
 from avk.extend.packages import (
-    Package,
     disable,
     enable,
     enabled_packages,
@@ -30,14 +40,14 @@ from avk.extend.packages import (
 )
 from avk.runtime.errors import AvkError, ConfigError
 
-# The names of checks. The first four need figures of somebody else; the rest are AVK's own.
-SECOND = "The second calculation agrees"
-FIGURES = "The independent figures agree"
-OPINIONS = (HAND, FIGURES, SECOND, "What changed from ")
-COLUMNS = "Its own policy columns are read"
-
 __all__ = [
+    "COLUMNS",
+    "FIGURES",
+    "Label",
+    "OPINIONS",
+    "Outcome",
     "SECOND",
+    "Second",
     "AvkError",
     "Basis",
     "PolicyColumn",
@@ -49,10 +59,12 @@ __all__ = [
     "find_packages",
     "fitted",
     "formulas",
+    "label_of",
     "last_report",
     "module_name",
     "moves_in_other_runs",
     "new_package",
+    "own_faults",
     "package_folder",
     "parse_basis",
     "read_basis",
@@ -167,16 +179,6 @@ def is_enabled(folder: Path) -> bool:
     return any(item.folder == folder and found for item, found in enabled_packages())
 
 
-def own_faults(checks: Iterable[Mapping[str, str]]) -> list[Mapping[str, str]]:
-    """What AVK's own checks found. A second calculation that differs is not among them."""
-    return [
-        item
-        for item in checks
-        if (item["status"] == "failed" and not item["name"].startswith(OPINIONS))
-        or (item["name"] == COLUMNS and item["status"] != "passed")
-    ]
-
-
 def unchecked(checks: Iterable[Mapping[str, str]]) -> tuple[str, ...]:
     """AVK's own checks that said nothing either way, for the label."""
     return tuple(
@@ -186,20 +188,13 @@ def unchecked(checks: Iterable[Mapping[str, str]]) -> tuple[str, ...]:
     )
 
 
-def passed(package: Package) -> dict[str, Any]:
-    """The report of exactly this code, if it passed AVK's own checks."""
-    report = last_report(package)
-    if report is None:
-        raise ConfigError(f"{package.name} was changed after its checks. Ask for a change")
-    if not report["checks"] or own_faults(report["checks"]):
-        raise ConfigError(f"{package.name} did not pass AVK's own checks")
-    return report
-
-
 def approve(folder: Path) -> None:
     """Enable a package for the user's runs; only the exact code that passed AVK's own checks."""
     package = read_package(folder)  # read once: what was checked is what is enabled
-    passed(package)
+    try:
+        passed(package)
+    except ConfigError as error:
+        raise ConfigError(f"{error}. Ask for a change") from error
     enable(package)
 
 
