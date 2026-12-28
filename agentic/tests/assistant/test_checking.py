@@ -98,9 +98,9 @@ def test_missing_and_extreme_values_are_found() -> None:
     usual = [100_000.0 + 10_000 * (n % 9) for n in range(40)]
     assert odd(usual) == []
     (missing,) = odd([None, *usual])
-    assert (missing.policies, missing.figure) == (1, "no value") and "P0" in missing.look
+    assert (missing.policies, missing.figure) == (1, "no value") and "P0" in missing.who
     (large,) = odd([*usual, 140_000_000.0])
-    assert large.policies == 1 and "140,000,000" in large.figure and "P40" in large.look
+    assert large.policies == 1 and "140,000,000" in large.figure and "P40" in large.who
     assert len(odd([*usual, 14.0])) == 1
     assert odd([float(n % 4) for n in range(40)]) == []  # codes
     assert odd([1.0, 2.0, 1_000_000.0]) == []  # too few policies to call one extreme

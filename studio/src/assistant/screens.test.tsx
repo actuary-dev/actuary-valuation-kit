@@ -325,6 +325,20 @@ it("an answer arrives in pieces, with its proposal and the reply to it", async (
   expect(button("Run it")).toBeUndefined();
 });
 
+it("an AI that did not get single policies can be allowed to, in the same answer", async () => {
+  const cloud = (routes["/api/assistant/providers"] as object[])[0];
+  await show(<AssistantPanel docked />);
+  await until(() => expect(page()).toContain("small-model"));
+  await act(async () => useAssistant.setState({ items: [{ is: "asked", text: "Which policies changed most?" }, { is: "kept", by: { id: "cloud", name: "A service", model: "m1" } }] }));
+  expect(page()).toContain("They stay on this computer until you allow it.");
+  routes["PUT /api/assistant/providers/cloud"] = {};
+  routes["/api/assistant/providers"] = [{ ...cloud, configured: true, policies: true }];
+  await press("Send single policies to A service");
+  await until(() => expect(page()).toContain("A service gets single policies now"));
+  expect(sent.find((s) => s.call.startsWith("PUT"))?.body).toEqual({ model: "m1", policies: true });
+  expect(button("Ask again")).toBeDefined();
+});
+
 it("a written report shows its page, and opens, prints and downloads", async () => {
   const url = "/api/assistant/reports/r1";
   routes[url] = "<h1>What moved the liability</h1>";

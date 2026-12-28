@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from avk_agents.plugs.ask import Make, model_for
 from avk_agents.plugs.store import Plugs
-from avk_agents.plugs.talk import Connection, ModelError, Reply, Tool
+from avk_agents.plugs.talk import Connection, ModelError, Reply, Tool, keeps_back
 
 from .cards import Json, NotFound
 from .hearing import UNSURE, hear, quoted
@@ -497,6 +497,13 @@ class Assistant:
                 results.append(
                     {"id": call.id, "name": call.name, "content": content, "error": result is None}
                 )
+                if result is not None and result.private:
+                    results[-1]["unnamed"] = result.content(named=False)
+                if keeps_back(connection, results[-1]) and not request.get("kept"):
+                    request["kept"] = True  # said once in an answer
+                    plug = connection.plug
+                    about_it = {"id": plug.id, "name": plug.name, "model": connection.model}
+                    await emit("kept", about_it)
                 if result is None:
                     failed = message
                     refused = refused or call.name.startswith("propose_")
@@ -813,10 +820,8 @@ class Assistant:
         result, message = await self._use(thread, call_id, tool, arguments, Context(), emit)
         if result is not None:
             _remember(thread, tool, arguments, instead=True)
-        self._tell_model(
-            thread,
-            message if result is None else f"The proposal was replaced. {result.content()}",
-        )
+        made = f"The proposal was replaced. {result.content(named=False)}" if result else message
+        self._tell_model(thread, made)
         await emit("text", {"delta": why + (message if result is None else _beside(result))})
 
     def _words(self) -> Words | None:

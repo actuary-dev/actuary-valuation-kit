@@ -269,7 +269,9 @@ def test_rows_of_policies_stay_here_unless_allowed(tmp_path: Path) -> None:
 
     assert "P1" not in (said := heard()) and WITHHELD in said
     assert "P1" in heard(policies=True)
+    result |= {"content": "Policy P1 is large.", "unnamed": "Policy (a number) is large."}
+    assert "P1" not in (said := heard()) and "(a number) is large" in said
     lines = [json.loads(line) for line in sent.read_text().splitlines()]
-    assert [line["policy_rows"] for line in lines] == [False, True]
+    assert [line["policy_rows"] for line in lines] == [False, True, False]
     assert lines[0]["to"] == sys.executable and "Which runs" not in sent.read_text()
     assert os.environ.get("MY_KEY") is None

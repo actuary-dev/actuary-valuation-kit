@@ -304,6 +304,25 @@ def test_a_model_uses_tools_and_its_invented_figure_is_removed(
     assert all(SECRET not in sent for sent in model.sent)
 
 
+@pytest.mark.parametrize("allowed", [False, True])
+def test_the_chat_says_when_single_policies_stay_here(
+    studio: FakeStudio, tmp_path: Path, allowed: bool
+) -> None:
+    turns: list[Any] = [
+        ("", [("largest_policies", {})]),
+        ("", [("list_runs", {})]),
+        "I have not seen them.",
+    ]
+    talk, _ = live(studio, tmp_path, turns)
+    place = "/api/assistant/providers/groq"
+    assert talk.http.put(place, json={"model": "m", "policies": allowed}).status_code == 200
+    events = talk.say("Which policies changed most?")
+    kept = [] if allowed else [{"id": "groq", "name": "Groq", "model": "m"}]
+    assert of(events, "kept") == kept and of(events, "card")[0]["kind"] == "table"
+    names = [name for name, _ in events if name in ("card", "kept")]
+    assert names[:2] == (["card", "card"][: len(names)] if allowed else ["card", "kept"])
+
+
 def test_a_model_can_only_propose(studio: FakeStudio, tmp_path: Path) -> None:
     changes = {"changes": [{"assumption": "mortality", "multiply_by": 1.15}]}
     talk, model = live(

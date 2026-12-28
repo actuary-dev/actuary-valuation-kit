@@ -702,6 +702,7 @@ class Toolbox(Checker):
             confirm="Write it",
         )  # fmt: skip
         result.say = result.say.replace("Nothing runs until", "Nothing is written until")
+        result.private = [who] if "names these" in who else []
         return result
 
     async def _new_policies(

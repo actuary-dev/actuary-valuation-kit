@@ -75,6 +75,9 @@ export type AnswerCard =
   | CardBase<"report", { url: string; download_url: string; file_name?: string; summary?: string; policies_named?: number; pack_id?: string | null; worded_by_model?: boolean }>
   | CardBase<"series", { x: (number | string)[]; lines: { label: string; values: (number | null)[] }[] }>;
 
+/** An AI that did not get the single policies of the result above, because nobody allowed it. */
+export type Kept = { id: string; name: string; model: string };
+
 export type AssistantEvent =
   | { event: "text"; data: { delta: string } }
   | { event: "error"; data: { message: string; action?: string | null } }
@@ -85,6 +88,7 @@ export type AssistantEvent =
   | { event: "proposal"; data: Proposal }
   | { event: "run"; data: RunProgress }
   | { event: "card"; data: AnswerCard }
+  | { event: "kept"; data: Kept }
   | { event: "build"; data: { build_id: string; stage: string; status: string; detail?: string | null } };
 
 export type ThreadMessage = { role: "user"; text: string } | { role: "assistant"; events: AssistantEvent[] } | AssistantEvent;

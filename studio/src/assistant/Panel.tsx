@@ -1,6 +1,7 @@
-import { ArrowUp, ArrowUpRight, Check, ChevronDown, History, Loader2, Maximize2, MessageSquareText, Minimize2, Plus, Square, TriangleAlert, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, ChevronDown, History, Loader2, Maximize2, MessageSquareText, Minimize2, Plus, ShieldCheck, Square, TriangleAlert, X } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useAssistantStatus, useThreads, type AssistantStatus, type RunProgress, type ToolStep } from "@/api/assistant";
+import { saveProvider, useAssistantStatus, useProviders, useThreads, type AssistantStatus, type Kept, type RunProgress, type ToolStep } from "@/api/assistant";
 import { useRuns } from "@/api/client";
 import { Prose } from "@/components/Prose";
 import { Button, Spinner, StatusChip, Unread } from "@/components/ui";
@@ -196,6 +197,8 @@ function Entry({ item, onRetry }: { item: Item; onRetry?: () => void }) {
           <span className="font-medium">Building the product</span> <span className="text-text-2">{stageLabel(item.build.stage)}{item.build.detail ? `. ${item.build.detail}` : ""}</span>
         </Row>
       );
+    case "kept":
+      return <KeptBack by={item.by} onRetry={onRetry} />;
     case "opened":
       return <Row quiet onClick={() => show(item.screen, item.run, item.other)} action="Go there">Opened {SCREENS.find((s) => s.id === item.screen)?.label}</Row>;
     case "error":
@@ -209,6 +212,23 @@ function Entry({ item, onRetry }: { item: Item; onRetry?: () => void }) {
         </div>
       );
   }
+}
+
+/** Single policies stay here until the person says otherwise, for this AI and from now on. */
+function KeptBack({ by, onRetry }: { by: Kept; onRetry?: () => void }) {
+  const client = useQueryClient();
+  const sent = !!useProviders(true).data?.find((p) => p.id === by.id)?.policies;
+  const allow = useMutation({ mutationFn: () => saveProvider(by.id, { model: by.model, policies: true }), onSuccess: () => client.invalidateQueries({ queryKey: ["assistant", "providers"] }) });
+  return (
+    <div className="type-small flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-surface px-3.5 py-2.5" role="note">
+      <p className="min-w-48 flex-1">
+        <ShieldCheck size={15} className="mr-1.5 inline-block align-text-bottom text-accent" aria-hidden="true" />
+        {sent ? <>{by.name} gets single policies now, also those in this conversation. You can change this in AI settings.</> : <>{by.name} did not get the single policies in this result. They stay on this computer until you allow it.</>}
+        {allow.error && <span className="block text-neg">{allow.error.message}</span>}
+      </p>
+      {!sent ? <Button size="sm" busy={allow.isPending} onClick={() => allow.mutate()}>Send single policies to {by.name}</Button> : onRetry && <Button size="sm" onClick={onRetry}>Ask again</Button>}
+    </div>
+  );
 }
 
 function Row({ children, action, onClick, quiet }: { children: ReactNode; action: string; onClick: () => void; quiet?: boolean }) {

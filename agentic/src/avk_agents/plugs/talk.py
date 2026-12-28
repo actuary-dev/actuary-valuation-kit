@@ -177,8 +177,8 @@ class Model:
     def _allowed(self, history: Sequence[Record]) -> tuple[Sequence[Record], bool]:
         """The conversation without the rows of single policies, unless they stay on this computer
         or the person allows it. Second: whether such rows are sent."""
-        held = [item for item in history if item["role"] == "tools" and _policy_rows(item)]
-        if not held or self.connection.local or self.connection.plug.policies:
+        held = [i for i in history if i["role"] == "tools" and any(map(_rows_in, i["results"]))]
+        if not held or _allowed_rows(self.connection):
             return history, bool(held)
         return [_without_rows(item) if item in held else item for item in history], False
 
@@ -202,21 +202,30 @@ class Model:
 
 WITHHELD = (
     "This result lists single policies. The person sees it. It was not sent to you, because they "
-    "have not allowed policy rows to leave this computer. If you need it, say that they can allow "
-    "it in the AI settings, or use a model on this computer."
+    "have not allowed policy rows to leave this computer. Below it they have a button to allow it. "
+    "Say that you have not seen the rows, and go on with what you know."
 )
 
 
-def _rows_in(content: str) -> bool:
-    return bool(re.search(r'"policy"\s*:', content))
+def _allowed_rows(connection: Connection) -> bool:
+    """Whether this AI gets rows of single policies: it is on this computer, or has the yes."""
+    return connection.local or connection.plug.policies
 
 
-def _policy_rows(item: Record) -> bool:
-    return any(_rows_in(result["content"]) for result in item["results"])
+def _rows_in(result: Record) -> bool:
+    """Whether a result lists single policies, or names some, as `unnamed` beside it tells."""
+    return "unnamed" in result or bool(re.search(r'"policy"\s*:', result["content"]))
+
+
+def keeps_back(connection: Connection, result: Record) -> bool:
+    """Whether AVK keeps something of this result from the AI."""
+    return _rows_in(result) and not _allowed_rows(connection)
 
 
 def _without_rows(item: Record) -> Record:
-    results = [r | {"content": WITHHELD} if _rows_in(r["content"]) else r for r in item["results"]]
+    results = [
+        r | {"content": r.get("unnamed", WITHHELD)} if _rows_in(r) else r for r in item["results"]
+    ]
     return item | {"results": results}
 
 
