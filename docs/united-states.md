@@ -1,7 +1,7 @@
 # United States products and reserves
 
-This page explains how AVK values United States level term and whole life insurance: which rule each
-step follows, the formula AVK uses, and every choice the rules leave open.
+This page explains how AVK values United States life insurance and annuities: which rule each step follows, the
+formula AVK uses, and every choice the rules leave open.
 
 **AVK is not an approved regulatory tool.** An appointed actuary decides whether a result may be
 used in a statement. Read [what is not covered](#what-is-not-covered) first.
@@ -470,6 +470,203 @@ table, so the values at issue are taken from the example and AVK works out what 
 Both examples pay deaths at the end of the year. AVK pays them at once, so its reserves for the same
 policy are higher. The term example follows the 2012 text of VM-20; the steps compared are unchanged.
 
+## Annuities
+
+Two products: `US_FIXED_ANNUITY`, a single premium that grows at a guaranteed rate for some years, and
+`US_INCOME_ANNUITY`, a monthly income that starts at once. The income annuity is AVK's
+[immediate annuity](products/immediate-annuity.md) with the United States reserve added.
+
+Which reserve applies depends on the date of issue (VM Section II, Subsection 2.C; VM-22 section 2.B):
+
+| Issued | Reserve |
+|---|---|
+| Before 1 January 2026 | The annuity reserve method of the valuation law |
+| 2026 to 2028 | Either. Once a block is on VM-22, it stays there |
+| From 1 January 2029 | VM-22 |
+
+### Fixed annuity
+
+`m` is the policy month, counted from 1 in the month of issue, and `k = ceil(m / 12)` the contract
+year. At step `t` of the projection, `m = D + t`, where `D` is the number of months in force at the
+valuation date. The guarantee lasts `G` years and the contract ends after `N` years.
+
+```text
+A(t) = A(t-1) (1 + c(t))^(1/12)                    account, from Account Value at t = 0
+
+c(t) = Credited Rate                               while m <= 12G
+     = max(Minimum Rate, y(t) - crediting_spread)  in the first month of a later contract year
+     = c(t-1)                                      in the other months
+```
+
+`y(t) = (1 + roi(t))^12 - 1` is the yearly rate on new investments in month `t`. A contract that is
+already past its guarantee keeps its `Credited Rate` until the next anniversary.
+
+**Surrenders** answer to interest rates, as VM-22 section 10 asks: more people leave when new money earns
+more than their contract, and fewer when a surrender charge holds them.
+
+```text
+base(k)   = clip((table rate + added) x factor, table rate - largest decrease, 1) x (1 + margin)
+excess(t) = max(0, y(t) - c(t) - rate_threshold)
+hold(t)   = max(0, 1 - charge_deterrent x charge(t))
+s(t)      = min(surrender_rate_maximum, base(k) + rate_response x excess(t) x hold(t))
+w(t)      = 1 - (1 - s(t))^(1/12)                  an ordinary month
+w(t)      = 1 - (1 - s(t))^(1/12) (1 - E)          month 12G, the end of the guarantee
+w(t)      = 0                                      month 12N, when the contract ends
+```
+
+`E` is the extra rate of `guarantee_end_surrenders_us_fixed_annuity` for a guarantee of `G` years.
+`charge(t)` is the surrender charge of contract year `k`, and 0 from month `12G`: whoever leaves at the
+end of the guarantee, or later, takes the whole account. `added`, `factor` and `largest decrease` are 0, 1 and
+0 unless a case changes them.
+
+**Cashflows of month `t`**, for `l(t-1)` contracts at its start:
+
+```text
+deaths d(t)      = l(t-1) q(t)                     pay A(t)
+surrenders u(t)  = (l(t-1) - d(t)) w(t)            pay A(t) (1 - charge(t))
+ends e(t)        = l(t-1) - d(t) - u(t)            in month 12N, pay A(t)
+expenses         = l(t-1) (maintenance_expense x inflation(t) + account_expense x A(t-1))
+                   x (1 + expense margin) / 12     at the start of the month
+inflation(t)     = (1 + Inflation)^((t-1)/12)
+```
+
+**Mortality** in both products is a yearly rate by attained age and sex, times one plus the margin, with
+a chosen improvement for each full year after the valuation date (VM-22 section 7.C.1.b):
+
+```text
+q year = min(1, rate(age) (1 + margin)) (1 - future_mortality_improvement)^floor((t-1)/12)
+q(t)   = 1 - (1 - q year)^(1/12)                   age = Age at Policy Start + k - 1
+```
+
+### Reserve before VM-22
+
+**Rule.** SVL section 5a.B: look at the end of every future contract year; value the guaranteed benefits
+up to it, less the premiums still to come; hold the greatest of these values. Both products have no
+premium to come.
+
+**Valuation mortality** (VM-M section 1.J) projects a base table from its own year to the year in which
+each contract year starts, and rounds to a millionth:
+
+```text
+q*(k) = round(rate(a) (1 - scale(a))^(issue year + k - 1 - valuation_mortality_year), 6)
+a     = Age at Policy Start + k - 1                q* month = 1 - (1 - q*(k))^(1/12)
+```
+
+**Valuation interest `i`** is fixed when the contract is issued.
+
+- *Fixed annuity*: SVL section 4b, from the yearly bond average. Work out the rate for each year of issue
+  and guarantee and put it in `us_fixed_annuity_valuation_rates`. A contract with a fixed surrender
+  charge and no market value adjustment is plan type C.
+- *Income annuity*: VM-V section 1. The NAIC publishes four rates, A to D, each quarter. Copy them to
+  `us_income_annuity_valuation_rates`. AVK chooses the letter from the guarantee in whole years (half a
+  year rounds up) and the age at issue (section 1.C.1):
+
+| Guarantee | Letter |
+|---|---|
+| More than 15 years | D |
+| More than 10 years | C, or D below age 70 |
+| More than 5 years | B from age 80, C from 70, D below |
+| 5 years or less | A from age 90, B from 80, C from 70, D below |
+
+**Fixed annuity.** Every benefit is a share of the account, so AVK works with the value `R(t)` for each 1 of
+account. The guaranteed rate `h` is the `Credited Rate` while `m <= 12G` and the `Minimum Rate` after.
+`V(t)` is the value when `h` applies to every later month, and `v = (1 + i)^(-1/12)`:
+
+```text
+cont(t, V, r) = v (1 + r)^(1/12) (q*(t+1) + (1 - q*(t+1)) V)
+
+V(t) = 1                                           month 12N
+     = max(1 - charge(t), cont(t, V(t+1), h(t+1)))   the last month of a contract year
+     = cont(t, V(t+1), h(t+1))                     other months
+
+R(t) = V(t)                                        the last month of a contract year
+     = cont(t, R(t+1), c(t+1))                     other months
+
+reserve(t) = l(t) A(t) max(1 - charge(t), R(t))
+```
+
+Taking the larger value at each year end is the same as taking the greatest value over all year ends.
+`R` differs from `V` only after the guarantee, where the rate declared for the current year is
+guaranteed until the next anniversary. The reserve is never below the surrender value.
+
+**Income annuity.** The present value of the income at `i` and `q*`. `g(t) = 1` while the payment of month
+`t` is guaranteed. `C` values the guaranteed payments and `L` the later ones for a living person, for each
+1 of monthly income:
+
+```text
+payment at the end of the month
+C(t) = v (g(t+1) + C(t+1))
+L(t) = v (1 - q*(t+1)) (1 - g(t+1) + L(t+1))
+
+payment at the start of the month
+C(t) = g(t+1) + v C(t+1)
+L(t) = 1 - g(t+1) + v (1 - q*(t+1)) L(t+1)
+
+reserve(t) = income x (alive(t) (C(t) + L(t)) + guarantee only(t) C(t))
+```
+
+`L` is 0 from the month in which the person reaches `annuity_terminal_age`.
+
+### Reserve under VM-22
+
+**The group** is the contracts issued on or after `Principle_Based_From`, a date from 1 January 2026 to
+1 January 2029. The others keep the reserve above. The valuation date must be 1 January 2026 or later.
+
+**Reserve on one scenario** (section 4.B.1). AVK projects the cashflows with the interest rates of the scenario
+as `roi`: the yield of the chosen term at the start of the month plus your spread. The assets are the
+[same portfolio](#yearly-rates-from-the-scenario) as for life insurance, and `X(t)` is what 1 of assets has
+grown to:
+
+```text
+P(n) = sum over months t <= 12n of (outgo at start(t) / X(t-1) + outgo at end(t) / X(t))
+reserve = max(surrender value of the group today, P(0) = 0, P(1), P(2), ...)
+```
+
+`P(n)` is the value of the outgo of the first `n` years. The rules add the greatest value of the shortage
+to the starting assets. When the added assets are a slice of the same portfolio (section 4.B.3.a), the starting
+assets cancel and this formula remains, so there is no amount to solve for.
+
+**Stochastic reserve** (section 3.D): the average of the worst 30% of these reserves.
+
+**Exclusion test** (section 7.C), when `Exclusion_Test` is on. AVK runs the 16 published scenarios three times,
+with 1% less, the same and 1% more `future_mortality_improvement`:
+
+```text
+ratio = (largest of the 48 reserves - reserve on scenario 9) / value of benefits on scenario 9
+```
+
+The two reserves and the value use your own improvement for scenario 9. A product passes below 6%, and its
+contracts then keep the reserve before VM-22 (section 3.G).
+
+**One scenario** (section 7.E). For products in `Single_Scenario_Products` you certify that the cashflows
+are stable and do not answer to interest rates. AVK accepts only the income annuity. It passes when
+
+```text
+(largest of the 16 reserves - reserve on scenario 12) / value of benefits on scenario 12 < 6%
+```
+
+and then holds the reserve on scenario 12, the deterministic reserve.
+
+**Together** (section 3.F). `Aggregate` puts the cashflows of both products into one group for the stochastic
+reserve. A product that holds a deterministic reserve stays outside it.
+
+**The alternative mix** (section 4.D.3.b). With `Alternative_Spread`, AVK works out the reserve with both spreads
+and holds the higher.
+
+**Each contract** (section 13). Take the scenario whose reserve is the largest that is not above the stochastic
+reserve, or scenario 12 for a deterministic reserve. `APV` is the value of the contract's outgo on it, at
+the growth `X`. The least amount `MAV` is the surrender value of a fixed annuity, and `max(APV, 0)` for an
+income annuity.
+
+```text
+excess  = group reserve - sum of MAV
+reserve = MAV + excess x max(APV - MAV, 0) / sum of max(APV - MAV, 0)
+        = MAV + excess x MAV / sum of MAV          when every APV - MAV is 0 or less
+```
+
+A negative excess can only arise with `Aggregate`. It lowers the income annuities alone, in proportion to
+their `MAV`.
+
 ## Choices that change a figure
 
 The percentages are for the 1,000 policies of the commands above, at the valuation date.
@@ -485,13 +682,15 @@ The percentages are for the 1,000 policies of the commands above, at the valuati
 | Cashflows in the scenarios | The same in every scenario | Leaves out policyholders who react to interest rates |
 | Discounting the stochastic reserve | 1.05 times the yearly rate from the 1-year coupon yield | Using the coupon yield itself would discount slightly less |
 | Premium after the level period | The guaranteed maximum is charged | A company that charges less collects less than AVK projects |
+| Annuity: benefits a holder can choose | A full surrender at a contract year end, or none. The contract runs to its end otherwise | A contract that guarantees rich annuity rates or free withdrawals can need more |
+| Annuity: surrenders and interest rates | A straight line above a threshold, with your own slope | The rules prescribe a curve only for a disclosure that AVK does not make |
+| Annuity: shortages under VM-22 | Covered by a slice of the same portfolio | Cash invested at the rates of the valuation date could earn more or less |
 
 ## What is not covered
 
 - **Life policies issued before 1 January 2020.** They keep the rules of their year of issue, which AVK
   does not have. They can be a large part of a portfolio. AVK refuses the run and gives the
   number of such policies and the first row: take them out of the file and value them elsewhere.
-- United States reserves for annuities, universal life and every other product, and US GAAP.
 - Reinsurance credit in the net premium reserve (VM-20 section 8).
 - The scenario generator, prescribed spreads and default costs: you supply the rates after costs.
 - Hedging, policy loans, separate accounts, and the three-year phase-in of section 2.
@@ -502,4 +701,10 @@ The percentages are for the 1,000 policies of the commands above, at the valuati
 - Preferred-class tables: supply the rates for the class yourself, as a separate run.
 - The select form of the CSO table, with lower rates in the first years after issue. AVK reads the
   ultimate form only.
+- Annuities: variable and indexed contracts, living benefits, market value adjustments, bonuses, partial
+  withdrawals, later premiums, joint lives, incomes that change or start later, incomes for a fixed term
+  only, pension risk transfer, longevity reinsurance and contracts of 250 million dollars or more.
+- VM-22: the additional standard projection amount (section 6), the demonstration and certification ways
+  to pass the exclusion test (sections 7.B.2 and 7.B.3), hedging, reinsurance, and the exemption for small companies.
+- The smallest surrender value that a state requires for a deferred annuity (Model 805).
 - State variations of the model laws.
