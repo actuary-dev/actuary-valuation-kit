@@ -37,6 +37,7 @@ from avk_agents.schemas.tools import Principal
 from avk_agents.semantic.registry import capabilities
 from tests.conftest import REPOSITORY, SAVED, WITHOUT_SAVED_TABLES
 
+RUNTIME_US_PRODUCTS = WITHOUT_SAVED_TABLES | {"US_UNIVERSAL_LIFE"}
 POLICIES = 24
 ALL_SHOCKS = {
     "mortality": {"Multiplicative": 1.1},
@@ -283,9 +284,9 @@ def test_every_native_cases_product_has_saved_case_impacts() -> None:
     saved = {p for p in MATRIX if (SAVED / p / "cases" / "cases_impact.parquet").is_file()}
     # PARTICIPATING's saved demo has no Cases run. Its metrics and those of the products without
     # saved tables are checked at run time.
-    absent = {"PARTICIPATING"} | WITHOUT_SAVED_TABLES
+    absent = {"PARTICIPATING"} | RUNTIME_US_PRODUCTS
     assert saved == {p for p, c in MATRIX.items() if c.native_cases} - absent
-    assert not [p for p in WITHOUT_SAVED_TABLES if (SAVED / p).exists()]
+    assert not [p for p in RUNTIME_US_PRODUCTS if (SAVED / p).exists()]
 
 
 @pytest.mark.parametrize(
@@ -391,7 +392,7 @@ def test_every_run_type_completes(books: dict[str, Path], tmp_path: Path, produc
             )
         if run_type == "TechnicalProvisions":
             _check_provisions_measures(output, config, product, tmp_path)
-        if product in WITHOUT_SAVED_TABLES and run_type in (
+        if product in RUNTIME_US_PRODUCTS and run_type in (
             "Valuation",
             "USReserves",
             "USAnnuityReserves",
@@ -413,7 +414,15 @@ def _check_us_measures(output: Path, run_type: str, product: str, tmp_path: Path
                 "us_annuity.formula_reserve": "CASHFLOWS_FORMULA_RESERVE_RESERVING",
                 "us_annuity.be_reserve": "CASHFLOWS_RESERVE_BE",
             }
-        expected = {key: opening[column][0] for key, column in columns.items()}
+        if product == "US_UNIVERSAL_LIFE":
+            expected = {
+                "us.net_premium_reserve": opening["CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING"][0],
+                "universal_life.be_reserve": frame.filter(pl.col("Projection_Step") == 1)[
+                    "CASHFLOWS_BE_RESERVES_BE"
+                ][0],
+            }
+        else:
+            expected = {key: opening[column][0] for key, column in columns.items()}
     else:
         amounts = dict(pl.read_csv(output / "us_reserves.csv").select("Item", "Amount").rows())
         items = ("deterministic_reserve", "stochastic_reserve", "minimum_reserve")
@@ -429,6 +438,9 @@ def _check_us_measures(output: Path, run_type: str, product: str, tmp_path: Path
         version=avk.api.version(), wheel="test-fixture.whl", wheel_sha256="a" * 64, commit=None
     )
     ref = ingest_run(service.store, output, build, purpose="Demo US", catalog=service.catalog)
+    if product == "US_UNIVERSAL_LIFE" and run_type == "Valuation":
+        later = service.get_measure(ref.run_id, "us.net_premium_reserve", step=12)
+        assert not isinstance(later, list) and later.code == "capability", later
     for key, value in expected.items():
         result = service.get_measure(ref.run_id, key)
         assert isinstance(result, list), result

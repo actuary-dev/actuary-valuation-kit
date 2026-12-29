@@ -8,12 +8,38 @@ from typing import Any
 
 from avk import api
 
-from .cards import Card, Json, card, money, source, table
+from .cards import (
+    US_UL_MEANINGS,
+    US_UL_NPR,
+    US_UNIVERSAL_LIFE,
+    Card,
+    Json,
+    card,
+    money,
+    source,
+    table,
+)
 
 FILE, RUN_TYPE = "us_reserves.csv", "USReserves"
 ANNUITY_RUN_TYPE = "USAnnuityReserves"
 RUN_TYPES = (RUN_TYPE, ANNUITY_RUN_TYPE)
-PRODUCTS = ("US_TERM", "US_WHOLE_LIFE")
+PRODUCTS = ("US_TERM", "US_WHOLE_LIFE", US_UNIVERSAL_LIFE)
+NPR_DATE = "The net premium reserve is worked out at the valuation date only."
+RUN_DATE = "This run works out the reserves at the valuation date only."
+LATER_MONTH = re.compile(
+    r"\b(?:month +[1-9]\d*|[1-9]\d* months? (?:later|after)|in [1-9]\d* months?"
+    r"|(?:later|next) months?)\b"
+)
+DETERMINISTIC_EXCLUSION = re.compile(
+    r"\bdeterministic exclusion(?: test)?\b|"
+    r"\b(?:omit|skip|exclude|leave out)\b.*\bdeterministic reserve\b|"
+    r"\bdeterministic reserve\b.*\b(?:omitted|skipped|excluded|left out)\b"
+)
+US_UL_DETERMINISTIC = "US universal life always needs the deterministic reserve."
+LEAVE_OUT = (
+    "Only whole life may leave out the deterministic reserve, and only when it passes both tests. "
+    "Then set `Exclude_Deterministic_Reserve` to true in the run file."
+)
 MINIMUM, NET_PREMIUM = "MINIMUM_RESERVE", "NET_PREMIUM_RESERVE"
 MEANINGS = {
     MINIMUM: "What the company must hold for the whole group under VM-20: the net premium "
@@ -46,7 +72,7 @@ RATIOS = ("EXCLUSION_RATIO", "SINGLE_SCENARIO_RATIO")
 
 # What a valuation writes. The others come only from a run of this type.
 WRITTEN = {
-    NET_PREMIUM: "CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING",
+    NET_PREMIUM: US_UL_NPR,
     "DEFERRED_PREMIUM": "CASHFLOWS_DEFERRED_PREMIUM_RESERVING",
 }
 
@@ -59,7 +85,14 @@ def named(words: str | None, whole: str = MINIMUM, *, annuity: bool = False) -> 
     if not annuity and re.search(r"\bnpr\b", text):
         return NET_PREMIUM
     meanings = ANNUITY_MEANINGS if annuity else MEANINGS
-    return next((item for item in meanings if item.lower().replace("_", " ") in text), None)
+    item = next((item for item in meanings if item.lower().replace("_", " ") in text), None)
+    if (
+        item is None
+        and LATER_MONTH.search(text)
+        and re.search(r"\breserve (?:at|for|in|after)\b", text)
+    ):
+        return whole
+    return item
 
 
 def in_valuation(words: str | None, known: Any) -> tuple[str | None, str | None]:
@@ -156,7 +189,15 @@ def figure(item: str, rows: list[Json], run: Json) -> tuple[str, list[Card]]:
                 [source(run["id"], FILE, "AMOUNT")],
             )
         )
-    return " ".join([*said, meanings[item], *notice]), shown
+    descriptions = [meanings[item]]
+    if not annuity and any(row["Product"] == US_UNIVERSAL_LIFE for row in held):
+        if item == NET_PREMIUM:
+            descriptions = [US_UL_MEANINGS[US_UL_NPR][1]]
+            if any(row["Product"] != US_UNIVERSAL_LIFE for row in held):
+                descriptions.insert(0, meanings[item])
+        if item == "DETERMINISTIC_RESERVE":
+            descriptions.append(US_UL_DETERMINISTIC)
+    return " ".join([*said, *descriptions, *notice]), shown
 
 
 def overview(rows: list[Json], run: Json) -> tuple[str, list[Card]]:

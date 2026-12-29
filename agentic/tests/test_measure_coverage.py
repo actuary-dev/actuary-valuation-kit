@@ -35,7 +35,8 @@ HEADLINES = {
 
 
 @pytest.mark.parametrize(
-    "product", [p for p in capabilities().products if p not in WITHOUT_SAVED_TABLES]
+    "product",
+    [p for p in capabilities().products if p not in (WITHOUT_SAVED_TABLES | {"US_UNIVERSAL_LIFE"})],
 )
 def test_saved_headline_matches_data_tool(
     tmp_path: Path, saved_store: SavedStore, product: str

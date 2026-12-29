@@ -1702,6 +1702,174 @@ Book ratio columns (held numerator / eligible lives; sign shown):
 | `CASHFLOWS_GROSS_RESERVE_PP_BE` | `gross_reserve_amount` | `eligible_reserve_lives` | be | 1 |
 | `NET_PREMIUM_RESERVE_PP` | `net_premium_reserve` | `lives_end` | be | 1 |
 
+## US_UNIVERSAL_LIFE
+
+| Output | Source | Basis | Role / step |
+|---|---|---|---|
+| `Policy_Number` | `<policy number>` | - | key |
+| `Policy_Month` | `policy_month` | - | key |
+| `Calendar_Month` | `<calendar month>` | - | key |
+| `Projection_Step` | `<projection step>` | - | key |
+| `MODAL_FACTOR` | `modal_factor` | - | key |
+| `CONTRACT_PREMIUM_LOAD_CHARGE` | `premium_load_charge` | - | key |
+| `CONTRACT_POLICY_FEE_CHARGE` | `policy_fee_charge` | - | key |
+| `CONTRACT_NET_AMOUNT_AT_RISK` | `net_amount_at_risk` | - | key |
+| `CONTRACT_COI_RATE` | `coi_rate` | - | key |
+| `CONTRACT_COI_CHARGE` | `coi_charge` | - | key |
+| `CONTRACT_CHARGES_DUE` | `charges_due` | - | key |
+| `CONTRACT_CHARGE_SHORTFALL` | `charge_shortfall` | - | key |
+| `CONTRACT_GRACE_MONTHS` | `grace_months` | - | key |
+| `CONTRACT_DECLARED_RATE` | `declared_rate` | - | key |
+| `CONTRACT_CREDITED_RATE` | `credited_rate` | - | key |
+| `CONTRACT_FLOOR_BINDS` | `floor_binds` | - | key |
+| `CONTRACT_FLOOR_CREDIT` | `floor_credit` | - | key |
+| `CONTRACT_DEATH_BENEFIT_PP` | `death_benefit_pp` | - | key |
+| `CONTRACT_SURRENDER_VALUE_PP` | `surrender_value_pp` | - | key |
+| `CONTRACT_GUARANTEE_ACCOUNT` | `guarantee_account` | - | key |
+| `CONTRACT_GUARANTEE_HOLDS` | `guarantee_holds` | - | key |
+| `CONTRACT_WAIVED_CHARGES` | `waived_charges` | - | key |
+| `DECREMENTS_DEATHS_RESERVING` | `deaths` | reserving | aggregate / policy-month |
+| `DECREMENTS_DEPLETION_LAPSES_RESERVING` | `depletion_lapses` | reserving | aggregate / policy-month |
+| `DECREMENTS_GUARANTEE_LAPSES_RESERVING` | `guarantee_lapses` | reserving | aggregate / policy-month |
+| `DECREMENTS_LIVES_SO_BEGIN_RESERVING` | `lives_begin` | reserving | aggregate / policy-month |
+| `DECREMENTS_LIVES_SO_END_RESERVING` | `lives_end` | reserving | aggregate / policy-month |
+| `DECREMENTS_MATURITIES_RESERVING` | `maturities` | reserving | aggregate / policy-month |
+| `DECREMENTS_ORDINARY_LAPSES_RESERVING` | `ordinary_lapses` | reserving | aggregate / policy-month |
+| `DECREMENTS_SURRENDERS_RESERVING` | `surrenders` | reserving | aggregate / policy-month |
+| `CASHFLOWS_CLAIM_EXPENSES_RESERVING` | `claim_expenses` | reserving | aggregate / policy-month |
+| `CASHFLOWS_COMMISSIONS_RESERVING` | `commissions` | reserving | aggregate / policy-month |
+| `CASHFLOWS_DEATH_BENEFITS_RESERVING` | `death_benefits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_DISCOUNTED_NET_CF_RESERVING` | `discounted_net_cf` | reserving | aggregate / policy-month |
+| `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` | `gross_reserve_pp` | reserving | aggregate / policy-month |
+| `CASHFLOWS_INITIAL_EXPENSE_RESERVING` | `initial_expense` | reserving | aggregate / policy-month |
+| `CASHFLOWS_INTEREST_ON_CASHFLOWS_RESERVING` | `interest_on_cashflows` | reserving | aggregate / policy-month |
+| `CASHFLOWS_MATURITY_BENEFITS_RESERVING` | `maturity_benefits` | reserving | aggregate / policy-month |
+| `CASHFLOWS_NET_CASHFLOWS_RESERVING` | `net_cashflows` | reserving | aggregate / policy-month |
+| `CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING` | `net_premium_reserve` | reserving | aggregate / policy-month |
+| `CASHFLOWS_NET_RESERVE_PP_RESERVING` | `net_reserve_pp` | reserving | aggregate / policy-month |
+| `CASHFLOWS_PREMIUMS_RESERVING` | `premiums` | reserving | aggregate / policy-month |
+| `CASHFLOWS_RENEWAL_EXPENSES_RESERVING` | `renewal_expenses` | reserving | aggregate / policy-month |
+| `CASHFLOWS_SURRENDER_BENEFITS_RESERVING` | `surrender_benefits` | reserving | aggregate / policy-month |
+| `DECREMENTS_DEATHS_BE` | `deaths` | be | aggregate / policy-month |
+| `DECREMENTS_DEPLETION_LAPSES_BE` | `depletion_lapses` | be | aggregate / policy-month |
+| `DECREMENTS_GUARANTEE_LAPSES_BE` | `guarantee_lapses` | be | aggregate / policy-month |
+| `DECREMENTS_LIVES_SO_BEGIN_BE` | `lives_begin` | be | aggregate / policy-month |
+| `DECREMENTS_LIVES_SO_END_BE` | `lives_end` | be | aggregate / policy-month |
+| `DECREMENTS_MATURITIES_BE` | `maturities` | be | aggregate / policy-month |
+| `DECREMENTS_ORDINARY_LAPSES_BE` | `ordinary_lapses` | be | aggregate / policy-month |
+| `DECREMENTS_SURRENDERS_BE` | `surrenders` | be | aggregate / policy-month |
+| `CASHFLOWS_BE_CLAIM_EXPENSES_BE` | `claim_expenses` | be | aggregate / policy-month |
+| `CASHFLOWS_BE_COMMISSIONS_BE` | `commissions` | be | aggregate / policy-month |
+| `CASHFLOWS_BE_DEATH_BENEFITS_BE` | `death_benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_BE_INITIAL_EXPENSE_BE` | `initial_expense` | be | aggregate / policy-month |
+| `CASHFLOWS_BE_INTEREST_ON_CASHFLOWS_BE` | `interest_on_cashflows` | be | aggregate / policy-month |
+| `CASHFLOWS_BE_MATURITY_BENEFITS_BE` | `maturity_benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_BE_NET_CF_BE` | `be_net_cf` | be | aggregate / policy-month |
+| `CASHFLOWS_BE_PREMIUMS_BE` | `premiums` | be | aggregate / policy-month |
+| `CASHFLOWS_BE_RENEWAL_EXPENSES_BE` | `renewal_expenses` | be | aggregate / policy-month |
+| `CASHFLOWS_BE_RESERVES_BE` | `be_reserves` | be | aggregate / policy-month |
+| `CASHFLOWS_BE_SURRENDER_BENEFITS_BE` | `surrender_benefits` | be | aggregate / policy-month |
+| `CASHFLOWS_COST_OF_CAPITAL_BE` | `cost_of_capital` | be | aggregate / policy-month |
+| `CASHFLOWS_DISCOUNTED_NET_CF_BE` | `discounted_net_cf` | be | aggregate / policy-month |
+| `CASHFLOWS_GROSS_RESERVE_PP_BE` | `gross_reserve_pp` | be | aggregate / policy-month |
+| `CASHFLOWS_GROSS_SAR_BE` | `gross_sar` | be | aggregate / policy-month |
+| `CASHFLOWS_INCREASE_IN_RESERVES_BE` | `increase_in_reserves` | be | aggregate / policy-month |
+| `CASHFLOWS_INCREASE_IN_SOLVENCY_CAPITAL_BE` | `increase_in_solvency_capital` | be | aggregate / policy-month |
+| `CASHFLOWS_INTEREST_ON_RESERVES_BE` | `interest_on_reserves` | be | aggregate / policy-month |
+| `CASHFLOWS_INTEREST_ON_SOLVENCY_CAPITAL_BE` | `interest_on_solvency_capital` | be | aggregate / policy-month |
+| `CASHFLOWS_NET_PROFIT_AFTER_SM_BE` | `net_profit_after_sm` | be | aggregate / policy-month |
+| `CASHFLOWS_NET_PROFIT_BEFORE_SM_BE` | `net_profit_before_sm` | be | aggregate / policy-month |
+| `CASHFLOWS_NET_SAR_BE` | `net_sar` | be | aggregate / policy-month |
+| `CASHFLOWS_PART1_SM_BE` | `part1_sm` | be | aggregate / policy-month |
+| `CASHFLOWS_PART2_SM_BE` | `part2_sm` | be | aggregate / policy-month |
+| `CASHFLOWS_PROFIT_BEFORE_TAX_BE` | `profit_before_tax` | be | aggregate / policy-month |
+| `CASHFLOWS_PROFIT_TRANSFER_BE` | `profit_transfer` | be | aggregate / policy-month |
+| `CASHFLOWS_REQUIRED_SOLVENCY_CAPITAL_BE` | `required_solvency_capital` | be | aggregate / policy-month |
+| `CASHFLOWS_TAX_BE` | `tax` | be | aggregate / policy-month |
+| `MCEV_BEL_BE` | `bel` | be | aggregate / policy-month |
+| `MCEV_BEL_PP_BE` | `bel_pp` | be | aggregate / policy-month |
+| `MCEV_COC_BE` | `coc` | be | aggregate / policy-month |
+| `MCEV_FCC_BE` | `fcc` | be | aggregate / policy-month |
+| `MCEV_INTEREST_ON_CASHFLOWS_BE` | `mcev_interest_on_cashflows` | be | aggregate / policy-month |
+| `MCEV_INTEREST_ON_RESERVE_BE` | `mcev_interest_on_reserve` | be | aggregate / policy-month |
+| `MCEV_INTEREST_ON_SM_BE` | `interest_on_sm` | be | aggregate / policy-month |
+| `MCEV_NET_CF_BE` | `mcev_net_cf` | be | aggregate / policy-month |
+| `MCEV_NET_PROFIT_BE` | `mcev_net_profit` | be | aggregate / policy-month |
+| `MCEV_PROFIT_BEFORE_TAX_BE` | `mcev_profit_before_tax` | be | aggregate / policy-month |
+| `MCEV_PROFIT_TRANSFER_BE` | `mcev_profit_transfer` | be | aggregate / policy-month |
+| `MCEV_PROFIT_TRANSFER_INTEREST_ON_SM_BE` | `profit_transfer_interest_on_sm` | be | aggregate / policy-month |
+| `MCEV_PV_PREMIUM_BE` | `pv_premium` | be | aggregate / policy-month |
+| `MCEV_PVFP_BE` | `pvfp` | be | aggregate / policy-month |
+| `MCEV_TAX_BE` | `mcev_tax` | be | aggregate / policy-month |
+| `MCEV_TAX_INTEREST_ON_SM_BE` | `tax_interest_on_sm` | be | aggregate / policy-month |
+| `LEDGER_ACCOUNT_BEGIN_IN_FORCE_BE` | `account_begin_in_force` | be | aggregate / policy-month |
+| `LEDGER_ACCOUNT_BEGIN_IN_FORCE_RESERVING` | `account_begin_in_force` | reserving | aggregate / policy-month |
+| `LEDGER_ACCOUNT_BEGIN_PP` | `account_begin` | - | aggregate / policy-month |
+| `LEDGER_ACCOUNT_CHARGE_IN_FORCE_BE` | `account_charge_in_force` | be | aggregate / policy-month |
+| `LEDGER_ACCOUNT_CHARGE_IN_FORCE_RESERVING` | `account_charge_in_force` | reserving | aggregate / policy-month |
+| `LEDGER_ACCOUNT_CHARGE_PP` | `account_charge` | - | aggregate / policy-month |
+| `LEDGER_ACCOUNT_CREDIT_IN_FORCE_BE` | `account_credit_in_force` | be | aggregate / policy-month |
+| `LEDGER_ACCOUNT_CREDIT_IN_FORCE_RESERVING` | `account_credit_in_force` | reserving | aggregate / policy-month |
+| `LEDGER_ACCOUNT_CREDIT_PP` | `account_credit` | - | aggregate / policy-month |
+| `LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_BE` | `account_deposit_in_force` | be | aggregate / policy-month |
+| `LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_RESERVING` | `account_deposit_in_force` | reserving | aggregate / policy-month |
+| `LEDGER_ACCOUNT_DEPOSIT_PP` | `account_deposit` | - | aggregate / policy-month |
+| `LEDGER_ACCOUNT_END_IN_FORCE_BE` | `account_end_in_force` | be | aggregate / policy-month |
+| `LEDGER_ACCOUNT_END_IN_FORCE_RESERVING` | `account_end_in_force` | reserving | aggregate / policy-month |
+| `LEDGER_ACCOUNT_END_PP` | `account_end` | - | aggregate / policy-month |
+| `LEDGER_ACCOUNT_EXITS_IN_FORCE_BE` | `account_exits_in_force` | be | aggregate / policy-month |
+| `LEDGER_ACCOUNT_EXITS_IN_FORCE_RESERVING` | `account_exits_in_force` | reserving | aggregate / policy-month |
+| `LEDGER_ACCOUNT_WITHDRAWAL_IN_FORCE_BE` | `account_withdrawal_in_force` | be | aggregate / policy-month |
+| `LEDGER_ACCOUNT_WITHDRAWAL_IN_FORCE_RESERVING` | `account_withdrawal_in_force` | reserving | aggregate / policy-month |
+| `LEDGER_ACCOUNT_WITHDRAWAL_PP` | `account_withdrawal` | - | aggregate / policy-month |
+| `LEDGER_FLOOR_CREDIT_IN_FORCE_BE` | `floor_credit_in_force` | be | aggregate / policy-month |
+| `LEDGER_FLOOR_CREDIT_IN_FORCE_RESERVING` | `floor_credit_in_force` | reserving | aggregate / policy-month |
+| `LEDGER_OPENING_ACCOUNT` | `account_begin` | - | seriatim step 0 |
+| `MCEV_PVFP_BE` | `pvfp` | be | seriatim step 0 |
+| `MCEV_PV_PREMIUM_BE` | `pv_premium` | be | seriatim step 0 |
+| `MCEV_BEL_BE` | `bel` | be | seriatim step 0 |
+| `MCEV_FCC_BE` | `fcc` | be | seriatim step 0 |
+| `CASHFLOWS_OPENING_RESERVE_PP_RESERVING` | `ceding_reserve_pp` | reserving | seriatim step 0 |
+| `CASHFLOWS_OPENING_RESERVE_PP_BE` | `ceding_reserve_pp` | be | seriatim step 0 |
+| `ANNUALISED_PREMIUM` | `annualised_premium` | - | seriatim step 1 |
+| `NPR_WITH_GUARANTEE` | `npr_with_guarantee` | - | seriatim step 0 |
+| `NPR_WITHOUT_GUARANTEE` | `npr_without_guarantee` | - | seriatim step 0 |
+| `NPR_GUARANTEE_FUNDED` | `npr_guarantee_funded` | - | seriatim step 0 |
+| `NPR_FUNDING_GAP` | `npr_funding_gap` | - | seriatim step 0 |
+| `NPR_LAPSE_RATE` | `npr_lapse_rate` | - | seriatim step 0 |
+| `NPR_CONTRACT_FUNDED` | `npr_contract_funded` | - | seriatim step 0 |
+| `NPR_CONTRACT_NEED` | `npr_contract_need` | - | seriatim step 0 |
+| `NPR_GUARANTEE_FULL` | `npr_guarantee_full` | - | seriatim step 0 |
+| `NPR_GUARANTEE_LEVEL` | `npr_guarantee_level` | - | seriatim step 0 |
+| `NPR_GUARANTEE_PREMIUM` | `npr_guarantee_premium` | - | seriatim step 0 |
+| `NPR_CONTRACT_PREMIUM` | `npr_contract_premium` | - | seriatim step 0 |
+| `NPR_INSURANCE_FLOOR` | `npr_insurance_floor` | - | seriatim step 0 |
+| `NPR_CASH_VALUE` | `npr_cash_value` | - | seriatim step 0 |
+| `NPR_GUARANTEE_RATIO` | `npr_guarantee_ratio` | - | seriatim step 0 |
+| `NPR_CONTRACT_RATIO` | `npr_contract_ratio` | - | seriatim step 0 |
+| `NPR_GUARANTEE_BENEFITS` | `npr_guarantee_benefits` | - | seriatim step 0 |
+| `NPR_CONTRACT_BENEFITS` | `npr_contract_benefits` | - | seriatim step 0 |
+| `NPR_GUARANTEE_ALLOWANCE` | `npr_guarantee_allowance` | - | seriatim step 0 |
+| `NPR_CONTRACT_ALLOWANCE` | `npr_contract_allowance` | - | seriatim step 0 |
+| `NPR_CONTRACT_NET_PREMIUMS` | `npr_contract_net_premiums` | - | seriatim step 0 |
+| `NPR_BEFORE_FLOORS` | `npr_before_floors` | - | seriatim step 0 |
+| `NPR` | `net_premium_reserve` | - | seriatim step 0 |
+
+Book ratio columns (held numerator / eligible lives; sign shown):
+
+| Output | Numerator | Denominator | Basis | Sign |
+|---|---|---|---|---|
+| `CASHFLOWS_GROSS_RESERVE_PP_RESERVING` | `gross_reserve_amount` | `eligible_reserve_lives` | reserving | 1 |
+| `CASHFLOWS_NET_RESERVE_PP_RESERVING` | `net_reserve_amount` | `eligible_reserve_lives` | reserving | 1 |
+| `CASHFLOWS_GROSS_RESERVE_PP_BE` | `gross_reserve_amount` | `eligible_reserve_lives` | be | 1 |
+| `MCEV_BEL_PP_BE` | `bel` | `eligible_reserve_lives` | be | -1 |
+| `LEDGER_ACCOUNT_BEGIN_PP` | `account_begin_in_force` | `lives_begin` | be | 1 |
+| `LEDGER_ACCOUNT_DEPOSIT_PP` | `account_deposit_in_force` | `lives_begin` | be | 1 |
+| `LEDGER_ACCOUNT_CREDIT_PP` | `account_credit_in_force` | `lives_begin` | be | 1 |
+| `LEDGER_ACCOUNT_CHARGE_PP` | `account_charge_in_force` | `lives_begin` | be | 1 |
+| `LEDGER_ACCOUNT_WITHDRAWAL_PP` | `account_withdrawal_in_force` | `lives_begin` | be | 1 |
+| `LEDGER_ACCOUNT_END_PP` | `account_end_in_force` | `lives_end` | be | 1 |
+
 ## US_WHOLE_LIFE
 
 | Output | Source | Basis | Role / step |

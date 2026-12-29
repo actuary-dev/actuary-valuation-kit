@@ -41,6 +41,7 @@ RIDERS = GENERAL[2:]
 FEE = ("PARTICIPATING", "UNIT_LINKED")
 ACCOUNTS = ("NONPAR_SAVINGS", "DEFERRED_ANNUITY", "UNIVERSAL_LIFE")
 US = ("US_TERM", "US_WHOLE_LIFE")
+US_UL = ("US_UNIVERSAL_LIFE",)
 US_ANNUITIES = ("US_FIXED_ANNUITY", "US_INCOME_ANNUITY")
 EVERY = (*GENERAL, *FEE, *ACCOUNTS, "IMMEDIATE_ANNUITY")
 V, C, S, G, R, T, U, Q = (*SAVED.values(), "TechnicalProvisions", "USReserves", "SolvencyII")
@@ -87,6 +88,16 @@ EVIDENCE: list[Entry] = [
      "calculator", (C,), US_ANNUITIES, ALL),
     ("tests/us/test_us_reserves.py::test_reserves_match_the_second_calculation",
      "calculator", (U,), US, ALL),
+    ("tests/us/test_us_ulsg.py::test_every_step_of_the_net_premium_reserve",
+     "calculator", (V,), US_UL, ("reserving",)),
+    ("tests/us/test_us_ulsg.py::test_every_projected_month",
+     "calculator", (V,), US_UL, ALL),
+    ("tests/us/test_us_ulsg.py::test_a_named_case_matches_the_second_projection",
+     "calculator", (C,), US_UL, ALL),
+    ("tests/us/test_us_ulsg.py::test_every_reserve_of_the_group",
+     "calculator", (U,), US_UL, ALL),
+    ("tests/us/test_us_ulsg.py::test_the_cases_reach_what_they_name",
+     "limit", (V,), US_UL, ("reserving",)),
     ("tests/us/test_us_vm22.py::test_every_amount_matches_the_second_calculation",
      "calculator", ("USAnnuityReserves",), US_ANNUITIES, ALL),
     ("tests/us/test_published_examples.py::"

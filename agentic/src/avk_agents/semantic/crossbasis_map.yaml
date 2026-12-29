@@ -53,6 +53,9 @@ products:
     statutory: us.net_premium_reserve
     best_estimate: us.be_reserve
   US_WHOLE_LIFE: *united_states
+  US_UNIVERSAL_LIFE:
+    statutory: us.net_premium_reserve
+    best_estimate: universal_life.be_reserve
   US_FIXED_ANNUITY: &us_annuity
     statutory: us_annuity.formula_reserve
     best_estimate: us_annuity.be_reserve

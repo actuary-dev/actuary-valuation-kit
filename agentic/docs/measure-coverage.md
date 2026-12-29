@@ -26,6 +26,7 @@ new golden question.
 | IMMEDIATE_ANNUITY | Reserve and reserve per contract | Reserve and reserve per contract | — | — | — |
 | US_TERM | Net premium reserve | Gross premium value | — | — | United States statutory reserves |
 | US_WHOLE_LIFE | Net premium reserve | Gross premium value | — | — | United States statutory reserves |
+| US_UNIVERSAL_LIFE | Net premium reserve | Held reserve, best-estimate basis | — | — | United States statutory reserves |
 | US_FIXED_ANNUITY | Formula reserve | Own-assumption value | — | — | — |
 | US_INCOME_ANNUITY | Formula reserve | Own-assumption value | — | — | — |
 
@@ -44,7 +45,8 @@ new golden question.
 
 - **United States statutory reserves** cover the deterministic, stochastic and minimum reserve of
   `us_reserves.csv`. Each amount selects its `Item` within the product's rows. The valuation
-  date is step 0 for these products.
+  date is step 0 for these products. US universal life uses step 0 for the net premium reserve
+  and step 1 for the held reserve on the best-estimate basis.
 
 ## Availability limits
 
@@ -60,9 +62,9 @@ new golden question.
 - UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY and IMMEDIATE_ANNUITY support Valuation
   and Sensitivities. They have no IFRS 17, StressCapital or TechnicalProvisions run modes.
   The required capital stock where published remains a valuation measure.
-- US_TERM and US_WHOLE_LIFE support Valuation, Sensitivities and USReserves. US_FIXED_ANNUITY and
-  US_INCOME_ANNUITY support Valuation, Sensitivities and USAnnuityReserves. An engine test reads
-  their results, including the reserves held in `us_reserves.csv`.
+- US_TERM, US_WHOLE_LIFE and US_UNIVERSAL_LIFE support Valuation, Sensitivities and USReserves.
+  US_FIXED_ANNUITY and US_INCOME_ANNUITY support Valuation, Sensitivities and USAnnuityReserves.
+  An engine test reads their results, including the reserves held in `us_reserves.csv`.
 - SolvencyII runs have no measures yet.
 - UNIT_LINKED and PARTICIPATING have StressCapital without TechnicalProvisions.
   Technical provisions based on a separate book-level projection are unavailable for those

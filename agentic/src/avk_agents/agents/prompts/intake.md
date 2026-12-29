@@ -11,7 +11,8 @@ answer. Do not answer the question.
   changes to official results or assumptions, or for anything outside valuation analysis).
 - "UL" and "unit-linked" mean the product `UNIT_LINKED`. "Universal life" means `UNIVERSAL_LIFE`.
 - "US term" and "United States level term" mean `US_TERM`, not `TERM`. "US whole life" means
-  `US_WHOLE_LIFE`.
+  `US_WHOLE_LIFE`. "US universal life" and "US universal life with no-lapse guarantee" mean
+  `US_UNIVERSAL_LIFE`.
 - "us fixed annuity", "myga" and "multi-year guaranteed annuity" mean `US_FIXED_ANNUITY`.
 - "us income annuity", "spia" and "single premium immediate annuity" mean `US_INCOME_ANNUITY`
   only with "us", "u.s.", "american" or "united states".

@@ -40,22 +40,32 @@ US_TERM,NOT_COVERED,,Reinsurance is not covered
 
 
 @pytest.fixture
-def american(studio: FakeStudio, monkeypatch: pytest.MonkeyPatch) -> FakeStudio:
-    """One book of US_TERM, valued and then run for its statutory reserves."""
+def american(
+    studio: FakeStudio, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> FakeStudio:
+    """One book valued and then run for its statutory reserves."""
+    product = getattr(request, "param", "US_TERM")
+    universal = product == cards.US_UNIVERSAL_LIFE
+    step = 1 if universal else 0
+    headlines = (
+        {"CASHFLOWS_BE_RESERVES_BE": 900_000.0}
+        if universal
+        else {GROSS: 2_000_000.0, "CASHFLOWS_GROSS_PREMIUM_VALUE_BE": -900_000.0}
+    )
     studio.held.clear()
     for run_id, label, run_type in (
         (VALUATION, "Level term", "Valuation"),
         (RESERVES, "Statutory reserves", "USReserves"),
     ):
         run = studio._add(run_id, label, [], scale=1.0)
-        run |= {"run_type": run_type, "products": ["US_TERM"], "currency": "USD"}
+        run |= {"run_type": run_type, "products": [product], "currency": "USD"}
         studio.held[run_id]["headline"] = [
             {
-                "file": "US_TERM_Base_aggregate_output.csv",
-                "product": "US_TERM",
+                "file": f"{product}_Base_aggregate_output.csv",
+                "product": product,
                 "case": "Base",
-                "step": 0,
-                "values": {GROSS: 2_000_000.0, "CASHFLOWS_GROSS_PREMIUM_VALUE_BE": -900_000.0},
+                "step": step,
+                "values": headlines,
             }
         ]
     asked, download = studio.get, studio.download
@@ -63,15 +73,25 @@ def american(studio: FakeStudio, monkeypatch: pytest.MonkeyPatch) -> FakeStudio:
     async def get(path: str, /, **params: Any) -> Any:
         found = await asked(path, **params)
         amounts = {NET: 5_000_000.0, GROSS: 2_000_000.0}
-        return found | {"amount": amounts[params["measure"]]} if path.endswith("/trace") else found
+        if not path.endswith("/trace"):
+            return found
+        if universal and params["measure"] == NET:
+            assert params["step"] == 0
+        return found | {"amount": amounts[params["measure"]]}
 
     async def products() -> dict[str, Json]:
-        return {"TERM": TERM, "US_TERM": US_TERM}
+        info = US_TERM | {
+            "code": product,
+            "label": api.product_label(product),
+            "headline_metrics": list(headlines),
+            "headline_step": step,
+        }
+        return {"TERM": TERM, product: info}
 
     async def hand_out(run_id: str, path: str, target: Path) -> Path:
         if path != reserves.FILE:
             return await download(run_id, path, target)
-        target.write_text(TABLE, encoding="utf-8")
+        target.write_text(TABLE.replace("US_TERM", product), encoding="utf-8")
         return target
 
     monkeypatch.setattr(studio, "get", get)
@@ -111,6 +131,58 @@ def test_a_us_term_run_gives_its_figures_with_their_meaning(
     assert "This run has no stochastic reserve" in told and "Scenario_File" in told
 
 
+@pytest.mark.parametrize("american", ["US_WHOLE_LIFE"], indirect=True)
+def test_a_later_month_never_gets_the_figure_of_the_valuation_date_without_a_word(
+    talk: Talk, american: FakeStudio
+) -> None:
+    for question in ("What is the reserve in month 12?", "What is the NPR in month 12?"):
+        assert "5,000,000" not in said(talk.say(question, run_id=VALUATION))
+        answer = said(talk.say(question, run_id=RESERVES))
+        assert answer.startswith("This run works out the reserves at the valuation date only.")
+    told = said(talk.say("Can I leave out the deterministic reserve?", run_id=RESERVES))
+    assert told.startswith("Only whole life may leave out the deterministic reserve")
+
+
+@pytest.mark.parametrize("american", [cards.US_UNIVERSAL_LIFE], indirect=True)
+def test_us_universal_life_values_and_rules(talk: Talk, american: FakeStudio) -> None:
+    for question in ("What is the reserve?", "What is the net premium reserve?"):
+        answer = talk.say(question, run_id=VALUATION)
+        assert of(answer, "card")[0]["data"]["value"] == 5_000_000.0
+        assert (
+            "The formula reserve of the rules: the higher of the value with the guarantee and "
+            "without it, and never below the surrender value."
+        ) in said(answer)
+    for question in (
+        "What is the net premium reserve at month 12?",
+        "What is the reserve in 12 months?",
+    ):
+        answer = talk.say(question, run_id=VALUATION)
+        assert "The net premium reserve is worked out at the valuation date only." in said(answer)
+        metric = of(answer, "card")[0]
+        assert metric["data"]["value"] == 5_000_000.0
+        assert metric["sources"][0]["step"] == 0
+
+    answer = talk.say("What is the reserve?", run_id=RESERVES)
+    assert "Minimum reserve is USD 6,500,000." in said(answer)
+    assert of(answer, "card")[0]["data"]["value"] == 6_500_000.0
+    told = said(talk.say("Can I leave out the deterministic reserve?", run_id=RESERVES))
+    assert told == "US universal life always needs the deterministic reserve."
+
+    for term, explanation in (
+        (
+            "value with the guarantee",
+            "What the reserve would be if only the guarantee kept the policies in force.",
+        ),
+        ("value without the guarantee", "What the reserve would be if there were no guarantee."),
+        (
+            "guarantee account",
+            "A second account that only tests whether the guarantee still holds. "
+            "It is never paid out.",
+        ),
+    ):
+        assert explanation in said(talk.say(f"What is the {term}?", run_id=VALUATION))
+
+
 @pytest.mark.parametrize(
     ("text", "product"),
     [
@@ -118,17 +190,17 @@ def test_a_us_term_run_gives_its_figures_with_their_meaning(
         ("Value my United States term book", "US_TERM"),
         ("run the U.S. level term book", "US_TERM"),
         ("run my united states whole life book", "US_WHOLE_LIFE"),
+        ("Run my US universal life with no-lapse guarantee book", "US_UNIVERSAL_LIFE"),
+        ("Run my U.S. universal life book", "US_UNIVERSAL_LIFE"),
+        ("Run my universal life book", "UNIVERSAL_LIFE"),
         ("Run my term book", "TERM"),
     ],
 )
 def test_the_country_names_the_product(text: str, product: str) -> None:
-    known = {code: TERM | {"code": code} for code in ("TERM", "US_TERM", "US_WHOLE_LIFE")}
-    labels = {
-        "TERM": "Term",
-        "US_TERM": "United States level term",
-        "US_WHOLE_LIFE": "United States whole life",
+    known = {
+        code: TERM | {"code": code, "label": api.product_label(code)}
+        for code in ("TERM", "US_TERM", "US_WHOLE_LIFE", "UNIVERSAL_LIFE", "US_UNIVERSAL_LIFE")
     }
-    known = {code: info | {"label": labels[code]} for code, info in known.items()}
     assert understand(text, known) == ("propose_run", {"product": product})
     question = text.lower().replace("run", "why did the reserves change for").replace("value", "")
     assert classify(question).products == (product,)

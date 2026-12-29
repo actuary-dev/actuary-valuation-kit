@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from pathlib import Path
 from typing import Any
 
@@ -203,7 +204,12 @@ def test_the_pages_linked_to_exist() -> None:
     for _, link in [*PAGES.values(), *COMMON]:
         page, _, heading = link.partition("#")
         lines = (docs / page).read_text(encoding="utf-8").lower().splitlines()
-        assert not heading or f"## {heading.replace('-', ' ')}" in lines, link
+        anchors = {
+            re.sub(r"[^a-z0-9 -]", "", line.lstrip("#").strip()).replace(" ", "-")
+            for line in lines
+            if line.startswith("#")
+        }
+        assert not heading or heading in anchors, link
 
 
 @pytest.mark.parametrize(

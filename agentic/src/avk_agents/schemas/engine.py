@@ -28,6 +28,7 @@ ProductCode = Literal[
     "IMMEDIATE_ANNUITY",
     "US_TERM",
     "US_WHOLE_LIFE",
+    "US_UNIVERSAL_LIFE",
     "US_FIXED_ANNUITY",
     "US_INCOME_ANNUITY",
 ]

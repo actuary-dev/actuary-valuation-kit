@@ -76,8 +76,8 @@ generated files and additional configurations derived from those books, includin
 technical provisions from capital settings and a participating roll-forward with
 a continuing policy. Cases covers Valuation with Cases and Sensitivities with Cases.
 SolvencyII was checked on generated books of 24 policies with seed 7, for both rule versions.
-USReserves is for US_TERM and US_WHOLE_LIFE alone and USAnnuityReserves for US_FIXED_ANNUITY and
-US_INCOME_ANNUITY alone, so the table has no column for them.
+USReserves is for US_TERM, US_WHOLE_LIFE and US_UNIVERSAL_LIFE. USAnnuityReserves is for
+US_FIXED_ANNUITY and US_INCOME_ANNUITY. The table leaves out these run types.
 
 | Product | Valuation | Cases | StressCapital | IFRS17 | IFRS17 roll-forward | TechnicalProvisions | SolvencyII |
 |---|---|---|---|---|---|---|---|
@@ -94,6 +94,7 @@ US_INCOME_ANNUITY alone, so the table has no column for them.
 | UNIVERSAL_LIFE | Yes | Yes | No | No | No | No | Yes |
 | US_TERM | Yes | Yes | No | No | No | No | No |
 | US_WHOLE_LIFE | Yes | Yes | No | No | No | No | No |
+| US_UNIVERSAL_LIFE | Yes | Yes | No | No | No | No | No |
 | US_FIXED_ANNUITY | Yes | Yes | No | No | No | No | No |
 | US_INCOME_ANNUITY | Yes | Yes | No | No | No | No | No |
 

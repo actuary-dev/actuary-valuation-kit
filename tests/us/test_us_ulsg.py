@@ -8,16 +8,17 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import polars as pl
 import pytest
 
 from avk.api import run
 from avk.demo.generate import generate
-from avk.products.us_universal_life.bindings import CODE
 from tests.us import second_ulsg as second
 from tests.us.engine import CLASS, Tables
 from tests.us.test_us_reserves import lower_yields, scenarios
 
+CODE = "US_UNIVERSAL_LIFE"
 VALUATION = date(2026, 12, 31)
 STEPS = {"rel": 1e-9, "abs": 1e-6}
 MONTHS = {"rel": 1e-9, "abs": 1e-8}
@@ -297,6 +298,76 @@ def test_every_projected_month(book: Book, valued: dict[str, pl.DataFrame]):
         if mine != pytest.approx(guarantee, **MONTHS):
             wrong.append((name, "guarantee account"))
     assert not wrong
+
+
+CASE_CHANGES: dict[str, tuple[dict[str, Any], Any]] = {
+    "deaths": (
+        {"mortality": {"Additive": 0.0004, "Multiplicative": 1.2}},
+        lambda a: {"us_mortality": lambda age: (a.us_mortality(age) + 0.0004) * 1.2},
+    ),
+    "lapses": (  # the ordinary rates and the rates of policies that only the guarantee keeps
+        {"lapse": {"Multiplicative": 0.7}},
+        lambda a: {
+            "surrender_rates": lambda year: 0.7 * a.surrender_rates(year),
+            "guarantee_lapses": lambda year: 0.7 * a.guarantee_lapses(year),
+        },
+    ),
+    "expenses": (
+        {"expense": {"Multiplicative": 1.1}, "inflation": {"Additive": 0.01}},
+        lambda a: {
+            "renewal_fixed": 1.1 * a.renewal_fixed,
+            "renewal_premium_share": 1.1 * a.renewal_premium_share,
+            "claim_expense_share": 1.1 * a.claim_expense_share,
+        },
+    ),
+    "interest": ({"interest": {"Additive": -0.005}}, lambda a: {}),
+}
+
+
+def test_a_named_case_matches_the_second_projection(book: Book, tmp_path: Path):
+    """Every cashflow of the book on both bases in each case. The net premium reserve stays."""
+    config = json.loads((book.folder / "cases.json").read_text())
+    config["Cases"] = [{"Name": n, "Shocks": shocks} for n, (shocks, _) in CASE_CHANGES.items()]
+    file = book.folder / "changed_cases.json"
+    file.write_text(json.dumps(config))
+    run(file, output=tmp_path / "cases")
+    interest = book.tables.read("interest_rates")
+    reserve = sum(
+        second.net_premium_reserve(i.policy, i.assumptions, i.parameters).npr for i in book.items
+    )
+    for name, (_, changed) in CASE_CHANGES.items():
+        [path] = (tmp_path / "cases").rglob(f"*_{name}_aggregate_output.csv")
+        frame = pl.read_csv(path, infer_schema_length=None).sort("Projection_Step")
+        assert frame["CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING"][0] == pytest.approx(
+            reserve, **STEPS
+        )
+        less = 0.005 if name == "interest" else 0.0
+        count = frame.height - 1
+        returns = [(1 + interest[t // 12 + 1, "roi"] - less) ** (1 / 12) - 1 for t in range(count)]
+        totals = {
+            (basis, field): np.zeros(count)
+            for basis in ("reserving", "be")
+            for field in BASIS.values()
+        }
+        for item in book.items:
+            own = item.parameters
+            if name == "expenses":
+                own = replace(own, inflation=own.inflation + 0.01)
+            a = replace(item.assumptions, **changed(item.assumptions))
+            for t, month in enumerate(second.project(item.policy, a, own, returns)):
+                for (basis, field), total in totals.items():
+                    total[t] += float(getattr(getattr(month, basis), field))
+        for column, field in BASIS.items():
+            cash = not column.startswith("DECREMENTS")
+            for basis in ("reserving", "be"):
+                prefix = ("CASHFLOWS_BE_" if basis == "be" else "CASHFLOWS_") if cash else ""
+                np.testing.assert_allclose(
+                    frame[f"{prefix}{column}_{basis.upper()}"].to_numpy()[1:],
+                    totals[basis, field],
+                    rtol=1e-9,
+                    atol=1e-6 if cash else 1e-10,
+                    err_msg=f"{name} {basis} {column}",
+                )
 
 
 OPTIONS: dict[str, dict[str, Any]] = {

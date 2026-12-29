@@ -291,8 +291,11 @@ class Reader:
         item = reserves.named(words, annuity=annuity) if words else reserves.MINIMUM
         if item is None:
             return None
-        rows = await self._reserves(detail)
-        return Result(*reserves.figure(item, rows, run)) if rows else None
+        if not (rows := await self._reserves(detail)):
+            return None
+        say, shown = reserves.figure(item, rows, run)
+        later = reserves.LATER_MONTH.search((words or "").lower())
+        return Result(f"{reserves.RUN_DATE} {say}" if later else say, shown)
 
     @staticmethod
     def _main(detail: Json) -> str:
@@ -442,6 +445,9 @@ class Reader:
             code = (await self._product(args.product))["code"]
         elif code is None and context.run_id:
             code = (await self.studio.run(context.run_id))["run"]["products"][0]
+        if code in reserves.PRODUCTS and reserves.DETERMINISTIC_EXCLUSION.search(args.term):
+            always = code == cards.US_UNIVERSAL_LIFE
+            return Result(reserves.US_UL_DETERMINISTIC if always else reserves.LEAVE_OUT)
         if not args.product and (found := await self._reserve(args.term, context.run_id)):
             return found
         info = (await self.studio.products())[code or "TERM"]
@@ -451,6 +457,9 @@ class Reader:
             words, absent = reserves.in_valuation(args.term, known)
             if absent:
                 return Result(reserves.meaning(absent))
+        if code == cards.US_UNIVERSAL_LIFE and words == cards.US_UL_NPR:
+            if context.run_id and not args.product:
+                return await self.trace_figure(FigureArgs(measure=args.term), context)
         if code in cards.ANNUITY_PRODUCTS and (item := reserves.annuity_valuation_item(words)):
             return Result(reserves.missing(item, reserves.ANNUITY_RUN_TYPE))
         if code in cards.ANNUITY_PRODUCTS and (column := cards.annuity_column(words)):
@@ -466,6 +475,9 @@ class Reader:
         if found := await self._reserve(args.measure, run_id):
             return found
         run_id, line, measure, currency = await self._figure(args, context)
+        opening_npr = line["product"] == cards.US_UNIVERSAL_LIFE and measure.name == cards.US_UL_NPR
+        if opening_npr:
+            line = line | {"step": 0}
         seen = await self.studio.get(
             f"/api/runs/{run_id}/trace",
             product=line["product"],
@@ -504,6 +516,8 @@ class Reader:
             shown_cards.append(held)
         inputs = [item["name"] for item in seen["tables"]]
         say = f"{measure.label} is {cards.money(seen['amount'], unit)}. "
+        if opening_npr and reserves.LATER_MONTH.search(args.measure or ""):
+            say = f"{reserves.NPR_DATE} {say}"
         if measure.description:
             say += f"{measure.description} "
         say += f"Its formula is `{seen['expression']}`, in the model part {seen['owner']}."
@@ -513,6 +527,9 @@ class Reader:
 
     async def show_series(self, args: FigureArgs, context: Context) -> Result:
         run_id, line, measure, currency = await self._figure(args, context)
+        if line["product"] == cards.US_UNIVERSAL_LIFE and measure.name == cards.US_UL_NPR:
+            figure = await self.trace_figure(args, context)
+            return Result(f"{reserves.NPR_DATE} {figure.say}", figure.cards)
         held = await self.studio.get(
             f"/api/runs/{run_id}/series",
             path=line["file"],

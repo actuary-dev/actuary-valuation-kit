@@ -40,6 +40,7 @@ PRODUCT_WORDS = {
     "DEFERRED_ANNUITY": "deferred annuity",
     "IMMEDIATE_ANNUITY": "immediate annuity",
     "US_TERM": "United States level term",
+    "US_UNIVERSAL_LIFE": "US universal life with no-lapse guarantee",
     "US_WHOLE_LIFE": "United States whole life",
     "US_FIXED_ANNUITY": "United States fixed annuity",
     "US_INCOME_ANNUITY": "United States income annuity",

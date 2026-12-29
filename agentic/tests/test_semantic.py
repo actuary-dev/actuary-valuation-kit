@@ -149,7 +149,7 @@ def test_measure_columns_exist_in_saved_outputs(key: str) -> None:
         # The runtime-writer contract is exercised by the TechnicalProvisions engine test.
         assert measure.table == "technical_provisions"
         return
-    if set(measure.products) <= WITHOUT_SAVED_TABLES:
+    if set(measure.products) <= (WITHOUT_SAVED_TABLES | {"US_UNIVERSAL_LIFE"}):
         assert not [product for product in measure.products if (SAVED / product).exists()]
         return
     assert measure.table is not None

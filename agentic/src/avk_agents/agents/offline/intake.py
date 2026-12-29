@@ -28,6 +28,7 @@ _UNITED_STATES = (
 # Ordered: longer names first, and a matched span is blanked so "non-par" is not also "par".
 PRODUCT_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"non[- ]?par(?:ticipating)?(?: savings)?|nonpar", "NONPAR_SAVINGS"),
+    (rf"{_UNITED_STATES}universal[- _]life\b", "US_UNIVERSAL_LIFE"),
     (r"universal[- ]life", "UNIVERSAL_LIFE"),
     (r"unit[- ]linked|\bulips?\b|\bul\b", "UNIT_LINKED"),
     (

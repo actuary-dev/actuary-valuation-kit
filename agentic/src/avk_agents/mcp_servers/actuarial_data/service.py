@@ -405,6 +405,14 @@ class ActuarialDataService:
             if selected_product not in rows:
                 raise Rejected("capability", "The measure is unavailable for the selected product")
             rows = {selected_product: rows[selected_product]}
+        if (
+            measure == "us.net_premium_reserve"
+            and "US_UNIVERSAL_LIFE" in rows
+            and step not in (None, 0)
+        ):
+            raise Rejected(
+                "capability", "The net premium reserve is worked out at the valuation date only."
+            )
         if len(set(group_by)) != len(group_by):
             raise Rejected("invalid_argument", "Group by distinct columns")
         grouping = tuple(name for name in group_by if name != "Product")

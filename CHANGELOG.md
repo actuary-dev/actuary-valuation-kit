@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `US_UNIVERSAL_LIFE` adds universal life with a no-lapse guarantee: net premium, deterministic,
+  stochastic and minimum reserve under VM-20, without policy loans and withdrawals.
+
 - **Any AI plugs into AVK.** A model behind any web address that speaks one of the usual languages, or
   a command-line tool such as Codex, Gemini, Claude Code or opencode, can do each of three jobs: the
   chat, writing a product, and checking what another one wrote. Choose them on the AI settings page or

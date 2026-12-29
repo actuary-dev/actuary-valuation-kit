@@ -23,7 +23,7 @@ See [plan §16, D6–D8](../../AGENTIC_ECOSYSTEM_PLAN.md#16-decisions-requested-
 
 ## Scope
 
-Products with registered measures are `ACCIDENTAL_DEATH_RIDER`, `CREDIT_LIFE`, `CRITICAL_ILLNESS_RIDER`, `DEFERRED_ANNUITY`, `DISABILITY_RIDER`, `IMMEDIATE_ANNUITY`, `NONPAR_SAVINGS`, `PARTICIPATING`, `TERM`, `UNIT_LINKED`, `UNIVERSAL_LIFE`, `US_FIXED_ANNUITY`, `US_INCOME_ANNUITY`, `US_TERM`, `US_WHOLE_LIFE`.
+Products with registered measures are `ACCIDENTAL_DEATH_RIDER`, `CREDIT_LIFE`, `CRITICAL_ILLNESS_RIDER`, `DEFERRED_ANNUITY`, `DISABILITY_RIDER`, `IMMEDIATE_ANNUITY`, `NONPAR_SAVINGS`, `PARTICIPATING`, `TERM`, `UNIT_LINKED`, `UNIVERSAL_LIFE`, `US_FIXED_ANNUITY`, `US_INCOME_ANNUITY`, `US_TERM`, `US_UNIVERSAL_LIFE`, `US_WHOLE_LIFE`.
 The [measure coverage](measure-coverage.md) describes available bases and run types per product.
 
 Question classes include read-only analysis of stored evidence, on-demand compute with

@@ -103,8 +103,8 @@ A test fails when a table is out of date. To rebuild them, run
 
 <!-- matrix: start -->
 
-AVK offers 102 combinations of product, run and basis. A second calculation
-covers 102 of them. A number is the count of tests or saved books, a dash is a gap.
+AVK offers 107 combinations of product, run and basis. A second calculation
+covers 107 of them. A number is the count of tests or saved books, a dash is a gap.
 
 ### ACCIDENTAL_DEATH_RIDER
 
@@ -273,6 +273,16 @@ covers 102 of them. A number is the count of tests or saved books, a dash is a g
 | Cases | be | 1 | - | - | - | - | - |
 | USReserves | reserving | 1 | - | - | - | - | - |
 
+### US_UNIVERSAL_LIFE
+
+| Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Valuation | reserving | 2 | - | - | 1 | - | - |
+| Valuation | be | 1 | - | - | - | - | - |
+| Cases | reserving | 1 | - | - | - | - | - |
+| Cases | be | 1 | - | - | - | - | - |
+| USReserves | reserving | 1 | - | - | - | - | - |
+
 ### US_WHOLE_LIFE
 
 | Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
@@ -303,6 +313,11 @@ covers 102 of them. A number is the count of tests or saved books, a dash is a g
 | Second calculation | `tests/us/test_us_annuity.py` `test_annuity_matches_the_second_calculation` |
 | Second calculation | `tests/us/test_us_annuity.py` `test_a_named_case_matches_the_second_projection` |
 | Second calculation | `tests/us/test_us_reserves.py` `test_reserves_match_the_second_calculation` |
+| Second calculation | `tests/us/test_us_ulsg.py` `test_every_step_of_the_net_premium_reserve` |
+| Second calculation | `tests/us/test_us_ulsg.py` `test_every_projected_month` |
+| Second calculation | `tests/us/test_us_ulsg.py` `test_a_named_case_matches_the_second_projection` |
+| Second calculation | `tests/us/test_us_ulsg.py` `test_every_reserve_of_the_group` |
+| Limit case | `tests/us/test_us_ulsg.py` `test_the_cases_reach_what_they_name` |
 | Second calculation | `tests/us/test_us_vm22.py` `test_every_amount_matches_the_second_calculation` |
 | Known answer | `tests/us/test_published_examples.py` `test_term_example_of_the_soa_smaller_insurance_company_section` |
 | Known answer | `tests/us/test_published_examples.py` `test_modified_premium_example_of_an_insurance_textbook` |

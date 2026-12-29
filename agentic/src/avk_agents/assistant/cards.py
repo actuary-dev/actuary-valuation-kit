@@ -12,6 +12,28 @@ from avk import api
 Card = dict[str, Any]
 Json = dict[str, Any]
 
+US_UNIVERSAL_LIFE = "US_UNIVERSAL_LIFE"
+US_UL_NPR = "CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING"
+US_UL_MEANINGS = {
+    US_UL_NPR: (
+        "Net premium reserve",
+        "The formula reserve of the rules: the higher of the value with the guarantee and "
+        "without it, and never below the surrender value.",
+    ),
+    "NPR_WITH_GUARANTEE": (
+        "Value with the guarantee",
+        "What the reserve would be if only the guarantee kept the policies in force.",
+    ),
+    "NPR_WITHOUT_GUARANTEE": (
+        "Value without the guarantee",
+        "What the reserve would be if there were no guarantee.",
+    ),
+    "CONTRACT_GUARANTEE_ACCOUNT": (
+        "Guarantee account",
+        "A second account that only tests whether the guarantee still holds. It is never paid out.",
+    ),
+}
+
 ANNUITY_PRODUCTS = ("US_FIXED_ANNUITY", "US_INCOME_ANNUITY")
 FORMULA_RESERVE = "CASHFLOWS_FORMULA_RESERVE_RESERVING"
 OWN_ASSUMPTION_VALUE = "CASHFLOWS_RESERVE_BE"
@@ -105,6 +127,8 @@ def measures(product: str, run_type: str = "Valuation") -> dict[str, Measure]:
         label = api.column_label(name)
         if product in ANNUITY_PRODUCTS:
             label, about = ANNUITY_MEANINGS.get(name, (label, about))
+        if product == US_UNIVERSAL_LIFE:
+            label, about = US_UL_MEANINGS.get(name, (label, about))
         # A sign that differs from the word "liability" is said wherever the figure is shown.
         if "income positive" in about:
             label += " (income positive)"

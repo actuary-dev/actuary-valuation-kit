@@ -694,7 +694,7 @@ ifrs.csm_at_recognition:
 universal_life.be_reserve:
   kind: column
   label: Universal life held reserve, best-estimate basis
-  products: [UNIVERSAL_LIFE]
+  products: [UNIVERSAL_LIFE, US_UNIVERSAL_LIFE]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
   column: CASHFLOWS_BE_RESERVES_BE
@@ -1638,7 +1638,7 @@ sii.net_technical_provisions:
 us.net_premium_reserve:
   kind: column
   label: United States net premium reserve
-  products: [US_TERM, US_WHOLE_LIFE]
+  products: [US_TERM, US_WHOLE_LIFE, US_UNIVERSAL_LIFE]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
   column: CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING
@@ -1664,7 +1664,7 @@ us.be_reserve:
 us.deterministic_reserve:
   kind: column
   label: United States deterministic reserve
-  products: [US_TERM, US_WHOLE_LIFE]
+  products: [US_TERM, US_WHOLE_LIFE, US_UNIVERSAL_LIFE]
   run_types: [USReserves]
   table: us_reserves
   column: AMOUNT
@@ -1678,7 +1678,7 @@ us.deterministic_reserve:
 us.stochastic_reserve:
   kind: column
   label: United States stochastic reserve
-  products: [US_TERM, US_WHOLE_LIFE]
+  products: [US_TERM, US_WHOLE_LIFE, US_UNIVERSAL_LIFE]
   run_types: [USReserves]
   table: us_reserves
   column: AMOUNT
@@ -1692,7 +1692,7 @@ us.stochastic_reserve:
 us.minimum_reserve:
   kind: column
   label: United States minimum reserve
-  products: [US_TERM, US_WHOLE_LIFE]
+  products: [US_TERM, US_WHOLE_LIFE, US_UNIVERSAL_LIFE]
   run_types: [USReserves]
   table: us_reserves
   column: AMOUNT

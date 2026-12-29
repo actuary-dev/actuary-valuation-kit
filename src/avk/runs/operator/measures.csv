@@ -1,8 +1,8 @@
 products,table,columns,kind,units,sign,note
-TERM CREDIT_LIFE ACCIDENTAL_DEATH_RIDER CRITICAL_ILLNESS_RIDER DISABILITY_RIDER NONPAR_SAVINGS UNIVERSAL_LIFE,seriatim,MCEV_PVFP_BE MCEV_PV_PREMIUM_BE MCEV_BEL_BE MCEV_FCC_BE,present value,$,,"nxt(pv_..., 0): the policy's value at step 0 of its later cashflows"
-TERM CREDIT_LIFE ACCIDENTAL_DEATH_RIDER CRITICAL_ILLNESS_RIDER DISABILITY_RIDER NONPAR_SAVINGS UNIVERSAL_LIFE,seriatim,ANNUALISED_PREMIUM,opening stock,$ a year,,premiums@be / modal_factor at step 1: annual premium of the opening expected lives
-NONPAR_SAVINGS UNIVERSAL_LIFE DEFERRED_ANNUITY,seriatim,LEDGER_OPENING_ACCOUNT,contract amount,$,,"prev(account_end, opening_account): the account of one contract, not weighted by lives"
-NONPAR_SAVINGS UNIVERSAL_LIFE,seriatim,CASHFLOWS_OPENING_RESERVE_PP_RESERVING CASHFLOWS_OPENING_RESERVE_PP_BE,per-policy value,$,never negative,"max(nxt(pv_net_cashflows, 0) / reserve_lives, 0): a reserve per reserving life"
+TERM CREDIT_LIFE ACCIDENTAL_DEATH_RIDER CRITICAL_ILLNESS_RIDER DISABILITY_RIDER NONPAR_SAVINGS UNIVERSAL_LIFE US_UNIVERSAL_LIFE,seriatim,MCEV_PVFP_BE MCEV_PV_PREMIUM_BE MCEV_BEL_BE MCEV_FCC_BE,present value,$,,"nxt(pv_..., 0): the policy's value at step 0 of its later cashflows"
+TERM CREDIT_LIFE ACCIDENTAL_DEATH_RIDER CRITICAL_ILLNESS_RIDER DISABILITY_RIDER NONPAR_SAVINGS UNIVERSAL_LIFE US_UNIVERSAL_LIFE,seriatim,ANNUALISED_PREMIUM,opening stock,$ a year,,premiums@be / modal_factor at step 1: annual premium of the opening expected lives
+NONPAR_SAVINGS UNIVERSAL_LIFE US_UNIVERSAL_LIFE DEFERRED_ANNUITY,seriatim,LEDGER_OPENING_ACCOUNT,contract amount,$,,"prev(account_end, opening_account): the account of one contract, not weighted by lives"
+NONPAR_SAVINGS UNIVERSAL_LIFE US_UNIVERSAL_LIFE,seriatim,CASHFLOWS_OPENING_RESERVE_PP_RESERVING CASHFLOWS_OPENING_RESERVE_PP_BE,per-policy value,$,never negative,"max(nxt(pv_net_cashflows, 0) / reserve_lives, 0): a reserve per reserving life"
 DEFERRED_ANNUITY,seriatim,CASHFLOWS_RESERVE_RESERVING CASHFLOWS_RESERVE_BE,closing stock,$,,deferral_reserve + reserve: the deferral and payout reserves at the end of the month
 DEFERRED_ANNUITY,seriatim,VESTING_MONTH,policy attribute,policy month,,policy.Deferral_Months: the policy month at whose end the account vests
 DEFERRED_ANNUITY,seriatim,ANNUITY_FACTOR,policy attribute,factor (price of an income of 1 a month),,a table lookup by vesting age and guarantee period
@@ -37,11 +37,11 @@ DISABILITY_RIDER,aggregate,DECREMENTS_DISABILITY_RESERVING DECREMENTS_DISABILITY
 TERM ACCIDENTAL_DEATH_RIDER CRITICAL_ILLNESS_RIDER DISABILITY_RIDER,aggregate,CASHFLOWS_NET_CF_WITH_REINSURANCE_RESERVING CASHFLOWS_NET_CF_WITH_REINSURANCE_BE,flow,$,may be negative,net_cashflows + reins_premiums - reins_recoveries in the month
 CREDIT_LIFE,aggregate,CASHFLOWS_NET_CF_WITH_REINSURANCE_RESERVING,flow,$,may be negative,net_cashflows + reins_premiums - reins_recoveries in the month
 CREDIT_LIFE,aggregate,CASHFLOWS_SV_RESERVING,per-policy value,$,,"half the premium times the remaining-term and cover proportions, not weighted by lives"
-TERM CREDIT_LIFE ACCIDENTAL_DEATH_RIDER CRITICAL_ILLNESS_RIDER DISABILITY_RIDER NONPAR_SAVINGS UNIVERSAL_LIFE,aggregate,MCEV_COC_BE,flow,$,may be negative,"increase in capital less interest, plus tax and transfer on the interest, in the month"
+TERM CREDIT_LIFE ACCIDENTAL_DEATH_RIDER CRITICAL_ILLNESS_RIDER DISABILITY_RIDER NONPAR_SAVINGS UNIVERSAL_LIFE US_UNIVERSAL_LIFE,aggregate,MCEV_COC_BE,flow,$,may be negative,"increase in capital less interest, plus tax and transfer on the interest, in the month"
 DEFERRED_ANNUITY IMMEDIATE_ANNUITY,aggregate,DECREMENTS_PAID_LIVES_RESERVING DECREMENTS_PAID_LIVES_BE,flow,lives,,contracts paid the month's payment: summed over steps it counts payments
-DEFERRED_ANNUITY NONPAR_SAVINGS UNIVERSAL_LIFE,aggregate,LEDGER_ACCOUNT_BEGIN_IN_FORCE_RESERVING LEDGER_ACCOUNT_BEGIN_IN_FORCE_BE,opening stock,$,,account_begin * lives_begin: the opening account of the lives in force
-DEFERRED_ANNUITY NONPAR_SAVINGS UNIVERSAL_LIFE,aggregate,LEDGER_ACCOUNT_CREDIT_IN_FORCE_RESERVING LEDGER_ACCOUNT_CREDIT_IN_FORCE_BE LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_RESERVING LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_BE,flow,$,,a monthly account movement times the opening lives
-UNIVERSAL_LIFE,aggregate,LEDGER_FLOOR_CREDIT_IN_FORCE_RESERVING LEDGER_FLOOR_CREDIT_IN_FORCE_BE,flow,$,,floor_credit * lives_begin: interest the floor adds in the month
+DEFERRED_ANNUITY NONPAR_SAVINGS UNIVERSAL_LIFE US_UNIVERSAL_LIFE,aggregate,LEDGER_ACCOUNT_BEGIN_IN_FORCE_RESERVING LEDGER_ACCOUNT_BEGIN_IN_FORCE_BE,opening stock,$,,account_begin * lives_begin: the opening account of the lives in force
+DEFERRED_ANNUITY NONPAR_SAVINGS UNIVERSAL_LIFE US_UNIVERSAL_LIFE,aggregate,LEDGER_ACCOUNT_CREDIT_IN_FORCE_RESERVING LEDGER_ACCOUNT_CREDIT_IN_FORCE_BE LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_RESERVING LEDGER_ACCOUNT_DEPOSIT_IN_FORCE_BE,flow,$,,a monthly account movement times the opening lives
+UNIVERSAL_LIFE US_UNIVERSAL_LIFE,aggregate,LEDGER_FLOOR_CREDIT_IN_FORCE_RESERVING LEDGER_FLOOR_CREDIT_IN_FORCE_BE,flow,$,,floor_credit * lives_begin: interest the floor adds in the month
 PARTICIPATING,aggregate,CASHFLOWS_END_NET_RESERVING CASHFLOWS_END_NET_BE CASHFLOWS_END_NET_MC CASHFLOWS_START_NET_RESERVING CASHFLOWS_START_NET_BE CASHFLOWS_START_NET_MC,flow,$,may be negative,outgo net of premiums at the start or end of the month
 PARTICIPATING,aggregate,CASHFLOWS_DISTRIBUTABLE_DISCOUNTED_BE,flow,$,may be negative,distributable profit discounted to valuation: summed over steps it is a present value
 PARTICIPATING,aggregate,MCEV_CRNHR_DISC_MC MCEV_DIRECT_DISC_MC MCEV_FRICTIONAL_DISC_MC,flow,$,,a monthly flow times mc_v: summed over steps it is a present value at valuation
@@ -60,6 +60,13 @@ US_TERM US_WHOLE_LIFE,seriatim,ANNUALISED_PREMIUM,opening stock,$ a year,,premiu
 US_TERM US_WHOLE_LIFE,seriatim,NPR NPR_BEFORE_FLOORS NPR_INSURANCE_COST_FLOOR NPR_CASH_VALUE,per-policy value,$,never negative,the net premium reserve of one policy in force at the valuation date and the three amounts it is the largest of
 US_TERM US_WHOLE_LIFE,seriatim,NPR_DEFERRED_PREMIUM,per-policy value,$,never negative,the net premium instalments still to fall due in the policy year
 US_TERM US_WHOLE_LIFE,seriatim,OPENING_GROSS_RESERVE_RESERVING OPENING_GROSS_RESERVE_BE,per-policy value,$,never negative,"max(value of later benefits and expenses less premiums, 0) at the valuation date"
+US_UNIVERSAL_LIFE,aggregate,CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING,opening stock,$,never negative,"The formula reserve of the rules: the higher of the value with the guarantee and without it, and never below the surrender value."
+US_UNIVERSAL_LIFE,seriatim,NPR,per-policy value,$,never negative,"The formula reserve of the rules: the higher of the value with the guarantee and without it, and never below the surrender value."
+US_UNIVERSAL_LIFE,seriatim,NPR_WITH_GUARANTEE,per-policy value,$,,What the reserve would be if only the guarantee kept the policies in force.
+US_UNIVERSAL_LIFE,seriatim,NPR_WITHOUT_GUARANTEE,per-policy value,$,,What the reserve would be if there were no guarantee.
+US_UNIVERSAL_LIFE,seriatim,NPR_CASH_VALUE NPR_INSURANCE_FLOOR,per-policy value,$,,Floors on the net premium reserve.
+US_UNIVERSAL_LIFE,aggregate,CONTRACT_GUARANTEE_ACCOUNT,contract amount,$,,A second account that only tests whether the guarantee still holds. It is never paid out.
+US_UNIVERSAL_LIFE,aggregate,DECREMENTS_ORDINARY_LAPSES_RESERVING DECREMENTS_ORDINARY_LAPSES_BE DECREMENTS_GUARANTEE_LAPSES_RESERVING DECREMENTS_GUARANTEE_LAPSES_BE,flow,lives,,"Lapses at the ordinary rate, and lapses of the policies that only the guarantee keeps in force."
 US_FIXED_ANNUITY,aggregate,DECREMENTS_CONTRACTS_BEGIN_RESERVING DECREMENTS_CONTRACTS_BEGIN_BE,opening stock,lives,,Contracts in force at the start of the month.
 US_FIXED_ANNUITY,aggregate,DECREMENTS_SURRENDERS_RESERVING DECREMENTS_CONTRACT_ENDS_RESERVING DECREMENTS_SURRENDERS_BE DECREMENTS_CONTRACT_ENDS_BE,flow,lives,,Contracts that surrender or reach the end of their term during the month.
 US_FIXED_ANNUITY,aggregate,DECREMENTS_CONTRACTS_END_RESERVING DECREMENTS_CONTRACTS_END_BE,closing stock,lives,,Contracts in force at the end of the month.
