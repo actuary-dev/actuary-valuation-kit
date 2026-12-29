@@ -29,7 +29,7 @@ PRODUCTS = {  # as the README names them
     "universal life": "UNIVERSAL_LIFE",
     "United States level term": "US_TERM",
     "United States whole life": "US_WHOLE_LIFE",
-    "US universal life with no-lapse guarantee": "US_UNIVERSAL_LIFE",
+    "United States universal life with a no-lapse guarantee": "US_UNIVERSAL_LIFE",
     "United States fixed annuity": "US_FIXED_ANNUITY",
     "United States income annuity": "US_INCOME_ANNUITY",
 }
@@ -81,12 +81,7 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
             if "statutory reserves" in runs:
                 said.add("USReserves")
             if product["code"] == "US_UNIVERSAL_LIFE":
-                assert (
-                    "universal life with a no-lapse guarantee: net premium, deterministic, "
-                    "stochastic and minimum reserve under VM-20, without policy loans and "
-                    "withdrawals"
-                ) in runs
-                said.add("USReserves")
+                assert "without policy loans and withdrawals" in runs
             if "reserve before VM-22 and under VM-22, without the standard projection" in runs:
                 said.add("USAnnuityReserves")
             # The table leaves Solvency II out: every product but those of the United States has it.
@@ -100,8 +95,8 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
     assert models is not None
     assert models[1].strip() == (
         "Term, three riders, credit life, unit-linked, participating, savings, "
-        "two annuities, universal life, United States level term and whole life, "
-        "US universal life with no-lapse guarantee, "
+        "two annuities, universal life, United States level term, whole life and universal life "
+        "with a no-lapse guarantee, "
         "United States fixed and income annuities (reserve before VM-22 and under VM-22, "
         "without the standard projection)"
     ), "compare the list with the products of the engine"

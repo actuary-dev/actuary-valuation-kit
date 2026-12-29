@@ -69,7 +69,7 @@ export function ReserveCard({ type }: { type: string }) {
     const put = (v: unknown) => change(path, v);
     const money = kind === "money" || kind === "amounts";
     const label = money ? `${name} (${data.Currency || s.value("Currency") || "run currency"})` : name;
-    const choices = products.filter(code => path === "Single_Scenario_Products" ? code === "US_INCOME_ANNUITY"
+    const choices = products.filter(code => path === "Single_Scenario_Products" ? s.madeFrom([code])[0] === "US_INCOME_ANNUITY"
       : path.endsWith("Annuities_Open_To_Revision") ? ["IMMEDIATE_ANNUITY", "DEFERRED_ANNUITY"].includes(s.madeFrom([code])[0]) : true);
     if (kind === "products" && !choices.length) return null;
     function control() {

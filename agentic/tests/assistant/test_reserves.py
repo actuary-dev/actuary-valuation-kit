@@ -190,7 +190,7 @@ def test_us_universal_life_values_and_rules(talk: Talk, american: FakeStudio) ->
         ("Value my United States term book", "US_TERM"),
         ("run the U.S. level term book", "US_TERM"),
         ("run my united states whole life book", "US_WHOLE_LIFE"),
-        ("Run my US universal life with no-lapse guarantee book", "US_UNIVERSAL_LIFE"),
+        ("Run my United States universal life with a no-lapse guarantee book", "US_UNIVERSAL_LIFE"),
         ("Run my U.S. universal life book", "US_UNIVERSAL_LIFE"),
         ("Run my universal life book", "UNIVERSAL_LIFE"),
         ("Run my term book", "TERM"),

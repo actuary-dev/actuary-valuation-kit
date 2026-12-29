@@ -22,7 +22,7 @@ PAGES = {
     "US_TERM": ("United States products and reserves", "united-states.md"),
     "US_WHOLE_LIFE": ("United States products and reserves", "united-states.md"),
     "US_UNIVERSAL_LIFE": (
-        "US universal life with no-lapse guarantee",
+        "United States universal life with a no-lapse guarantee",
         "united-states.md#universal-life-with-a-no-lapse-guarantee",
     ),
     "US_FIXED_ANNUITY": ("Annuities", "united-states.md#annuities"),

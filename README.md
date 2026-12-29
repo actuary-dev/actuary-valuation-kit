@@ -37,10 +37,10 @@ Or spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
 | Unit-linked | Valuation, stress capital, IFRS 17 (variable fee approach) |
 | Savings endowment, immediate and deferred annuity, universal life | Valuation, cases |
 | United States level term, United States whole life | Valuation, cases, [United States statutory reserves](docs/united-states.md) |
-| US universal life with no-lapse guarantee | Valuation, cases, [universal life with a no-lapse guarantee: net premium, deterministic, stochastic and minimum reserve under VM-20, without policy loans and withdrawals](docs/united-states.md#universal-life-in-this-run) |
+| United States universal life with a no-lapse guarantee | Valuation, cases, [United States statutory reserves, without policy loans and withdrawals](docs/united-states.md#universal-life-in-this-run) |
 | United States fixed annuity, United States income annuity | Valuation, cases, [reserve before VM-22 and under VM-22, without the standard projection](docs/united-states.md#reserve-under-vm-22) |
 
-**Solvency II.** Every product except the four of the United States also has a
+**Solvency II.** Every product except those of the United States also has a
 [Solvency II run](docs/solvency-ii.md), under the rules in force today and those from 30 January 2027:
 best estimate, risk margin, capital requirement and balance sheet.
 
@@ -64,8 +64,8 @@ out a figure itself.
 
 ## Why trust it
 
-- **A second calculation.** A separate calculator that shares no code with the projection covers 102 of
-  the 102 combinations of product, run and basis. Some options inside them are still open.
+- **A second calculation.** A separate calculator that shares no code with the projection covers 107 of
+  the 107 combinations of product, run and basis. Some options inside them are still open.
 - **Published examples.** AVK reproduces an example of the IFRS 17 standard and a Society of
   Actuaries life table.
 - **You can check it yourself.** Any policy becomes an Excel workbook of live formulas, compared with

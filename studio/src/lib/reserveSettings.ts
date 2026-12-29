@@ -31,7 +31,7 @@ const fields: Record<string, { first: Row[]; more: Row[] }> = {
       ...options,
       ["Starting_Assets", "Starting assets", "amounts", "Use the assets allocated in the investment ledger. Otherwise the run solves for them.", ({ get }) => !!get("Scenario_File")],
       ["Additional_Amount", "Additional reserve", "amounts", "Use the amount in the company’s life reserve calculation under section 5.E. Default 0.", ({ get }) => !!get("Scenario_File")],
-      ["Exclude_Deterministic_Reserve", "Omit the deterministic reserve", "flag", "Follow the whole life valuation policy. Both tests must pass and there must be no stochastic scenarios. Off by default.", ({ products, get }) => products.includes("US_WHOLE_LIFE") && !get("Scenario_File")],
+      ["Exclude_Deterministic_Reserve", "Omit the deterministic reserve", "flag", "Follow the whole life valuation policy. Both tests must pass and there must be no stochastic scenarios. Off by default.", ({ made, get }) => made.includes("US_WHOLE_LIFE") && !made.includes("US_UNIVERSAL_LIFE") && !get("Scenario_File")],
     ],
   },
   USAnnuityReserves: {
@@ -41,7 +41,7 @@ const fields: Record<string, { first: Row[]; more: Row[] }> = {
       ...options,
       ["Aggregate", "Value both products together", "flag", "Your company declares that it manages both risks together under one asset and liability strategy. Check the investment mandate and disclose the effect. Off by default.", ({ products }) => products.length > 1],
       ["Exclusion_Test", "Apply the exclusion test", "flag", "Follow the valuation policy. You need test scenarios, a limit and the change in mortality improvement. Off by default."],
-      ["Single_Scenario_Products", "Use the single scenario test", "products", "Your company certifies that cash flows are stable and do not respond to interest rates. Check the certification record and supply test scenarios and a limit. None by default.", ({ products }) => products.includes("US_INCOME_ANNUITY")],
+      ["Single_Scenario_Products", "Use the single scenario test", "products", "Your company certifies that cash flows are stable and do not respond to interest rates. Check the certification record and supply test scenarios and a limit. None by default.", ({ made }) => made.includes("US_INCOME_ANNUITY")],
       [...scenarios, test],
       ["Exclusion_Limit", "Exclusion limit", "number", "Both tests need the smaller of 0.06 and the reporting threshold in your materiality policy.", test],
       ["Improvement_Change", "Change in mortality improvement", "number", "Use the larger of 0.01 and the margin in the mortality improvement study.", ({ get }) => !!get("Exclusion_Test")],

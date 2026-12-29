@@ -5,8 +5,10 @@
 - **Solvency II and the United States reserves run from the Studio.** Choose the run type on Run setup,
   fill in its card, check and run. No run file has to be written by hand, and a product of your own
   gets the fields of the product it is made from. [The Studio](docs/studio.md).
-- `US_UNIVERSAL_LIFE` adds universal life with a no-lapse guarantee: net premium, deterministic,
-  stochastic and minimum reserve under VM-20, without policy loans and withdrawals.
+- **United States universal life with a no-lapse guarantee, with its statutory reserves.**
+  `US_UNIVERSAL_LIFE` gives the net premium, deterministic, stochastic and minimum reserve under VM-20,
+  without policy loans and withdrawals. An independent calculation gives the same figures.
+  [The method](docs/united-states.md#universal-life-with-a-no-lapse-guarantee).
 - **Any AI plugs into AVK.** A model behind any web address that speaks one of the usual languages, or
   a command-line tool such as Codex, Gemini, Claude Code or opencode, can do each of three jobs: the
   chat, writing a product, and checking what another one wrote. Choose them on the AI settings page or
@@ -40,7 +42,7 @@
   [What is covered, and what is not](docs/united-states.md).
 - The chat explains a United States book: the net premium reserve of a valuation, and each amount of
   `us_reserves.csv` with its meaning. A figure that it traces now says what it means, for every product.
-- Add the run type `SolvencyII` for every built-in product except the four of the United States, under
+- Add the run type `SolvencyII` for every built-in product except those of the United States, under
   the rules in force today and those that apply from 30 January 2027. It reads EIOPA's monthly workbook
   and gives the best estimate, the
   risk margin, the Solvency Capital Requirement and the Minimum Capital Requirement. The assets come
