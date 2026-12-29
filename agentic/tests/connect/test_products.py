@@ -163,6 +163,8 @@ def test_a_tool_without_a_new_conversation_says_so_on_the_label(tmp_path: Path) 
             await call("continue_build", build_id=made, question=4, answer=given)
             ready = await call("continue_build", build_id=made)
             assert ready["label"]["headline"] == "A second calculation agrees"
+            told = " ".join(ready["label"]["lines"])  # both by the name of the tool that asked
+            assert "written by a-tool." in told and "conversation of a-tool" in told
 
     asyncio.run(go())
 

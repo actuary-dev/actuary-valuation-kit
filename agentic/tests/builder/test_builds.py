@@ -169,6 +169,16 @@ def test_a_result_that_the_starting_product_does_not_have_goes_back_at_once(
     assert "CASHFLOWS_BE_DEATH_BENEFITS_BE" in str(model.asked[1]).rpartition("Do you mean")[2]
 
 
+def test_a_basis_that_does_not_say_how_fast_expenses_rise_goes_back() -> None:
+    basis = 'name = "Second"\nkey = "second"\nmethod = "gross premium"\n[interest]\nrate = 0.03\n'
+    told = loop.unsaid(spec(basis=basis))
+    assert "expenses of TERM itself rise by its input Inflation" in told
+    for said in ("[expenses]\ninflation = 0.0", "[expenses]\ninclude = false"):
+        assert not loop.unsaid(spec(basis=basis + said))
+    assert not loop.unsaid(spec(basis=basis.replace("gross", "net")))
+    assert not loop.unsaid(spec())
+
+
 def test_the_second_author_never_sees_the_code(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -266,10 +276,12 @@ def test_only_the_figures_are_worked_out_again(
     with pytest.raises(BuildError, match="nobody work the figures out again"):
         builds.check_again(made)
     others.append(other := Scripted(second("# one\n", HAND)))
+    wrote, writer.label = writer.label, "Another AI"  # who asks this time
     builds.check_again(made)
     builds.wait(60)
-    headline, _told = label_of(builds, made)
+    headline, told = label_of(builds, made)
     assert headline == "A second calculation agrees" and not other.answers
+    assert f"written by {wrote}." in told
     assert "+# product" in builds.diff(made)  # as it was: its author was not asked again
 
 

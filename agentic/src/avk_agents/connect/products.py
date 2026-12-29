@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
-from fastmcp import Context
+from fastmcp.server.dependencies import get_context
 from pydantic import BaseModel, ValidationError
 
 from avk_agents.builder import engine
@@ -68,6 +68,13 @@ WRITER = ContextVar("writer", default="An AI in a connected tool")  # who asked 
 def plain(text: object, longest: int) -> str:
     """Words of a connected tool, fit for a label."""
     return "".join(c for c in " ".join(str(text).split()) if c.isprintable())[:longest]
+
+
+def name_the_writer() -> None:
+    """Keep the name of the tool that asks, for the label. A tool may start a server for each of its
+    conversations, so every way to begin a piece of work notes it."""
+    if session := get_context().session.client_params:
+        WRITER.set(plain(session.clientInfo.title or session.clientInfo.name, 60) or WRITER.get())
 
 
 def pages(text: str) -> list[str]:
@@ -164,13 +171,10 @@ class Products:
 
     # The tools
 
-    async def build_product(self, context: Context, brief: str, build_id: str = "") -> Any:
+    async def build_product(self, brief: str, build_id: str = "") -> Any:
         """Build a product, feature or reserving basis from the person's words: you answer the
         build's questions. With build_id: ask for a change, or give the person's answers."""
-        session = context.session.client_params
-        if session is not None:
-            name = session.clientInfo.title or session.clientInfo.name
-            WRITER.set(plain(name, 60) or WRITER.get())
+        name_the_writer()
         try:
             if build_id:
                 await asyncio.to_thread(self.builds.revise, build_id, brief)
@@ -200,6 +204,7 @@ class Products:
                 self.builds.stop(build_id)
                 await asyncio.to_thread(self.builds.wait, PATIENCE)
         elif second:
+            name_the_writer()
             try:
                 await asyncio.to_thread(self.builds.check_again, build_id)
             except BuildError as error:
