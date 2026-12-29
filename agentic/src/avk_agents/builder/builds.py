@@ -254,7 +254,17 @@ class Builds:
             note = text.strip() or ("Use the usual answers." if asked else "")
             self._run(state, f"Questions:\n{asked}\nAnswers:\n{note}" if asked else note)
 
-    def _run(self, state: State, note: str = "") -> None:
+    def check_again(self, build_id: str) -> None:
+        """Have the figures of a product worked out again, and change nothing else."""
+        with self._lock:
+            state = self.state(build_id)
+            if state.status == "running":
+                raise BuildError("This build is still running.")
+            if state.stage == "discarded" or state.spec is None or state.basis:
+                raise BuildError("This build has no product whose figures an AI works out again.")
+            self._run(state, again=True)
+
+    def _run(self, state: State, note: str = "", again: bool = False) -> None:
         model: Model | None = None
         seconds: Sequence[Model] = ()
         if not state.basis:
@@ -262,6 +272,11 @@ class Builds:
                 model, seconds = self._authors()
             except ModelError as error:
                 raise BuildError(error.told) from error
+        if again and not seconds:
+            raise BuildError(
+                "AVK is set to have nobody work the figures out again. The person can change that "
+                'under "Works the figures out again" in the AI settings.'
+            )
         busy = BuildError("Another build is running. Wait until it ends.")
         if self._running is not None and self._running[0].is_alive():
             raise busy
@@ -283,7 +298,7 @@ class Builds:
             self._save(state)
             self._states[state.id] = state
             self._events.setdefault(state.id, [])
-            self._work(state, model, seconds, rights)
+            self._work(state, model, seconds, rights, again)
             undo.pop_all()  # the work gives them back when it ends
 
     def _work(
@@ -292,6 +307,7 @@ class Builds:
         model: Model | None,
         seconds: Sequence[Model],
         rights: Sequence[sqlite3.Connection],
+        again: bool,
     ) -> None:
         stop = threading.Event()
 
@@ -305,7 +321,7 @@ class Builds:
             build = Described(state, *given)
         else:
             build = Loop(state, model, seconds, *given)
-            build.sources = self.sources
+            build.sources, build.again = self.sources, again
 
         def work() -> None:
             try:

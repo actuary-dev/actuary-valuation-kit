@@ -56,13 +56,14 @@ def parse_columns(content: Mapping[str, Any]) -> tuple[PolicyColumn, ...]:
 
 
 def refuse_taken(columns: Sequence[PolicyColumn], base: str) -> None:
-    """A new column has a name that the policy file of the starting product does not use."""
+    """A new column has a name that no policy file of AVK uses, whatever its product reads."""
     taken = {normalise(name) for name in described("single", "book", base)}
     for column in columns:
         if normalise(column.name) in taken:
             raise ConfigError(
-                f"The policy file of {base} has a column like {column.name!r} already. "
-                "Use that one, or choose another name"
+                f"AVK's policy files have a column like {column.name!r} already, for {base} or for "
+                f"another product. If the formulas of {base} read it, use that one. If not, choose "
+                "another name"
             )
         taken.add(normalise(column.name))
 

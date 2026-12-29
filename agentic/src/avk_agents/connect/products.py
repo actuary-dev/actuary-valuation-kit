@@ -47,17 +47,19 @@ IN_USE = (
 FRESH = (
     "This is the second calculation. AVK is set to ask for one in every build. The person can "
     'change that under "Works the figures out again" in the AI settings of AVK. Its author must '
-    "not have seen the formulas, so do not read the question here. Open a new conversation with "
-    "your tool for it, often called agent, subagent or task, and tell it only this: Call the AVK "
-    'tool continue_build with build_id "{id}", question {number} and page 1. Read every page, '
-    "then send your answer with the same build_id and question. When it has answered, call "
-    "continue_build with build_id only. If you have no such tool, send the answer "
-    '{{"cannot": "why"}} to question {number}: the person then reads that nobody worked the '
-    "figures out again."
+    "not have seen the formulas, so do not read the question here. It needs a new conversation, "
+    "which you open with your tool for it, often called agent, subagent or task. If you may use "
+    "that tool only when the person asks for it, ask the person now: May a new conversation work "
+    "the figures out again? Then wait for the answer. Tell the new conversation only this: Call "
+    'the AVK tool continue_build with build_id "{id}", question {number} and page 1. Read every '
+    "page, then send your answer with the same build_id and question. When it has answered, call "
+    "continue_build with build_id only. If the person says no, or you have no such tool, send the "
+    'answer {{"cannot": "why"}} to question {number}: the person then reads that nobody worked '
+    "the figures out again."
 )
 AGAIN = (
-    "To have the second calculation done, call build_product with this build_id and the brief: "
-    "Only the second calculation, no other change. "
+    "To have only the second calculation done, call continue_build with this build_id and second "
+    "true. "
 )
 Json = dict[str, Any]
 WRITER = ContextVar("writer", default="An AI in a connected tool")  # who asked for this build
@@ -185,9 +187,10 @@ class Products:
         answer: Json | None = None,
         page: int = 0,
         stop: bool = False,
+        second: bool = False,
     ) -> Any:
-        """Go on with a build: answer its question, read a page of the question, stop the build, or
-        with build_id alone wait for what comes next."""
+        """Go on with a build: answer its question, read a page of it, stop the build, or with
+        build_id alone wait for what comes next. second: only work the figures out again."""
         try:
             await asyncio.to_thread(self.builds.state, build_id)
         except BuildError as error:
@@ -196,6 +199,11 @@ class Products:
             if not self.builds.ended(build_id):
                 self.builds.stop(build_id)
                 await asyncio.to_thread(self.builds.wait, PATIENCE)
+        elif second:
+            try:
+                await asyncio.to_thread(self.builds.check_again, build_id)
+            except BuildError as error:
+                return {"error": str(error), "do": "continue_build with build_id shows it."}
         elif answer is not None or page:
             waits = asked(self.folder(build_id))
             if waits is None or waits.number != question or self.builds.ended(build_id):
@@ -262,7 +270,10 @@ class Products:
                 + "Show the person describe_product(name, part='report') and compare_product. "
                 + IN_USE.format(name=slug, folder=self.workspace),
             }
-        return told | {"do": "build_product with this build_id and a change goes on with it."}
+        return told | {
+            "do": (AGAIN if self.builds.state(build_id).slug else "")
+            + "build_product with this build_id and a change goes on with it."
+        }
 
     async def describe_product(self, name: str = "", part: str = "label", page: int = 1) -> Any:
         """The person's own products and the starting products. With `name`, one part of it: label

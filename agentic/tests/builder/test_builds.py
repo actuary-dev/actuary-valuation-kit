@@ -156,6 +156,19 @@ def test_a_known_result_keeps_its_timing_whatever_the_specification_says_of_it()
     assert prompts.KEPT not in prompts.spec_text(spec(results=[own]))
 
 
+def test_a_result_that_the_starting_product_does_not_have_goes_back_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    known = {"column": "CASHFLOWS_BE_DEATH_BENEFITS_BE", "meaning": "Deaths.", "new": False}
+    wrong = known | {"column": "CASHFLOWS_DEATH_BENEFITS_BE"}
+    own = {"column": "CASHFLOWS_COVER_IN_FORCE_BE", "meaning": "Cover", "new": True}
+    model = Scripted(spec(results=[wrong, own]), spec(results=[known, own]), *answers()[1:])
+    builds, made = build(tmp_path, monkeypatch, model)
+    assert builds.shown(made)["status"] == "ready"
+    assert "TERM has no result CASHFLOWS_DEATH_BENEFITS_BE" in str(model.asked[1])
+    assert "CASHFLOWS_BE_DEATH_BENEFITS_BE" in str(model.asked[1]).rpartition("Do you mean")[2]
+
+
 def test_the_second_author_never_sees_the_code(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -242,6 +255,22 @@ def test_without_a_second_check_nobody_is_asked_again(
     assert headline == "No second calculation"
     assert "AVK's own checks passed on" in told and "written by scripted" in told
     assert checks.compared == [False] and not model.answers
+
+
+def test_only_the_figures_are_worked_out_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    others: list[Scripted] = []
+    writer = Scripted(*answers()[:2])
+    builds, made = build(tmp_path, monkeypatch, writer, seconds=others)
+    with pytest.raises(BuildError, match="nobody work the figures out again"):
+        builds.check_again(made)
+    others.append(other := Scripted(second("# one\n", HAND)))
+    builds.check_again(made)
+    builds.wait(60)
+    headline, _told = label_of(builds, made)
+    assert headline == "A second calculation agrees" and not other.answers
+    assert "+# product" in builds.diff(made)  # as it was: its author was not asked again
 
 
 def test_other_ais_check_too_and_new_formulas_are_compared_with_all_of_them(

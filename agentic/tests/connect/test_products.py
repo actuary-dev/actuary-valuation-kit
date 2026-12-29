@@ -154,9 +154,24 @@ def test_a_tool_without_a_new_conversation_says_so_on_the_label(tmp_path: Path) 
             ready = await call("continue_build", build_id=made, question=3, answer=why)
             assert ready["label"]["headline"] == "The second calculation is not finished"
             assert any("I have no agent tool." in line for line in ready["label"]["lines"])
-            assert "Only the second calculation" in ready["do"]
-            asked = await call("build_product", build_id=made, brief="Only the second calculation")
-            assert asked_in(asked) == 4
+            assert "second true" in ready["do"]
+            asked = await call("continue_build", build_id=made, second=True)
+            assert "This is the second calculation" in asked and asked_in(asked) == 4
+            given = second("#\n", HAND).model_dump()
+            await call("continue_build", build_id=made, question=4, answer=given)
+            ready = await call("continue_build", build_id=made)
+            assert ready["label"]["headline"] == "A second calculation agrees"
+
+
+def test_only_a_built_product_has_its_figures_worked_out_again(tmp_path: Path) -> None:
+    async def go() -> None:
+        async with connected(tmp_path) as call:
+            made = number_of(await call("build_product", brief=BRIEF))
+            running = await call("continue_build", build_id=made, second=True)
+            assert running["error"] == "This build is still running."
+            await call("continue_build", build_id=made, stop=True)
+            none = await call("continue_build", build_id=made, second=True)
+            assert "no product" in none["error"]
 
     asyncio.run(go())
 
