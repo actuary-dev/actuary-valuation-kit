@@ -46,8 +46,8 @@ calculation and each fault found.
 
 | | FIS Insurance Risk Suite (Prophet) | Moody's AXIS | Milliman Integrate | AVK |
 |---|---|---|---|---|
-| Scope, as stated | Standard actuarial libraries, assumption and production management, data integration | Pricing, valuation, financial reporting and risk analysis for life and annuity business | Pricing, financial planning, asset-liability management, reporting | Valuation, cases, stress capital and IFRS 17 for [some products](capability-manifest.md) |
-| Reporting bases named | IFRS 17, Solvency II, US GAAP LDTI, local GAAP | Statutory, tax, Solvency II, US GAAP, IFRS, embedded value; VM-20, 21 and 22 | "All major accounting and capital regimes" | IFRS 17 measurement for some products. No reporting templates |
+| Scope, as stated | Standard actuarial libraries, assumption and production management, data integration | Pricing, valuation, financial reporting and risk analysis for life and annuity business | Pricing, financial planning, asset-liability management, reporting | Valuation, cases, stress capital, IFRS 17, Solvency II and United States reserves, each for [some products](capability-manifest.md) |
+| Reporting bases named | IFRS 17, Solvency II, US GAAP LDTI, local GAAP | Statutory, tax, Solvency II, US GAAP, IFRS, embedded value; VM-20, 21 and 22 | "All major accounting and capital regimes" | IFRS 17, [Solvency II](solvency-ii.md), VM-20 and VM-22 without the standard projection, each for some products. No reporting templates |
 | Large runs | CPU and GPU, on premises or cloud | Managed cloud and pay-per-use compute | Cloud service | One computer |
 | Controls | Audit trail, version control, role-based access | "Integrated governance, controlled access", SOC reports | Operations team, 24/7 monitoring | A record of each run and approvals in files, for one user at a time |
 | Support | Professional services, training | Specialists, training, documentation | Consultants and operations team | Community issues on GitHub. No contract |

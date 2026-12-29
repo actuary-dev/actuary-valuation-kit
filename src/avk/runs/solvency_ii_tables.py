@@ -7,9 +7,11 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from avk.model.measures.stress import Array
 from avk.products.registry import made_from
 from avk.runs.config import RunConfig
 from avk.runs.solvency_ii_curve import Curve, discount_factors, yearly_forwards
+from avk.runs.solvency_ii_paths import UNIVERSAL, PathValues, standard_error
 from avk.runs.solvency_ii_settings import RuleVersion
 
 ALL = "All"
@@ -38,6 +40,8 @@ class Provision:
     adjustment: float = 0.0
     effect: float = 0.0  # of the volatility adjustment, on the net best estimate
     units: float = 0.0  # held for unit-linked policies, within the gross amount
+    time_value: float = 0.0  # of guarantees, within the gross amount
+    net_time_value: float = 0.0  # the same after reinsurance
 
     @property
     def net(self) -> float:
@@ -65,6 +69,7 @@ def provision_table(
     provisions: Mapping[str, Provision],
     margin: float | None,
     shares: Mapping[str, float],
+    samples: Mapping[str, PathValues] | None = None,
 ) -> pl.DataFrame:
     """One amount per product and item. Capital that the user supplies for the whole run gives one
     margin, in `All`, without `shares`."""
@@ -83,7 +88,17 @@ def provision_table(
         }
 
     parts = {code: items(part, shares.get(code)) for code, part in provisions.items()}
-    table = item_table(config, version, currency, {**parts, ALL: items(total, margin)})
+    parts[ALL] = items(total, margin)
+    if samples:
+        totals = {code: s.gross for code, s in samples.items()}
+        totals[ALL] = np.sum(list(totals.values()), axis=0)
+        for code, amounts in parts.items():
+            gross = totals.get(code, np.zeros(0))
+            part = total if code == ALL else provisions[code]
+            amounts["time_value_of_guarantees"] = part.time_value
+            amounts["paths"] = float(len(gross))
+            amounts["standard_error_of_time_value"] = standard_error(gross) if len(gross) else 0.0
+    table = item_table(config, version, currency, parts)
     policies = {**{code: item.policies for code, item in provisions.items()}, ALL: total.policies}
     return table.insert_column(
         table.columns.index("Item"),
@@ -102,6 +117,10 @@ def item_table(
     """One amount for each product and item, with what it leaves out."""
     codes = sorted(config.products_to_run) if sheet else items
     remarks = {code: REMARKS.get(made_from(code), "") for code in codes}
+    if config.solvency_ii and config.solvency_ii.guarantees:
+        for code in codes:
+            if made_from(code) == UNIVERSAL:
+                remarks[code] = ""
     named = {
         text: [c for c, own in remarks.items() if own == text] for text in (TIME_VALUE, AS_LIFE)
     }
@@ -121,6 +140,42 @@ def item_table(
         for code, amounts in items.items()
         for item, amount in amounts.items()
     ]
+    return pl.DataFrame(rows)
+
+
+def paths_table(
+    config: RunConfig,
+    version: RuleVersion,
+    tests: Mapping[int, Array],
+    samples: Mapping[str, PathValues],
+) -> pl.DataFrame:
+    """The test of the paths, and the error of each capital change: for all products together from
+    their sum on each path, because they share the paths."""
+    assert config.solvency_ii
+    currency = config.solvency_ii.currency
+    rows: list[dict[str, Any]] = []
+
+    def add(code: str, name: str, values: Array, year: int | None = None) -> None:
+        rows.append(
+            {
+                "Rule_Version": version,
+                "Currency": currency,
+                "As_Of": config.valuation_date.isoformat(),
+                "Product": code,
+                "Item": name,
+                "Maturity": year,
+                "Paths": len(values),
+                "Mean": float(values.mean()),
+                "Standard_Error": standard_error(values),
+            }
+        )
+
+    for year, ratios in tests.items():
+        add(ALL, "discount_ratio", ratios, year)
+    for name in next(iter(samples.values())).losses:
+        for code, sample in samples.items():
+            add(code, name, sample.losses[name])
+        add(ALL, name, np.sum([s.losses[name] for s in samples.values()], axis=0))
     return pl.DataFrame(rows)
 
 

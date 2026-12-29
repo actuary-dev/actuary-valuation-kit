@@ -98,6 +98,8 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         conditions.append("Supply Solvency_II settings with a published curve.")
         if output in (SOLVENCY_BALANCE, SOLVENCY_MOVEMENT):
             conditions.append("Supply Capital and Balance_Sheet.")
+        if output == "solvency_ii_paths":
+            conditions.append("Supply Guarantees with universal life policies.")
         if output == SOLVENCY_MOVEMENT:
             conditions.append("Supply Opening_Run with an earlier SolvencyII run file.")
     if output == "LIABILITY_BASE":

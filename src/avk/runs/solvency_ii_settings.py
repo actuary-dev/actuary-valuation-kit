@@ -83,7 +83,37 @@ class BalanceSettings(FrozenSpec):
     opening_run: str | None = Field(None, alias="Opening_Run", min_length=1)
 
 
+# Two pairs at least: one pair cannot tell its own sampling error.
+PathCount = Annotated[int, Field(strict=True, ge=4, multiple_of=2)]
+NonNegative = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
+
+
+class Guarantees(FrozenSpec):
+    """The interest rate paths for the time value of guarantees: generated, or from a file."""
+
+    paths: PathCount = Field(alias="Paths")
+    paths_for_capital: PathCount | None = Field(None, alias="Paths_For_Capital")
+    file: str | None = Field(None, alias="File", min_length=1)
+    seed: int | None = Field(None, alias="Seed", ge=0, strict=True)
+    interest_volatility: NonNegative | None = Field(None, alias="Interest_Volatility")
+    mean_reversion: NonNegative | None = Field(None, alias="Mean_Reversion")
+
+    @model_validator(mode="after")
+    def _source(self) -> "Guarantees":
+        if self.paths_for_capital and self.paths_for_capital > self.paths:
+            raise ValueError("Paths_For_Capital cannot exceed Paths")
+        for value in (self.seed, self.interest_volatility, self.mean_reversion):
+            if (value is None) != (self.file is not None):
+                raise ValueError(
+                    "Supply either File or all of Seed, Interest_Volatility and Mean_Reversion"
+                )
+        return self
+
+
 class SolvencySettings(FrozenSpec):
+    guarantees: Guarantees | None = Field(
+        None, alias="Guarantees", exclude_if=lambda value: value is None
+    )
     currency: str = Field(alias="Currency", pattern=r"^[A-Z]{3}$")
     curve: CurveFile = Field(alias="Curve")
     rule_version: RuleVersion | None = Field(None, alias="Rule_Version")

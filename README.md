@@ -40,6 +40,10 @@ Or spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
 | US universal life with no-lapse guarantee | Valuation, cases, [universal life with a no-lapse guarantee: net premium, deterministic, stochastic and minimum reserve under VM-20, without policy loans and withdrawals](docs/united-states.md#universal-life-in-this-run) |
 | United States fixed annuity, United States income annuity | Valuation, cases, [reserve before VM-22 and under VM-22, without the standard projection](docs/united-states.md#reserve-under-vm-22) |
 
+**Solvency II.** Every product except the four of the United States also has a
+[Solvency II run](docs/solvency-ii.md), under the rules in force today and those from 30 January 2027:
+best estimate, risk margin, capital requirement and balance sheet.
+
 **A product or basis of your own.** [Describe it](docs/describe-a-product.md), and AVK holds the formulas
 back until a second calculation gives the same figures.
 

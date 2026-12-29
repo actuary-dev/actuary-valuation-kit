@@ -119,17 +119,23 @@ class Builds:
         self._seen: dict[str, int] = {}  # when each state was written that is known here
         self._look()
 
+    @property
+    def running(self) -> str:
+        """The build that this program runs now, or nothing."""
+        thread = self._running[0] if self._running else None
+        return thread.name.removeprefix("build-") if thread and thread.is_alive() else ""
+
     def _look(self) -> None:
         """Take in what is new in the folder: another program, such as the server for connected
         tools, may build here too."""
         with self._lock:
-            own = self._running[0].name if self._running and self._running[0].is_alive() else ""
+            own = self.running
             for path in self.folder.glob("*/state.json"):
                 name = path.parent.name
                 held = self._states.get(name)
                 with contextlib.suppress(OSError):  # another program has just moved it
                     known = self._seen.get(name) == path.stat().st_mtime_ns
-                    if own != f"build-{name}" and (
+                    if own != name and (
                         not known or (held is not None and held.status == "running")
                     ):
                         self._read(path)
@@ -161,6 +167,7 @@ class Builds:
             self._states[state.id], self._events[state.id] = state, events
             self._seen[state.id] = written
             if free and state.status == "running":
+                (path.parent / "question.json").unlink(missing_ok=True)  # nobody waits for it
                 state.status, state.stage = "stopped", "failed"
                 state.detail = "AVK was closed during this build. Send it again to go on."
                 self._save(state)
@@ -247,7 +254,17 @@ class Builds:
             note = text.strip() or ("Use the usual answers." if asked else "")
             self._run(state, f"Questions:\n{asked}\nAnswers:\n{note}" if asked else note)
 
-    def _run(self, state: State, note: str = "") -> None:
+    def check_again(self, build_id: str) -> None:
+        """Have the figures of a product worked out again, and change nothing else."""
+        with self._lock:
+            state = self.state(build_id)
+            if state.status == "running":
+                raise BuildError("This build is still running.")
+            if state.stage == "discarded" or state.spec is None or state.basis:
+                raise BuildError("This build has no product whose figures an AI works out again.")
+            self._run(state, again=True)
+
+    def _run(self, state: State, note: str = "", again: bool = False) -> None:
         model: Model | None = None
         seconds: Sequence[Model] = ()
         if not state.basis:
@@ -255,6 +272,11 @@ class Builds:
                 model, seconds = self._authors()
             except ModelError as error:
                 raise BuildError(error.told) from error
+        if again and not seconds:
+            raise BuildError(
+                "AVK is set to have nobody work the figures out again. The person can change that "
+                'under "Works the figures out again" in the AI settings.'
+            )
         busy = BuildError("Another build is running. Wait until it ends.")
         if self._running is not None and self._running[0].is_alive():
             raise busy
@@ -276,7 +298,7 @@ class Builds:
             self._save(state)
             self._states[state.id] = state
             self._events.setdefault(state.id, [])
-            self._work(state, model, seconds, rights)
+            self._work(state, model, seconds, rights, again)
             undo.pop_all()  # the work gives them back when it ends
 
     def _work(
@@ -285,6 +307,7 @@ class Builds:
         model: Model | None,
         seconds: Sequence[Model],
         rights: Sequence[sqlite3.Connection],
+        again: bool,
     ) -> None:
         stop = threading.Event()
 
@@ -298,7 +321,7 @@ class Builds:
             build = Described(state, *given)
         else:
             build = Loop(state, model, seconds, *given)
-            build.sources = self.sources
+            build.sources, build.again = self.sources, again
 
         def work() -> None:
             try:
@@ -364,9 +387,7 @@ class Builds:
 
     def ended(self, build_id: str) -> bool:
         """Whether a build has ended and told all its events."""
-        running = self._running is not None and self._running[0]
-        busy = running and running.name == f"build-{build_id}" and running.is_alive()
-        return self.state(build_id).status != "running" and not busy
+        return self.state(build_id).status != "running" and self.running != build_id
 
     def package(self, state: State) -> Path:
         return engine.package_folder(self.workspace, state.slug)

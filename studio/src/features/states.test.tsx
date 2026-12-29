@@ -17,6 +17,8 @@ import { OperationsScreen } from "./Operations";
 import { ResultsScreen } from "./Results";
 import { ReviewPackScreen } from "./ReviewPack";
 import { WorkspaceScreen } from "./Workspace";
+import { SetupScreen } from "./Setup";
+import { changeText, settingText } from "@/lib/reserveSettings";
 
 // Each test drives one screen into a state that once had no way out or said the wrong thing.
 
@@ -81,6 +83,162 @@ const run = (id: string, change: Partial<RunMeta> = {}): RunMeta => ({
   changes: 0, notes: [], error: "", currency: null, digest: null, approved: {}, rerun_of: null, ...change,
 } as unknown as RunMeta);
 const detail = (meta: RunMeta) => ({ run: meta, drift: [], changes: [], setup: {}, run_file: {}, record: null, files: [], headline: [], audits: [] });
+
+describe("reserve runs", () => {
+  const settings = () => useStudio.getState().drafts["a::valuation.json"]?.settings ?? {};
+  const assets = { Starting_Yield: 0.045, Asset_Term_Years: 10, Reinvestment_Spread: 0.01, Alternative_Spread: 0.009 };
+  async function setup(product: string, declared = {}) {
+    useStudio.setState({ workspace: "a", runFile: "valuation.json", saved: { "a::valuation.json": { state: "saved", revision: 1 } } });
+    routes["/api/workspaces/a/describe"] = {
+      declared: { Run_Type: "Valuation", Products_to_run: [product], Valuation_Date: "2026-12-31", ...declared },
+      inputs: [], setting_files: ["curve.csv", "invented_exclusion.csv", "invented_scenarios.csv", "us_exclusion_scenarios.csv", "us_scenarios.csv"],
+    };
+    routes["/api/capabilities"] = { capabilities: [{ product: "US_TERM", run_mode: "SolvencyII", supported: false }] };
+    await show(<SetupScreen />);
+    await until(() => expect(button("Solvency II")).toBeDefined());
+  }
+  function enter(label: string, value: string) {
+    const input = host.querySelector<HTMLInputElement | HTMLSelectElement>(`[aria-label="${label}"]:is(input,select)`)!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+    });
+  }
+  function toggle(label: string) {
+    const control = [...host.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].find(b => b.closest("label")?.textContent === label)!;
+    act(() => control.click());
+  }
+  function investments() {
+    enter("Starting yield", "0.045");
+    enter("Asset term (years)", "10");
+    enter("Reinvestment spread", "0.01");
+    enter("Alternative spread", "0.009");
+  }
+  // The two reserves.json files from demo generate, 50 policies with seed 209.
+  it("writes the life demo and explains an unavailable type", async () => {
+    await setup("US_TERM");
+    await until(() => expect(button("Solvency II")!.disabled).toBe(true));
+    expect(page()).toContain("Solvency II: not available for United States level term.");
+    await press("United States statutory reserves");
+    investments();
+    enter("Test scenarios", "us_exclusion_scenarios.csv");
+    enter("Stochastic scenarios", "us_scenarios.csv");
+    expect(settings()).toEqual({ Run_Type: "USReserves", US_Reserves: { ...assets, Exclusion_Scenario_File: "us_exclusion_scenarios.csv", Scenario_File: "us_scenarios.csv" } });
+    await press("Valuation");
+    expect(settings()).toEqual({});
+  });
+  it("writes the annuity demo and removes the test inputs together", async () => {
+    await setup("US_FIXED_ANNUITY");
+    await press("United States annuity reserves");
+    investments();
+    enter("First principle-based issue date", "2026-01-01");
+    enter("Stochastic scenarios", "invented_scenarios.csv");
+    expect(page()).not.toContain("Exclusion limit");
+    toggle("Apply the exclusion test");
+    enter("Test scenarios", "invented_exclusion.csv");
+    enter("Exclusion limit", "0.01");
+    enter("Change in mortality improvement", "0.01");
+    const base = { ...assets, Principle_Based_From: "2026-01-01", Scenario_File: "invented_scenarios.csv" };
+    expect(settings()).toEqual({ Run_Type: "USAnnuityReserves", US_Annuity_Reserves: { ...base, Exclusion_Test: true,
+      Exclusion_Scenario_File: "invented_exclusion.csv", Exclusion_Limit: 0.01, Improvement_Change: 0.01 } });
+    toggle("Apply the exclusion test");
+    expect(settings().US_Annuity_Reserves).toEqual(base);
+    expect(page()).not.toContain("Change in mortality improvement");
+  });
+  it("shows the refused setting on the open card without the validation trace", async () => {
+    const error = "run.json: invalid run configuration: 1 validation error for RunConfig\nUS_Annuity_Reserves\n  Value error, Set Exclusion_Limit between 0 and 0.06 [type=value_error, input_value={'Exclusion_Test': True}]";
+    routes["/api/scopes"] = { scope: { state: "failed", stale: [], error } };
+    await setup("US_INCOME_ANNUITY", { Run_Type: "USAnnuityReserves", US_Annuity_Reserves: { Exclusion_Test: true } });
+    await until(() => expect(page()).toContain("Set Exclusion limit between 0 and 0.06"));
+    expect(page()).not.toMatch(/Exclusion_|RunConfig|input_value/);
+    expect(host.querySelector('[aria-label="Exclusion limit"]')!.closest("details")!.open).toBe(true);
+    expect(settingText("Solvency_II.Capital.Past_Years.Premiums: Field required")).toContain("Last year’s gross premiums");
+  });
+  it("keeps the limit and scenarios while the single scenario test still needs them", async () => {
+    await setup("US_INCOME_ANNUITY");
+    await press("United States annuity reserves");
+    toggle("United States income annuity");
+    toggle("Apply the exclusion test");
+    enter("Test scenarios", "invented_exclusion.csv");
+    enter("Exclusion limit", "0.01");
+    enter("Change in mortality improvement", "0.01");
+    toggle("Apply the exclusion test");
+    expect(settings().US_Annuity_Reserves).toEqual({
+      Single_Scenario_Products: ["US_INCOME_ANNUITY"], Exclusion_Scenario_File: "invented_exclusion.csv", Exclusion_Limit: 0.01,
+    });
+    toggle("United States income annuity");
+    expect(settings()).toEqual({ Run_Type: "USAnnuityReserves" });
+  });
+  it("removes the company declarations and amounts for a product taken out", async () => {
+    const products = ["US_FIXED_ANNUITY", "US_INCOME_ANNUITY"];
+    routes["/api/catalog"] = { products: products.map(code => ({ code, policy_table: "policies_" + code.toLowerCase(), family: "annuity", bases: [] })) };
+    await setup(products[0], { Run_Type: "USAnnuityReserves", Products_to_run: products, US_Annuity_Reserves: {
+      ...assets, Aggregate: true, Single_Scenario_Products: [products[1]], Exclusion_Limit: 0.01,
+      Exclusion_Scenario_File: "invented_exclusion.csv", Interest_Maintenance_Reserve: { US_FIXED_ANNUITY: 10, US_INCOME_ANNUITY: 20 },
+    } });
+    await until(() => expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(2));
+    act(() => host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1].click());
+    expect(settings().US_Annuity_Reserves).toEqual({ ...assets, Interest_Maintenance_Reserve: { US_FIXED_ANNUITY: 10 } });
+    expect(page()).not.toContain("Value both products together");
+  });
+  it("writes only the selected Solvency II blocks, including empty ones", async () => {
+    await setup("TERM");
+    await press("Solvency II");
+    enter("Curve currency (three letters)", "inr");
+    enter("Risk-free curve", "curve.csv");
+    enter("Annual reinsurer default probability", "0");
+    expect(page()).not.toContain("Prepare the balance sheet");
+    toggle("Calculate capital requirements");
+    toggle("Prepare the balance sheet");
+    const basis = { Currency: "INR", Curve: { Path: "curve.csv" }, Reinsurer_Default_Probability: 0 };
+    expect(settings()).toEqual({ Run_Type: "SolvencyII", Solvency_II: { ...basis, Capital: {}, Balance_Sheet: {} } });
+    toggle("Calculate capital requirements");
+    expect(settings().Solvency_II).toEqual(basis);
+    expect(page()).not.toContain("Prepare the balance sheet");
+  });
+  it("offers the paths for guarantees to universal life and to a product made from it", async () => {
+    routes["/api/catalog"] = { products: [{ code: "MY_LIFE", made_from: "UNIVERSAL_LIFE", policy_table: "policies_my_life", companion_tables: [], optional_companion_tables: [], parameters: [], supported_shocks: [], tables: [], family: "savings", bases: [] }] };
+    await setup("MY_LIFE");
+    await press("Solvency II");
+    await until(() => expect(page()).toContain("Value guarantees on many interest rate paths"));
+    toggle("Value guarantees on many interest rate paths");
+    enter("Number of paths", "100");
+    expect(page()).toContain("Your own paths");
+    enter("Annual interest rate volatility", "0.01");
+    enter("Annual mean reversion", "0.05");
+    enter("Seed", "7");
+    expect(page()).not.toContain("Your own paths");
+    expect(settings().Solvency_II).toEqual({ Guarantees: { Paths: 100, Interest_Volatility: 0.01, Mean_Reversion: 0.05, Seed: 7 } });
+  });
+  it("names each changed setting with its value", () => {
+    const block = { Curve: { Path: "curve.csv" }, Capital: {}, Rule_Version: "from_2027" };
+    expect(changeText("Solvency_II", "", { Solvency_II: block })).toBe("Risk-free curve: curve.csv; Calculate capital requirements: on; Rules to apply: Rules from 30 January 2027");
+    expect(changeText("US_Reserves", "", { US_Reserves: { Starting_Assets: { US_TERM: 10 } } })).toBe("Starting assets, United States level term: 10");
+    expect(changeText("US_Reserves", "", {})).toBe("Removed");
+  });
+  it("leaves an unchanged block out of the draft", async () => {
+    await setup("US_TERM", { Run_Type: "USReserves", US_Reserves: { ...assets, Exclusion_Scenario_File: "us_exclusion_scenarios.csv" } });
+    enter("Asset term (years)", "12");
+    enter("Asset term (years)", "10");
+    expect(settings()).toEqual({});
+  });
+  it.each(["USReserves", "USAnnuityReserves", "SolvencyII"])("opens %s on its main table", async run_type => {
+    const meta = run("one", { run_type });
+    const solvency = run_type === "SolvencyII";
+    const main = solvency ? "solvency_ii_technical_provisions.csv" : "us_reserves.csv";
+    routes["/api/runs"] = { runs: [meta] };
+    routes["/api/runs/one"] = { ...detail(meta), files: [solvency ? "solvency_ii_balance_sheet.csv" : "US_TERM_reserve_by_policy.csv", main].map(path => ({ path, kind: "other", size: 100 })) };
+    routes["/api/runs/one/output"] = (_: RequestInit | undefined, url: URL) => ({
+      columns: ["Product", "Item", "Amount"], dtypes: { Product: "text", Item: "text", Amount: "float" }, total: 2,
+      rows: [["All", url.searchParams.get("path") === main ? solvency ? "gross_best_estimate" : "MINIMUM_RESERVE" : "other", 5211886.204071545],
+        ["All", solvency ? "scr_ratio" : "EXCLUSION_RATIO", solvency ? 1.978223766 : 0.014879512]],
+    });
+    await show(<ResultsScreen />);
+    await until(() => expect(page()).toContain(solvency ? "Gross best estimate" : "Minimum reserve"));
+    expect(page()).toContain(solvency ? "1.97822" : "0.0148795");
+    expect(host.querySelector(".grid-table tbody td")?.textContent).toBe(solvency ? "Gross best estimate" : "Minimum reserve");
+  });
+});
 
 describe("a run", () => {
   it("that has just started is shown before the list knows it", async () => {

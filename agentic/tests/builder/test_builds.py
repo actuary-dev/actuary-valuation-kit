@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from avk_agents.builder import engine, loop
+from avk_agents.builder import engine, loop, prompts
 from avk_agents.builder.api import router
 from avk_agents.builder.builds import Absent, BuildError, Builds
 from avk_agents.builder.loop import Limits, kept
@@ -145,6 +145,40 @@ def test_a_build_saved_before_policy_columns_can_still_be_read() -> None:
     assert kept(saved) == spec()
 
 
+def test_a_known_result_keeps_its_timing_whatever_the_specification_says_of_it() -> None:
+    known = {
+        "column": "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
+        "meaning": "Gross reserve at the valuation date and each month after it.",
+        "new": False,
+    }
+    own = known | {"column": "CASHFLOWS_COVER_IN_FORCE_BE", "new": True}
+    assert prompts.KEPT in prompts.spec_text(spec(results=[known, own]))
+    assert prompts.KEPT not in prompts.spec_text(spec(results=[own]))
+
+
+def test_a_result_that_the_starting_product_does_not_have_goes_back_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    known = {"column": "CASHFLOWS_BE_DEATH_BENEFITS_BE", "meaning": "Deaths.", "new": False}
+    wrong = known | {"column": "CASHFLOWS_DEATH_BENEFITS_BE"}
+    own = {"column": "CASHFLOWS_COVER_IN_FORCE_BE", "meaning": "Cover", "new": True}
+    model = Scripted(spec(results=[wrong, own]), spec(results=[known, own]), *answers()[1:])
+    builds, made = build(tmp_path, monkeypatch, model)
+    assert builds.shown(made)["status"] == "ready"
+    assert "TERM has no result CASHFLOWS_DEATH_BENEFITS_BE" in str(model.asked[1])
+    assert "CASHFLOWS_BE_DEATH_BENEFITS_BE" in str(model.asked[1]).rpartition("Do you mean")[2]
+
+
+def test_a_basis_that_does_not_say_how_fast_expenses_rise_goes_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    basis = 'name = "Second"\nkey = "second"\nmethod = "gross premium"\n[interest]\nrate = 0.03\n'
+    model = Scripted(spec(basis=basis), *answers())
+    builds, made = build(tmp_path, monkeypatch, model)
+    assert builds.shown(made)["status"] == "ready"
+    assert "does not say how fast expenses rise" in str(model.asked[1])
+
+
 def test_the_second_author_never_sees_the_code(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -231,6 +265,24 @@ def test_without_a_second_check_nobody_is_asked_again(
     assert headline == "No second calculation"
     assert "AVK's own checks passed on" in told and "written by scripted" in told
     assert checks.compared == [False] and not model.answers
+
+
+def test_only_the_figures_are_worked_out_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    others: list[Scripted] = []
+    writer = Scripted(*answers()[:2])
+    builds, made = build(tmp_path, monkeypatch, writer, seconds=others)
+    with pytest.raises(BuildError, match="nobody work the figures out again"):
+        builds.check_again(made)
+    others.append(other := Scripted(second("# one\n", HAND)))
+    wrote, writer.label = writer.label, "Another AI"  # who asks this time
+    builds.check_again(made)
+    builds.wait(60)
+    headline, told = label_of(builds, made)
+    assert headline == "A second calculation agrees" and not other.answers
+    assert f"written by {wrote}." in told
+    assert "+# product" in builds.diff(made)  # as it was: its author was not asked again
 
 
 def test_other_ais_check_too_and_new_formulas_are_compared_with_all_of_them(

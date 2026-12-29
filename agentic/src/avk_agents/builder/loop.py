@@ -3,6 +3,7 @@ report of the facts. Where the person wants it, others who never see the code wo
 again, and a label says what came of it."""
 
 import contextlib
+import difflib
 import logging
 import shutil
 import threading
@@ -169,6 +170,7 @@ class Loop(Build):
         super().__init__(state, *given)
         self.model, self.seconds = model, seconds
         self.sources: Sources | None = None  # the person's own servers, where a build may read
+        self.again = False  # the product stays as it is, and only the figures are worked out again
         self.version = 0  # of the formulas
         self.good: dict[str, bytes] = {}  # the last files that passed AVK's own checks
         self.before: tuple[Path, dict[str, bytes]] | None = None  # the product before a change
@@ -211,19 +213,26 @@ class Loop(Build):
         talk.append({"role": "user", "content": fault})
 
     def _run(self) -> None:
-        spec, folder = self.specify()
+        spec, folder = self.as_it_is() if self.again else self.specify()
         if spec is None or folder is None:
             return
         if engine.last_report(engine.read_package(folder)):
             self.before = folder, _files(folder)
         code_talk = [{"role": "user", "content": prompts.code_request(spec, folder)}]
-        self.write_code(spec, folder, code_talk)
+        writer = self.model.label
+        if self.again:
+            before = engine.read_label(folder)
+            self.look_over(spec, folder)
+        else:
+            self.write_code(spec, folder, code_talk)
         authors = self.second_checks(spec, folder, code_talk)
         report = self.report
         opinions = tuple(Opinion(a.model.label, a.outcome, a.told) for a in authors)
         now = datetime.now().astimezone().isoformat(timespec="seconds")
         unchecked = engine.unchecked(report.checks)
-        label = Label(report.digest, now, self.model.label, opinions, unchecked)
+        if self.again and before and before.writer and before.digest == report.digest:
+            writer = before.writer  # another tool may have asked for the second calculation only
+        label = Label(report.digest, now, writer, opinions, unchecked)
         label.write(folder)
         self.state.report = report_text(self.state, spec, folder, report, label)
         engine.disable(folder)  # until here the product before the change stayed in use
@@ -238,6 +247,22 @@ class Loop(Build):
             folder, files = self.before
             _put_back(folder, files, _files(folder))
         super().end(status, stage, detail)
+
+    def as_it_is(self) -> tuple[Spec, Path]:
+        folder = engine.package_folder(self.workspace, self.state.slug)
+        if self.state.spec is None or not folder.is_dir():
+            raise Stopped("This build has no product yet. Ask for a change to go on with it.")
+        return kept(self.state.spec), folder
+
+    def look_over(self, spec: Spec, folder: Path) -> None:
+        """AVK's own checks of a product that stays as it is, without the earlier figures."""
+        self.stage("compile", "Checking the product as it is")
+        self.put(folder, None)
+        self.check(folder, compare=False)
+        if fault := self.own_faults(spec):
+            raise Stopped(f"The product does not pass AVK's own checks. Ask for a change:\n{fault}")
+        self.version += 1
+        self.keep(folder)
 
     def specify(self) -> tuple[Spec | None, Path | None]:
         state = self.state
@@ -257,6 +282,10 @@ class Loop(Build):
                 self.end("waiting", "stopped", "It has questions. Answer them to go on.")
                 return None, None
             state.questions = []
+            unsaid = engine.unsaid(spec.basis, spec.base)
+            if fault := unknown(spec) or (unsaid and f"- {unsaid}. Say it in `assumptions` too."):
+                self.repair(talk, f"Correct this:\n{fault}")
+                continue
             try:
                 folder = self.start_package(spec)
             except (engine.AvkError, OSError, ValueError) as error:
@@ -542,6 +571,21 @@ def lines_of(checks: Sequence[Mapping[str, str]]) -> str:
 def kept(spec: dict[str, Any]) -> Spec:
     """A saved specification. One from before policy columns could be declared has none."""
     return Spec.model_validate({"columns": []} | spec)
+
+
+def unknown(spec: Spec) -> str:
+    """Results that the specification takes for known and that the starting product does not have.
+    Both authors would look for them. An added basis has results of its own, so it is left out."""
+    known = [] if spec.basis.strip() else engine.results_of(spec.base)
+    lines = []
+    for name in [r.column for r in spec.results if known and not r.new and r.column not in known]:
+        near = " or ".join(difflib.get_close_matches(name, known, 2))
+        lines.append(
+            f"- {spec.base} has no result {name}."
+            + (f" Do you mean {near}?" if near else "")
+            + " Mark it as new if the product adds it."
+        )
+    return "\n".join(lines)
 
 
 def missing(spec: Spec, report: engine.Report) -> str:

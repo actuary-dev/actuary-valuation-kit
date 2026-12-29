@@ -7,6 +7,7 @@ that the best estimate expects to be there. The loss is the rise in the net best
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -31,6 +32,9 @@ from avk.runs.solvency_ii_formulas import ADDED
 from avk.runs.stages import stage
 from avk.runs.stress_capital import _blocks_per_call, _grids, _lower_batch
 from avk.runs.valuation import kernel_label
+
+if TYPE_CHECKING:
+    from avk.runs.solvency_ii_paths import PathValues
 
 RISKS = ("mortality", "longevity", "disability", "expense", "revision", "lapse", "catastrophe")
 # Delegated Regulation 136(3), in the order of RISKS.
@@ -168,6 +172,7 @@ def run_off(
     years: int,
     mass_lapse: float = MASS_LAPSE,
     revision: bool = False,
+    paths: "PathValues | None" = None,
     once: Collection[str] | None = None,
 ) -> RunOff:
     """One product's losses and exposures at the end of each of the first `years` years. `once`
@@ -186,6 +191,7 @@ def run_off(
         names[flows.in_force] = extra[flows.in_force]
     inflation = report.contexts[flows.basis].params[flows.inflation]
     losses = RunOff.nil(years)
+    driver = np.zeros(years)
 
     def changed(case: Case) -> dict[str, float | Array]:
         lapse = child.config.dynamic_lapse
@@ -215,7 +221,16 @@ def run_off(
                 at_start, at_end = (outgo(grid, dict.fromkeys(some, 1)) for some in flows.expenses)
                 direct["expense"] = (_expense_rise(at_start, at_end, rates, inflation),) * 2
             begun = started[lo : lo + len(base.gross)]
-            exposures = _exposures(factory, grid, base, rates, begun)
+            net = base.net
+            if paths is not None:
+                assert flows.guaranteed is not None
+                served = pv(np.maximum(grid[flows.guaranteed], 0), rates)
+                for year in range(years):
+                    driver[year] = _add_blocks(driver[year], served[:, 12 * year])
+                net = net.copy()
+                block = slice(lo, lo + len(net))
+                net[:, 0] = paths.means["gross"][block] - paths.means["recoverable"][block]
+            exposures = _exposures(factory, grid, base, net, rates, begun)
         answered: dict[str, Array] = {}
         for name, case in life_cases(product, 1, months, for_ever=True).items():
             if name not in once:
@@ -254,6 +269,18 @@ def run_off(
                     found[name] = np.where(known, net, own[0]), np.where(known, gross, own[1])
             for name, (net, gross) in found.items():
                 losses.add(name, year, net, gross)
+    if paths is not None:  # what the paths add today runs off with the amounts still to serve
+        ratio = driver / driver[0] if driver[0] else np.zeros(years)
+        ratio[0] = 1
+        for central, samples in (
+            (losses.net, paths.losses),
+            (losses.gross, paths.before_reinsurance),
+        ):
+            for name in central.keys() & samples.keys():
+                central[name] += (float(np.mean(samples[name])) - central[name][0]) * ratio
+        for key, source in (("best_estimate", "gross"), ("recoverable", "recoverable")):
+            values = losses.exposures[key]
+            values += (_add_blocks(0.0, paths.means[source]) - values[0]) * ratio
     return losses
 
 
@@ -413,9 +440,14 @@ def _started(child: CheckReport) -> Array:
 
 
 def _exposures(
-    factory: ProductFactory, grid: Mapping[str, Array], base: Value, rates: Array, started: Array
+    factory: ProductFactory,
+    grid: Mapping[str, Array],
+    base: Value,
+    net: Array,
+    rates: Array,
+    started: Array,
 ) -> dict[str, Array]:
-    """The exposures of each policy at each month end."""
+    """The exposures of each policy at each month end. The amount at risk is above `net`."""
     flows, shape = CASHFLOWS[factory.made_from], base.gross.shape
     amount, insured = np.zeros(shape), np.zeros(shape, dtype=bool)
     for lives, benefit, sign in flows.at_risk:
@@ -436,7 +468,7 @@ def _exposures(
         "premiums": _last_year(premiums),
         "linked_expenses": _last_year(expenses),
         "bonuses": _future_bonuses(grid, rates) if "rb_vested" in grid else np.zeros(shape),
-        "at_risk": np.where(amount > 0, np.maximum(amount - base.net, 0.0), 0.0),
+        "at_risk": np.where(amount > 0, np.maximum(amount - net, 0.0), 0.0),
     }
 
 

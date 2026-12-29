@@ -2,14 +2,19 @@
 
 ## Unreleased
 
+- **Solvency II and the United States reserves run from the Studio.** Choose the run type on Run setup,
+  fill in its card, check and run. No run file has to be written by hand, and a product of your own
+  gets the fields of the product it is made from. [The Studio](docs/studio.md).
 - `US_UNIVERSAL_LIFE` adds universal life with a no-lapse guarantee: net premium, deterministic,
   stochastic and minimum reserve under VM-20, without policy loans and withdrawals.
-
 - **Any AI plugs into AVK.** A model behind any web address that speaks one of the usual languages, or
   a command-line tool such as Codex, Gemini, Claude Code or opencode, can do each of three jobs: the
   chat, writing a product, and checking what another one wrote. Choose them on the AI settings page or
   with `avk plug`. One AI is enough, and a second one that checks the first is your choice.
   [How to choose an AI](agentic/docs/assistant.md).
+- `avk extend new --basis` asks for `inflation` when a gross premium reserve counts expenses and says
+  nothing about their rise. Until now it took no rise, which makes the reserve too low. Products that
+  you made earlier keep their figures: look at `[expenses]` in their `basis.toml`.
 - Every product that an AI wrote has a label: which AI wrote it, what AVK checked, and whether a
   second calculation agrees.
 - Your own AI tool can build, check, compare and run a product through AVK's tools. You put the
@@ -43,6 +48,8 @@
   tool. The [method](docs/solvency-ii.md) names the article behind each step. No existing result changes.
   A `Balance_Sheet` block adds the balance sheet, the own funds that count and the two coverage ratios.
   With `Opening_Run`, the run also shows how own funds moved since the run of an earlier date.
+  A `Guarantees` block values universal life on many interest rate paths, so that the time value of its
+  guarantees enters the provisions, the capital and the movement in own funds.
 - **Figures change: three faults that the second calculation found are mended.** The
   [validation report](docs/validation-report.md) has the smallest case of each. The amounts are for
   the invented demo of 10,000 policies.

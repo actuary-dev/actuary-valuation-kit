@@ -19,6 +19,7 @@ from pydantic import TypeAdapter
 
 from .schemas.experiments import OPTIONS, Override, OverrideValue
 from .schemas.tools import Principal, Role
+from .source import is_avk_source, source_root
 
 ModelProvider = Literal["anthropic", "offline"]
 TUNING_FILE = Path("agentic/tuning.yaml")
@@ -101,10 +102,9 @@ class RemoteMCP:
 
 def _repo_root() -> Path:
     """The engine repository (the parent of `agentic/`), for the documentation corpus."""
-    here = Path(__file__).resolve()
-    for parent in here.parents:
-        if (parent / "agentic").is_dir() and (parent / "src" / "avk").is_dir():
-            return parent
+    source = source_root()
+    if source is not None:
+        return source
     try:
         top = subprocess.run(
             ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True
@@ -228,7 +228,7 @@ class Settings:
     def in_checkout(self) -> bool:
         """Whether `repo_root` is AVK's own source. An installed copy has none, and the folder it
         is started in may be another repository."""
-        return (self.repo_root / "src" / "avk").is_dir()
+        return is_avk_source(self.repo_root)
 
     @property
     def docs_index(self) -> Path:

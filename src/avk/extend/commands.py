@@ -50,11 +50,17 @@ def extend_command(args: argparse.Namespace) -> int:
         return _list(args.workspace)
     folder = package_folder(args.workspace, args.name)
     if args.action == "new":
+        from avk.extend.bases import unsaid
         from avk.extend.column_file import read_columns
         from avk.extend.create import new_package
 
         columns = () if args.columns is None else read_columns(args.columns)
-
+        basis = args.basis
+        text = (
+            basis.read_text(encoding="utf-8", errors="replace") if basis and basis.is_file() else ""
+        )
+        if fault := unsaid(text, args.base):
+            raise ConfigError(fault)
         made = new_package(
             args.workspace,
             args.name,

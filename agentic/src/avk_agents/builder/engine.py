@@ -10,14 +10,24 @@ import shutil
 import sys
 from pathlib import Path
 
-from avk.extend.bases import Basis, fitted, formulas, parse_basis, read_basis
+from avk.extend.bases import Basis, fitted, formulas, parse_basis, read_basis, unsaid
 from avk.extend.basis_checks import write_basis_checks
 from avk.extend.checks import Report, check_package, passed
 from avk.extend.child import COLUMNS, SECOND
 from avk.extend.create import base_factory, for_product, new_package, run_types
 from avk.extend.held import moves_in_other_runs, results_that_move
-from avk.extend.label import Label, Outcome, Second, comparison, last_report, own_faults, unchecked
+from avk.extend.label import (
+    HEADLINES,
+    Label,
+    Outcome,
+    Second,
+    comparison,
+    last_report,
+    own_faults,
+    unchecked,
+)
 from avk.extend.label import of as label_of
+from avk.extend.label import read as read_label
 from avk.extend.own_columns import PolicyColumn
 from avk.extend.packages import (
     disable,
@@ -31,13 +41,18 @@ from avk.extend.packages import (
 from avk.runtime.errors import AvkError, ConfigError
 
 __all__ = [
-    "COLUMNS", "SECOND", "AvkError", "Basis", "Label", "Outcome", "PolicyColumn", "Report",
-    "Second", "check_package", "comparison", "disable", "enable", "enabled_packages",
+    "COLUMNS", "HEADLINES", "SECOND", "AvkError", "Basis", "Label", "Outcome", "PolicyColumn",
+    "Report", "Second", "check_package", "comparison", "disable", "enable", "enabled_packages",
     "find_packages", "fitted", "formulas", "label_of", "last_report", "module_name",
     "moves_in_other_runs", "new_package", "own_faults", "package_folder", "parse_basis",
-    "read_basis", "read_package", "results_that_move", "run_types", "unchecked",
-    "write_basis_checks",
+    "read_basis", "read_label", "read_package", "results_of", "results_that_move", "run_types",
+    "unchecked", "unsaid", "write_basis_checks",
 ]  # fmt: skip
+
+
+def results_of(base: str) -> list[str]:
+    """The names of a starting product's valuation results."""
+    return [name for name, *_ in base_factory(base).output_schema("Valuation").entries]
 
 
 def base_source(base: str) -> str:

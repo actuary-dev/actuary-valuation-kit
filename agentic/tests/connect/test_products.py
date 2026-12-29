@@ -125,12 +125,77 @@ def test_a_wrong_answer_is_said_at_once_and_costs_no_try(tmp_path: Path) -> None
     asyncio.run(go())
 
 
+def test_the_new_conversation_may_have_a_server_of_its_own(tmp_path: Path) -> None:
+    async def go() -> None:
+        async with connected(tmp_path) as call, connected(tmp_path) as other:
+            made = await built(call)
+            asked = await other("continue_build", build_id=made, question=3, page=1)
+            assert "<specification>" in asked
+            assert "error" in await other("continue_build", build_id=made, question=2, page=1)
+            given = {"build_id": made, "question": 3, "answer": second("#\n", HAND).model_dump()}
+            assert "work is done" in (await other("continue_build", **given))["do"]
+            assert "error" in await call("continue_build", **given)  # one answer is enough
+            ready = await call("continue_build", build_id=made)
+            assert ready["label"]["headline"] == "A second calculation agrees"
+        assert [f.name for f in (tmp_path / "studio" / "builds" / made).glob("*.json")] == [
+            "state.json"
+        ]
+
+    asyncio.run(go())
+
+
 def test_a_tool_without_a_new_conversation_says_so_on_the_label(tmp_path: Path) -> None:
     async def go() -> None:
         async with connected(tmp_path) as call:
             made = await built(call)
-            ready = await call("continue_build", build_id=made, question=3, answer={})
+            page = await call("continue_build", build_id=made, page=1)  # without its number
+            assert "Open" not in page and "must not have seen the formulas" in page
+            again = await call("continue_build", build_id=made, question=3, answer={})
+            assert "It needs a new conversation" in again and asked_in(again) == 3
+            why = {"cannot": "I have no agent\ntool."}
+            ready = await call("continue_build", build_id=made, question=3, answer=why)
             assert ready["label"]["headline"] == "The second calculation is not finished"
+            assert any("I have no agent tool." in line for line in ready["label"]["lines"])
+            assert "second true" in ready["do"]
+            asked = await call("continue_build", build_id=made, second=True)
+            assert "This is the second calculation" in asked and asked_in(asked) == 4
+            given = second("#\n", HAND).model_dump()
+            await call("continue_build", build_id=made, question=4, answer=given)
+            ready = await call("continue_build", build_id=made)
+            assert ready["label"]["headline"] == "A second calculation agrees"
+            told = " ".join(ready["label"]["lines"])  # both by the name of the tool that asked
+            assert "written by a-tool." in told and "conversation of a-tool" in told
+
+    asyncio.run(go())
+
+
+def test_only_a_built_product_has_its_figures_worked_out_again(tmp_path: Path) -> None:
+    async def go() -> None:
+        async with connected(tmp_path) as call:
+            made = number_of(await call("build_product", brief=BRIEF))
+            running = await call("continue_build", build_id=made, second=True)
+            assert running["error"] == "This build is still running."
+            await call("continue_build", build_id=made, stop=True)
+            none = await call("continue_build", build_id=made, second=True)
+            assert "no product" in none["error"]
+
+    asyncio.run(go())
+
+
+def test_a_question_of_a_server_that_was_closed_is_not_asked_again(tmp_path: Path) -> None:
+    async def go() -> None:
+        async with connected(tmp_path) as call:
+            made = number_of(await call("build_product", brief=BRIEF))
+            folder = tmp_path / "studio" / "builds" / made
+            left = [(folder / name).read_text("utf-8") for name in ("state.json", "question.json")]
+            await call("continue_build", build_id=made, stop=True)
+        for name, text in zip(("state.json", "question.json"), left, strict=True):
+            (folder / name).write_text(text, "utf-8")  # as a server leaves them that is ended
+        async with connected(tmp_path) as call:
+            stopped = await call("continue_build", build_id=made)
+            assert stopped["status"] == "stopped" and not (folder / "question.json").exists()
+
+    asyncio.run(go())
 
     asyncio.run(go())
 

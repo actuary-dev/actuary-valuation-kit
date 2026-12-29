@@ -241,7 +241,7 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | Valuation | be | 1 | 1 | 4 | 2 | 2 | 1 |
 | Cases | reserving | 1 | - | - | - | - | 1 |
 | Cases | be | 1 | - | - | - | - | 1 |
-| SolvencyII | be | 2 | - | - | - | - | - |
+| SolvencyII | be | 3 | - | - | - | - | - |
 
 ### US_FIXED_ANNUITY
 
@@ -323,6 +323,7 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | Known answer | `tests/us/test_published_examples.py` `test_modified_premium_example_of_an_insurance_textbook` |
 | Second calculation | `tests/solvency_ii/test_best_estimate.py` `test_every_product_agrees_with_the_second_calculation` |
 | Second calculation | `tests/solvency_ii/test_requirement.py` `test_every_figure_agrees_with_the_second_calculation` |
+| Second calculation | `tests/solvency_ii/test_second_time_value.py` `test_whole_run` |
 | Second calculation | `tests/validation/test_stress_capital.py` `test_capital_of_each_policy_and_of_the_book` |
 | Second calculation | `tests/unit_linked/test_oracle_capital.py` `test_oracle_stress_capital` |
 | Second calculation | `tests/participating/test_stress_capital.py` `test_participating_stress_and_two_stage_run` |

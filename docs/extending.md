@@ -134,7 +134,8 @@ rate = 0.02
 uv run avk extend new my-term --from TERM --basis net-premium.toml
 ```
 
-`[lapse]`, `[expenses]` and `[benefits]` are optional. The product then has two more results per
+`[lapse]`, `[expenses]` and `[benefits]` are optional. A gross premium basis that counts expenses must
+say how fast they rise, for example `inflation = 0.025` under `[expenses]`. The product then has two more results per
 basis, the reserve per policy and in total, and for a net premium also the premium itself.
 
 - **After reinsurance.** The product's ceded share of the cover above its retention and above this

@@ -29,6 +29,8 @@ export function useRunSetup() {
     });
 
   const products = (value<string[]>("Products_to_run") ?? []).filter(Boolean);
+  /** The built-in product behind each product: a product of your own follows its rules. */
+  const madeFrom = (codes: string[]) => codes.map((code) => catalog.data?.[code]?.made_from ?? code);
   const productInfo: ProductInfo[] = products.map((code) => catalog.data?.[code]).filter((p): p is ProductInfo => !!p);
 
   const setTable = (name: string, edit: TableEdit | null) =>
@@ -67,6 +69,7 @@ export function useRunSetup() {
     resetValue,
     products,
     productInfo,
+    madeFrom,
     setTable,
     setFile,
     setParameter,

@@ -18,18 +18,19 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from contextvars import ContextVar
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import polars as pl
-from fastmcp import Context
+from fastmcp.server.dependencies import get_context
 from pydantic import BaseModel, ValidationError
 
 from avk_agents.builder import engine
 from avk_agents.builder.builds import BuildError, Builds, seconds_of
 from avk_agents.builder.loop import Model
 from avk_agents.builder.shapes import BASES, Second
+from avk_agents.connect.questions import Question, ask, asked
+from avk_agents.connect.questions import answer as give
 from avk_agents.mcp_servers import entry_point
 from avk_agents.plugs.ask import Answer
 from avk_agents.plugs.store import Plugs
@@ -44,14 +45,36 @@ IN_USE = (
     "not run that command for them."
 )
 FRESH = (
-    "This is the second calculation. Its author must not have seen the formulas, so do not read "
-    "the question here. Open a new conversation, such as a subagent, and tell it only this: Call "
+    "This is the second calculation. AVK is set to ask for one in every build. The person can "
+    'change that under "Works the figures out again" in the AI settings of AVK. Its author must '
+    "not have seen the formulas, so do not read the question here. It needs a new conversation, "
+    "which you open with your tool for it, often called agent, subagent or task. If you may use "
+    "that tool only when the person asks for it, ask the person now: May a new conversation work "
+    "the figures out again? Then wait for the answer. Tell the new conversation only this: Call "
     'the AVK tool continue_build with build_id "{id}", question {number} and page 1. Read every '
-    "page, then send your answer with the same build_id and question. If you cannot open a new "
-    "conversation, send the answer {{}} to question {number}."
+    "page, then send your answer with the same build_id and question. When it has answered, call "
+    "continue_build with build_id only. If the person says no, or you have no such tool, send the "
+    'answer {{"cannot": "why"}} to question {number}: the person then reads that nobody worked '
+    "the figures out again."
+)
+AGAIN = (
+    "To have only the second calculation done, call continue_build with this build_id and second "
+    "true. "
 )
 Json = dict[str, Any]
 WRITER = ContextVar("writer", default="An AI in a connected tool")  # who asked for this build
+
+
+def plain(text: object, longest: int) -> str:
+    """Words of a connected tool, fit for a label."""
+    return "".join(c for c in " ".join(str(text).split()) if c.isprintable())[:longest]
+
+
+def name_the_writer() -> None:
+    """Keep the name of the tool that asks, for the label. A tool may start a server for each of its
+    conversations, so every way to begin a piece of work notes it."""
+    if session := get_context().session.client_params:
+        WRITER.set(plain(session.clientInfo.title or session.clientInfo.name, 60) or WRITER.get())
 
 
 def pages(text: str) -> list[str]:
@@ -83,18 +106,6 @@ def totals(output: Path) -> list[Json]:
     return found
 
 
-@dataclass
-class Question:
-    """What a build waits for."""
-
-    number: int  # so that a late call never reads or answers another question
-    shape: type[BaseModel]
-    whole: str  # everything the author needs, also in a new conversation
-    new: str  # what this author has not seen yet
-    answer: BaseModel | None = None
-    answered: threading.Event = field(default_factory=threading.Event)
-
-
 class Author:
     """The AI of the connected tool as a build knows it: a question waits until it is answered."""
 
@@ -118,19 +129,13 @@ class Author:
         whole = "\n\n".join([system, f"The answer is one object of this form:\n{form}", *told])
         new = whole if len(messages) == 1 else told[-1]
         question = Question(next(self.desk.numbers), shape, whole, new)
-        self.desk.question = question
-        ends = time.monotonic() + seconds
-        try:
-            while not question.answered.wait(0.2):
-                if stop.is_set() or time.monotonic() >= ends:
-                    raise ModelError("The time of this build is over.")
-        finally:
-            self.desk.question = None
-        if not isinstance(question.answer, shape):
-            raise ModelError(
-                "The connected tool has no conversation that did not see the formulas."
-            )
-        return Answer(question.answer, question.answer.model_dump_json(), 0.0)
+        text = ask(self.desk.folder(self.desk.builds.running), question, stop, seconds)
+        if not text:
+            raise ModelError("The time of this build is over.")
+        given = json.loads(text)
+        if shape is Second and "cannot" in given:
+            raise ModelError(f"The connected tool opened no new conversation: {given['cannot']}")
+        return Answer(shape.model_validate(given), text, 0.0)
 
 
 class Products:
@@ -138,7 +143,6 @@ class Products:
 
     def __init__(self, workspace: Path, open_results: Callable[[str], Json]) -> None:
         self.workspace, self.open_results = workspace, open_results
-        self.question: Question | None = None
         # An answer to a question from before a restart must not fit one that comes after it.
         self.numbers = itertools.count(secrets.randbelow(1_000_000) + 1)
         self._builds: Builds | None = None
@@ -155,6 +159,9 @@ class Products:
             )
         return self._builds
 
+    def folder(self, build_id: str) -> Path:
+        return self.builds.folder / build_id
+
     def _seconds(self) -> Sequence[Model]:
         """Who works the figures out again, as the person chose it in AVK."""
         plugs = Plugs(self.workspace / "assistant")
@@ -164,13 +171,10 @@ class Products:
 
     # The tools
 
-    async def build_product(self, context: Context, brief: str, build_id: str = "") -> Any:
+    async def build_product(self, brief: str, build_id: str = "") -> Any:
         """Build a product, feature or reserving basis from the person's words: you answer the
         build's questions. With build_id: ask for a change, or give the person's answers."""
-        session = context.session.client_params
-        if session is not None:
-            name = session.clientInfo.title or session.clientInfo.name
-            WRITER.set("".join(c for c in name if c.isprintable())[:60] or WRITER.get())
+        name_the_writer()
         try:
             if build_id:
                 await asyncio.to_thread(self.builds.revise, build_id, brief)
@@ -187,9 +191,10 @@ class Products:
         answer: Json | None = None,
         page: int = 0,
         stop: bool = False,
+        second: bool = False,
     ) -> Any:
-        """Go on with a build: answer its question, read a page of the question, stop the build, or
-        with build_id alone wait for what comes next."""
+        """Go on with a build: answer its question, read a page of it, stop the build, or with
+        build_id alone wait for what comes next. second: only work the figures out again."""
         try:
             await asyncio.to_thread(self.builds.state, build_id)
         except BuildError as error:
@@ -198,35 +203,56 @@ class Products:
             if not self.builds.ended(build_id):
                 self.builds.stop(build_id)
                 await asyncio.to_thread(self.builds.wait, PATIENCE)
-        elif answer is not None or page:
-            asked = self.question
-            wrong = asked is None or asked.answered.is_set() or asked.number != question
-            if asked is None or wrong or self.builds.ended(build_id):
-                return {
-                    "error": f"The build does not ask question {question} now.",
-                    "do": "If you were given only this question, stop: its time is over. If you "
-                    "began the build, call continue_build with build_id only.",
-                }
-            if page:
-                return self._paged(asked.whole, page)
+        elif second:
+            name_the_writer()
             try:
-                if answer or asked.shape is not Second:
-                    asked.answer = asked.shape.model_validate(answer)
+                await asyncio.to_thread(self.builds.check_again, build_id)
+            except BuildError as error:
+                return {"error": str(error), "do": "continue_build with build_id shows it."}
+        elif answer is not None or page:
+            waits = asked(self.folder(build_id))
+            if waits is not None and page and not question:  # a page of what is asked now
+                if waits.shape is Second:  # only the new conversation reads it, by its number
+                    return FRESH.format(id=build_id, number=waits.number)
+                question = waits.number
+            if waits is None or waits.number != question or self.builds.ended(build_id):
+                return self._over(question)
+            if page:
+                return self._paged(waits.whole, page)
+            given = answer or {}
+            alone = plain(given.get("cannot", ""), 300) if waits.shape is Second else ""
+            if waits.shape is Second and not given:
+                return FRESH.format(id=build_id, number=question)
+            try:
+                text = (
+                    json.dumps({"cannot": alone})
+                    if alone
+                    else waits.shape.model_validate(given).model_dump_json()
+                )
             except ValidationError as error:
                 faults = error.errors(include_input=False, include_url=False)[:5]
                 places = [f"{'.'.join(map(str, e['loc'])) or 'answer'}: {e['msg']}" for e in faults]
                 return {"error": "; ".join(places), "do": "Correct it and send it again."}
-            asked.answered.set()
-            if answer and asked.shape is Second:  # what comes next is not for this author
+            if not give(self.folder(build_id), question, text):
+                return self._over(question)
+            if waits.shape is Second and not alone:  # what comes next is not for this author
                 return {"do": "Your work is done. Tell the conversation that started you to go on."}
         return await self._next(build_id)
+
+    @staticmethod
+    def _over(question: int) -> Json:
+        return {
+            "error": f"The build does not ask question {question} now.",
+            "do": "If you were given only this question, stop: its time is over. If you "
+            "began the build, call continue_build with build_id only.",
+        }
 
     async def _next(self, build_id: str) -> Any:
         """The next question, or how the build stands after `PATIENCE`."""
         ends = time.monotonic() + PATIENCE
         while not self.builds.ended(build_id) and time.monotonic() < ends:
-            question = self.question
-            if question is not None and not question.answered.is_set():
+            question = asked(self.folder(build_id))
+            if question is not None:
                 if question.shape is Second:
                     return FRESH.format(id=build_id, number=question.number)
                 parts = pages(question.new)
@@ -249,10 +275,14 @@ class Products:
         if shown["status"] == "ready":
             return told | {
                 "product": slug,
-                "do": "Show the person describe_product(name, part='report') and compare_product. "
+                "do": (AGAIN if told["label"]["headline"] == engine.HEADLINES["open"][0] else "")
+                + "Show the person describe_product(name, part='report') and compare_product. "
                 + IN_USE.format(name=slug, folder=self.workspace),
             }
-        return told | {"do": "build_product with this build_id and a change goes on with it."}
+        return told | {
+            "do": (AGAIN if self.builds.state(build_id).slug else "")
+            + "build_product with this build_id and a change goes on with it."
+        }
 
     async def describe_product(self, name: str = "", part: str = "label", page: int = 1) -> Any:
         """The person's own products and the starting products. With `name`, one part of it: label

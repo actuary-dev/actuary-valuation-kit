@@ -85,8 +85,11 @@ def test_the_example_of_the_guide_is_a_good_description() -> None:
 
 def test_a_name_of_the_starting_product_is_refused(tmp_path: Path, trial) -> None:
     taken = PolicyColumn("Sum Assured", "amount", "A second cover.")
-    with pytest.raises(ConfigError, match="has a column like 'Sum Assured' already"):
+    with pytest.raises(ConfigError, match="have a column like 'Sum Assured' already"):
         new_package(tmp_path, "twice", "TERM", columns=[taken])
+    other = PolicyColumn("Premiums Paid To Date", "amount", "Premiums before the valuation date.")
+    with pytest.raises(ConfigError, match="or for another product.* If not, choose another name"):
+        new_package(tmp_path, "unlike", "TERM", columns=[other])
     folder = new_package(tmp_path, "unread", "TERM", columns=[WAITING])
     formulas = next(folder.glob("src/*/formulas.py"))
     formulas.write_text(formulas.read_text("utf-8").replace("Waiting_Months", "Other"), "utf-8")

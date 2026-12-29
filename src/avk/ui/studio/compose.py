@@ -33,7 +33,7 @@ MANAGED = frozenset(
     {"Version", "Output_path", "Inputs", "root_folder", "Stream_Parquet_Path", "Scope_Digest"}
 )
 NAMED = 5  # identifiers listed in a message
-PATH_SUFFIXES = (".csv", ".parquet", ".yaml", ".yml", ".json", ".txt")
+PATH_SUFFIXES = (".csv", ".parquet", ".yaml", ".yml", ".json", ".txt", ".xlsx")
 
 
 class TableEdit(BaseModel):

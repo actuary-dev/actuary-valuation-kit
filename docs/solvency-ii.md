@@ -45,6 +45,7 @@ run name everything else that is left out. The run writes:
 | File | Contents |
 |---|---|
 | `solvency_ii_technical_provisions.csv` | One amount per product and item, and the total of the run |
+| `solvency_ii_paths.csv` | With `Guarantees`, the discount tests and the sampling errors of capital changes |
 | `solvency_ii_curve.csv` | The rates used: basic, adjusted, forward and discount factor for each year |
 | `solvency_ii_capital.csv` | With a `Capital` block: each risk, the Solvency Capital Requirement and the Minimum Capital Requirement |
 | `solvency_ii_risk_margin.csv` | The capital of each future year and its cost, which add up to the risk margin |
@@ -215,11 +216,105 @@ A policy with a start date after the valuation date counts in full. The insurer 
 contract is agreed or the cover begins, whichever comes first (DR 17). Leave out of the policy file any
 contract that is not agreed yet.
 
+### The time value of guarantees
+
+**Rule.** The best estimate takes every guarantee and option into account (DR 32). Where its value depends on
+how the future differs from the expectation, the method must reflect that (DR 34(4) and (5); from 2027 also Dir
+77(7)). A market model must agree with market prices, allow no arbitrage and start from the same risk-free curve
+(DR 22(3)).
+
+One path shows a guarantee only as far as it bites on that path. With a `Guarantees` block AVK values the same
+policies on many paths, and the time value is the difference:
+
+```text
+best estimate  =  mean over the paths k of V(k)
+time value     =  best estimate - V(central)
+```
+
+`V(central)` is the value on the one path of the curve, as above. `V(k)` is the value with the investment
+returns and the discount rates of path `k`. Without the block nothing changes, and the output says that the time
+value is left out.
+
+**The paths.** Every path moves the monthly rate `i(t)` of the curve by a factor:
+
+```text
+1 + i(k, t) = ( 1 + i(t) ) x exp( Y(k, t) )
+```
+
+`Y(k, t)` is the integral over month `t` of a Hull-White short rate around the curve, with mean reversion `a`
+and volatility `sigma`. Its drift contains the term that makes the mean of the discount factors equal to the
+curve: `mean of v(k, t) = v(t)`. The paths come in pairs with mirrored random numbers. `sigma` and `a` are the
+user's: AVK supplies no market data and says so in the notes. A file of paths can take their place. AVK then
+divides each of its rates by the curve it was made for, so `exp( Y )` is known and a changed curve can use it.
+
+**The test of the paths.** For 1, 10 and 30 years, or the last year of the projection if that is earlier, the
+mean of `v(k, t) / v(t)` must be 1 within four standard errors. Otherwise the run stops and names the maturity.
+The standard error is
+
+```text
+SE = standard deviation of the pair means / square root of the number of pairs
+```
+
+**Capital.** Each change that starts today (every life change, and interest rates up and down) is valued on the
+same paths with the same random numbers. A changed curve replaces `i(t)` and keeps `Y`. The loss of a policy is
+the rise of its mean value, and the articles' choice of policies looks at that mean. `Paths_For_Capital` can
+limit the number of pairs for this step; both sides of a difference then use the same paths.
+
+**Later years.** Paths inside every later year would multiply the work by the number of years. For the risk
+margin the part of each loss that comes from the time value therefore runs off with a driver (DR 58(a)):
+
+```text
+loss(y) = loss on the central path(y) + [ loss on the paths(0) - loss on the central path(0) ] x U(y) / U(0)
+```
+
+The same ratio carries the time value itself into the best estimate of later years. `U` is never negative and
+follows the guarantee:
+
+| Product | Driver `U(y)` |
+|---|---|
+| Universal life | The value at the end of year `y` of the accounts in force at each later month end: the balances that the minimum rate still has to serve |
+
+**Output.** Three more items of the technical provisions, for each product and all together:
+`time_value_of_guarantees`, `paths` and `standard_error_of_time_value`. The table `solvency_ii_paths` gives the
+standard error of each capital change that used paths, and the mean and the standard error of the path test. The
+balance sheet has no line for the time value, because the gross best estimate contains it. In the movement the
+steps of the best estimate are on the central path, and one more step, `time_value_of_guarantees`, is the fall
+of the net time value from the earlier date to this one.
+
+**What it leaves out.** Universal life is the only product with paths so far. Unit-linked and participating
+business keep their remark. Lapses do not answer to the level of interest rates, and one volatility holds for
+every maturity.
+
+To switch it on, add this block under `Solvency_II`. These figures are invented.
+
+```yaml
+  Guarantees:
+    Paths: 1000
+    Seed: 7
+    Interest_Volatility: 0.01
+    Mean_Reversion: 0.05
+    Paths_For_Capital: 200
+```
+
+`Paths` and `Paths_For_Capital` are even numbers, at least 4. Capital uses the first `Paths_For_Capital` paths,
+or all of them if it is left out. Volatility and mean reversion are per year and can be zero. Take at least 100
+paths: with only a few, the test of the paths can fail by chance. `avk check` makes the test before anything is
+projected.
+
+To use your own paths, keep `Paths` and give `File: paths.parquet` in place of the seed, volatility and mean
+reversion. The file has the [supplied format](scenarios.md#supplied-parquet-format) with equal weights and one
+monthly rate, made for the best-estimate curve of this run. The two members of a pair have consecutive scenario
+numbers.
+
+`time_value_of_guarantees` is before reinsurance, like the gross best estimate. The changes in
+`solvency_ii_paths` are after reinsurance, for the products on paths alone, and before a gain is set to zero. A
+movement between two dates needs `Guarantees` at both dates or at neither.
+
 ### What the best estimate leaves out
 
-- **The time value of options and guarantees.** AVK projects one path, so guarantees count only as far
-  as they bite on that path. Dir 77(7), from 2027, asks the method to reflect the other paths as well.
-  This matters for unit-linked guarantees, universal life and participating business.
+- **The time value of options and guarantees**, for universal life without a `Guarantees` block, and for unit-linked and
+  participating business always. AVK projects one path for them, so guarantees count only as far as they bite on that path.
+  Dir 77(7), from 2027, asks the method to reflect the other paths as well.
 - **Contract boundaries** (DR 18). The policy file is taken as it is: premiums beyond a boundary must
   be left out of the inputs.
 - **The matching adjustment** and the transitional measures.
@@ -623,7 +718,8 @@ limit may count as Tier 2. AVK does not count it. A ratio is left out when its r
 Give the run file of an earlier date as `Opening_Run`. AVK then values both dates and explains how the own
 funds moved. `s` is the number of months between the two dates. Units are left out of every step, because
 the assets behind them move by the same amount: `N` below is the net best estimate without units and
-before the default adjustment. The steps are:
+before the default adjustment. With `Guarantees`, these values follow the central path and the fall
+in net time value is a separate step. The steps are:
 
 ```text
 expected interest     = - N0(0) x ( a - 1 )
