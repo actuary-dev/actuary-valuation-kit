@@ -183,7 +183,7 @@ def aggregates(code: str) -> tuple[str, ...]:
 
 def reserve_kernels(factory: ProductFactory, device: str) -> tuple[KernelChoice, KernelChoice]:
     """The kernel of the valuation law's reserve, and the one that every scenario goes through."""
-    definition = IncomeBenefits if factory.code == INCOME else factory.definition()
+    definition = IncomeBenefits if factory.made_from == INCOME else factory.definition()
 
     def reads(*wanted: str) -> KernelChoice:
         columns = read_columns(definition, ((name, "reserving") for name in wanted))
