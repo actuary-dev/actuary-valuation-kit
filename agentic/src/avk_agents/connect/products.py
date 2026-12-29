@@ -45,13 +45,15 @@ IN_USE = (
     "not run that command for them."
 )
 FRESH = (
-    "This is the second calculation. Its author must not have seen the formulas, so do not read "
-    "the question here. Open a new conversation with your tool for it, often called agent, "
-    "subagent or task, and tell it only this: Call the AVK tool continue_build with build_id "
-    '"{id}", question {number} and page 1. Read every page, then send your answer with the same '
-    "build_id and question. When it has answered, call continue_build with build_id only. If you "
-    'have no such tool, send the answer {{"cannot": "why"}} to question {number}: the person then '
-    "reads that nobody worked the figures out again."
+    "This is the second calculation. AVK is set to ask for one in every build. The person can "
+    'change that under "Works the figures out again" in the AI settings of AVK. Its author must '
+    "not have seen the formulas, so do not read the question here. Open a new conversation with "
+    "your tool for it, often called agent, subagent or task, and tell it only this: Call the AVK "
+    'tool continue_build with build_id "{id}", question {number} and page 1. Read every page, '
+    "then send your answer with the same build_id and question. When it has answered, call "
+    "continue_build with build_id only. If you have no such tool, send the answer "
+    '{{"cannot": "why"}} to question {number}: the person then reads that nobody worked the '
+    "figures out again."
 )
 AGAIN = (
     "To have the second calculation done, call build_product with this build_id and the brief: "

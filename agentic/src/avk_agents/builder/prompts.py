@@ -45,7 +45,8 @@ Rules:
    CASHFLOWS_GROSS_RESERVE_PP_RESERVING, and the benefit that moves, such as
    CASHFLOWS_BE_DEATH_BENEFITS_BE. For PARTICIPATING the reserve is CASHFLOWS_RESERVE_PP_RESERVING
    and the benefits are CASHFLOWS_DEATH_OUTGO_BE, CASHFLOWS_SURRENDER_OUTGO_BE and
-   CASHFLOWS_MATURITY_OUTGO_BE.
+   CASHFLOWS_MATURITY_OUTGO_BE. Of an existing result say only what moves it, never when it is
+   reported: that stays as in the starting product.
 5. When the product needs a fact about a policy that the starting product has no field for, such
    as a waiting period or the age of a second life, declare a column in `columns`; never give
    another meaning to an existing field. Use a default only when the person's words say what
@@ -181,12 +182,21 @@ def column_text(column: engine.PolicyColumn) -> str:
     )
 
 
+KEPT = (
+    "A result that is not marked as new keeps the definition and the timing that it has in the "
+    "starting product. That holds at step 0 too, the valuation date, where the starting product "
+    "shows some results as zero."
+)
+
+
 def spec_text(spec: Spec) -> str:
     """The specification as both authors and the report see it."""
     lines = [f"# {spec.name}", "", f"Made from: {BASES[spec.base]}.", "", spec.text.strip(), ""]
     if spec.assumptions:
         lines += ["## Decided without asking", ""] + [f"- {a}" for a in spec.assumptions] + [""]
     lines += ["## Results", ""]
+    if not all(r.new for r in spec.results):
+        lines += [KEPT, ""]
     lines += [f"- {r.column}{' (new)' if r.new else ''}: {r.meaning}" for r in spec.results]
     if spec.columns:
         lines += ["", "## New policy columns", ""]

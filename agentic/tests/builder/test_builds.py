@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from avk_agents.builder import engine, loop
+from avk_agents.builder import engine, loop, prompts
 from avk_agents.builder.api import router
 from avk_agents.builder.builds import Absent, BuildError, Builds
 from avk_agents.builder.loop import Limits, kept
@@ -143,6 +143,17 @@ def test_a_build_saved_before_policy_columns_can_still_be_read() -> None:
     saved = spec().model_dump()
     del saved["columns"]
     assert kept(saved) == spec()
+
+
+def test_a_known_result_keeps_its_timing_whatever_the_specification_says_of_it() -> None:
+    known = {
+        "column": "CASHFLOWS_GROSS_RESERVE_PP_RESERVING",
+        "meaning": "Gross reserve at the valuation date and each month after it.",
+        "new": False,
+    }
+    own = known | {"column": "CASHFLOWS_COVER_IN_FORCE_BE", "new": True}
+    assert prompts.KEPT in prompts.spec_text(spec(results=[known, own]))
+    assert prompts.KEPT not in prompts.spec_text(spec(results=[own]))
 
 
 def test_the_second_author_never_sees_the_code(
