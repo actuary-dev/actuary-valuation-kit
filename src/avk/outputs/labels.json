@@ -135,6 +135,7 @@
     "TAX_DEBT_AND_OTHER": "Tax, debt and other changes",
     "CHANGE_OF_CURVE": "Change of the curve",
     "EXPECTED_CASHFLOWS": "Expected cashflows",
+    "SOLVENCY_II_PATHS": "Solvency II guarantee paths",
     "SOLVENCY_II_BALANCE_SHEET": "Solvency II balance sheet",
     "SOLVENCY_II_OWN_FUNDS_MOVEMENT": "Solvency II own funds movement",
     "SCENARIO": "Scenario",
