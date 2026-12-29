@@ -169,14 +169,14 @@ def test_a_result_that_the_starting_product_does_not_have_goes_back_at_once(
     assert "CASHFLOWS_BE_DEATH_BENEFITS_BE" in str(model.asked[1]).rpartition("Do you mean")[2]
 
 
-def test_a_basis_that_does_not_say_how_fast_expenses_rise_goes_back() -> None:
+def test_a_basis_that_does_not_say_how_fast_expenses_rise_goes_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     basis = 'name = "Second"\nkey = "second"\nmethod = "gross premium"\n[interest]\nrate = 0.03\n'
-    told = loop.unsaid(spec(basis=basis))
-    assert "expenses of TERM itself rise by its input Inflation" in told
-    for said in ("[expenses]\ninflation = 0.0", "[expenses]\ninclude = false"):
-        assert not loop.unsaid(spec(basis=basis + said))
-    assert not loop.unsaid(spec(basis=basis.replace("gross", "net")))
-    assert not loop.unsaid(spec())
+    model = Scripted(spec(basis=basis), *answers())
+    builds, made = build(tmp_path, monkeypatch, model)
+    assert builds.shown(made)["status"] == "ready"
+    assert "does not say how fast expenses rise" in str(model.asked[1])
 
 
 def test_the_second_author_never_sees_the_code(

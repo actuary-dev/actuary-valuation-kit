@@ -173,6 +173,25 @@ def read_basis(path: str | Path, base: str = "") -> Basis:
         raise ConfigError(f"Cannot read the basis {path}: {error}") from error
 
 
+def unsaid(text: str, base: str) -> str:
+    """What a new description leaves open: it counts expenses and does not say how fast they rise.
+    No rise would be taken then, so the reserve would be too low and nobody would know."""
+    try:
+        parts = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return ""  # reading the description says what is wrong with it
+    expenses = parts.get("expenses", {})
+    if parts.get("method") != "gross premium" or not isinstance(expenses, dict):
+        return ""
+    if expenses.get("include") is False or "inflation" in expenses:
+        return ""
+    return (
+        "The basis does not say how fast expenses rise, and no rise would make its reserve too low. "
+        f"The expenses of {base} itself rise by its input for inflation, 0.025 a year in the "
+        "example. Write inflation under [expenses], 0 only if none is wanted"
+    )
+
+
 def parse_basis(content: Mapping[str, Any]) -> Basis:
     """Validate a description; every problem is told with the setting to change."""
     parts: dict[str, Mapping[str, Any]] = {"": {}}

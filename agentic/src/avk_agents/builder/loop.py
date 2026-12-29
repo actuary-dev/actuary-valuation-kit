@@ -8,7 +8,6 @@ import logging
 import shutil
 import threading
 import time
-import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -283,7 +282,8 @@ class Loop(Build):
                 self.end("waiting", "stopped", "It has questions. Answer them to go on.")
                 return None, None
             state.questions = []
-            if fault := unknown(spec) or unsaid(spec):
+            unsaid = engine.unsaid(spec.basis, spec.base)
+            if fault := unknown(spec) or (unsaid and f"- {unsaid}. Say it in `assumptions` too."):
                 self.repair(talk, f"Correct this:\n{fault}")
                 continue
             try:
@@ -586,25 +586,6 @@ def unknown(spec: Spec) -> str:
             + " Mark it as new if the product adds it."
         )
     return "\n".join(lines)
-
-
-def unsaid(spec: Spec) -> str:
-    """An added basis that counts expenses and does not say how fast they rise. The engine then
-    takes no rise, so the reserve would be too low and nobody would know."""
-    try:
-        parts = tomllib.loads(spec.basis)
-    except tomllib.TOMLDecodeError:
-        return ""  # starting the package says what is wrong with it
-    expenses = parts.get("expenses", {})
-    if parts.get("method") != "gross premium" or not isinstance(expenses, dict):
-        return ""
-    if expenses.get("include") is False or "inflation" in expenses:
-        return ""
-    return (
-        "- `basis` does not say how fast expenses rise, and AVK would take no rise. The expenses "
-        f"of {spec.base} itself rise by its input Inflation, 0.025 a year in the example. Write "
-        "inflation under [expenses], 0 only if the person wants none, and say it in `assumptions`."
-    )
 
 
 def missing(spec: Spec, report: engine.Report) -> str:

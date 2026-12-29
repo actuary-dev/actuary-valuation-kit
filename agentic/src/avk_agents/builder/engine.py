@@ -10,7 +10,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from avk.extend.bases import Basis, fitted, formulas, parse_basis, read_basis
+from avk.extend.bases import Basis, fitted, formulas, parse_basis, read_basis, unsaid
 from avk.extend.basis_checks import write_basis_checks
 from avk.extend.checks import Report, check_package, passed
 from avk.extend.child import COLUMNS, SECOND
@@ -46,7 +46,7 @@ __all__ = [
     "find_packages", "fitted", "formulas", "label_of", "last_report", "module_name",
     "moves_in_other_runs", "new_package", "own_faults", "package_folder", "parse_basis",
     "read_basis", "read_label", "read_package", "results_of", "results_that_move", "run_types",
-    "unchecked", "write_basis_checks",
+    "unchecked", "unsaid", "write_basis_checks",
 ]  # fmt: skip
 
 

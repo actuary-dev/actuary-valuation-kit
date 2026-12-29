@@ -10,6 +10,9 @@
   chat, writing a product, and checking what another one wrote. Choose them on the AI settings page or
   with `avk plug`. One AI is enough, and a second one that checks the first is your choice.
   [How to choose an AI](agentic/docs/assistant.md).
+- `avk extend new --basis` asks for `inflation` when a gross premium reserve counts expenses and says
+  nothing about their rise. Until now it took no rise, which makes the reserve too low. Products that
+  you made earlier keep their figures: look at `[expenses]` in their `basis.toml`.
 - Every product that an AI wrote has a label: which AI wrote it, what AVK checked, and whether a
   second calculation agrees.
 - Your own AI tool can build, check, compare and run a product through AVK's tools. You put the
