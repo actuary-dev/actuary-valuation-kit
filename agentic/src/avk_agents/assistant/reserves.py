@@ -110,23 +110,28 @@ def annuity_valuation_item(words: str | None) -> str | None:
     return item if item in (MINIMUM, "STOCHASTIC_RESERVE", "DETERMINISTIC_RESERVE") else None
 
 
+def _name(item: str) -> str:
+    """The name in a sentence, without the remark on the unit that a table needs."""
+    return api.column_label(item).removesuffix(" (decimal)")
+
+
 def missing(item: str, run_type: str = RUN_TYPE) -> str:
     """What to do for an amount that a valuation does not hold."""
     if run_type == ANNUITY_RUN_TYPE:
         return (
-            f"A valuation has no {api.column_label(item).lower()}. Use the run type "
+            f"A valuation has no {_name(item).lower()}. Use the run type "
             f"{run_type} ({api.run_type_label(run_type)}). The demo run file is reserves.json. "
             f"{ANNUITY_MEANINGS[item]}"
         )
     return (
-        f"A valuation has no {api.column_label(item).lower()}. Run the book with the run type "
+        f"A valuation has no {_name(item).lower()}. Run the book with the run type "
         f'"{api.run_type_label(RUN_TYPE)}": an invented book has the run file reserves.json for it.'
     )
 
 
 def meaning(item: str) -> str:
     return (
-        f"{api.column_label(item)}: {MEANINGS[item]} "
+        f"{_name(item)}: {MEANINGS[item]} "
         f'A run of the type "{api.run_type_label(RUN_TYPE)}" works it out.'
     )
 
@@ -142,7 +147,7 @@ def _unit(item: str, currency: str | None) -> str:
 
 def _said(row: Json, currency: str | None, whose: str = "") -> str:
     """One amount in a sentence, with how it was decided."""
-    label, note = f"{api.column_label(row['Item'])}{whose}", str(row["NOTE"] or "")
+    label, note = f"{_name(row['Item'])}{whose}", str(row["NOTE"] or "")
     if note and not note.endswith("."):
         note += "."
     tail = f" {note}" if note else ""
@@ -164,12 +169,10 @@ def figure(item: str, rows: list[Json], run: Json) -> tuple[str, list[Card]]:
         else []
     )
     if not held and annuity:
-        return " ".join(
-            [f"This run has no {api.column_label(item).lower()}.", meanings[item], *notice]
-        ), []
+        return " ".join([f"This run has no {_name(item).lower()}.", meanings[item], *notice]), []
     if not held:
         return (
-            f"This run has no {api.column_label(item).lower()}: its run file names no "
+            f"This run has no {_name(item).lower()}: its run file names no "
             f"Scenario_File. {MEANINGS[item]}",
             [],
         )
