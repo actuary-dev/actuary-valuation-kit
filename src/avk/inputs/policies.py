@@ -4,9 +4,8 @@ Product-specific adapters live with their product (`products/<family>/preparatio
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import date
-from types import MappingProxyType
 from typing import Protocol
 
 import polars as pl
@@ -60,10 +59,6 @@ class ModelPointAdapter(ABC):
     @abstractmethod
     def product_codes(self, frame: pl.DataFrame) -> pl.Series: ...
 
-    def with_fields(self, **fields: str) -> "ModelPointAdapter":
-        """Return a fresh adapter with explicitly mapped numeric input fields."""
-        return ExtendedModelPointAdapter(self, fields)
-
     @staticmethod
     def refuse(findings: Sequence[Finding]) -> None:
         """Raise the faults of these rows together. An adapter that stopped at its first fault
@@ -79,31 +74,3 @@ class ModelPointAdapter(ABC):
         if (codes != self.code).any():
             raise InputError(f"{self.table}: product code does not match the {self.code} factory")
         return codes
-
-
-class ExtendedModelPointAdapter(ModelPointAdapter):
-    """Strict vectorized field extension; the wrapped product owns preparation rules."""
-
-    def __init__(self, adapter: ModelPointAdapter, fields: Mapping[str, str]) -> None:
-        self.adapter = adapter
-        self.code, self.table = adapter.code, adapter.table
-        self.extra_fields = MappingProxyType(dict(fields))
-
-    def product_codes(self, frame: pl.DataFrame) -> pl.Series:
-        return self.adapter.product_codes(frame)
-
-    def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
-        missing = set(self.extra_fields.values()) - set(frame.columns)
-        if missing:
-            raise InputError(f"{self.table}: missing required columns {sorted(missing)}")
-        extra = frame.select(
-            numeric(source).alias(name) for name, source in self.extra_fields.items()
-        )
-        for name, source in self.extra_fields.items():
-            if extra[name].null_count() or not extra[name].is_finite().all():
-                raise InputError(f"{self.table}: {source} must contain finite numeric values")
-        points = self.adapter.prepare(frame, config)
-        return ModelPoints(
-            points.frame.with_columns(extra),
-            tuple(dict.fromkeys((*points.fields, *self.extra_fields))),
-        )

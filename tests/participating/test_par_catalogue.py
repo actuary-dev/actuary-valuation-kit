@@ -9,7 +9,7 @@ from avk.inputs.public_formats import field_name
 from avk.model import lang
 from avk.model.compiler import build_ir
 from avk.model.ir import DefinitionError
-from avk.products.participating import bindings, features
+from avk.products.participating import bindings, features, formulas
 from avk.products.participating.features import FieldRule, check_rules
 
 P5_BONUS_FIELDS = (
@@ -32,7 +32,7 @@ P5_PARAMETERS = (
 
 def test_dynamic_action_fields_are_in_the_catalogue():
     assert set(P5_BONUS_FIELDS) <= {rule.name for rule in features.BONUS_RATE_FIELDS}
-    assert set(P5_PARAMETERS) <= set(bindings.PARAMETERS)
+    assert set(P5_PARAMETERS) <= set(formulas.PARAMETERS)
     assert set(P5_PARAMETERS).isdisjoint(bindings.PARAMETER_DEFAULTS)
 
 
@@ -95,7 +95,7 @@ def test_constants():
     assert bindings.BASES == ("reserving", "be", "mc")
     assert set(bindings.MODES) == set(bindings.PREMIUM_FREQUENCIES)
     assert len(bindings.POLICY_COLUMNS) == len(set(bindings.POLICY_COLUMNS)) == 35
-    assert len(bindings.PARAMETERS) == len(set(bindings.PARAMETERS))
+    assert len(formulas.PARAMETERS) == len(set(formulas.PARAMETERS))
     assert len(bindings.TABLES) == len(set(bindings.TABLES))
 
 

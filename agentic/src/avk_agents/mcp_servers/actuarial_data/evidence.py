@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from avk_agents.analytics.evidence import package_version
-from avk_agents.schemas.catalog import StoredTable
+from avk_agents.schemas.catalog import table_source as table_source
 from avk_agents.schemas.provenance import (
     EvidenceItem,
     InputDigest,
@@ -23,12 +23,6 @@ from avk_agents.schemas.provenance import (
 
 def tool_version(tool: str) -> str:
     return f"actuarial-data/{tool}@1.0.0"
-
-
-def table_source(run_id: str, table: StoredTable) -> InputDigest:
-    return InputDigest(
-        logical_name=table.name, path=f"runs/{run_id}/{table.parquet}", sha256=table.parquet_sha256
-    )
 
 
 def stamp(item: EvidenceItem, tool: str) -> EvidenceItem:

@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from avk.demo.common import VALUATION, Locations, save, valuation_config
+from avk.demo.common import VALUATION, Locations, save, streams, valuation_config
 from avk.demo.unit_linked import DPF_CODE, FUNDS
 from avk.products.unit_linked.bindings import CODE, HOLDINGS_TABLE, POLICY_TABLE
 
@@ -58,9 +58,7 @@ def ul_book(
     features: bool = False,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Invented unit-linked policies and their fund holdings."""
-    if count <= 0:
-        raise ValueError("require a positive policy count")
-    rng = [np.random.default_rng(s) for s in np.random.SeedSequence([seed, 5]).spawn(20)]
+    rng = streams(count, seed, 5, 20)
     ages = rng[0].integers(18, 61, count)
     terms = np.minimum(rng[1].integers(10, 31, count), 75 - ages)
     kind = rng[2].choice(3, count, p=[0.60, 0.25, 0.15])  # regular, limited, single
