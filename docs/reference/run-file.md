@@ -466,8 +466,34 @@ Full JSON Schema (including nested definitions):
     },
     "Guarantees": {
       "additionalProperties": false,
-      "description": "The interest rate paths for the time value of guarantees: generated, or from a file.",
+      "description": "Paths of rates and fund returns for the time value of guarantees.",
       "properties": {
+        "Assets": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assets"
+        },
+        "Correlations": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correlations"
+        },
         "File": {
           "anyOf": [
             {

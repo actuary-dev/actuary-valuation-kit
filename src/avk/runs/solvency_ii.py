@@ -54,7 +54,7 @@ from avk.runs.solvency_ii_life import (
     life_capital,
     run_off,
 )
-from avk.runs.solvency_ii_paths import UNIVERSAL, PathValues, factors, path_tests, project_paths
+from avk.runs.solvency_ii_paths import ON_PATHS, SOURCE, Paths, PathValues, factors, project_paths
 from avk.runs.solvency_ii_requirement import (
     LINKED,
     MARKET,
@@ -169,8 +169,7 @@ class Basis:
     capital: Array | None  # at the end of years 0, 1, 2, ..., for the risk margin
     assets: tuple[Asset, ...]
     notes: tuple[str, ...]
-    paths: Array | None = None
-    tests: Mapping[int, Array] = field(default_factory=dict)
+    paths: Paths | None = None
 
 
 @dataclass(kw_only=True)
@@ -222,27 +221,30 @@ def basis(config: RunConfig, root: Path) -> Basis:
         )
     notes = [NOT_APPROVED]
     paths = None
-    tests = {}
     if settings.guarantees is None:
         notes.append(ONE_PATH)
     else:
         products = {made_from(code) for code in config.products_to_run}
-        if UNIVERSAL not in products:
+        if not products & ON_PATHS:
             raise ConfigError(
-                "Solvency_II.Guarantees needs UNIVERSAL_LIFE or a product made from it"
+                "Guarantees needs UNIVERSAL_LIFE, UNIT_LINKED or a product made from either"
             )
         paths = factors(
             settings.guarantees,
             monthly_forwards(curve.best_estimate, config.projection_term * 12),
             folder,
         )
-        tests = path_tests(paths)
+        if LINKED in products and not paths.assets:
+            raise ConfigError(
+                "UNIT_LINKED needs Guarantees.Assets and Correlations or a File with ret_* columns"
+            )
         notes.append(OWN_PATHS)
-        omitted = sorted(products & {LINKED, PARTICIPATING})
-        if omitted:
+        count = settings.guarantees.paths_for_capital or settings.guarantees.paths
+        notes.extend(paths.notes(count if settings.capital else 0))
+        if PARTICIPATING in products:
             notes.append(
                 "Solvency II: the time value of options and guarantees is not included for "
-                f"{', '.join(omitted)}."
+                f"{PARTICIPATING}."
             )
     if published.as_of is not None and published.as_of != config.valuation_date:
         notes.append(
@@ -274,7 +276,7 @@ def basis(config: RunConfig, root: Path) -> Basis:
             file = (folder / settings.capital.assets).resolve()
             assets = read_assets(file, config.valuation_date, len(curve.basic))
         notes += _capital_notes(config, settings, settings.capital, version, assets)
-    return Basis(settings, version, curve, capital, assets, tuple(notes), paths, tests)
+    return Basis(settings, version, curve, capital, assets, tuple(notes), paths)
 
 
 def _capital_notes(
@@ -342,6 +344,26 @@ def check_inputs(
         assert child.scenarios is not None
         if len(child.scenarios.ids) > 1:
             raise ConfigError(f"{code}: {NAME} requires a single scenario path")
+        if found.paths and made_from(code) == LINKED:
+            if child.contexts["mc"].params[SOURCE] != 0:
+                raise ConfigError(f"{code}: set {SOURCE} to 0 for Guarantees")
+            assert child.points is not None
+            frame = child.points.frame
+            missing = sorted(
+                {
+                    "ret_" + name.split("_W_")[1]
+                    for name in frame.columns
+                    if name.startswith(("Fund_", "DPF_"))
+                    and "_W_" in name
+                    and (frame[name] != 0).any()
+                }
+                - found.paths.assets.keys()
+            )
+            if missing:
+                report.notes.append(
+                    f"{code}: no volatility for {', '.join(missing)}. "
+                    "These assets earn the interest rate of each path."
+                )
         book_currency(child)
         _stated_default(code, child, found.settings)
         for finding in child.findings:
@@ -537,7 +559,7 @@ def _measure(
         numbers = child.points.frame["Policy_Number"]
         central = values
         sample = basic_sample = None
-        if settings and factory.made_from == UNIVERSAL:
+        if settings and factory.made_from in ON_PATHS:
             assert found.paths is not None
             count = (settings.paths_for_capital or settings.paths) if asked else 0
             share = MASS_LAPSE_GROUP if asked and code in asked.group_business else MASS_LAPSE
@@ -561,7 +583,7 @@ def _measure(
             gross=_policy_sum(values["gross"]),
             recoverable=_policy_sum(values["recoverable"]),
             duration=_policy_sum(values["duration"]),
-            units=_policy_sum(values["units"]) if "units" in values else 0.0,
+            units=_policy_sum(central["units"]) if "units" in central else 0.0,
         )
         if sample is not None:
             provision.time_value = provision.gross - _policy_sum(central["gross"])
@@ -637,7 +659,7 @@ def _measure(
             samples,
         )
         if samples:
-            tables["solvency_ii_paths"] = paths_table(config, found.version, found.tests, samples)
+            tables["solvency_ii_paths"] = paths_table(config, found.version, samples)
     if asked is not None:
         items = _capital_items(config, found, asked, provisions, parts, changes)
         result.whole = items[ALL]
@@ -795,31 +817,30 @@ def _market_changes(
     curve = found.curve
     assert curve.up is not None and curve.down is not None
 
-    if sample is not None:
-        assert found.paths is not None
-        count = sample.capital
-        for name, spots in zip(MARKET[:2], (curve.up, curve.down), strict=True):
-            changed = monthly_forwards(curve.scenario(spots), child.config.projection_term * 12)
-            moved = project_paths(child, factory, kernel, parameters, changed, found.paths[:count])
-            sample.losses[name] = moved.net - sample.net[:count]
-        return {name: float(sample.losses[name].mean()) for name in MARKET[:2]} | {
-            "equity_type_1": 0.0
-        }
-
-    def net(spots: Array, case: Case | None = None) -> float:
+    def net(name: str, spots: Array, case: Case | None = None) -> float:
         months = child.config.projection_term * 12
         moved = case_parameters(case, months, dynamic_lapse=child.config.dynamic_lapse)
         rates = monthly_forwards(spots, months)
+        if sample is not None:
+            paths, count = sample.factors, sample.capital
+            after = project_paths(
+                child, factory, kernel, {**parameters, **moved}, rates, paths, limit=count
+            )
+            sample.losses[name] = after.net - sample.net[:count]
+            return float(paths.weights(count) @ sample.losses[name])
         values = _policy_values(child, factory, kernel, {**parameters, **moved}, rates)
         return _policy_sum(values["gross"]) - _policy_sum(values["recoverable"])
 
-    base = net(curve.best_estimate)
-    up, down = (net(curve.scenario(rates)) - base for rates in (curve.up, curve.down))
+    base = 0.0 if sample else net("base", curve.best_estimate)
+    up, down = (
+        net(name, curve.scenario(rates)) - base
+        for name, rates in zip(MARKET[:2], (curve.up, curve.down), strict=True)
+    )
     changes = dict(zip(MARKET, (up, down, 0.0), strict=True))
     if factory.made_from == LINKED:
         fall = EQUITY_TYPE_1 + (asked.symmetric_adjustment or 0.0)
         case = Case("equity", {"equity": Shock(fall, 1.0)})
-        changes["equity_type_1"] = net(curve.best_estimate, case) - base
+        changes["equity_type_1"] = net("equity_type_1", curve.best_estimate, case) - base
     return changes
 
 

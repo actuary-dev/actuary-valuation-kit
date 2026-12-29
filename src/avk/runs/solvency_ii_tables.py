@@ -11,7 +11,7 @@ from avk.model.measures.stress import Array
 from avk.products.registry import made_from
 from avk.runs.config import RunConfig
 from avk.runs.solvency_ii_curve import Curve, discount_factors, yearly_forwards
-from avk.runs.solvency_ii_paths import UNIVERSAL, PathValues, standard_error
+from avk.runs.solvency_ii_paths import ON_PATHS, PathValues, standard_error
 from avk.runs.solvency_ii_settings import RuleVersion
 
 ALL = "All"
@@ -90,6 +90,7 @@ def provision_table(
     parts = {code: items(part, shares.get(code)) for code, part in provisions.items()}
     parts[ALL] = items(total, margin)
     if samples:
+        paths = next(iter(samples.values())).factors
         totals = {code: s.gross for code, s in samples.items()}
         totals[ALL] = np.sum(list(totals.values()), axis=0)
         for code, amounts in parts.items():
@@ -97,7 +98,7 @@ def provision_table(
             part = total if code == ALL else provisions[code]
             amounts["time_value_of_guarantees"] = part.time_value
             amounts["paths"] = float(len(gross))
-            amounts["standard_error_of_time_value"] = standard_error(gross) if len(gross) else 0.0
+            amounts["standard_error_of_time_value"] = paths.error(gross) if len(gross) else 0.0
     table = item_table(config, version, currency, parts)
     policies = {**{code: item.policies for code, item in provisions.items()}, ALL: total.policies}
     return table.insert_column(
@@ -119,7 +120,7 @@ def item_table(
     remarks = {code: REMARKS.get(made_from(code), "") for code in codes}
     if config.solvency_ii and config.solvency_ii.guarantees:
         for code in codes:
-            if made_from(code) == UNIVERSAL:
+            if made_from(code) in ON_PATHS:
                 remarks[code] = ""
     named = {
         text: [c for c, own in remarks.items() if own == text] for text in (TIME_VALUE, AS_LIFE)
@@ -146,7 +147,6 @@ def item_table(
 def paths_table(
     config: RunConfig,
     version: RuleVersion,
-    tests: Mapping[int, Array],
     samples: Mapping[str, PathValues],
 ) -> pl.DataFrame:
     """The test of the paths, and the error of each capital change: for all products together from
@@ -154,6 +154,8 @@ def paths_table(
     assert config.solvency_ii
     currency = config.solvency_ii.currency
     rows: list[dict[str, Any]] = []
+
+    paths = next(iter(samples.values())).factors
 
     def add(code: str, name: str, values: Array, year: int | None = None) -> None:
         rows.append(
@@ -165,17 +167,18 @@ def paths_table(
                 "Item": name,
                 "Maturity": year,
                 "Paths": len(values),
-                "Mean": float(values.mean()),
-                "Standard_Error": standard_error(values),
+                "Mean": float(values.mean() if year else paths.weights(len(values)) @ values),
+                "Standard_Error": standard_error(values) if year else paths.error(values),
             }
         )
 
-    for year, ratios in tests.items():
-        add(ALL, "discount_ratio", ratios, year)
-    for name in next(iter(samples.values())).losses:
-        for code, sample in samples.items():
-            add(code, name, sample.losses[name])
-        add(ALL, name, np.sum([s.losses[name] for s in samples.values()], axis=0))
+    for (name, year), ratios in paths.tests.items():
+        add(ALL, name, ratios, year)
+    for name in dict.fromkeys(n for sample in samples.values() for n in sample.losses):
+        losses = {code: s.losses[name] for code, s in samples.items() if name in s.losses}
+        for code, loss in losses.items():
+            add(code, name, loss)
+        add(ALL, name, np.sum(list(losses.values()), axis=0))
     return pl.DataFrame(rows)
 
 

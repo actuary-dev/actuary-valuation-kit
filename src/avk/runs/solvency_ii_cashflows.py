@@ -136,6 +136,7 @@ CASHFLOWS: Mapping[str, Cashflows] = {
         end={"mc_net_cf": -1},
         ceded=None,
         units="unit_reserve",
+        guaranteed="unit_reserve",
         in_force="eligible_reserve_lives",
         surrender=(("eligible_reserve_lives", "sv_non_unit_pp"),),
         at_risk=(("eligible_reserve_lives", "death_strain_pp", 1),),

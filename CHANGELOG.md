@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Solvency II can now value universal life guarantees on many interest rate paths. Add
-  `Guarantees` to include their time value in provisions, capital and the movement in own funds.
+- Solvency II can now value the guarantees of universal life and unit-linked business on many paths
+  of interest rates and fund returns. Add `Guarantees` to include their time value in provisions,
+  capital and the movement in own funds.
 
 - **Any AI plugs into AVK.** A model behind any web address that speaks one of the usual languages, or
   a command-line tool such as Codex, Gemini, Claude Code or opencode, can do each of three jobs: the

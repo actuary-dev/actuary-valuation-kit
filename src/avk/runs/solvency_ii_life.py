@@ -198,10 +198,8 @@ def run_off(
         return {**parameters, **case_parameters(case, months, dynamic_lapse=lapse)}
 
     def projected(case: Case) -> Mapping[str, Array]:
-        values = changed(case)
-        if case.name == "catastrophe" and ADDED in kernel.layout.monthly_params:
-            values |= {ADDED: values["mortality_add"], "mortality_add": np.zeros(months)}
-        shocked = _grids(kernel, _with_parameters(inputs, kernel, values), names, batch_size=size)
+        moved = _with_parameters(inputs, kernel, changed(case), case.name)
+        shocked = _grids(kernel, moved, names, batch_size=size)
         with stage("measurement"):
             return _with_the_treaty(factory, grid, shocked)
 
@@ -225,10 +223,12 @@ def run_off(
             if paths is not None:
                 assert flows.guaranteed is not None
                 served = pv(np.maximum(grid[flows.guaranteed], 0), rates)
-                for year in range(years):
-                    driver[year] = _add_blocks(driver[year], served[:, 12 * year])
-                net = net.copy()
                 block = slice(lo, lo + len(net))
+                tv = np.maximum(paths.means["gross"][block] - base.gross[:, 0], 0)
+                scale = np.divide(tv, served[:, 0], out=np.zeros_like(tv), where=served[:, 0] > 0)
+                for year in range(years):
+                    driver[year] = _add_blocks(driver[year], scale * served[:, 12 * year])
+                net = net.copy()
                 net[:, 0] = paths.means["gross"][block] - paths.means["recoverable"][block]
             exposures = _exposures(factory, grid, base, net, rates, begun)
         answered: dict[str, Array] = {}
@@ -272,12 +272,13 @@ def run_off(
     if paths is not None:  # what the paths add today runs off with the amounts still to serve
         ratio = driver / driver[0] if driver[0] else np.zeros(years)
         ratio[0] = 1
-        for central, samples in (
-            (losses.net, paths.losses),
-            (losses.gross, paths.before_reinsurance),
-        ):
-            for name in central.keys() & samples.keys():
-                central[name] += (float(np.mean(samples[name])) - central[name][0]) * ratio
+        weights = paths.factors.weights(paths.capital)
+        for name, mean_gross in paths.before_reinsurance.items():
+            for central, mean in (
+                (losses.net[name], weights @ paths.losses[name]),
+                (losses.gross[name], mean_gross),
+            ):
+                central += (mean - central[0]) * ratio
         for key, source in (("best_estimate", "gross"), ("recoverable", "recoverable")):
             values = losses.exposures[key]
             values += (_add_blocks(0.0, paths.means[source]) - values[0]) * ratio
@@ -358,10 +359,16 @@ def _later_expenses(
 
 
 def _with_parameters(
-    inputs: KernelInputs, kernel: Kernel, parameters: Mapping[str, float | Array]
+    inputs: KernelInputs, kernel: Kernel, parameters: Mapping[str, float | Array], change: str
 ) -> KernelInputs:
     """The same policies and tables with another set of run parameters."""
     layout = kernel.layout
+    if change == "catastrophe" and ADDED in layout.monthly_params:
+        parameters = {
+            **parameters,
+            ADDED: parameters["mortality_add"],
+            "mortality_add": np.zeros(inputs.months),
+        }
     return replace(
         inputs,
         run_params={name: float(parameters[name]) for name in layout.run_params},
@@ -404,8 +411,19 @@ def _mass_lapse(
 ) -> tuple[Array, Array]:
     """The strain at each month end if `share` of the policies surrendered on the spot, after
     and before reinsurance."""
+    count, paid = _surrender(factory, grid, rates)
+    counts = (count > 0) & (paid > base.gross)
+    net, gross = (np.where(counts, share * (paid - value), 0.0) for value in (base.net, base.gross))
+    return net, gross
+
+
+def _surrender(
+    factory: ProductFactory, grid: Mapping[str, Array], rates: Array
+) -> tuple[Array, Array]:
+    """Policies able to surrender and their total payout, including units."""
     flows = CASHFLOWS[factory.made_from]
-    paid, count = np.zeros(base.gross.shape), np.zeros(base.gross.shape)
+    shape = next(iter(grid.values())).shape
+    paid, count = np.zeros(shape), np.zeros(shape)
     for lives, amount in flows.surrender:
         if amount is not None:
             paid += np.nan_to_num(grid[lives] * grid[amount])  # no amount once nobody is left
@@ -416,9 +434,7 @@ def _mass_lapse(
         paid += grid[flows.units]
     if "claim_stock" in grid:
         paid += _claims_in_payment(grid, rates)  # claimants stay, so nothing changes for them
-    counts = (count > 0) & (paid > base.gross)
-    net, gross = (np.where(counts, share * (paid - value), 0.0) for value in (base.net, base.gross))
-    return net, gross
+    return count, paid
 
 
 def _credit_life_today(grid: Mapping[str, Array]) -> Array:
