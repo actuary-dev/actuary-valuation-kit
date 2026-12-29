@@ -241,6 +241,15 @@ def test_a_benefit_that_the_sum_at_risk_does_not_follow_is_named(added, told, pa
         assert "replace `sum_assured` as well" in said
 
 
+@pytest.mark.parametrize(("changed", "told"), [("death_benefit", True), ("deaths_active", False)])
+def test_a_participating_product_has_its_own_sum_at_risk(changed, told):
+    factory = ProductRegistry.default(extensions=False).for_code("PARTICIPATING")
+    quantities = product_ir(factory.definition()).quantities
+    left = _left_out(quantities, {changed}, factory.output_schema("Valuation").entries)
+    assert ("CASHFLOWS_SAR_IF_RESERVING" in left) is told
+    assert ("replace `sa_on_death` as well" in left) is told
+
+
 @pytest.mark.parametrize(
     ("checks", "outcome"),
     [
