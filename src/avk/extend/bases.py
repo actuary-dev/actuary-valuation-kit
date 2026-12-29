@@ -186,7 +186,7 @@ def unsaid(text: str, base: str) -> str:
     if expenses.get("include") is False or "inflation" in expenses:
         return ""
     return (
-        "The basis does not say how fast expenses rise, and no rise would make its reserve too low. "
+        "The basis does not say how fast expenses rise. With no rise its reserve is too low. "
         f"The expenses of {base} itself rise by its input for inflation, 0.025 a year in the "
         "example. Write inflation under [expenses], 0 only if none is wanted"
     )
