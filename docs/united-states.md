@@ -127,6 +127,8 @@ In each month `M` of the projection:
   `guarantee_lapses` instead, times one plus `prudent_margin_guarantee_lapse`. A negative margin is the careful side
   where few lapses cost money.
 - **Mortality** is `us_mortality` of the policy's class, times its rating, times one plus the mortality margin.
+- **Renewal expenses** start in policy year 2: a twelfth of the yearly fixed amount, raised by inflation from the valuation
+  date, plus a share of the premium that is paid in the month. Both are raised by the expense margin.
 
 Everything else is as in the built-in product: premiums, charges, credited rate, surrender charges, death
 benefit, maturity, commissions and expenses.

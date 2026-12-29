@@ -322,7 +322,9 @@ def test_scenario_credit_and_both_cashflows(book):
         **{"Account Value": 500.0, "Guarantee Account": -1000.0, "Minimum Credited Rate": 0.01},
     )
     report = check(book / "reserves.json")
-    growth = np.broadcast_to(np.array([[1.0], [1.12 ** (1 / 12)]]), (2, 12 * report.config.projection_term))
+    growth = np.broadcast_to(
+        np.array([[1.0], [1.12 ** (1 / 12)]]), (2, 12 * report.config.projection_term)
+    )
     kernel = reserve_kernel(UsUniversalLife, "cpu", "credited_rate").load()
     credits = projection(
         report, kernel, report.points.frame.slice(1, 1), 2, ("credited_rate",), roi=growth - 1
