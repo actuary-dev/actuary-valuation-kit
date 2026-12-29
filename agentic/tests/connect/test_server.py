@@ -2,10 +2,12 @@
 
 import asyncio
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import httpx
 import pytest
 from fastmcp import Client
@@ -15,6 +17,7 @@ from avk_agents.catalog import engine_build
 from avk_agents.config import Settings
 from avk_agents.connect import server as combined
 from avk_agents.jobs.engine_identity import current_engine_build
+from avk_agents.mcp_servers.methodology_docs.indexer import PassageIndex, resolve_commit
 from avk_agents.mcp_servers.scopes import TOOL_ACCESS
 from avk_agents.service.cli import ensure_docs_index
 
@@ -160,6 +163,19 @@ def test_an_installed_engine_is_identified_and_no_other_project_is_built_or_inde
     assert ensure_docs_index(settings) is None
     monkeypatch.undo()
     assert Settings.from_env(tmp_path / "other").in_checkout
+
+
+def test_a_server_starts_while_another_one_writes_the_index(tmp_path: Path) -> None:
+    settings = Settings.from_env(tmp_path)
+    commit = resolve_commit(settings.repo_root)
+    with duckdb.connect(str(settings.docs_index)) as other:  # what the other server holds
+        other.execute("CREATE TABLE snapshots (commit_sha VARCHAR PRIMARY KEY)")
+        combined._index_in_background(settings, wait=0.1)
+        time.sleep(0.3)
+    until = time.monotonic() + 30
+    while not PassageIndex(settings.docs_index).has_commit(commit):
+        assert time.monotonic() < until
+        time.sleep(0.2)
 
 
 def test_the_home_does_not_depend_on_the_folder_a_client_starts_in(

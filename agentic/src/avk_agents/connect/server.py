@@ -19,6 +19,7 @@ import re
 import secrets
 import sys
 import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -40,7 +41,6 @@ from avk_agents.jobs.worker import EngineWorker
 from avk_agents.mcp_servers.actuarial_data.server import build_server as data_server
 from avk_agents.mcp_servers.methodology_docs.indexer import (
     DocsIndexError,
-    PassageIndex,
     build_index,
     resolve_commit,
 )
@@ -411,18 +411,23 @@ def personal_settings(env: Mapping[str, str]) -> Settings:
     return dataclasses.replace(Settings.from_env(home), business_hours=(0, 0))
 
 
-def _index_in_background(settings: Settings) -> None:
+def _index_in_background(settings: Settings, wait: float = 2.0) -> None:
+    """Index the documentation of this commit, if no server did so yet. A tool may start a server
+    for each of its conversations: while one writes the index, the others cannot open it."""
     commit = _docs_commit(settings)
     if commit is None:
         return
-    if settings.docs_index.exists() and PassageIndex(settings.docs_index).has_commit(commit):
-        return
 
     def index() -> None:
-        try:
-            build_index(settings, commit)
-        except Exception as error:  # the other tools work without it
-            logging.getLogger(__name__).warning("The documentation was not indexed: %s", error)
+        for left in reversed(range(15)):
+            try:
+                build_index(settings, commit)
+                return
+            except Exception as error:  # the other tools work without it
+                if not left:
+                    logger = logging.getLogger(__name__)
+                    logger.warning("The documentation was not indexed: %s", error)
+            time.sleep(wait)
 
     threading.Thread(target=index, daemon=True).start()
 
