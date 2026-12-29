@@ -18,6 +18,8 @@ KEYS = ("Policy", "Column", "Step", "Value")
 LARGEST_BOOK = 200  # policies of a package's own example
 COLUMNS = "Its own policy columns are read"
 AT_RISK = "The sum at risk follows the benefits"
+COVER = ("sum_assured", "sa_on_death")  # what a death costs, as the starting products call it
+DECREMENTS = ("lives.py", "decrements.py")  # where the engine counts who dies, lapses and stays
 HAND = "The figures worked out by hand"
 SECOND = "The second calculation agrees"
 FIGURES = "The independent figures agree"  # the name in `avk.conformance.checks`
@@ -249,34 +251,53 @@ def _place(ir: Any) -> str:
 
 
 def _left_out(quantities: Iterable[Any], own: set[str], entries: Iterable[Any]) -> str:
-    """The results that a changed benefit does not reach. What is at risk on a death comes from
-    `sum_assured`, not from the benefits that are paid, so a product can change these alone."""
+    """The results that a changed benefit does not reach. What is at risk on a death comes from a
+    column of `COVER`, not from the benefits that are paid, so a product can change these alone."""
     reads: dict[str, set[str]] = {}
+    counts = set()
     for quantity in quantities:
         reads.setdefault(quantity.name, set()).update(dep.name for dep in quantity.deps)
+        if Path(quantity.source.file).name in DECREMENTS:
+            counts.add(quantity.name)
+    results: dict[str, list[str]] = {}
+    for name, column, _ in entries:
+        results.setdefault(column, []).append(name)
 
     def behind(name: str) -> set[str]:
+        """What makes an amount. Another death rate moves the total, not the amount of each."""
         seen, waiting = {name}, [name]
         while waiting:
-            new = reads.get(waiting.pop(), set()) - seen
+            new = reads.get(waiting.pop(), set()) - seen - counts
             seen |= new
             waiting += new
         return seen
 
-    # Another death rate moves the benefits as well, but the amount of each stays the same.
-    changed = (behind("benefit_outgo") - behind("deaths")) & own
-    if not changed or behind("sum_assured") & own:
+    benefits = behind("benefit_outgo")
+    if not benefits & own:
         return ""
-    readers = {name for name, columns in reads.items() if "sum_assured" in columns} - own
-    left = [name for name, column, _ in entries if column in readers]
-    if not left:
-        return ""
-    return (
-        f"The formulas change a benefit, but not `sum_assured`. {', '.join(left)}, and what "
-        "follows from them, such as the solvency margin, still use the unchanged `sum_assured`. "
-        "That is right for an amount that goes to survivors, such as a maturity or surrender "
-        "value. If it is paid on a death or another insured event, replace `sum_assured` as well."
-    )
+    for cover in COVER:
+        if behind(cover) & own:
+            continue
+        left: set[str] = set()
+        seen, waiting = {cover}, [cover]
+        while waiting:
+            name = waiting.pop()
+            new = {reader for reader, columns in reads.items() if name in columns}
+            for reader in new - seen - own - benefits:
+                seen.add(reader)
+                (left.add if reader in results else waiting.append)(reader)
+        if left:
+            named = ", ".join(
+                name for column in results if column in left for name in results[column]
+            )
+            return (
+                f"The formulas change a benefit, but not `{cover}`. {named}, and what follows "
+                f"from them, such as the solvency margin, still use the unchanged `{cover}`. That "
+                "is right for an amount that goes to survivors, such as a maturity or surrender "
+                f"value. If it is paid on a death or another insured event, replace `{cover}` as "
+                "well."
+            )
+    return ""
 
 
 def _second(mine: Any, rows: Any, added: Iterable[str], name: str, compared: bool = True) -> Check:
