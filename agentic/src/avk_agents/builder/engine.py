@@ -44,9 +44,14 @@ __all__ = [
     "Report", "Second", "check_package", "comparison", "disable", "enable", "enabled_packages",
     "find_packages", "fitted", "formulas", "label_of", "last_report", "module_name",
     "moves_in_other_runs", "new_package", "own_faults", "package_folder", "parse_basis",
-    "read_basis", "read_package", "results_that_move", "run_types", "unchecked",
+    "read_basis", "read_package", "results_of", "results_that_move", "run_types", "unchecked",
     "write_basis_checks",
 ]  # fmt: skip
+
+
+def results_of(base: str) -> list[str]:
+    """The names of a starting product's valuation results."""
+    return [name for name, *_ in base_factory(base).output_schema("Valuation").entries]
 
 
 def base_source(base: str) -> str:

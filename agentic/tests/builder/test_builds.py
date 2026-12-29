@@ -156,6 +156,19 @@ def test_a_known_result_keeps_its_timing_whatever_the_specification_says_of_it()
     assert prompts.KEPT not in prompts.spec_text(spec(results=[own]))
 
 
+def test_a_result_that_the_starting_product_does_not_have_goes_back_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    known = {"column": "CASHFLOWS_BE_DEATH_BENEFITS_BE", "meaning": "Deaths.", "new": False}
+    wrong = known | {"column": "CASHFLOWS_DEATH_BENEFITS_BE"}
+    own = {"column": "CASHFLOWS_COVER_IN_FORCE_BE", "meaning": "Cover", "new": True}
+    model = Scripted(spec(results=[wrong, own]), spec(results=[known, own]), *answers()[1:])
+    builds, made = build(tmp_path, monkeypatch, model)
+    assert builds.shown(made)["status"] == "ready"
+    assert "TERM has no result CASHFLOWS_DEATH_BENEFITS_BE" in str(model.asked[1])
+    assert "CASHFLOWS_BE_DEATH_BENEFITS_BE" in str(model.asked[1]).rpartition("Do you mean")[2]
+
+
 def test_the_second_author_never_sees_the_code(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

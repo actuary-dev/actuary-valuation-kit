@@ -3,6 +3,7 @@ report of the facts. Where the person wants it, others who never see the code wo
 again, and a label says what came of it."""
 
 import contextlib
+import difflib
 import logging
 import shutil
 import threading
@@ -277,6 +278,9 @@ class Loop(Build):
                 self.end("waiting", "stopped", "It has questions. Answer them to go on.")
                 return None, None
             state.questions = []
+            if fault := unknown(spec):
+                self.repair(talk, f"Correct `results`:\n{fault}")
+                continue
             try:
                 folder = self.start_package(spec)
             except (engine.AvkError, OSError, ValueError) as error:
@@ -562,6 +566,21 @@ def lines_of(checks: Sequence[Mapping[str, str]]) -> str:
 def kept(spec: dict[str, Any]) -> Spec:
     """A saved specification. One from before policy columns could be declared has none."""
     return Spec.model_validate({"columns": []} | spec)
+
+
+def unknown(spec: Spec) -> str:
+    """Results that the specification takes for known and that the starting product does not have.
+    Both authors would look for them. An added basis has results of its own, so it is left out."""
+    known = [] if spec.basis.strip() else engine.results_of(spec.base)
+    lines = []
+    for name in [r.column for r in spec.results if known and not r.new and r.column not in known]:
+        near = " or ".join(difflib.get_close_matches(name, known, 2))
+        lines.append(
+            f"- {spec.base} has no result {name}."
+            + (f" Do you mean {near}?" if near else "")
+            + " Mark it as new if the product adds it."
+        )
+    return "\n".join(lines)
 
 
 def missing(spec: Spec, report: engine.Report) -> str:
