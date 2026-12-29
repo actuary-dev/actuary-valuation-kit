@@ -48,6 +48,22 @@ def _write(path: Path, long: npt.NDArray[np.float64], short: npt.NDArray[np.floa
     ).write_csv(path)
 
 
+def reserve_settings(
+    folder: Path, months: int, exclusion: str, stochastic: str
+) -> dict[str, str | float]:
+    """Invented scenarios, yields and spreads for the two reserve methods."""
+    exclusion_scenarios(folder / exclusion, months)
+    stochastic_scenarios(folder / stochastic, months)
+    return {
+        "Exclusion_Scenario_File": exclusion,
+        "Scenario_File": stochastic,
+        "Starting_Yield": 0.045,
+        "Asset_Term_Years": ASSET_TERM,
+        "Reinvestment_Spread": 0.01,
+        "Alternative_Spread": 0.009,
+    }
+
+
 def exclusion_scenarios(path: Path, months: int) -> None:
     """The 16 scenarios of the exclusion test: straight moves, some of them back again."""
     year = np.arange(months + 1) / 12

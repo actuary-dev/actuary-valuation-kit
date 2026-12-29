@@ -57,6 +57,7 @@ WORDS = (
     (r"(solvency|capital)", ("SOLVENCY_CAPITAL",)),
     (r"(frictional|fcc)", ("FCC",)),
     (r"(?:minimum|deterministic|stochastic) reserve", ()),  # read by reserves.py
+    (r"\b(?:exclusion|single[- ]scenario) ratio\b", ()),
     (r"net (?:premium )?reserve", ("NET_RESERVE", "NET_PREMIUM_RESERVE")),
     (r"gross premium value", ("GROSS_PREMIUM_VALUE",)),
     (r"gross premium reserve", ("GROSS_RESERVE", "RESERVE_PP")),

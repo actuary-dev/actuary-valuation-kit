@@ -11,6 +11,8 @@ from avk import api
 from .cards import Card, Json, card, money, source, table
 
 FILE, RUN_TYPE = "us_reserves.csv", "USReserves"
+ANNUITY_RUN_TYPE = "USAnnuityReserves"
+RUN_TYPES = (RUN_TYPE, ANNUITY_RUN_TYPE)
 PRODUCTS = ("US_TERM", "US_WHOLE_LIFE")
 MINIMUM, NET_PREMIUM = "MINIMUM_RESERVE", "NET_PREMIUM_RESERVE"
 MEANINGS = {
@@ -26,6 +28,22 @@ MEANINGS = {
     "EXCLUSION_RATIO": "How far the reserve moves between the 16 prescribed interest scenarios, "
     "as a share of the benefits. Below 0.06 the stochastic reserve may be left out.",
 }
+ANNUITY_MEANINGS = {
+    MINIMUM: "What the company must hold for these contracts: the reserve of the valuation law "
+    "for the older ones, and the VM-22 reserve for the others.",
+    "STOCHASTIC_RESERVE": "The average of the worst 30% of the reserves over many interest "
+    "scenarios, on your own assumptions with your margins.",
+    "DETERMINISTIC_RESERVE": "The reserve on one published interest scenario, number 12, for "
+    "payments that your company certified as stable.",
+    "FORMULA_RESERVE": "The reserve of the contracts that stay under the valuation law.",
+    "EXCLUSION_RATIO": "How far the reserve moves between the 16 published interest scenarios, "
+    "as a share of the benefits. Below your limit the product keeps the reserve of the "
+    "valuation law.",
+    "SINGLE_SCENARIO_RATIO": "The same ratio without a change in the mortality improvement. "
+    "Below your limit one scenario is enough.",
+}
+RATIOS = ("EXCLUSION_RATIO", "SINGLE_SCENARIO_RATIO")
+
 # What a valuation writes. The others come only from a run of this type.
 WRITTEN = {
     NET_PREMIUM: "CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING",
@@ -33,14 +51,15 @@ WRITTEN = {
 }
 
 
-def named(words: str | None, whole: str = MINIMUM) -> str | None:
+def named(words: str | None, whole: str = MINIMUM, *, annuity: bool = False) -> str | None:
     """The item a person means; `whole` is the one called just "the reserve"."""
     text = re.sub(r"[\W_]+", " ", (words or "").lower()).strip()
     if re.fullmatch(r"(?:the )?(?:statutory |total )?reserves?", text):
         return whole
-    if re.search(r"\bnpr\b", text):
+    if not annuity and re.search(r"\bnpr\b", text):
         return NET_PREMIUM
-    return next((item for item in MEANINGS if item.lower().replace("_", " ") in text), None)
+    meanings = ANNUITY_MEANINGS if annuity else MEANINGS
+    return next((item for item in meanings if item.lower().replace("_", " ") in text), None)
 
 
 def in_valuation(words: str | None, known: Any) -> tuple[str | None, str | None]:
@@ -52,8 +71,20 @@ def in_valuation(words: str | None, known: Any) -> tuple[str | None, str | None]
     return WRITTEN.get(item), None if item in WRITTEN else item
 
 
-def missing(item: str) -> str:
+def annuity_valuation_item(words: str | None) -> str | None:
+    """The VM-22 amounts a person can ask an ordinary annuity valuation for."""
+    item = named(words, "FORMULA_RESERVE", annuity=True)
+    return item if item in (MINIMUM, "STOCHASTIC_RESERVE", "DETERMINISTIC_RESERVE") else None
+
+
+def missing(item: str, run_type: str = RUN_TYPE) -> str:
     """What to do for an amount that a valuation does not hold."""
+    if run_type == ANNUITY_RUN_TYPE:
+        return (
+            f"A valuation has no {api.column_label(item).lower()}. Use the run type "
+            f"{run_type} ({api.run_type_label(run_type)}). The demo run file is reserves.json. "
+            f"{ANNUITY_MEANINGS[item]}"
+        )
     return (
         f"A valuation has no {api.column_label(item).lower()}. Run the book with the run type "
         f'"{api.run_type_label(RUN_TYPE)}": an invented book has the run file reserves.json for it.'
@@ -67,34 +98,55 @@ def meaning(item: str) -> str:
     )
 
 
+def _products(code: str) -> str:
+    """One product in words, or both when the run holds one amount for the two together."""
+    return " and ".join(api.product_label(one) for one in code.split(" + "))
+
+
 def _unit(item: str, currency: str | None) -> str:
-    return "" if item == "EXCLUSION_RATIO" else currency or ""
+    return "" if item in RATIOS else currency or ""
 
 
 def _said(row: Json, currency: str | None, whose: str = "") -> str:
     """One amount in a sentence, with how it was decided."""
     label, note = f"{api.column_label(row['Item'])}{whose}", str(row["NOTE"] or "")
+    if note and not note.endswith("."):
+        note += "."
+    tail = f" {note}" if note else ""
     if row["AMOUNT"] is None:
-        return f"{label}: there is none. {note}."
-    if row["Item"] == "EXCLUSION_RATIO":
-        return f"{label} is {row['AMOUNT']:.4f}. {note}."
-    return f"{label} is {money(row['AMOUNT'], _unit(row['Item'], currency))}. {note}."
+        return f"{label}: there is none.{tail}"
+    if row["Item"] in RATIOS:
+        return f"{label} is {row['AMOUNT']:.4f}.{tail}"
+    return f"{label} is {money(row['AMOUNT'], _unit(row['Item'], currency))}.{tail}"
 
 
 def figure(item: str, rows: list[Json], run: Json) -> tuple[str, list[Card]]:
     """One amount for each product of the run, with its meaning."""
     held = [row for row in rows if row["Item"] == item]
-    if not held:  # only the stochastic reserve can be left out
+    annuity = run["run_type"] == ANNUITY_RUN_TYPE
+    meanings = ANNUITY_MEANINGS if annuity else MEANINGS
+    notice = (
+        [str(row["NOTE"]) for row in rows if row["Item"] == "NOT_COVERED"]
+        if annuity and item == MINIMUM
+        else []
+    )
+    if not held and annuity:
+        return " ".join(
+            [f"This run has no {api.column_label(item).lower()}.", meanings[item], *notice]
+        ), []
+    if not held:
         return (
             f"This run has no {api.column_label(item).lower()}: its run file names no "
             f"Scenario_File. {MEANINGS[item]}",
             [],
         )
-    several = len({row["Product"] for row in rows}) > 1
+    several = len(run["products"]) > 1
     said, shown = [], []
     for row in held:
-        whose = f" of {api.product_label(row['Product'])}" if several else ""
+        whose = f" of {_products(row['Product'])}" if several else ""
         said.append(_said(row, run["currency"], whose))
+        if annuity and row["AMOUNT"] is None:
+            continue
         shown.append(
             card(
                 "metric",
@@ -104,16 +156,17 @@ def figure(item: str, rows: list[Json], run: Json) -> tuple[str, list[Card]]:
                 [source(run["id"], FILE, "AMOUNT")],
             )
         )
-    return f"{' '.join(said)} {MEANINGS[item]}", shown
+    return " ".join([*said, meanings[item], *notice]), shown
 
 
 def overview(rows: list[Json], run: Json) -> tuple[str, list[Card]]:
     """The minimum reserve in a sentence, and the amounts and tests of each product."""
-    products = list(dict.fromkeys(row["Product"] for row in rows))
+    annuity = run["run_type"] == ANNUITY_RUN_TYPE
+    products = list(dict.fromkeys(row["Product"] for row in rows if row["Product"]))
     said, shown = [], []
     for code in products:
         mine = [row for row in rows if row["Product"] == code]
-        whose = f" of {api.product_label(code)}" if len(products) > 1 else ""
+        whose = f" of {_products(code)}" if len(products) > 1 else ""
         said += [_said(row, run["currency"], whose) for row in mine if row["Item"] == MINIMUM]
         amounts = [
             {
@@ -122,17 +175,21 @@ def overview(rows: list[Json], run: Json) -> tuple[str, list[Card]]:
                 "note": str(row["NOTE"] or ""),
             }
             for row in mine
-            if row["Item"] not in ("EXCLUSION_RATIO", "NOT_COVERED")
+            if row["Item"] not in (*RATIOS, "NOT_COVERED")
+            and (not annuity or row["AMOUNT"] is not None)
         ]
         heads = (
             ("figure", "Result", "text"),
             ("value", "Value", "number"),
             ("note", "How it was decided", "text"),
         )
-        held = table(f"{api.product_label(code)}: statutory reserves", heads, amounts)
+        held = table(f"{_products(code)}: statutory reserves", heads, amounts)
         held["unit"] = run["currency"] or ""
         held["sources"] = [source(run["id"], FILE, "AMOUNT")]
-        shown.append(held)
-        said += [_said(row, None, whose) for row in mine if row["Item"] == "EXCLUSION_RATIO"]
+        if amounts:
+            shown.append(held)
+        said += [_said(row, None, whose) for row in mine if row["Item"] in RATIOS]
+    if annuity:
+        said.append(ANNUITY_MEANINGS[MINIMUM])
     said += list(dict.fromkeys(str(row["NOTE"]) for row in rows if row["Item"] == "NOT_COVERED"))
     return " ".join(said), shown

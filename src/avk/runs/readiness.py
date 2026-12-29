@@ -62,6 +62,13 @@ def run_kernels(
     outputs: frozenset[tuple[str, str | None]] | None
     for code in settings.products_to_run:
         factory = run_factory(settings.model_copy(update={"products_to_run": (code,)}))
+        if settings.run_type == "USAnnuityReserves":
+            from avk.runs.us_annuity_reserves import reserve_kernels
+
+            # Two for each product. The run record names the second.
+            for definition, device, columns in reserve_kernels(factory, settings.device):
+                found.append(kernel_info(definition, device, depth, columns))
+            continue
         if settings.solvency_ii is not None:
             from avk.runs.solvency_ii import kernel_spec
 

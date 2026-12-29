@@ -600,3 +600,11 @@ class IncomeAnnuity(ImprovingMortality, StatutoryBasis, IncomeReserve, Immediate
     rate_b = table("us_income_annuity_valuation_rates/b", axes=())
     rate_c = table("us_income_annuity_valuation_rates/c", axes=())
     rate_d = table("us_income_annuity_valuation_rates/d", axes=())
+
+
+class IncomeBenefits(IncomeAnnuity):
+    """The income annuity with the timing split for the two reserve tests."""
+
+    def benefits_in_advance(self, t):
+        """Payments made at the start of the month, without expenses."""
+        return self.payments(t) * self.in_advance(t)

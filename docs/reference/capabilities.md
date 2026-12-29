@@ -55,6 +55,7 @@ any input is read, for a mode it does not support.
 | StressCapital | no | no |
 | IFRS17 | no | no |
 | IFRS17 roll-forward | no | no |
+| USAnnuityReserves | yes | no |
 
 ## US_INCOME_ANNUITY
 
@@ -65,6 +66,7 @@ any input is read, for a mode it does not support.
 | StressCapital | no | no |
 | IFRS17 | no | no |
 | IFRS17 roll-forward | no | no |
+| USAnnuityReserves | yes | no |
 
 ## US_TERM
 

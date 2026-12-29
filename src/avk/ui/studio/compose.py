@@ -338,6 +338,7 @@ def valuation_basis(config: Path, output: Path) -> dict[str, Any]:
         "Technical_Provisions",
         "Solvency_II",
         "US_Reserves",
+        "US_Annuity_Reserves",
         "Scope_Digest",
     ):
         data.pop(key, None)

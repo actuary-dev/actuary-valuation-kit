@@ -54,6 +54,7 @@ RUN_FILES = {
     "StressCapital": "capital.json",
     "IFRS17": "measurement.json",
     "USReserves": "reserves.json",
+    "USAnnuityReserves": "reserves.json",
 }
 PROBED_RUN_TYPES = (
     "Valuation",
@@ -62,6 +63,7 @@ PROBED_RUN_TYPES = (
     "IFRS17",
     "TechnicalProvisions",
     "USReserves",
+    "USAnnuityReserves",
 )
 MATRIX: dict[str, ProductCapabilities] = dict(capabilities().products.items())
 
@@ -85,7 +87,7 @@ def dictionary() -> pl.DataFrame:
 @pytest.fixture(scope="module")
 def books(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     """An invented demo book of 24 policies for every product, from the engine's generator."""
-    cli = Path(sys.executable).with_name("avk")
+    cli = Path(sys.executable).with_name("avk.exe" if os.name == "nt" else "avk")
     root = tmp_path_factory.mktemp("books")
 
     def generate(product: str) -> None:
@@ -137,7 +139,23 @@ def _run_file(book: Path, run_type: str) -> Path:
             Technical_Provisions=settings,
         )
     own = book / RUN_FILES[run_type]
-    return own if own.is_file() else _variant(book, f"probe-{run_type}", Run_Type=run_type)
+    if own.is_file():
+        settings = json.loads(own.read_text(encoding="utf-8"))
+        if settings["Run_Type"] == run_type:
+            return own
+    if run_type == "USAnnuityReserves":
+        return _variant(
+            book,
+            f"probe-{run_type}",
+            Run_Type=run_type,
+            Valuation_Date="2026-12-31",
+            US_Annuity_Reserves={
+                "Starting_Yield": 0.04,
+                "Asset_Term_Years": 7,
+                "Reinvestment_Spread": 0.01,
+            },
+        )
+    return _variant(book, f"probe-{run_type}", Run_Type=run_type)
 
 
 def _kernel_column(metric: str) -> tuple[str, str] | None:
@@ -190,7 +208,9 @@ def test_declared_capabilities_match_the_engine_matrix(engine_matrix: pl.DataFra
         supported = {mode for mode, bases in modes.items() if bases}
         for mode in supported:
             # The statutory reserves are worked out on the reserving basis only.
-            bases = {"reserving"} if mode == "USReserves" else set(caps.bases)
+            bases = (
+                {"reserving"} if mode in ("USReserves", "USAnnuityReserves") else set(caps.bases)
+            )
             assert modes[mode] == bases, (product, mode)
         expected: set[str] = {r for r in caps.run_types if r not in ("Valuation", "Sensitivities")}
         expected |= {"Valuation"} if "Valuation" in caps.run_types else set()
@@ -371,7 +391,11 @@ def test_every_run_type_completes(books: dict[str, Path], tmp_path: Path, produc
             )
         if run_type == "TechnicalProvisions":
             _check_provisions_measures(output, config, product, tmp_path)
-        if product in WITHOUT_SAVED_TABLES and run_type in ("Valuation", "USReserves"):
+        if product in WITHOUT_SAVED_TABLES and run_type in (
+            "Valuation",
+            "USReserves",
+            "USAnnuityReserves",
+        ):
             _check_us_measures(output, run_type, product, tmp_path)
 
 
@@ -393,7 +417,11 @@ def _check_us_measures(output: Path, run_type: str, product: str, tmp_path: Path
     else:
         amounts = dict(pl.read_csv(output / "us_reserves.csv").select("Item", "Amount").rows())
         items = ("deterministic_reserve", "stochastic_reserve", "minimum_reserve")
-        expected = {f"us.{item}": amounts[item.upper()] for item in items}
+        if run_type == "USAnnuityReserves":
+            assert amounts["MINIMUM_RESERVE"] is not None
+            expected = {f"us_annuity.{item}": amounts.get(item.upper()) for item in items}
+        else:
+            expected = {f"us.{item}": amounts[item.upper()] for item in items}
     principal = Principal(user_id="reader", products=(product,))
     settings = Settings(tmp_path / "home", REPOSITORY, principal, "offline")
     service = ActuarialDataService(settings, principal)
@@ -404,8 +432,11 @@ def _check_us_measures(output: Path, run_type: str, product: str, tmp_path: Path
     for key, value in expected.items():
         result = service.get_measure(ref.run_id, key)
         assert isinstance(result, list), result
-        (actual,) = result
-        assert value is not None and actual.value == value, key
+        if value is None and run_type == "USAnnuityReserves":
+            assert result == [], key
+        else:
+            (actual,) = result
+            assert value is not None and actual.value == value, key
 
 
 def _check_provisions_measures(output: Path, config: Path, product: str, tmp_path: Path) -> None:

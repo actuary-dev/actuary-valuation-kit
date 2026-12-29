@@ -376,6 +376,11 @@ def path_sites(data: Mapping[str, Any]) -> Iterator[Site]:
                         yield ("Inputs", "Scenarios", "Settings", key), value, "opaque"
                     elif key in known:
                         yield ("Inputs", "Scenarios", "Settings", key), value, "path"
+    annuities = data.get("US_Annuity_Reserves")
+    if isinstance(annuities, Mapping):
+        for name in ("Scenario_File", "Exclusion_Scenario_File"):
+            if isinstance(annuities.get(name), str):
+                yield ("US_Annuity_Reserves", name), annuities[name], "path"
     cases = data.get("Cases")
     if isinstance(cases, Mapping) and isinstance(cases.get("CSV"), str):
         yield ("Cases", "CSV"), cases["CSV"], "cases_csv"

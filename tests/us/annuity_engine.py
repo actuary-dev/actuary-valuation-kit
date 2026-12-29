@@ -47,19 +47,21 @@ def start_for(completed: int) -> str:
     return f"{month // 12:04d}-{month % 12 + 1:02d}-01"
 
 
-def completed_months(row: dict[str, Any]) -> int:
+def completed_months(row: dict[str, Any], valued: date = VALUATION) -> int:
     issued = date.fromisoformat(row["Policy Start Date"])
-    return (VALUATION.year - issued.year) * 12 + VALUATION.month - issued.month + 1
+    return (valued.year - issued.year) * 12 + valued.month - issued.month + 1
 
 
-def contract(row: dict[str, Any]) -> second.FixedAnnuity | second.IncomeAnnuity:
+def contract(
+    row: dict[str, Any], valued: date = VALUATION
+) -> second.FixedAnnuity | second.IncomeAnnuity:
     """One row of a policy file."""
     issued = date.fromisoformat(row["Policy Start Date"])
     common = {
         "issue_year": issued.year,
         "issue_quarter": (issued.month + 2) // 3,
         "issue_age": row["Age at Policy Start"],
-        "completed_months": completed_months(row),
+        "completed_months": completed_months(row, valued),
     }
     if "Account Value" in row:
         return second.FixedAnnuity(

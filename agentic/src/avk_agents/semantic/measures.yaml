@@ -1703,6 +1703,57 @@ us.minimum_reserve:
   aggregation: sum
   doc: docs/united-states.md#minimum-reserve-section-2a
   selectors: {Item: MINIMUM_RESERVE}
+us_annuity.minimum_reserve:
+  kind: column
+  label: Minimum reserve
+  products: [US_FIXED_ANNUITY, US_INCOME_ANNUITY]
+  run_types: [USAnnuityReserves]
+  table: us_reserves
+  column: AMOUNT
+  step: null
+  basis: none
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#reserve-under-vm-22
+  selectors: {Item: MINIMUM_RESERVE}
+  note: >-
+    What the company must hold for these contracts: the reserve of the valuation law for the
+    older ones, and the VM-22 reserve for the others.
+us_annuity.stochastic_reserve:
+  kind: column
+  label: Stochastic reserve
+  products: [US_FIXED_ANNUITY, US_INCOME_ANNUITY]
+  run_types: [USAnnuityReserves]
+  table: us_reserves
+  column: AMOUNT
+  step: null
+  basis: none
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#reserve-under-vm-22
+  selectors: {Item: STOCHASTIC_RESERVE}
+  note: >-
+    The average of the worst 30% of the reserves over many interest scenarios, on your own
+    assumptions with your margins.
+us_annuity.deterministic_reserve:
+  kind: column
+  label: Deterministic reserve
+  products: [US_FIXED_ANNUITY, US_INCOME_ANNUITY]
+  run_types: [USAnnuityReserves]
+  table: us_reserves
+  column: AMOUNT
+  step: null
+  basis: none
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#reserve-under-vm-22
+  selectors: {Item: DETERMINISTIC_RESERVE}
+  note: >-
+    The reserve on one published interest scenario, number 12, for payments that your
+    company certified as stable.
 us_annuity.formula_reserve:
   kind: column
   label: Formula reserve

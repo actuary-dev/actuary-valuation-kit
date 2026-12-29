@@ -27,6 +27,7 @@ both versions. See [run files](../run-files.md) for paths and migration.
 | `Technical_Provisions` | `Technical_Provisions` | no | `{"anyOf": [{"additionalProperties": true, "type": "object"}, {"type": "null"}], "default": null}` |
 | `US_Reserves` | `US_Reserves` | no | `{"anyOf": [{"$ref": "#/$defs/UsReserveSettings"}, {"type": "null"}], "default": null}` |
 | `Solvency_II` | `Solvency_II` | no | `{"anyOf": [{"$ref": "#/$defs/SolvencySettings"}, {"type": "null"}], "default": null}` |
+| `US_Annuity_Reserves` | `US_Annuity_Reserves` | no | `{"anyOf": [{"$ref": "#/$defs/AnnuitySettings"}, {"type": "null"}], "default": null}` |
 | `Scenario_Summary` | `Scenario_Summary` | no | `{"anyOf": [{"$ref": "#/$defs/ScenarioSummary"}, {"type": "null"}], "default": null}` |
 | `Output_Request` | `Output_Request` | no | `{"anyOf": [{"$ref": "#/$defs/OutputRequestSpec"}, {"type": "null"}], "default": null}` |
 | `Dynamic_Lapse` | `Dynamic_Lapse` | no | `{"anyOf": [{"$ref": "#/$defs/DynamicLapse"}, {"type": "null"}], "default": null}` |
@@ -37,6 +38,139 @@ Full JSON Schema (including nested definitions):
 ```json
 {
   "$defs": {
+    "AnnuitySettings": {
+      "additionalProperties": false,
+      "properties": {
+        "Aggregate": {
+          "default": false,
+          "title": "Aggregate",
+          "type": "boolean"
+        },
+        "Alternative_Spread": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "exclusiveMinimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alternative Spread"
+        },
+        "Asset_Term_Years": {
+          "maximum": 30,
+          "minimum": 1,
+          "title": "Asset Term Years",
+          "type": "integer"
+        },
+        "Exclusion_Limit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exclusion Limit"
+        },
+        "Exclusion_Scenario_File": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exclusion Scenario File"
+        },
+        "Exclusion_Test": {
+          "default": false,
+          "title": "Exclusion Test",
+          "type": "boolean"
+        },
+        "Improvement_Change": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Improvement Change"
+        },
+        "Interest_Maintenance_Reserve": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Interest Maintenance Reserve",
+          "type": "object"
+        },
+        "Principle_Based_From": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Principle Based From"
+        },
+        "Reinvestment_Spread": {
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": -1,
+          "title": "Reinvestment Spread",
+          "type": "number"
+        },
+        "Scenario_File": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scenario File"
+        },
+        "Single_Scenario_Products": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Single Scenario Products",
+          "type": "array"
+        },
+        "Starting_Yield": {
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": -1,
+          "title": "Starting Yield",
+          "type": "number"
+        }
+      },
+      "required": [
+        "Starting_Yield",
+        "Asset_Term_Years",
+        "Reinvestment_Spread"
+      ],
+      "title": "AnnuitySettings",
+      "type": "object"
+    },
     "BalanceSettings": {
       "additionalProperties": false,
       "description": "What the balance sheet needs that no policy tells. An empty block will do.",
@@ -1088,6 +1222,17 @@ Full JSON Schema (including nested definitions):
       ],
       "default": null,
       "title": "Technical Provisions"
+    },
+    "US_Annuity_Reserves": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AnnuitySettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "US_Reserves": {
       "anyOf": [

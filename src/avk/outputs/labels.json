@@ -9,7 +9,8 @@
     "StressCapital": "Stress capital",
     "TechnicalProvisions": "Technical provisions",
     "USReserves": "United States statutory reserves",
-    "SolvencyII": "Solvency II"
+    "SolvencyII": "Solvency II",
+    "USAnnuityReserves": "United States annuity reserves"
   },
   "bases": {
     "RESERVING": "reserving",
