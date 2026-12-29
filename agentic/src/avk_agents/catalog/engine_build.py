@@ -85,11 +85,11 @@ KERNELS_AMD64 = {
     "US_WHOLE_LIFE": "b2c78671a74c5f96e4155c4561b7b62860143c39083ea874300122b21217d430",
 }
 BASELINE = EngineBaseline(
-    description="engine source at 65e4995ab0c3",
-    source_commit="65e4995ab0c34cefd06b4db0033c49fef7f262e4",
-    source_tree="b6b8bc8797c2f92cf4c8888286680641f529a863",
+    description="engine source at ded353876124",
+    source_commit="ded3538761241387998287109ee40c4bd92f3440",
+    source_tree="ed63764f0b006dfeaedbe4a14672121e364792c6",
     engine_version="0.1.0",
-    wheel_sha256="9df3ef505ba375ea8157b6b5f924e9949491e5b1ac1368d67cff2bf8f14663dc",
+    wheel_sha256="d4548e953cfd8fd8aec3488bdd423f433f6eac364c19fd0eb61bec6fa66396f9",
     wheel_recorded_on="windows, crlf sources",
     kernel_identities={"AMD64": KERNELS_AMD64},
     saved_manifest_sha256="2a0b8b0436831035dab29bbe92c5ea790b2d3e103d13f377ab4effa876eca8ce",
