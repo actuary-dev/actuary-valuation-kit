@@ -39,6 +39,10 @@ single,Face Amount,amount,,,,The face amount used for the death benefit.,,,,sa s
 single,Death Benefit Option,label,,,,This determines how the account enters the benefit.,,Level=Level cover|Increasing=Face plus account,,dbo benefitoption
 single,Premium Pattern,code,,,,The basis key for the proportion of planned premium paid.,,,,pattern
 single,Minimum Credited Rate,rate,rate,,,The annual floor on the credited rate.,,,,minrate floor
+US_UNIVERSAL_LIFE,Mortality Rating,quantity,,optional,,Multiplier of the death rate.,Use 1 for an unrated life.,,,mortalityrating
+US_UNIVERSAL_LIFE,Guarantee Term (Years),years,years,,,Years of no-lapse protection from issue.,Use more than five years and at most the policy term.,,,guaranteeterm
+US_UNIVERSAL_LIFE,Guarantee Account,amount,,,,Balance used to test the guarantee at valuation.,It can be negative.,,,guaranteebalance
+US_UNIVERSAL_LIFE,Guarantee Monthly Charge,amount,,,,Fixed monthly deduction from the guarantee account.,,,,guaranteefee
 single,Grace Months Elapsed,months,months,,,The time already spent in grace in whole months.,,,,gracemonths
 single,Policy Status,code,,optional,,Each retained policy is projected as in force and premium paying where premiums are due.,"Exclude lapsed, paid-up and claim records outside the product scope.",1=In force,IF=1|In force=1|Active=1,stat status polstatus policystat contractstatus statuscode policystatuscode
 single,Currency,label,,optional,,The book holds one three-letter currency code.,,,,ccy curr currencycode policycurrency

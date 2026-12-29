@@ -6,6 +6,7 @@
     "US_FIXED_ANNUITY": "United States fixed annuity",
     "US_INCOME_ANNUITY": "United States income annuity",
     "US_TERM": "United States level term",
+    "US_UNIVERSAL_LIFE": "United States universal life with a no-lapse guarantee",
     "US_WHOLE_LIFE": "United States whole life"
   },
   "run_types": {
@@ -118,6 +119,24 @@
     "wop": "waiver of premium"
   },
   "names": {
+    "NPR_WITH_GUARANTEE": "Value with the guarantee at step 0",
+    "NPR_WITHOUT_GUARANTEE": "Value without the guarantee at step 0",
+    "NPR_GUARANTEE_FUNDED": "Funded share of the guarantee at step 0",
+    "NPR_FUNDING_GAP": "Guarantee funding gap at step 0",
+    "NPR_LAPSE_RATE": "Annual valuation lapse rate at step 0",
+    "NPR_CONTRACT_FUNDED": "Funded share of the policy account at step 0",
+    "NPR_CONTRACT_NEED": "Account needed with future level premiums at step 0",
+    "NPR_GUARANTEE_FULL": "Guarantee balance needed without further payments at step 0",
+    "NPR_GUARANTEE_LEVEL": "Guarantee balance with level payments at step 0",
+    "NPR_GUARANTEE_PREMIUM": "Level annual premium for the guarantee at step 0",
+    "NPR_CONTRACT_PREMIUM": "Level annual premium on contract terms at step 0",
+    "NPR_GUARANTEE_RATIO": "Guarantee net premium ratio at issue",
+    "NPR_CONTRACT_RATIO": "Contract net premium ratio at issue",
+    "NPR_GUARANTEE_BENEFITS": "Present value of guaranteed death benefits at step 0",
+    "NPR_CONTRACT_BENEFITS": "Present value of contract benefits at step 0",
+    "NPR_GUARANTEE_ALLOWANCE": "Remaining expense allowance with the guarantee at step 0",
+    "NPR_CONTRACT_ALLOWANCE": "Remaining expense allowance without the guarantee at step 0",
+    "NPR_CONTRACT_NET_PREMIUMS": "Present value of remaining net premiums at step 0",
     "ASSETS_CASH": "Cash",
     "ASSETS_GOVERNMENT_BOND": "Government bonds",
     "ASSETS_BOND": "Other bonds",

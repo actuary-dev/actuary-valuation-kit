@@ -135,6 +135,8 @@ def _reason(mask: pl.Series, message: str) -> pl.Series:
 def _domain(product: str, field: PolicyField, value: pl.Series) -> pl.Series:
     if field.own:  # the check of the book says what the product allows
         return pl.repeat(False, len(value), dtype=pl.Boolean, eager=True)
+    if field.name == "Guarantee Account":
+        return pl.repeat(False, len(value), dtype=pl.Boolean, eager=True)
     positive = field.name in (
         "Policy Term (Years)",
         "Deferral Period (Years)",
@@ -152,7 +154,11 @@ def _domain(product: str, field: PolicyField, value: pl.Series) -> pl.Series:
         or field.name == "Premium Pattern"
     ):
         return value < 0
-    if field.name == "Distribution Channel" and product in ("UNIVERSAL_LIFE", "DEFERRED_ANNUITY"):
+    if field.name == "Distribution Channel" and product in (
+        "UNIVERSAL_LIFE",
+        "US_UNIVERSAL_LIFE",
+        "DEFERRED_ANNUITY",
+    ):
         return value < 0
     if field.kind == "code" and product == "CREDIT_LIFE":
         return value < 0

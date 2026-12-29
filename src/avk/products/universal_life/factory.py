@@ -8,6 +8,7 @@ from avk.assumptions.models import (
     CommissionAssumption,
     TabularAssumption,
 )
+from avk.model.lang import Product
 from avk.outputs.names import output_name
 from avk.outputs.schema import OutputSchema
 from avk.products.authoring import (
@@ -63,7 +64,7 @@ class UniversalLifeFactory(DefinedProductFactory):
 
     code = CODE
     policy_table = POLICY_TABLE
-    definition_class = UniversalLife
+    definition_class: type[Product] = UniversalLife
     adapter_class = UniversalLifeModelPointAdapter
     validator_class = UniversalLifePolicyValidator
     parameter_column = CODE

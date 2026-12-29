@@ -94,7 +94,7 @@ code. You supply that floor.
 
 The product is the built-in [universal life](products/universal-life.md) with one addition: for a number of
 policy years the policy stays in force although its account is empty, as long as a second account, the
-**guarantee account**, is not empty. The second account is only a test. It is never paid out.
+**guarantee account**, can pay its own charges. The second account is only a test. It is never paid out.
 
 **One account, three sets of terms.** The same monthly account is used three times:
 
@@ -355,7 +355,7 @@ valuation date only.
 
 | Assumption | With the guarantee (3.B.5.c) | Without it (3.B.5.d) |
 |---|---|---|
-| Interest | The level term rate above | `s` |
+| Interest | The level term rate above | `s`, with the policy term as the guarantee duration |
 | Lapses at the end of each policy year | `L` below; 1% for everything fixed at issue | None |
 | Benefits | The face amount at death, to the end of the guarantee term | Death benefit and maturity value on the contract terms, to the end of the policy term |
 | Mortality, time of death | As for level term | Same |
@@ -401,7 +401,7 @@ full  = need(D+1) without any later deposit                           FFSG in th
 paid  = Guarantee Account of the policy                               ASG
 level = guarantee account after D months when G was paid each year    LSG
 gap   = (full - paid) / (full - level), between 0 and 1
-        when full is not above level: 1 if paid is below full, otherwise 0
+        when full is not above level: 1 if paid is below full by half a cent or more, otherwise 0
 L     = 0.01 gap + 0.005 (1 - gap) r                                  r from the second value
 with  = min(paid / full, 1) U(D) - E(D)                               first factor 1 when full = 0
 ```
@@ -440,6 +440,21 @@ cash value        = A x (1 - surrender charge rate)
 
 There is no deferred premium. The reserve starts from the money that is in the two accounts, so a premium that has not
 been paid is not counted (VM-20 section 2.A.2.d).
+
+The policy file of the results shows every step, so that one policy can be followed by hand:
+
+| Column | Step | Column | Step |
+|---|---|---|---|
+| `NPR_WITH_GUARANTEE` | `with` | `NPR_WITHOUT_GUARANTEE` | `without` |
+| `NPR_GUARANTEE_PREMIUM` | `G` | `NPR_CONTRACT_PREMIUM` | `G2` |
+| `NPR_GUARANTEE_FULL` | `full` | `NPR_CONTRACT_NEED` | `f` |
+| `NPR_GUARANTEE_LEVEL` | `level` | `NPR_CONTRACT_FUNDED` | `r` |
+| `NPR_GUARANTEE_FUNDED` | `min(paid / full, 1)` | `NPR_CONTRACT_RATIO` | `ratio2` |
+| `NPR_FUNDING_GAP`, `NPR_LAPSE_RATE` | `gap`, `L` | `NPR_CONTRACT_BENEFITS` | `W(D, max(A, f))` |
+| `NPR_GUARANTEE_RATIO` | `ratio` | `NPR_CONTRACT_NET_PREMIUMS` | `ratio2 G2 a(T, s1) x (from D to T)` |
+| `NPR_GUARANTEE_BENEFITS` | `U(D)` | `NPR_CONTRACT_ALLOWANCE` | `E2(D)` |
+| `NPR_GUARANTEE_ALLOWANCE` | `E(D)` | `NPR_INSURANCE_FLOOR`, `NPR_CASH_VALUE` | Both floors |
+| `NPR` | The net premium reserve | `NPR_BEFORE_FLOORS` | The reserve before the floors |
 
 ## Deterministic, stochastic and minimum reserve (VM-20 sections 2 and 4 to 7)
 
@@ -983,7 +998,7 @@ The percentages are for the 1,000 policies of the commands above, at the valuati
 - Reinsurance credit in the net premium reserve (VM-20 section 8).
 - Universal life: policy loans, partial withdrawals, credited rates tied to an index, several guarantees in one policy,
   guarantees of five years or less, and the higher death benefit that tax law asks for when the account
-  is large. The death benefit is the larger of the face amount and the account.
+  is large. The death benefit is the one of the level or the increasing option, whatever tax law asks for.
 - The test that lets a small guarantee skip the deterministic reserve (VM-01, non-material secondary guarantee).
 - The scenario generator, prescribed spreads and default costs: you supply the rates after costs.
 - Hedging, policy loans, separate accounts, and the three-year phase-in of section 2.

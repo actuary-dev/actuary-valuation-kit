@@ -23,6 +23,7 @@ from avk.demo import (
     universal_life,
     us_annuity,
     us_life,
+    us_universal_life,
 )
 from avk.demo.common import (
     CURRENCY,
@@ -434,6 +435,7 @@ GENERATORS: dict[str, tuple[Callable[..., Path], int]] = {
     DEFERRED_CODE: (deferred_annuity.generate_deferred, deferred_annuity.HORIZON),
     UNIVERSAL_LIFE_CODE: (universal_life.generate_universal_life, HORIZON),
     LEVEL_TERM: (us_life.generate_level_term, us_life.TERM_HORIZON),
+    us_universal_life.CODE: (us_universal_life.generate, us_universal_life.HORIZON),
     WHOLE_LIFE: (us_life.generate_whole_life, us_life.WHOLE_LIFE_HORIZON),
     FIXED: (us_annuity.generate_fixed_annuity, us_annuity.FIXED_HORIZON),
     INCOME: (us_annuity.generate_income_annuity, us_annuity.INCOME_HORIZON),

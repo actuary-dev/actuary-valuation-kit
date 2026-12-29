@@ -92,7 +92,7 @@ def class_rate(level: float) -> Callable[[int], np.ndarray]:
     return lambda age: np.minimum(base_mortality(age) * relative * level, 1.0)
 
 
-def shared_basis(put: Put) -> None:
+def shared_basis(put: Put, last_issue_year: int = VALUATION.year) -> None:
     def by_age(name: str, rate: Callable[[int], np.ndarray]) -> None:
         put(
             name,
@@ -116,7 +116,7 @@ def shared_basis(put: Put) -> None:
                 "field": "valuation_rate",
                 "value": round(0.0375 - 0.0025 * i + (0.0025 if year >= 2024 else 0.0), 4),
             }
-            for year in range(2020, VALUATION.year + 1)
+            for year in range(2020, last_issue_year + 1)
             for i, band in enumerate(GUARANTEE_BANDS)
         ],
         "calendar_key",

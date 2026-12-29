@@ -1,0 +1,13 @@
+"""Input names of US universal life."""
+
+CODE = "US_UNIVERSAL_LIFE"
+POLICY_TABLE = "policies_us_universal_life"
+COI = "coi_rates_us_universal_life"
+MAXIMUM = "maximum_coi_rates_us_universal_life"
+GUARANTEE = "guarantee_coi_rates_us_universal_life"
+LAPSES = "guarantee_lapses_us_universal_life"
+SURRENDERS = "surrender_rates_us_universal_life"
+CHARGES = "surrender_charges_us_universal_life"
+COMMISSIONS = "commissions_us_universal_life"
+EXPENSES = "expenses_us_universal_life"
+PATTERNS = "premium_patterns_us_universal_life"

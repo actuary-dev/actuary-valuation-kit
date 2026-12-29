@@ -2,7 +2,7 @@
 deterministic reserve, the exclusion tests, the stochastic reserve and the minimum reserve.
 
 Each product is one group. Its cashflows come from the `reserving` basis of the valuation and are
-the same in every scenario. docs/united-states.md gives the method and what it leaves out.
+projected again for universal life on each scenario. See docs/united-states.md.
 """
 
 import time
@@ -16,12 +16,16 @@ import polars as pl
 
 from avk.outputs.names import with_column_names
 from avk.outputs.sinks import CsvSink
+from avk.products.registry import made_from
+from avk.products.universal_life.bindings import FLOOR_SWITCH
 from avk.products.us_life.bindings import LEVEL_TERM, WHOLE_LIFE
 from avk.products.us_life.issue import NetPremiumTest
+from avk.products.us_universal_life.bindings import CODE as UNIVERSAL
 from avk.runs import us_reserve_math as reserve_math
 from avk.runs.check import CheckReport, check, run_factory
 from avk.runs.config import RunConfig
 from avk.runs.context import RunContext, RunResult
+from avk.runs.us_projection import projection, reserve_kernel, whole_years
 from avk.runs.us_reserve_math import Array, Cashflows, YearEnds
 from avk.runs.us_scenarios import BASELINE, DETERMINISTIC, Scenarios, read_scenarios, test_paths
 from avk.runs.us_settings import UsReserveSettings
@@ -30,7 +34,11 @@ from avk.runs.valuation import Valuation
 from avk.runtime.errors import ConfigError, InputError, OutputError
 from avk.runtime.progress import fingerprint
 
-CATEGORIES = {LEVEL_TERM: "Term", WHOLE_LIFE: "All Other"}
+CATEGORIES = {
+    LEVEL_TERM: "Term",
+    WHOLE_LIFE: "All Other",
+    UNIVERSAL: "Universal life with secondary guarantees",
+}
 BLOCK = 1000  # scenarios worked out together
 START = ("COMMISSIONS", "INITIAL_EXPENSE", "RENEWAL_EXPENSES")
 BENEFITS = ("DEATH_BENEFITS", "SURRENDER_BENEFITS", "MATURITY_BENEFITS")
@@ -71,7 +79,7 @@ def check_reserves(report: CheckReport, root: Path) -> None:
     config = report.config
     settings = _settings(config)
     codes = config.products_to_run
-    if others := [code for code in codes if code not in CATEGORIES]:
+    if others := [code for code in codes if made_from(code) not in CATEGORIES]:
         raise ConfigError(f"USReserves values {', '.join(CATEGORIES)}, not {', '.join(others)}")
     if unknown := settings.unknown_products(codes):
         raise ConfigError(f"US_Reserves names {', '.join(unknown)}, which this run does not value")
@@ -83,6 +91,11 @@ def check_reserves(report: CheckReport, root: Path) -> None:
         )
     for code, child in products.items():
         assert child.points is not None
+        if run_factory(child.config).made_from == UNIVERSAL and settings.exclude_deterministic:
+            raise ConfigError(
+                f"{code} always needs the deterministic reserve (VM-20 section 6.B.1). Set "
+                "Exclude_Deterministic_Reserve to false, or value this product in a run of its own"
+            )
         months = child.points.frame["Duration_in_Months"]
         outside = (months < 1) | (months >= 12 * child.points.frame["Policy_Term"])
         if outside.any():
@@ -99,6 +112,41 @@ def check_reserves(report: CheckReport, root: Path) -> None:
         fingerprint(path)  # the approval of a run covers this file too
 
 
+class UniversalProjection:
+    """Project one block on the primary portfolio, for both investment strategies."""
+
+    columns = ("outgo_at_start", "outgo_at_end", "benefit_outgo")
+
+    def __init__(self, report: CheckReport):
+        # A valuation case can turn the floor off. VM-20 always honours the contract.
+        self.report = replace(
+            report,
+            contexts={
+                basis: context.model_copy(update={"params": {**context.params, FLOOR_SWITCH: 1.0}})
+                if FLOOR_SWITCH in context.params and not context.params[FLOOR_SWITCH]
+                else context
+                for basis, context in report.contexts.items()
+            },
+        )
+        factory = run_factory(report.config)
+        self.kernel = reserve_kernel(
+            factory.definition(), report.config.device, *self.columns
+        ).load()
+
+    def __call__(self, grown: Array) -> Cashflows:
+        assert self.report.points is not None
+        data = projection(
+            self.report,
+            self.kernel,
+            self.report.points.frame,
+            len(grown),
+            self.columns,
+            roi=grown - 1,
+        ).aggregate
+        values = whole_years(data)
+        return Cashflows(values[:, 0], values[:, 1], values[:, 2])
+
+
 @dataclass(frozen=True)
 class Group:
     """What the valuation gives for one product."""
@@ -108,9 +156,15 @@ class Group:
     net_premium: float
     deferred: float
     test: NetPremiumTest | None
+    project: UniversalProjection | None = None
 
 
-def _group(code: str, folder: Path, test: NetPremiumTest | None) -> Group:
+def _group(
+    code: str,
+    folder: Path,
+    test: NetPremiumTest | None,
+    universal: UniversalProjection | None = None,
+) -> Group:
     frame = with_column_names(
         pl.read_csv(folder / f"{code}_Base_aggregate_output.csv", infer_schema_length=None)
     ).sort("Projection_Step")
@@ -126,8 +180,9 @@ def _group(code: str, folder: Path, test: NetPremiumTest | None) -> Group:
         code,
         Cashflows(start[1:], end[1:], benefits[1:]).whole_years(),
         float(column("NET_PREMIUM_RESERVE")[0]),
-        float(column("DEFERRED_PREMIUM")[0]),
+        0.0 if universal else float(column("DEFERRED_PREMIUM")[0]),
         test,
+        universal,
     )
 
 
@@ -147,17 +202,26 @@ class Reserves:
         self.group, self.settings = group, settings
         self.months = len(group.flows.start)
         self.maintenance = settings.interest_maintenance_reserve.get(group.code, 0.0)
-        self.tested = self._test_values(tested, settings.spread)
+        if group.project:
+            self.months = 12 * group.project.report.config.projection_term
+        grown = self._growth(tested, settings.spread)
+        flows = group.project(grown) if group.project else group.flows
+        values, benefits = reserve_math.present_values(flows, grown)
+        self.tested = {
+            scenario: float(value) - self.maintenance
+            for scenario, value in zip(tested.ids, values, strict=True)
+        }
+        self.baseline_benefits = float(benefits[tested.ids.index(BASELINE)])
         self.deterministic = self.tested[DETERMINISTIC]
         if settings.alternative_spread is not None:
             path = tested.only(DETERMINISTIC)
-            other = self._test_values(path, settings.alternative_spread)[DETERMINISTIC]
-            self.deterministic = max(self.deterministic, other)
-        self.baseline_benefits = float(
-            reserve_math.present_values(
-                group.flows, self._growth(tested.only(BASELINE), settings.spread)
-            )[1][0]
-        )
+            if group.project:
+                row = tested.ids.index(DETERMINISTIC)
+                flows = Cashflows(flows.start[row], flows.end[row], flows.benefits[row])
+            other = reserve_math.present_values(
+                flows, self._growth(path, settings.alternative_spread)
+            )[0]
+            self.deterministic = max(self.deterministic, float(other[0]) - self.maintenance)
         self.ratio = reserve_math.exclusion_ratio(self.tested, BASELINE, self.baseline_benefits)
         self.passes = self.ratio is not None and self.ratio < reserve_math.LIMIT
         self.stochastic: float | None = None
@@ -174,22 +238,31 @@ class Reserves:
             spread,
         )
 
-    def _test_values(self, scenarios: Scenarios, spread: float) -> dict[int, float]:
-        values, _ = reserve_math.present_values(self.group.flows, self._growth(scenarios, spread))
-        return {
-            scenario: float(value) - self.maintenance
-            for scenario, value in zip(scenarios.ids, values, strict=True)
-        }
-
     def _stochastic(self, scenarios: Scenarios) -> None:
         code = self.group.code
         chosen = self.settings.starting_assets.get(code)
         extra = self.settings.additional_amount.get(code, 0.0) - self.maintenance
-        spreads = dict.fromkeys((self.settings.spread, self.settings.alternative_spread))
-        for spread in spreads:
-            if spread is None:
-                continue
-            ends = self._year_ends(scenarios, spread)
+        spreads = [self.settings.spread]
+        if (
+            self.settings.alternative_spread is not None
+            and self.settings.alternative_spread not in spreads
+        ):
+            spreads.append(self.settings.alternative_spread)
+        parts: dict[float, list[YearEnds]] = {spread: [] for spread in spreads}
+        size = 16 if self.group.project else BLOCK
+        for first in range(0, len(scenarios.ids), size):
+            rows = slice(first, first + size)
+            block = Scenarios(scenarios.ids[rows], scenarios.one_year[rows], scenarios.term[rows])
+            primary = self._growth(block, self.settings.spread)
+            flows = self.group.project(primary) if self.group.project else self.group.flows
+            for spread in spreads:
+                grown = primary if spread == self.settings.spread else self._growth(block, spread)
+                parts[spread].append(reserve_math.year_ends(flows, grown, block.one_year))
+        for pieces in parts.values():
+            ends = YearEnds(
+                np.concatenate([part.slope for part in pieces]),
+                np.concatenate([part.level for part in pieces]),
+            )
             guess = max(self.group.net_premium - self.group.deferred, 0.0)
             assets = reserve_math.solved_assets(ends, guess) if chosen is None else chosen
             reserves = ends.reserves(assets)
@@ -197,18 +270,6 @@ class Reserves:
             if self.stochastic is None or total > self.stochastic:
                 self.stochastic, self.assets = total, assets
                 self.by_scenario = scenario_table(code, scenarios.ids, reserves)
-
-    def _year_ends(self, scenarios: Scenarios, spread: float) -> YearEnds:
-        parts = []
-        for first in range(0, len(scenarios.ids), BLOCK):
-            rows = slice(first, first + BLOCK)
-            block = Scenarios(scenarios.ids[rows], scenarios.one_year[rows], scenarios.term[rows])
-            grown = self._growth(block, spread)
-            parts.append(reserve_math.year_ends(self.group.flows, grown, block.one_year))
-        return YearEnds(
-            np.concatenate([part.slope for part in parts]),
-            np.concatenate([part.level for part in parts]),
-        )
 
     def minimum(self) -> tuple[float | None, str]:
         """The minimum reserve and what decides it."""
@@ -233,7 +294,9 @@ class Reserves:
         yield (
             "DEFERRED_PREMIUM",
             group.deferred,
-            "Net premiums still to fall due in the policy year",
+            "No deferred premium for universal life"
+            if group.project
+            else "Net premiums still to fall due in the policy year",
         )
         yield (
             "DETERMINISTIC_RESERVE",
@@ -255,7 +318,12 @@ class Reserves:
             "Passed: below 0.06" if self.passes else "Failed: the stochastic reserve is required",
         )
         if test is None:
-            yield "NET_PREMIUM_TEST", None, "Level term may not leave out the deterministic reserve"
+            yield (
+                "NET_PREMIUM_TEST",
+                None,
+                ("Universal life" if group.project else "Level term")
+                + " may not leave out the deterministic reserve",
+            )
         else:
             mortality = "your own" if test.own_mortality else "the prescribed"
             yield "TEST_NET_PREMIUMS", test.net_premiums, f"With {mortality} mortality"
@@ -292,7 +360,7 @@ def _tests(report: CheckReport) -> dict[str, NetPremiumTest]:
     products = report.products or {report.config.products_to_run[0]: report}
     found = {}
     for code, child in products.items():
-        if code == WHOLE_LIFE:
+        if run_factory(child.config).made_from == WHOLE_LIFE:
             assert child.points is not None
             adapter: Any = run_factory(child.config).model_point_adapter(child.tables)
             found[code] = adapter.net_premium_test(child.points.frame)
@@ -318,15 +386,23 @@ class USReserves(Valuation):
             )
         )
         tests = {}
-        if WHOLE_LIFE in ctx.config.products_to_run:
-            tests = _tests(check(ctx.config, root=ctx.root))
+        projections = {}
+        if any(made_from(code) in (WHOLE_LIFE, UNIVERSAL) for code in ctx.config.products_to_run):
+            report = check(ctx.config, root=ctx.root)
+            tests = _tests(report)
+            for code, child in (report.products or {ctx.config.products_to_run[0]: report}).items():
+                if run_factory(child.config).made_from == UNIVERSAL:
+                    projections[code] = UniversalProjection(child)
         result = super()._execute(ctx)
         sink = CsvSink(ctx.output)
         files, rows, by_scenario, notes = list(result.files), [], [], []
         try:
             for code in ctx.config.products_to_run:
                 reserves = Reserves(
-                    _group(code, ctx.output, tests.get(code)), settings, tested, scenarios
+                    _group(code, ctx.output, tests.get(code), projections.get(code)),
+                    settings,
+                    tested,
+                    scenarios,
                 )
                 rows += [
                     {"Product": code, "Item": item, "Amount": amount, "Note": note}

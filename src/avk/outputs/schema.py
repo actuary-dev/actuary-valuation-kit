@@ -51,6 +51,8 @@ class OutputSchema:
     integer_slices: frozenset[str] = frozenset()
     # (value, condition) slice names. A nonzero condition makes the value inapplicable.
     blank_slices: tuple[tuple[str, str], ...] = ()
+    # Aggregate and policy-month amounts that exist only at the valuation date.
+    opening_only: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         def named[Item: tuple[object, ...]](items: tuple[Item, ...]) -> tuple[Item, ...]:
@@ -58,7 +60,7 @@ class OutputSchema:
 
         for part in ("entries", "keys", "seriatim"):
             object.__setattr__(self, part, named(getattr(self, part)))
-        for part in ("integer_keys", "integer_slices"):
+        for part in ("integer_keys", "integer_slices", "opening_only"):
             object.__setattr__(self, part, frozenset(map(column_name, getattr(self, part))))
         pairs = tuple((column_name(a), column_name(b)) for a, b in self.blank_slices)
         object.__setattr__(self, "blank_slices", pairs)
@@ -105,6 +107,7 @@ class OutputSchema:
             self.seriatim,
             self.integer_slices,
             self.blank_slices,
+            self.opening_only,
         )
 
     def _key(self, marker: str, what: str) -> str:

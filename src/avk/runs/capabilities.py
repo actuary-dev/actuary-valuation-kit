@@ -61,6 +61,7 @@ def _restrictions(factory: ProductFactory) -> list[str]:
         "DEFERRED_ANNUITY",
         "NONPAR_SAVINGS",
         "UNIVERSAL_LIFE",
+        "US_UNIVERSAL_LIFE",
     ):
         limits.append("Entry age must meet table minima even for in-force policies.")
     if factory.capabilities and factory.capabilities.note:

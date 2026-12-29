@@ -54,6 +54,8 @@ def append_aggregate(
     data[schema.step] = pl.Series(np.tile(np.arange(months, dtype=np.int64), paths))
     for output, value in values.items():
         data[output] = pl.Series(value.reshape(-1))
+        if output in schema.opening_only:
+            data[output] = data[output].set(data[schema.step] != 0, None)
     stream.append(pl.DataFrame(data))
 
 
@@ -86,6 +88,9 @@ def write_scenario_summary(
     else:
         months = 0
         values = np.empty((len(statistics), 0))
+    for index, output in enumerate(names):
+        if output in schema.opening_only:
+            values[:, index * months + 1 : (index + 1) * months] = np.nan
     return sink.write_table(
         name,
         pl.DataFrame(
@@ -159,6 +164,8 @@ def write_per_policy_month(
                 data[output] = pl.Series(keyed[output][path].reshape(-1))
         for output, values in grids.items():
             data[output] = pl.Series(values[path].reshape(-1))
+            if output in schema.opening_only:
+                data[output] = data[output].set(data[schema.step] != 0, None)
         frame = pl.DataFrame(data)
         if isinstance(stream, PathStream):
             stream.append_path(first_path + path, frame)

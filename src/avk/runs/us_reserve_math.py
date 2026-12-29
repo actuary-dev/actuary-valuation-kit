@@ -109,11 +109,17 @@ def year_ends(flows: Cashflows, grown: Array, one_year: Array) -> YearEnds:
         if month % 12 == 0:
             discount = discount / (1 + TREASURY_FACTOR * one_year[:, month])
         unit = unit * grown[:, month]
-        spent = (spent + flows.start[month]) * grown[:, month] + flows.end[month]
+        spent = (spent + flows.start[..., month]) * grown[:, month] + flows.end[..., month]
         if month % 12 == 11:
             slope.append(unit * discount)
             level.append(spent * discount)
-    return YearEnds(np.stack(slope, axis=1), np.stack(level, axis=1))
+    result = YearEnds(np.stack(slope, axis=1), np.stack(level, axis=1))
+    if flows.start.ndim == 2:
+        # Obligations can end in different years on different paths.
+        active = ((flows.start != 0) | (flows.end != 0)).reshape(scenarios, -1, 12).any(axis=2)
+        later = np.maximum.accumulate(active[:, ::-1], axis=1)[:, ::-1]
+        result.level[:, 1:][~later] = -np.inf
+    return result
 
 
 def worst_average(reserves: Array) -> float:

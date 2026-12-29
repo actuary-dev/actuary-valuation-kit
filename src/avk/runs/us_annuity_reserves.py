@@ -4,31 +4,27 @@ import math
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import NamedTuple
 
 import numpy as np
 import polars as pl
 
-from avk.assumptions.lowering import lower
 from avk.inputs.policies import dates
-from avk.model.data import ScenarioSet
-from avk.model.executor import OutputRequest, Projection, project
-from avk.model.kernel import Kernel
+from avk.model.executor import Projection
 from avk.outputs.sinks import CsvSink
 from avk.products.registry import ProductFactory
 from avk.products.us_annuity.bindings import FIXED, FUTURE_IMPROVEMENT, INCOME
 from avk.products.us_annuity.formulas import IncomeBenefits
 from avk.products.us_annuity.validation import START, VM22_ONLY
 from avk.runs.check import CheckReport, check, run_factory
-from avk.runs.compile import product_kernel, read_columns
 from avk.runs.context import RunContext, RunResult
 from avk.runs.estimates import record_workload
-from avk.runs.stages import projected, stage
+from avk.runs.stages import stage
 from avk.runs.us_annuity_settings import AnnuitySettings
+from avk.runs.us_projection import KernelChoice, projection, reserve_kernel, whole_years
 from avk.runs.us_reserve_math import Array, discounts, growth, worst_average
 from avk.runs.us_scenarios import BASELINE, DETERMINISTIC, Scenarios, read_scenarios, test_paths
 from avk.runs.us_tables import scenario_table, write_tables
-from avk.runs.valuation import Valuation, kernel_label, valuation_run_parameters
+from avk.runs.valuation import Valuation
 from avk.runtime.errors import ConfigError, InputError, OutputError
 
 NOTICE = (
@@ -54,7 +50,7 @@ def check_annuity_reserves(report: CheckReport, root: Path) -> None:
     if unknown:
         raise ConfigError(f"Remove {', '.join(sorted(unknown))} from US_Annuity_Reserves")
     for code, child in (report.products or {codes[0]: report}).items():
-        if code not in (FIXED, INCOME):
+        if run_factory(child.config).made_from not in (FIXED, INCOME):
             raise ConfigError(
                 "Use USAnnuityReserves for US_FIXED_ANNUITY and US_INCOME_ANNUITY only"
             )
@@ -143,15 +139,6 @@ def scenario_reserves(start: Array, end: Array, grown: Array, floor: float, imr:
 AGGREGATES = ("outgo_at_start", "outgo_at_end", "benefits", "surrender_value")
 
 
-class KernelChoice(NamedTuple):
-    definition: type
-    device: str
-    outputs: frozenset[tuple[str, str | None]]
-
-    def load(self) -> Kernel:
-        return product_kernel(self.definition, device=self.device, outputs=self.outputs)
-
-
 @dataclass
 class Mix:
     """The reserve with the investment mix that gives the higher one (section 4.D.3.b)."""
@@ -185,11 +172,10 @@ def reserve_kernels(factory: ProductFactory, device: str) -> tuple[KernelChoice,
     """The kernel of the valuation law's reserve, and the one that every scenario goes through."""
     definition = IncomeBenefits if factory.made_from == INCOME else factory.definition()
 
-    def reads(*wanted: str) -> KernelChoice:
-        columns = read_columns(definition, ((name, "reserving") for name in wanted))
-        return KernelChoice(definition, device, columns)
-
-    return reads("formula_reserve"), reads(*aggregates(factory.code), "reserve")
+    return (
+        reserve_kernel(definition, device, "formula_reserve"),
+        reserve_kernel(definition, device, *aggregates(factory.made_from), "reserve"),
+    )
 
 
 class Book:
@@ -208,7 +194,8 @@ class Book:
         self.amounts = np.full(self.frame.height, np.nan)
         self.rules = np.full(self.frame.height, "", dtype=object)
         self.floor = 0.0
-        self.aggregates = aggregates(self.code)
+        self.origin = run_factory(self.cfg).made_from
+        self.aggregates = aggregates(self.origin)
         self.law, chosen = reserve_kernels(run_factory(self.cfg), self.cfg.device)
         self.kernel = chosen.load()
         self.own: Flows | None = None
@@ -228,16 +215,9 @@ class Book:
         kernel = self.kernel
         if slices == ("formula_reserve",):
             kernel = self.law.load()
-        variables = {name: np.zeros((count, months)) for name in kernel.layout.scen_vars}
-        if paths is not None and self.code == FIXED:
-            variables["roi"][:, 1:] = (1 + paths.term[:, : months - 1] + self.settings.spread) ** (
-                1 / 12
-            ) - 1
-        if discount is not None:
-            variables["vroi"][:, 1:] = discount[:, : months - 1] - 1
-        scenarios = ScenarioSet(
-            variables, tuple(map(str, range(count))), np.full(count, 1 / count), "real_world", {}
-        )
+        roi = None
+        if paths is not None and self.origin == FIXED:
+            roi = (1 + paths.term[:, : months - 1] + self.settings.spread) ** (1 / 12) - 1
         contexts = self.report.contexts
         if shift:
             contexts = {
@@ -252,21 +232,17 @@ class Book:
         # Restricted kernels keep the full input layout. VM-22 never reads the issue rate.
         if slices != ("formula_reserve",):
             frame = frame.with_columns(pl.lit(0.0).alias("Valuation_Rate"))
-        points = replace(self.report.points, frame=frame)
-        with stage("lowering"):
-            inputs = lower(contexts, points, scenarios, kernel, valuation_run_parameters(self.cfg))
-
-        def label(name: str) -> str:
-            return kernel_label(kernel, name, "reserving")
-
-        request = OutputRequest(
-            aggregate=() if slices else tuple(map(label, self.aggregates)),
-            slices=tuple((label(name), 0) for name in slices),
-            batch_size=self.cfg.batch_size,
+        return projection(
+            self.report,
+            kernel,
+            frame,
+            count,
+            self.aggregates,
+            roi=roi,
+            discount=discount,
+            contexts=contexts,
+            slices=slices,
         )
-        with stage("projection"):
-            projected(kernel.identity, frame.height)
-            return project(kernel, inputs, request)
 
     def formula(self, mask: np.ndarray) -> None:
         if mask.any():
@@ -276,17 +252,17 @@ class Book:
             self.rules[mask] = FORMULA
 
     def flows(self, paths: Scenarios, shift: float = 0.0) -> Flows:
-        if self.code == INCOME and not shift and self.own is not None:
+        if self.origin == INCOME and not shift and self.own is not None:
             return self.own
         data = self.projection(
-            self.frame.filter(self.vm), paths if self.code == FIXED else None, shift
+            self.frame.filter(self.vm), paths if self.origin == FIXED else None, shift
         ).aggregate
         # The projection grid includes step zero. Runoff was checked before padding the last year.
-        values = np.pad(data[:, :, 1:], ((0, 0), (0, 0), (0, 1)))
+        values = whole_years(data)
         self.floor = float(data[0, 3, 0])
-        advance = values[:, 4] if self.code == INCOME else np.zeros_like(values[:, 2])
+        advance = values[:, 4] if self.origin == INCOME else np.zeros_like(values[:, 2])
         flows = Flows(values[:, 0], values[:, 1], advance, values[:, 2] - advance)
-        if self.code == INCOME and not shift:
+        if self.origin == INCOME and not shift:
             self.own = flows
         return flows
 
@@ -333,7 +309,7 @@ def share(books: list[Book], paths: Scenarios, grown: Array, total: float, rule:
     apv, surrender = np.concatenate(slices, axis=1)
     income = np.concatenate(
         [
-            np.full(part.shape[1], book.code == INCOME)
+            np.full(part.shape[1], book.origin == INCOME)
             for book, part in zip(books, slices, strict=True)
         ]
     )
@@ -489,7 +465,12 @@ class USAnnuityReserves(Valuation):
         settings = ctx.config.us_annuity_reserves
         assert settings is not None
         products = report.products or {ctx.config.products_to_run[0]: report}
-        books = [Book(products[code], settings) for code in (FIXED, INCOME) if code in products]
+        books = [
+            Book(child, settings)
+            for origin in (FIXED, INCOME)
+            for child in products.values()
+            if run_factory(child.config).made_from == origin
+        ]
         result = Results([("", "NOT_COVERED", None, NOTICE)], [], [NOTICE])
         with stage("measurement"):
             for group in [books] if settings.aggregate else [[book] for book in books]:

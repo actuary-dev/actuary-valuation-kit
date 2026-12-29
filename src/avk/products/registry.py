@@ -232,6 +232,7 @@ BUILT_IN = {
     "NONPAR_SAVINGS": ("savings", "NonparSavingsFactory"),
     "DEFERRED_ANNUITY": ("savings", "DeferredAnnuityFactory"),
     "UNIVERSAL_LIFE": ("universal_life", "UniversalLifeFactory"),
+    "US_UNIVERSAL_LIFE": ("us_universal_life", "UsUniversalLifeFactory"),
     "US_TERM": ("us_life", "LevelTermFactory"),
     "US_WHOLE_LIFE": ("us_life", "WholeLifeFactory"),
     "US_FIXED_ANNUITY": ("us_annuity", "FixedAnnuityFactory"),

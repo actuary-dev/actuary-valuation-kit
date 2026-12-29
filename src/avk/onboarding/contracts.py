@@ -251,6 +251,14 @@ _REQUIRED = {
     DEFERRED: DEFERRED_REQUIRED,
     ANNUITY: IMMEDIATE,
     UNIVERSAL: LIFE_REQUIRED,
+    "US_UNIVERSAL_LIFE": (
+        *LIFE_REQUIRED,
+        "Smoking Status",
+        "Mortality Rating",
+        "Guarantee Term (Years)",
+        "Guarantee Account",
+        "Guarantee Monthly Charge",
+    ),
 }
 _RIDER_LABELS = {1: "Accidental Death", 2: "Critical Illness", 3: "Disability Rider"}
 
