@@ -92,9 +92,11 @@ def test_discovery_then_byte_for_byte_handoff(
     with ThreadPoolExecutor() as pool:
         running = pool.submit(peer.run)
         try:
+            peer.send(id=0, method="server/discover", params={"_meta": {}})  # Codex asks this first
+            assert "error" in peer.receive()  # only then does it go on with initialize
             peer.send(id=1, method="initialize", params={"protocolVersion": version})
             initialize = peer.receive()["result"]
-            newest = cached["variants"]["everyday"]["initialize"]["protocolVersion"]
+            newest = cached["variants"]["everyday"]["initialize"]["result"]["protocolVersion"]
             assert initialize["protocolVersion"] == (newest if version == "unknown" else version)
             peer.requests.put(early)
             peer.requests.put(cursor)

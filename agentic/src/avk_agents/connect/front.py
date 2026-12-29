@@ -34,12 +34,15 @@ def with_docs() -> bool:
 
 
 def held_answers(argv: list[str]) -> tuple[list[str], dict[str, Any]]:
-    """The protocol versions that the server speaks, and its answer to each first question."""
+    """The protocol versions that the server speaks, and its answer to each first question.
+
+    An answer is a result or an error: the server does not know `server/discover`, which clients of
+    a newer protocol ask before `initialize`, and they go on only when they are told so."""
     held = json.loads(ANSWERS.read_bytes())
     everything = any(arg.startswith("--a") and "--all-tools".startswith(arg) for arg in argv)
     kind = ("all" if everything else "everyday") + ("-docs" if with_docs() else "")
     answers = held["variants"][kind]
-    tools = answers["tools/list"]
+    tools = answers["tools/list"]["result"]
     tools["tools"] = [held["tools"][name] for name in tools["tools"]]
     return held["protocol_versions"], answers
 
@@ -94,13 +97,14 @@ class Front:
             return False
         if not isinstance(params, dict) or "cursor" in params:
             return False
-        result = dict(self.answers[method])
+        told = self.answers[method]
         if method == "initialize":
             if params.get("protocolVersion") in self.versions:
-                result["protocolVersion"] = params["protocolVersion"]
+                version = {"protocolVersion": params["protocolVersion"]}
+                told = {"result": told["result"] | version}
             self.answered.add(ident)
             self.pending.put((line, True))
-        self.reply(ident, result=result)
+        self.reply(ident, **told)
         if method == "tools/list":
             self.listed.set()
         return True

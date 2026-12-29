@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import sys
 import tempfile
 from pathlib import Path
@@ -16,12 +17,32 @@ from typing import Any
 from unittest.mock import patch
 
 from fastmcp import Client
+from mcp.shared.memory import create_client_server_memory_streams
+from mcp.shared.message import SessionMessage
 from mcp.shared.version import SUPPORTED_PROTOCOL_VERSIONS
+from mcp.types import JSONRPCMessage, JSONRPCRequest
 
 from avk_agents.config import Settings
 from avk_agents.connect import server
 
 ANSWERS = Path(__file__).resolve().parents[1] / "src/avk_agents/connect/answers.json"
+
+
+async def first_try(built: Any) -> dict[str, Any]:
+    """What the server says to `server/discover`, which the client library cannot ask."""
+    logging.disable(logging.WARNING)  # the library warns at length about a question it cannot know
+    asked = JSONRPCRequest(jsonrpc="2.0", id=0, method="server/discover", params={"_meta": {}})
+    async with create_client_server_memory_streams() as ((answers, questions), (read, write)):
+        low = built._mcp_server
+        running = asyncio.create_task(low.run(read, write, low.create_initialization_options()))
+        await questions.send(SessionMessage(JSONRPCMessage(asked)))
+        told = await answers.receive()
+        running.cancel()
+    logging.disable(logging.NOTSET)
+    if isinstance(told, Exception):
+        raise told
+    said = told.message.model_dump(mode="json", by_alias=True, exclude_none=True)
+    return {key: said[key] for key in ("result", "error") if key in said}
 
 
 async def document(home: Path) -> dict[str, Any]:
@@ -42,17 +63,18 @@ async def document(home: Path) -> dict[str, Any]:
                     "resources/templates/list": await session.list_resource_templates(),
                 }
             answers = {
-                method: result.model_dump(mode="json", by_alias=True, exclude_none=True)
+                method: {"result": result.model_dump(mode="json", by_alias=True, exclude_none=True)}
                 for method, result in results.items()
                 if result is not None
             }
+            answers["server/discover"] = await first_try(built)
             names = []
-            for tool in answers["tools/list"]["tools"]:
+            for tool in answers["tools/list"]["result"]["tools"]:
                 name = tool["name"]
                 if tools.setdefault(name, tool) != tool:
                     raise ValueError(f"Different definitions of {name}")
                 names.append(name)
-            answers["tools/list"]["tools"] = names
+            answers["tools/list"]["result"]["tools"] = names
             variants[mode + ("-docs" if docs else "")] = answers
     return {"protocol_versions": SUPPORTED_PROTOCOL_VERSIONS, "tools": tools, "variants": variants}
 
