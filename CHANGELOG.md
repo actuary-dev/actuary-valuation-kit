@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Solvency II and the United States reserves run from the Studio.** Choose the run type on Run setup,
+  fill in its card, check and run. No run file has to be written by hand, and a product of your own
+  gets the fields of the product it is made from. [The Studio](docs/studio.md).
 - **Any AI plugs into AVK.** A model behind any web address that speaks one of the usual languages, or
   a command-line tool such as Codex, Gemini, Claude Code or opencode, can do each of three jobs: the
   chat, writing a product, and checking what another one wrote. Choose them on the AI settings page or

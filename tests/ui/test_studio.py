@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from avk import api  # noqa: E402
 from avk.runs.workbench import table_category  # noqa: E402
-from avk.ui.studio.compose import ComposeError, Setup, TableEdit, compose  # noqa: E402
+from avk.ui.studio.compose import ComposeError, Setup, TableEdit, compose, full_paths  # noqa: E402
 from avk.ui.studio.server import create_app  # noqa: E402
 from avk.ui.studio.store import Store  # noqa: E402
 
@@ -126,6 +126,27 @@ def test_compose_writes_an_ordinary_run_file(book: Path, tmp_path: Path) -> None
         compose(store, setup.model_copy(update={"policies": ["NOT-A-POLICY"]}), tmp_path / "c")
     with pytest.raises(ComposeError, match="not a run file"):
         compose(store, setup.model_copy(update={"run_file": "../x.json"}), tmp_path / "d")
+
+
+def test_reserve_setup(client: TestClient, book: Path) -> None:
+    rows = client.get("/api/capabilities").json()["capabilities"]
+
+    def support(product: str, mode: str) -> set[bool | None]:
+        return {r["supported"] for r in rows if (r["product"], r["run_mode"]) == (product, mode)}
+
+    assert True in support("TERM", "SolvencyII")
+    assert support("US_TERM", "SolvencyII") == {False}
+    assert True in support("US_TERM", "USReserves")
+    assert True in support("US_FIXED_ANNUITY", "USAnnuityReserves")
+    assert support("TERM", "USAnnuityReserves") == {False}
+    curve = book / "basis" / "rates.xlsx"
+    curve.touch()
+    described = client.get("/api/workspaces/term-demo/describe?file=valuation.json").json()
+    assert "basis/rates.xlsx" in described["setting_files"]
+    assert "valuation.json" not in described["setting_files"]
+    settings = {"Solvency_II": {"Curve": {"Path": "basis/rates.xlsx"}}}
+    resolved = full_paths(settings, book / "valuation.json")
+    assert Path(resolved["Solvency_II"]["Curve"]["Path"]) == curve
 
 
 def test_catalogue_and_workspace_endpoints(client: TestClient) -> None:

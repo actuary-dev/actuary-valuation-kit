@@ -3,7 +3,7 @@ import { BarChart3, Check, Copy, Download, FileSpreadsheet, GitCompare, Pencil, 
 import { useEffect, useId, useRef, useState } from "react";
 import { exportRun, request, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
 import { rerun, type ScopeBody } from "@/api/scopes";
-import type { OutputFile, RunDetail, RunMeta } from "@/api/types";
+import type { OutputFile, RunDetail, RunMeta, TablePage } from "@/api/types";
 import { confirmed } from "@/components/confirm";
 import { DataGrid, initialGrid, type GridState } from "@/components/DataGrid";
 import { Bars, LineChart } from "@/components/LineChart";
@@ -17,6 +17,7 @@ import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, sum
 import type { Part } from "@/lib/questions";
 import { commonPaths, leadMeasure, projection } from "@/lib/reporting";
 import { active, stageLabel, statusOf } from "@/lib/status";
+import { blocks, changeText, settingText } from "@/lib/reserveSettings";
 import { navigate } from "@/shell/router";
 import { loadDraft as loadStored } from "@/store/drafts";
 import { draftChanges, draftKey, fromSetup, known, useStudio } from "@/store/studio";
@@ -173,7 +174,7 @@ function RunView({ id }: { id: string }) {
   const { run } = detail.data;
   const busy = active(run.status);
   const problem = excel.error ?? again.error ?? edit.error ?? stop.error ?? remove.error;
-  const tab = picked ?? (run.status === "failed" ? "logs" : "overview");
+  const tab = picked ?? (run.status === "failed" ? "logs" : blocks[run.run_type] ? "tables" : "overview");
   const askRemove = async () => {
     if (await confirmed({ title: "Delete this run?", body: `“${run.label}”, its outputs and its audit workbooks are deleted. This cannot be undone.`, action: "Delete", danger: true })) remove.mutate();
   };
@@ -227,7 +228,7 @@ function RunView({ id }: { id: string }) {
       {run.status === "failed" && (
         <Notice tone="error">
           <p className="font-semibold">This run failed, so it has no complete results.</p>
-          {run.error && <p className="mt-1 break-words whitespace-pre-wrap">{run.error}</p>}
+          {run.error && <p className="mt-1 break-words whitespace-pre-wrap">{settingText(run.error)}</p>}
           <p className="mt-1">To change its setup, press Edit and rerun. To try the same again, press Rerun.</p>
         </Notice>
       )}
@@ -313,7 +314,7 @@ function Overview({ detail }: { detail: RunDetail }) {
       {detail.run.notes.length > 0 && (
         <details className="type-small text-text-2">
           <summary>{count(detail.run.notes.length, "note")} from the run</summary>
-          <ul className="mt-1 list-disc pl-5">{detail.run.notes.map((n) => <li key={n}>{summaryText(n)}</li>)}</ul>
+          <ul className="mt-1 list-disc pl-5">{detail.run.notes.map((n) => <li key={n}>{settingText(summaryText(n))}</li>)}</ul>
         </details>
       )}
     </div>
@@ -544,9 +545,9 @@ function ChangesCard({ detail }: { detail: RunDetail }) {
               <td>
                 <Chip>{readable(c.kind)}</Chip>
               </td>
-              <td className="font-medium">{c.kind === "setting" ? readable(c.name) : c.name}</td>
-              <td className="max-w-[40rem] truncate font-mono text-[12px]" title={c.detail}>
-                {c.detail.replace(" -> ", " → ")}
+              <td className="font-medium">{c.kind === "setting" ? settingText(c.name) === c.name ? readable(c.name) : settingText(c.name) : c.name}</td>
+              <td className="max-w-[40rem] whitespace-normal text-[12px]">
+                {changeText(c.name, c.detail, detail.setup.settings).replace(" -> ", " → ")}
               </td>
             </tr>
           ))}
@@ -628,8 +629,38 @@ export function cellFigure(detail: RunDetail, file: OutputFile, steps: Record<st
   return { is: "written", run: detail.run.id, label: columnLabel(column), measure: column, value: typeof value === "number" ? value : null, file: file.path, where: [outputLabel(file), ...columns.flatMap((_, i) => (typeof row[i] === "string" ? [String(row[i])] : [])).slice(0, 4)].join(" · ") };
 }
 
+function tableOrder(file: OutputFile) {
+  const index = ["us_reserves", "solvency_ii_technical_provisions", "solvency_ii_capital", "solvency_ii_balance_sheet",
+    "solvency_ii_own_funds_movement", "solvency_ii_risk_margin", "solvency_ii_curve", "solvency_ii_paths", "solvency_ii_policies", "reserve_by_policy", "us_scenario_reserves"]
+    .findIndex(name => file.path.endsWith(name + ".csv"));
+  return index < 0 ? 100 : index;
+}
+
+function tableText(column: string, text: string) {
+  if (column === "Product") return text.split(" + ").map(productLabel).join(" + ");
+  if (column === "Item" || column === "Rule") return readable(text);
+  return ["Rule_Version", "Note", "Remark"].includes(column) ? settingText(text) : text;
+}
+
+// Ratios and counts share a column with money. Keep enough places to read the test result.
+const ratioFormat = new Intl.NumberFormat("en-GB", { maximumSignificantDigits: 6 }).format;
+
+// Put the figure beside its name, ahead of the repeated date and rule version.
+function reservePage(page: TablePage): TablePage {
+  const order = ["Item", "AMOUNT", "Amount", "Product"];
+  const columns = [...new Set([...order.filter(c => page.columns.includes(c)), ...page.columns])];
+  const indices = columns.map(c => page.columns.indexOf(c));
+  const rows = page.rows.map(row => indices.map((index, i) => {
+    const cell = row[index];
+    return typeof cell === "string" ? tableText(columns[i], cell) : cell;
+  }));
+  return { ...page, columns, rows };
+}
+
 function Tables({ detail, first }: { detail: RunDetail; first: string | null }) {
   const files = detail.files.filter((f) => f.kind !== "record");
+  const reserves = blocks[detail.run.run_type];
+  if (reserves) files.sort((a, b) => tableOrder(a) - tableOrder(b));
   // The source of a figure names its table by path or by the kind of output it is.
   const named = files.find((f) => first && (f.path === first || f.kind === first || outputLabel(f) === first)) ?? files.find((f) => first && outputLabel(f).startsWith(first));
   const [path, setPath] = useState((named ?? files[0])?.path ?? "");
@@ -640,12 +671,15 @@ function Tables({ detail, first }: { detail: RunDetail; first: string | null }) 
   const outputs = new Map((file?.product ? catalog.data?.[file.product]?.outputs ?? [] : []).map((o) => [o.name, o]));
   const steps = (file?.product && catalog.data?.[file.product]?.seriatim_steps) || {};
   if (!file) return <Notice>This run wrote no tables. Press Rerun to value it again.</Notice>;
+  const special = reserves && tableOrder(file) < 100;
+  const table = special && page.data ? reservePage(page.data) : page.data;
+  const item = page.data?.columns.indexOf("Item") ?? -1;
   return (
     <div className="grid grid-cols-1 gap-4 @5xl/main:grid-cols-[260px_minmax(0,1fr)]">
       <div className="scroll-thin grid max-h-48 content-start gap-1 overflow-auto sm:grid-cols-2 @5xl/main:max-h-none @5xl/main:grid-cols-1">
         {files.map((f) => (
           <button key={f.path} onClick={() => { setPath(f.path); setGrid(initialGrid(200)); }} aria-current={f.path === file.path || undefined} className={cn("min-w-0 rounded-md px-3 py-2 text-left hover:bg-surface-2", f.path === file.path && "bg-accent-soft text-accent-text")}>
-            <div className="truncate text-[13px] font-medium" title={f.path}>
+            <div className={cn(!reserves && "truncate", "text-[13px] font-medium")} title={f.path}>
               {outputLabel(f)}
             </div>
             <div className="type-caption font-normal text-text-2">{[f.product && productLabel(f.product), fmtBytes(f.size)].filter(Boolean).join(" · ")}</div>
@@ -653,15 +687,22 @@ function Tables({ detail, first }: { detail: RunDetail; first: string | null }) 
         ))}
       </div>
       <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
+        {reserves && <p className="type-caption px-3 pt-3 text-text-2">
+          {file.path === "solvency_ii_curve.csv" ? "Maturities in years. Annual rates as decimals." :
+            `Amounts in ${recordedCurrency(detail) || "the run currency"}. Rates and ratios as decimals. Coverage in times.`}
+        </p>}
         {page.error && <div className="p-3"><Unread what="This table" error={page.error} retry={page.refetch} busy={page.isFetching} /></div>}
         <DataGrid
-          page={page.data}
+          page={table}
           state={grid}
           onState={setGrid}
           loading={page.isFetching}
           height="calc(100vh - 340px)"
           columnTitle={(c) => prose(outputs.get(c)?.definition)}
-          onFigure={(column, row) => explain(cellFigure(detail, file, steps, page.data!.columns, column, row))}
+          wrap={special ? ["Note", "Remark", "Item", "Rule_Version"] : undefined}
+          numberFormat={special && item >= 0 ? (column, index) =>
+            /^(amount|mean|standard_error)$/i.test(column) && /_ratio$|^paths$/i.test(String(page.data!.rows[index][item])) ? ratioFormat : undefined : undefined}
+          onFigure={(column, row) => explain(cellFigure(detail, file, steps, table!.columns, column, row))}
           toolbar={
             <a className="type-small inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 hover:bg-surface-2" href={`/api/runs/${detail.run.id}/download?path=${encodeURIComponent(`output/${file.path}`)}`}>
               <Download size={13} aria-hidden="true" /> Download CSV

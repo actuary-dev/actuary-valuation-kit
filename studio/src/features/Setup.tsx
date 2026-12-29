@@ -5,6 +5,8 @@ import { JsonEditor } from "@/components/JsonEditor";
 import { Button, Card, Chip, Field, InfoTip, Input, NumberInput, Notice, PageHeader, Segmented, Select, Toggle } from "@/components/ui";
 import { useCapabilities } from "@/api/client";
 import { useRunSetup } from "@/hooks/useRunSetup";
+import { blocks } from "@/lib/reserveSettings";
+import { ReserveCard, updateBlock } from "./ReserveCard";
 import { unsupportedRunTypes } from "@/lib/capabilities";
 import { cn, fmtDate, runTypeLabel } from "@/lib/format";
 import { basisLabel, productLabel, readable, tableLabel, variableHint } from "@/lib/labels";
@@ -12,7 +14,7 @@ import { navigate } from "@/shell/router";
 import { NeedRunFile } from "@/shell/Shell";
 
 type Obj = Record<string, unknown>;
-const RUN_TYPES = ["Valuation", "Sensitivities", "StressCapital", "IFRS17", "TechnicalProvisions"].map((t): [string, string] => [t, runTypeLabel(t)]);
+const RUN_TYPES = ["Valuation", "Sensitivities", "StressCapital", "IFRS17", "TechnicalProvisions", ...Object.keys(blocks)].map((t): [string, string] => [t, runTypeLabel(t)]);
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 function Reset({ edited, onReset }: { edited: boolean; onReset: () => void }) {
@@ -68,7 +70,7 @@ function SetupBody() {
       {runType === "IFRS17" && <Ifrs17Card />}
       {runType === "Valuation" && <ScenarioCard />}
       {runType === "Valuation" && s.products.includes("UNIT_LINKED") && <DynamicLapseCard />}
-      <AdvancedCard />
+      {blocks[runType] ? <ReserveCard key={runType} type={runType} /> : <AdvancedCard />}
     </div>
   );
 }
@@ -78,8 +80,23 @@ function RunCard() {
   const capabilities = useCapabilities();
   const runType = s.value<string>("Run_Type");
   const unsupported = unsupportedRunTypes(capabilities.data ?? [], s.products);
+  const chooseType = (type: string) => {
+    if (type === runType) return;
+    if (blocks[type] || blocks[runType]) {
+      // A run file can declare only the block for its own type.
+      const exclusive: Record<string, string> = { ...blocks, TechnicalProvisions: "Technical_Provisions" };
+      if (exclusive[runType]) s.setValue(exclusive[runType], undefined);
+      if (exclusive[type]) s.resetValue(exclusive[type]);
+      for (const key of ["Cases", "Scenario_Summary", "Output_Request", "Dynamic_Lapse"]) {
+        if (type === s.raw.Run_Type) s.resetValue(key);
+        else if (blocks[type] && s.value(key) != null && !(key === "Dynamic_Lapse" && type === "SolvencyII")) s.setValue(key, undefined);
+      }
+    }
+    s.setValue("Run_Type", type);
+  };
   // Technical provisions need a block of settings that this screen does not write.
-  if (!s.value("Technical_Provisions")) unsupported.TechnicalProvisions ??= "choose a run file made for them on Books.";
+  if (!s.value("Technical_Provisions") && !s.raw.Technical_Provisions) unsupported.TechnicalProvisions ??= "choose a run file made for them on Books.";
+  const reasons = Object.entries(unsupported).filter(([type]) => type !== runType);
   const device = s.value<string>("Device") ?? "cpu";
   const field = (key: string) => ({ edited: s.isEdited(key), onReset: () => s.resetValue(key) });
   return (
@@ -88,20 +105,16 @@ function RunCard() {
         <Field label="Run label" className="col-span-2" hint="Shown in results and comparisons">
           <Input value={s.draft.label} placeholder={`${runTypeLabel(s.value<string>("Run_Type"))} ${[s.products.map(productLabel).join(", "), fmtDate(s.value<string>("Valuation_Date") ?? "")].filter(Boolean).join(", ")}`} onChange={(e) => s.updateDraft((d) => ({ ...d, label: e.target.value }))} />
         </Field>
-        <Labelled label="Run type" {...field("Run_Type")} className="col-span-2" hint="Valuation: reserves, best estimate liability, profits and capital. Sensitivities: named cases. Stress capital: stresses combined by correlation. IFRS 17: the general model or the variable fee approach, with an optional roll-forward.">
-          <Segmented label="Run type" value={runType} onChange={(v) => s.setValue("Run_Type", v)} options={RUN_TYPES} disabled={unsupported} />
+        <Labelled label="Run type" {...field("Run_Type")} onReset={() => chooseType(String(s.raw.Run_Type))} className="col-span-2" hint="Choose the calculation to run. The products you select determine which calculations are available.">
+          <Segmented label="Run type" value={runType} onChange={chooseType} options={RUN_TYPES} disabled={unsupported} />
           {unsupported[runType] && <Notice tone="warn">{unsupported[runType]}</Notice>}
-          {Object.entries(unsupported).some(([type]) => type !== runType) && (
-            <ul className="type-caption font-normal text-text-2">
-              {Object.entries(unsupported)
-                .filter(([type]) => type !== runType)
-                .map(([type, why]) => (
-                  <li key={type}>
-                    {runTypeLabel(type)}: {why}
-                  </li>
-                ))}
-            </ul>
-          )}
+          <ul className="type-caption font-normal text-text-2">
+            {[...new Set(reasons.map(([, why]) => why))].map((why) => (
+              <li key={why}>
+                {reasons.filter((r) => r[1] === why).map(([type]) => runTypeLabel(type)).join(", ")}: {why}
+              </li>
+            ))}
+          </ul>
         </Labelled>
         <Labelled label="Valuation date" {...field("Valuation_Date")} hint="The results are reported at this date.">
           <Input type="date" aria-label="Valuation date" edited={s.isEdited("Valuation_Date")} value={normaliseDate(s.value<string>("Valuation_Date"))} onChange={(e) => s.setValue("Valuation_Date", e.target.value)} />
@@ -158,9 +171,14 @@ function ProductsCard() {
   // What this run can value comes first.
   const all = Object.values(s.catalog ?? {}).sort((a, b) => Number(inputs.has(b.policy_table)) - Number(inputs.has(a.policy_table)));
   const chosen = new Set(s.products);
+  const selectProducts = (next: string[]) => {
+    const type = s.value<string>("Run_Type");
+    if (blocks[type]) updateBlock(s, type, next);
+    s.setValue("Products_to_run", next);
+  };
   const toggle = (code: string) => {
     const next = Object.keys(s.catalog ?? {}).filter((c) => (c === code ? !chosen.has(c) : chosen.has(c)));
-    if (next.length) s.setValue("Products_to_run", next);
+    if (next.length) selectProducts(next);
   };
   const row = (p: (typeof all)[number]) => {
     const available = inputs.has(p.policy_table);
@@ -188,7 +206,7 @@ function ProductsCard() {
         <summary>{rest.length} more products, which this book has no policies for</summary>
         <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{rest.map(row)}</div>
       </details>}
-      <Reset edited={s.isEdited("Products_to_run")} onReset={() => s.resetValue("Products_to_run")} />
+      <Reset edited={s.isEdited("Products_to_run")} onReset={() => selectProducts(s.raw.Products_to_run as string[])} />
     </Card>
   );
 }

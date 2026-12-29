@@ -16,6 +16,9 @@ const MODES: Record<string, string> = {
   StressCapital: "StressCapital",
   TechnicalProvisions: "StressCapital",
   IFRS17: "IFRS17",
+  SolvencyII: "SolvencyII",
+  USReserves: "USReserves",
+  USAnnuityReserves: "USAnnuityReserves",
 };
 
 /** The run types the chosen products do not support, each with the reason. A product that has

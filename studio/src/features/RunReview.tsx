@@ -7,6 +7,7 @@ import { Button, Dialog, Field, Input, Notice, Num, StatusChip } from "@/compone
 import { cn, fmtDate, fmtNumber, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { basisLabel, productLabel, summaryText } from "@/lib/labels";
 import { stageLabel } from "@/lib/status";
+import { changeText, settingText } from "@/lib/reserveSettings";
 import { navigate } from "@/shell/router";
 import { useConnection } from "@/store/connection";
 import { saveAll } from "@/store/drafts";
@@ -201,12 +202,12 @@ function Review() {
   const renamed = !approved || (!!by.trim() && by.trim() !== approved.by);
   return (
     <div className="flex flex-col gap-4">
-      {problem && <Notice tone="error"><div role="alert">{problem.message}</div></Notice>}
+      {problem && <Notice tone="error"><div role="alert">{settingText(problem.message)}</div></Notice>}
       {scope?.state === "failed" && (
         <Notice tone="error">
           <div role="alert">
             <strong className="block">The check did not pass. Correct what it names, then check again.</strong>
-            <span className="break-words whitespace-pre-wrap">{scope.error}</span>
+            <span className="break-words whitespace-pre-wrap">{settingText(scope.error)}</span>
           </div>
         </Notice>
       )}
@@ -229,7 +230,8 @@ function Review() {
               <ul className="type-small list-disc pl-5">
                 {scope.changes.map((c, i) => (
                   <li key={i}>
-                    <span className="font-medium">{c.name}</span> <span className="text-text-2">{c.detail}</span>
+                    <span className="font-medium">{settingText(c.name)}</span>{" "}
+                    <span className="break-words text-text-2">{changeText(c.name, c.detail, draft.settings)}</span>
                   </li>
                 ))}
               </ul>
@@ -244,7 +246,7 @@ function Review() {
           <section>
             <h3 className="type-subhead mb-1">Checks</h3>
             <ul className="type-small list-disc pl-5 text-text-2">
-              {[...scope.summaries, ...scope.notes].map((line) => <li key={line}>{summaryText(line)}</li>)}
+              {[...scope.summaries, ...scope.notes].map((line) => <li key={line}>{settingText(summaryText(line))}</li>)}
             </ul>
           </section>
           {scope.work && (
@@ -280,7 +282,10 @@ function Review() {
             </div>
           </>
         ) : (
-          again
+          <>
+            {again}
+            {(problem || scope?.state === "failed") && <Button onClick={() => { hide(); navigate("setup"); }}>Return to run setup</Button>}
+          </>
         )}
       </div>
     </div>

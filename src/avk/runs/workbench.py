@@ -157,6 +157,7 @@ class ProductInfo:
     headline_step: int = 1
     run_types: tuple[str, ...] = RUN_TYPES
     seriatim_steps: Mapping[str, int] = field(default_factory=dict)
+    made_from: str = ""  # the built-in product whose rules this one follows
 
 
 def _family(factory: ProductFactory) -> str:
@@ -243,6 +244,7 @@ def describe_product(factory: ProductFactory) -> ProductInfo:
     params = tuple(sorted(bound(ir).params))
     return ProductInfo(
         code=factory.code,
+        made_from=factory.made_from,
         label=factory.code.replace("_", " ").title().replace("Ifrs", "IFRS"),
         family=_family(factory),
         measurement_model=factory.measurement_model,
