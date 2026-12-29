@@ -55,6 +55,8 @@ class Cashflows:
     # The number of policies in force, and the parameter that raises expenses with prices.
     in_force: str = "lives_end"
     inflation: str = "Inflation"
+    # The amounts a guarantee still has to serve: what its time value runs off with.
+    guaranteed: str | None = None
     # Columns that only the life risks read.
     other: tuple[str, ...] = ()
 
@@ -82,7 +84,8 @@ class Cashflows:
         if self.ceded is not None:
             names += [*self.treaty(), "reins_sum_assured"]
         names += [name for lives, amount, _ in self.at_risk for name in (lives, amount)]
-        names += [*((self.premiums,) if self.premiums else ()), *self.linked_expenses]
+        names += [name for name in (self.premiums, self.guaranteed) if name]
+        names += self.linked_expenses
         return {name: (name, self.basis) for name in dict.fromkeys((*names, *self.other))}
 
 
@@ -103,7 +106,9 @@ CASHFLOWS: Mapping[str, Cashflows] = {
         surrender=(("lives_end", "sv"),), other=("term_months", "policy_month")
     ),
     "NONPAR_SAVINGS": Cashflows(surrender=SAVINGS, at_risk=ACCOUNT),
-    "UNIVERSAL_LIFE": Cashflows(surrender=SAVINGS, at_risk=ACCOUNT),
+    "UNIVERSAL_LIFE": Cashflows(
+        surrender=SAVINGS, at_risk=ACCOUNT, guaranteed="account_end_in_force"
+    ),
     "CRITICAL_ILLNESS_RIDER": CLAIMS_IN_PAYMENT,
     "DISABILITY_RIDER": CLAIMS_IN_PAYMENT,
     # One net amount a month, carried to the month's end at the same rate that discounts it.
@@ -238,10 +243,19 @@ def present_values(factory: ProductFactory, grid: Mapping[str, Array], rates: Ar
         return Value(gross, np.zeros(shape), np.zeros(shape[0]))
     premiums, recoveries = (grid[name] for name in flows.ceded)
     recoverable = pv(recoveries, rates) - pv(premiums, rates, start=True)
+    return Value(gross, recoverable, treaty_duration(factory, grid, rates))
+
+
+def treaty_duration(factory: ProductFactory, grid: Mapping[str, Array], rates: Array) -> Array:
+    """M of the method page for each policy."""
+    ceded = CASHFLOWS[factory.made_from].ceded
+    if ceded is None:
+        return np.zeros(len(next(iter(grid.values()))))
+    premiums, recoveries = (grid[name] for name in ceded)
     weights = _duration_weights(rates)
-    duration = (recoveries[:, 1:] * weights[1:]).sum(axis=1)
+    duration: Array = (recoveries[:, 1:] * weights[1:]).sum(axis=1)
     duration -= (premiums[:, 1:] * weights[:-1]).sum(axis=1)
-    return Value(gross, recoverable, duration)
+    return duration
 
 
 def values_at(

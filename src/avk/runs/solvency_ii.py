@@ -54,6 +54,7 @@ from avk.runs.solvency_ii_life import (
     life_capital,
     run_off,
 )
+from avk.runs.solvency_ii_paths import UNIVERSAL, PathValues, factors, path_tests, project_paths
 from avk.runs.solvency_ii_requirement import (
     LINKED,
     MARKET,
@@ -77,6 +78,7 @@ from avk.runs.solvency_ii_tables import (
     Provision,
     curve_table,
     item_table,
+    paths_table,
     provision_table,
 )
 from avk.runs.stages import clocked, stage
@@ -106,6 +108,10 @@ OUTPUTS = (
     "TIME_FACTOR",
     "DISCOUNT_FACTOR",
     "COST_OF_CAPITAL",
+    "PATHS",
+    "MEAN",
+    "STANDARD_ERROR",
+    "solvency_ii_paths",
 )
 NOT_APPROVED = "Solvency II: AVK is not an approved regulatory tool. See docs/solvency-ii.md."
 NOT_COVERED = (
@@ -128,6 +134,10 @@ NO_SYMMETRIC = "Solvency II: no Symmetric_Adjustment is given, so it is taken as
 PRESCRIBED_RATE = (
     "Solvency II: the flat mortality rate of CREDIT_LIFE is prescribed, so the mortality, "
     "longevity and catastrophe changes do not move it."
+)
+OWN_PATHS = (
+    "Solvency II: the paths are the user's choice, and AVK supplies no market data. Check their "
+    "volatility against market prices."
 )
 ONE_PATH = (
     "Solvency II: the best estimate uses one path, so the time value of options and guarantees "
@@ -159,6 +169,8 @@ class Basis:
     capital: Array | None  # at the end of years 0, 1, 2, ..., for the risk margin
     assets: tuple[Asset, ...]
     notes: tuple[str, ...]
+    paths: Array | None = None
+    tests: Mapping[int, Array] = field(default_factory=dict)
 
 
 @dataclass(kw_only=True)
@@ -208,7 +220,30 @@ def basis(config: RunConfig, root: Path) -> Basis:
             f"The curve {curve.name} has {len(curve.basic)} years and the projection needs "
             f"{config.projection_term}. Supply more maturities or shorten Projection_Term"
         )
-    notes = [NOT_APPROVED, ONE_PATH]
+    notes = [NOT_APPROVED]
+    paths = None
+    tests = {}
+    if settings.guarantees is None:
+        notes.append(ONE_PATH)
+    else:
+        products = {made_from(code) for code in config.products_to_run}
+        if UNIVERSAL not in products:
+            raise ConfigError(
+                "Solvency_II.Guarantees needs UNIVERSAL_LIFE or a product made from it"
+            )
+        paths = factors(
+            settings.guarantees,
+            monthly_forwards(curve.best_estimate, config.projection_term * 12),
+            folder,
+        )
+        tests = path_tests(paths)
+        notes.append(OWN_PATHS)
+        omitted = sorted(products & {LINKED, PARTICIPATING})
+        if omitted:
+            notes.append(
+                "Solvency II: the time value of options and guarantees is not included for "
+                f"{', '.join(omitted)}."
+            )
     if published.as_of is not None and published.as_of != config.valuation_date:
         notes.append(
             f"Solvency II: the curve is of {published.as_of.isoformat()} and the valuation date is "
@@ -239,7 +274,7 @@ def basis(config: RunConfig, root: Path) -> Basis:
             file = (folder / settings.capital.assets).resolve()
             assets = read_assets(file, config.valuation_date, len(curve.basic))
         notes += _capital_notes(config, settings, settings.capital, version, assets)
-    return Basis(settings, version, curve, capital, assets, tuple(notes))
+    return Basis(settings, version, curve, capital, assets, tuple(notes), paths, tests)
 
 
 def _capital_notes(
@@ -364,6 +399,8 @@ def opening_config(config: RunConfig, root: Path) -> RunConfig | None:
             f"Capital {'missing' if asked.capital is None else 'set'} and Balance_Sheet missing. "
             "Supply both blocks in the opening run"
         )
+    if (asked.guarantees is None) != (today.guarantees is None):
+        raise ConfigError(f"{OPENING}: supply Guarantees at both dates or leave it out at both")
     if asked.currency != today.currency:
         raise ConfigError(
             f"{OPENING} {value!r} has Currency {asked.currency}. "
@@ -485,7 +522,12 @@ def _measure(
     margins: dict[str, RunOff] = {}  # for the risk margin
     changes: dict[str, dict[str, float]] = {}
     asked = found.settings.capital
-    for code, child in result.children.items():
+    samples: dict[str, PathValues] = {}
+    settings = found.settings.guarantees
+    children = result.children
+    if settings is not None:  # in one order, so that the sums over products are always the same
+        children = dict(sorted(children.items()))
+    for code, child in children.items():
         factory = run_factory(child.config)
         kernel = kernels[code] = _kernel(factory, child.config.device, capital=asked is not None)
         values = _policy_values(
@@ -493,6 +535,27 @@ def _measure(
         )
         assert child.points is not None
         numbers = child.points.frame["Policy_Number"]
+        central = values
+        sample = basic_sample = None
+        if settings and factory.made_from == UNIVERSAL:
+            assert found.paths is not None
+            count = (settings.paths_for_capital or settings.paths) if asked else 0
+            share = MASS_LAPSE_GROUP if asked and code in asked.group_business else MASS_LAPSE
+            sample = samples[code] = project_paths(
+                child, factory, kernel, parameters, rates, found.paths, count, share
+            )
+            values = sample.means
+            if plain is not None:
+                basic_sample = project_paths(
+                    child,
+                    factory,
+                    kernel,
+                    parameters,
+                    plain,
+                    found.paths,
+                    count if found.capital is None else 0,
+                    share,
+                )
         provision = provisions[code] = Provision(
             policies=len(numbers),
             gross=_policy_sum(values["gross"]),
@@ -500,17 +563,26 @@ def _measure(
             duration=_policy_sum(values["duration"]),
             units=_policy_sum(values["units"]) if "units" in values else 0.0,
         )
+        if sample is not None:
+            provision.time_value = provision.gross - _policy_sum(central["gross"])
+            provision.net_time_value = (
+                provision.time_value - provision.recoverable + _policy_sum(central["recoverable"])
+            )
         probability = found.settings.reinsurer_default_probability
         if provision.duration and probability is None:
             raise ConfigError(NO_PROBABILITY.format(code))
         provision.adjustment = default_adjustment(provision.duration, probability)
         if plain is not None:
-            base = _policy_values(child, factory, kernel, parameters, plain)
+            base = (
+                basic_sample.means
+                if basic_sample
+                else _policy_values(child, factory, kernel, parameters, plain)
+            )
             provision.effect = (provision.gross - provision.recoverable) - (
                 _policy_sum(base["gross"]) - _policy_sum(base["recoverable"])
             )
         if keep_own:
-            result.own[code] = pl.DataFrame({"Policy_Number": numbers, "value": _net(values)})
+            result.own[code] = pl.DataFrame({"Policy_Number": numbers, "value": _net(central)})
         if write_tables and config.output_seriatim_cf_flag:
             policies.append(
                 pl.DataFrame(
@@ -524,9 +596,11 @@ def _measure(
             )
         if asked is not None:
             parts[code], margins[code] = _run_offs(
-                child, factory, kernels[code], parameters, found, asked
+                child, factory, kernels[code], parameters, found, asked, sample, basic_sample
             )
-            changes[code] = _market_changes(child, factory, kernels[code], parameters, found, asked)
+            changes[code] = _market_changes(
+                child, factory, kernels[code], parameters, found, asked, sample
+            )
     # In one order, so that the order in the run file never decides between two equal losses.
     parts, margins = dict(sorted(parts.items())), dict(sorted(margins.items()))
     changes = dict(sorted(changes.items()))
@@ -554,8 +628,16 @@ def _measure(
             tables["solvency_ii_risk_margin"] = years
     if write_tables:
         tables["solvency_ii_technical_provisions"] = provision_table(
-            config, found.version, found.settings.currency, provisions, result.margin, shares
+            config,
+            found.version,
+            found.settings.currency,
+            provisions,
+            result.margin,
+            shares,
+            samples,
         )
+        if samples:
+            tables["solvency_ii_paths"] = paths_table(config, found.version, found.tests, samples)
     if asked is not None:
         items = _capital_items(config, found, asked, provisions, parts, changes)
         result.whole = items[ALL]
@@ -637,6 +719,11 @@ def _movement(
             new = _policy_sum(np.where(old.to_numpy(), 0.0, value))
             known = _policy_sum(np.where(old.to_numpy(), value, 0.0))
         steps[code] = Steps(opening, expected, recurved, new, known).items(growth)
+        if now.found.paths is not None:
+            steps[code]["time_value_of_guarantees"] = (
+                before.provisions.get(code, Provision()).net_time_value
+                - now.provisions.get(code, Provision()).net_time_value
+            )
     total = {name: sum(own[name] for own in steps.values()) for name in next(iter(steps.values()))}
     first, last = (
         sum(own.adjustment for _, own in sorted(date.provisions.items())) for date in (before, now)
@@ -667,12 +754,14 @@ def _run_offs(
     parameters: Mapping[str, float | Array],
     found: Basis,
     asked: CapitalSettings,
+    sample: PathValues | None = None,
+    basic_sample: PathValues | None = None,
 ) -> tuple[RunOff, RunOff]:
     """One product today on the best-estimate curve, and year by year on the basic curve. The
     risk margin has no volatility adjustment, and needs no run-off if its capital is supplied."""
     code = child.config.products_to_run[0]
 
-    def on(spots: Array, years: int) -> RunOff:
+    def on(spots: Array, years: int, paths: PathValues | None) -> RunOff:
         return run_off(
             child,
             factory,
@@ -682,14 +771,15 @@ def _run_offs(
             years=years,
             mass_lapse=MASS_LAPSE_GROUP if code in asked.group_business else MASS_LAPSE,
             revision=code in asked.revision,
+            paths=paths,
         )
 
     years = child.config.projection_term if found.capital is None else 1
     if found.curve.adjusted is None:
-        whole = on(found.curve.basic, years)
+        whole = on(found.curve.basic, years, sample)
         return whole.today(), whole
-    today = on(found.curve.best_estimate, 1)
-    return today, today if found.capital is not None else on(found.curve.basic, years)
+    today = on(found.curve.best_estimate, 1, sample)
+    return today, today if found.capital is not None else on(found.curve.basic, years, basic_sample)
 
 
 def _market_changes(
@@ -699,10 +789,22 @@ def _market_changes(
     parameters: Mapping[str, float | Array],
     found: Basis,
     asked: CapitalSettings,
+    sample: PathValues | None = None,
 ) -> dict[str, float]:
     """The rise in one product's net best estimate under each market change (DR 165 to 169)."""
     curve = found.curve
     assert curve.up is not None and curve.down is not None
+
+    if sample is not None:
+        assert found.paths is not None
+        count = sample.capital
+        for name, spots in zip(MARKET[:2], (curve.up, curve.down), strict=True):
+            changed = monthly_forwards(curve.scenario(spots), child.config.projection_term * 12)
+            moved = project_paths(child, factory, kernel, parameters, changed, found.paths[:count])
+            sample.losses[name] = moved.net - sample.net[:count]
+        return {name: float(sample.losses[name].mean()) for name in MARKET[:2]} | {
+            "equity_type_1": 0.0
+        }
 
     def net(spots: Array, case: Case | None = None) -> float:
         months = child.config.projection_term * 12

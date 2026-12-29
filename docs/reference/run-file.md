@@ -464,6 +464,89 @@ Full JSON Schema (including nested definitions):
       "title": "DynamicLapseBasis",
       "type": "object"
     },
+    "Guarantees": {
+      "additionalProperties": false,
+      "description": "The interest rate paths for the time value of guarantees: generated, or from a file.",
+      "properties": {
+        "File": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File"
+        },
+        "Interest_Volatility": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interest Volatility"
+        },
+        "Mean_Reversion": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean Reversion"
+        },
+        "Paths": {
+          "minimum": 4,
+          "multipleOf": 2,
+          "title": "Paths",
+          "type": "integer"
+        },
+        "Paths_For_Capital": {
+          "anyOf": [
+            {
+              "minimum": 4,
+              "multipleOf": 2,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Paths For Capital"
+        },
+        "Seed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        }
+      },
+      "required": [
+        "Paths"
+      ],
+      "title": "Guarantees",
+      "type": "object"
+    },
     "InputSpec": {
       "additionalProperties": false,
       "properties": {
@@ -761,6 +844,17 @@ Full JSON Schema (including nested definitions):
         },
         "Curve": {
           "$ref": "#/$defs/CurveFile"
+        },
+        "Guarantees": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Guarantees"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "Reinsurer_Default_Probability": {
           "anyOf": [
