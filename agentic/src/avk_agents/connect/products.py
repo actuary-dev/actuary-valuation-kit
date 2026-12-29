@@ -206,6 +206,10 @@ class Products:
                 return {"error": str(error), "do": "continue_build with build_id shows it."}
         elif answer is not None or page:
             waits = asked(self.folder(build_id))
+            if waits is not None and page and not question:  # a page of what is asked now
+                if waits.shape is Second:  # only the new conversation reads it, by its number
+                    return FRESH.format(id=build_id, number=waits.number)
+                question = waits.number
             if waits is None or waits.number != question or self.builds.ended(build_id):
                 return self._over(question)
             if page:

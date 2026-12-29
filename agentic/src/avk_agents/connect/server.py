@@ -451,8 +451,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         service.engine  # noqa: B018  (read once, so that a mismatch is reported here)
     except EngineBuildError as error:
-        print(f"AVK's engine could not be identified: {error}", file=sys.stderr)
-        return 1
+        raise SystemExit(f"AVK's engine could not be identified: {error}") from error
     worker = EngineWorker(
         settings,
         queue=service.queue,
