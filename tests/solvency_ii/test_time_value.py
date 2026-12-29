@@ -1,16 +1,21 @@
 """Universal life on identical paths through Valuation and Solvency II."""
 
 import json
+import shutil
 
 import numba
 import numpy as np
 import polars as pl
 import pytest
+import second_calculation as second
 from balance_reference import items
 from conftest import edit
 from projected import OUTPUT, Projection, changes, surrender_values
+from test_best_estimate import _second_totals
 
 from avk.api import ConfigError, check, guarantee_cost, run
+from avk.extend.create import new_package
+from avk.extend.packages import on_trial, read_package
 from avk.runs.config import load_run_config
 from avk.runs.solvency_ii import _kernel, basis
 from avk.runs.solvency_ii_curve import monthly_forwards
@@ -24,6 +29,19 @@ UL = "UNIVERSAL_LIFE"
 G = dict(Paths=32, Seed=7, Mean_Reversion=0.05, Interest_Volatility=0.01)
 TV = "time_value_of_guarantees"
 TP = "solvency_ii_technical_provisions"
+TREATY = """
+    @override
+    def reins_sum_assured(self, t):
+        return 50000.0
+
+    @override
+    def reins_premiums(self, t):
+        return 2.0 * self.lives_begin(t) * (t > 0)
+
+    @override
+    def reins_recoveries(self, t):
+        return 50000.0 * self.deaths(t)
+"""
 
 
 def sample(f, capital=0):
@@ -153,8 +171,30 @@ def test_file(run_file, tmp_path):
             check(supplied)
 
 
-def test_capital(run_file):
-    f = run_file(UL, "capital", Capital={}, Guarantees=dict(G, Paths_For_Capital=4))
+@pytest.fixture(params=[UL, "MADE"])
+def capital_file(request, run_file, curve, tmp_path, monkeypatch):
+    """Universal life, and a user's own product made from it that a treaty covers."""
+    block = dict(Capital={}, Guarantees=dict(G, Paths_For_Capital=4))
+    if request.param == UL:
+        yield run_file(UL, "capital", **block)
+        return
+    monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "extensions.json"))
+    folder = new_package(tmp_path, "made", UL)
+    formulas = folder / "src" / "avk_ext_made" / "formulas.py"
+    text = formulas.read_text(encoding="utf-8").rstrip()
+    text = text.replace("\n\nfrom avk", "\n\nfrom avk.model.lang import override\nfrom avk", 1)
+    formulas.write_text(text + "\n" + TREATY, encoding="utf-8")
+    f = shutil.copy(folder / "example" / "run.json", folder / "example" / "capital.json")
+    block |= {"Currency": "INR", "Curve": {"Path": str(curve)}}
+    block["Reinsurer_Default_Probability"] = 0.004
+    with on_trial(read_package(folder)):
+        yield edit(
+            f, Run_Type="SolvencyII", Solvency_II=block, Output_path=str(f.parent / "capital")
+        )
+
+
+def test_capital(capital_file):
+    f = capital_file
     book, paths, values = sample(f, 4)
     curve = basis(load_run_config(f), f.parent).curve
     kernel = _kernel(book.factory, "cpu", capital=True)
@@ -182,6 +222,20 @@ def test_capital(run_file):
             net.append(sum(n for _, n in book.values(grid)))
         actual = table.filter(pl.col("Item") == side)["MEAN"][0]
         assert actual == pytest.approx(np.mean(net - values.net[:4]), rel=1e-9)
+    totals = []
+    for row in paths:
+        grid = book.on_monthly_rates(((1 + rates) * row - 1).tolist())
+        totals.append(_second_totals(grid, book.rates))
+    _, recoverable, duration = np.mean(totals, axis=0)
+    probability = cfg_block(f)["Reinsurer_Default_Probability"]
+    adjustment = second.default_adjustment(duration, probability)
+    assert (adjustment > 0) == (book.factory.code == "MADE")
+    tp = items(f, TP)
+    for item, amount in (
+        ("recoverables_before_default", recoverable),
+        ("reinsurance_recoverables", recoverable - adjustment),
+    ):
+        assert tp["All", item] == pytest.approx(amount, rel=1e-6, abs=1e-8)
     for row in paths[:4]:
         book.base = book.on_monthly_rates(((1 + rates) * row - 1).tolist())
         before = np.array(book.values(book.base))
