@@ -23,7 +23,7 @@ from avk_agents.analytics.tolerance import within
 from avk_agents.catalog.ingest import DEMO_MODE_RUN_TYPES
 from avk_agents.catalog.measures import MeasureError, Resolver
 from avk_agents.semantic.registry import capabilities, load
-from tests.conftest import SAVED, SavedStore
+from tests.conftest import SAVED, WITHOUT_SAVED_TABLES, SavedStore
 
 WHEN = datetime(2026, 1, 1, tzinfo=UTC)
 STEPS = ("opening", "new_business", "interest", "experience", "assumptions", "release", "closing")
@@ -212,7 +212,7 @@ def test_new_measures_resolve_on_the_saved_demo(
             assert item.value is not None and layer.signs[measure.sign].admits(item.value)
             checked += 1
     # A Valuation run plus a Cases run with Base and two cases, for each product listed.
-    assert checked >= 4 * len(measure.products)
+    assert checked >= 4 * len(set(measure.products) - WITHOUT_SAVED_TABLES)
 
 
 @pytest.mark.parametrize("key", IDENTITIES)

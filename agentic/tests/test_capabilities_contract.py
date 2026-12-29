@@ -37,7 +37,6 @@ from avk_agents.schemas.tools import Principal
 from avk_agents.semantic.registry import capabilities
 from tests.conftest import REPOSITORY, SAVED, WITHOUT_SAVED_TABLES
 
-RUNTIME_US_PRODUCTS = WITHOUT_SAVED_TABLES | {"US_UNIVERSAL_LIFE"}
 POLICIES = 24
 ALL_SHOCKS = {
     "mortality": {"Multiplicative": 1.1},
@@ -284,9 +283,9 @@ def test_every_native_cases_product_has_saved_case_impacts() -> None:
     saved = {p for p in MATRIX if (SAVED / p / "cases" / "cases_impact.parquet").is_file()}
     # PARTICIPATING's saved demo has no Cases run. Its metrics and those of the products without
     # saved tables are checked at run time.
-    absent = {"PARTICIPATING"} | RUNTIME_US_PRODUCTS
+    absent = {"PARTICIPATING"} | WITHOUT_SAVED_TABLES
     assert saved == {p for p, c in MATRIX.items() if c.native_cases} - absent
-    assert not [p for p in RUNTIME_US_PRODUCTS if (SAVED / p).exists()]
+    assert not [p for p in WITHOUT_SAVED_TABLES if (SAVED / p).exists()]
 
 
 @pytest.mark.parametrize(
@@ -392,7 +391,7 @@ def test_every_run_type_completes(books: dict[str, Path], tmp_path: Path, produc
             )
         if run_type == "TechnicalProvisions":
             _check_provisions_measures(output, config, product, tmp_path)
-        if product in RUNTIME_US_PRODUCTS and run_type in (
+        if product in WITHOUT_SAVED_TABLES and run_type in (
             "Valuation",
             "USReserves",
             "USAnnuityReserves",

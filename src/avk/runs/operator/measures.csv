@@ -65,7 +65,13 @@ US_UNIVERSAL_LIFE,seriatim,NPR,per-policy value,$,never negative,"The formula re
 US_UNIVERSAL_LIFE,seriatim,NPR_WITH_GUARANTEE,per-policy value,$,,What the reserve would be if only the guarantee kept the policies in force.
 US_UNIVERSAL_LIFE,seriatim,NPR_WITHOUT_GUARANTEE,per-policy value,$,,What the reserve would be if there were no guarantee.
 US_UNIVERSAL_LIFE,seriatim,NPR_CASH_VALUE NPR_INSURANCE_FLOOR,per-policy value,$,,Floors on the net premium reserve.
-US_UNIVERSAL_LIFE,aggregate,CONTRACT_GUARANTEE_ACCOUNT,contract amount,$,,A second account that only tests whether the guarantee still holds. It is never paid out.
+US_UNIVERSAL_LIFE,seriatim,NPR_BEFORE_FLOORS,per-policy value,$,,"The higher of the value with the guarantee and without it, or the value without it once the guarantee has ended."
+US_UNIVERSAL_LIFE,seriatim,NPR_GUARANTEE_FULL NPR_GUARANTEE_LEVEL NPR_CONTRACT_NEED,per-policy value,$,never negative,Balances that the guarantee or the policy account needs at the valuation date.
+US_UNIVERSAL_LIFE,seriatim,NPR_GUARANTEE_BENEFITS NPR_CONTRACT_BENEFITS NPR_CONTRACT_NET_PREMIUMS NPR_GUARANTEE_ALLOWANCE NPR_CONTRACT_ALLOWANCE,per-policy value,$,,"The parts of the two values at the valuation date: benefits, net premiums and what is left of the expense allowance."
+US_UNIVERSAL_LIFE,seriatim,NPR_GUARANTEE_PREMIUM NPR_CONTRACT_PREMIUM,per-policy value,$ a year,never negative,The level annual premium that just keeps the guarantee or the policy in force.
+US_UNIVERSAL_LIFE,seriatim,NPR_GUARANTEE_FUNDED NPR_CONTRACT_FUNDED NPR_FUNDING_GAP,policy attribute,ratio,,"The share of the balance needed that is there, or that is missing."
+US_UNIVERSAL_LIFE,seriatim,NPR_GUARANTEE_RATIO NPR_CONTRACT_RATIO,policy attribute,ratio,,The net premium as a share of the level annual premium.
+US_UNIVERSAL_LIFE,seriatim,NPR_LAPSE_RATE,policy attribute,annual effective rate,never negative,The lapse rate that the rules prescribe for the value with the guarantee.
 US_UNIVERSAL_LIFE,aggregate,DECREMENTS_ORDINARY_LAPSES_RESERVING DECREMENTS_ORDINARY_LAPSES_BE DECREMENTS_GUARANTEE_LAPSES_RESERVING DECREMENTS_GUARANTEE_LAPSES_BE,flow,lives,,"Lapses at the ordinary rate, and lapses of the policies that only the guarantee keeps in force."
 US_FIXED_ANNUITY,aggregate,DECREMENTS_CONTRACTS_BEGIN_RESERVING DECREMENTS_CONTRACTS_BEGIN_BE,opening stock,lives,,Contracts in force at the start of the month.
 US_FIXED_ANNUITY,aggregate,DECREMENTS_SURRENDERS_RESERVING DECREMENTS_CONTRACT_ENDS_RESERVING DECREMENTS_SURRENDERS_BE DECREMENTS_CONTRACT_ENDS_BE,flow,lives,,Contracts that surrender or reach the end of their term during the month.
