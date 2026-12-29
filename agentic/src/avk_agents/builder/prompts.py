@@ -57,7 +57,8 @@ Rules:
    name, key (2 to 12 small letters), method ("net premium" or "gross premium"),
    floor ("zero", "surrender value", "none"), held (true makes it the reserve held);
    [interest] rate, or curve ("vroi" or "roi") with margin and minimum; [mortality] margin;
-   [lapse] include, margin; [expenses] include, margin, commission, inflation; [zillmer] rate;
+   [lapse] include, margin; [expenses] include, margin, commission, inflation (always say it:
+   left out means that expenses never rise); [zillmer] rate;
    [benefits] death and maturity: formula text per policy when they differ from the starting
    product, written with self.policy.<FIELD> and {month} for the policy month.
    A net premium takes a level interest rate and no lapses or expenses. The results
