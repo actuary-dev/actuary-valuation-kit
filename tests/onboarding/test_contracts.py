@@ -33,6 +33,13 @@ REQUIRED = {
     "NONPAR_SAVINGS": ENDOWMENT_REQUIRED,
     "DEFERRED_ANNUITY": DEFERRED_REQUIRED,
     "UNIVERSAL_LIFE": UNIVERSAL,
+    "US_UNIVERSAL_LIFE": (
+        *UNIVERSAL,
+        "Smoking Status",
+        "Guarantee Term (Years)",
+        "Guarantee Monthly Charge",
+        "Guarantee Account",
+    ),
 }
 
 
