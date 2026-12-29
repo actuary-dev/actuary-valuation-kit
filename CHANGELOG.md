@@ -2,9 +2,6 @@
 
 ## Unreleased
 
-- Solvency II can now value universal life guarantees on many interest rate paths. Add
-  `Guarantees` to include their time value in provisions, capital and the movement in own funds.
-
 - **Any AI plugs into AVK.** A model behind any web address that speaks one of the usual languages, or
   a command-line tool such as Codex, Gemini, Claude Code or opencode, can do each of three jobs: the
   chat, writing a product, and checking what another one wrote. Choose them on the AI settings page or
@@ -43,6 +40,8 @@
   tool. The [method](docs/solvency-ii.md) names the article behind each step. No existing result changes.
   A `Balance_Sheet` block adds the balance sheet, the own funds that count and the two coverage ratios.
   With `Opening_Run`, the run also shows how own funds moved since the run of an earlier date.
+  A `Guarantees` block values universal life on many interest rate paths, so that the time value of its
+  guarantees enters the provisions, the capital and the movement in own funds.
 - **Figures change: three faults that the second calculation found are mended.** The
   [validation report](docs/validation-report.md) has the smallest case of each. The amounts are for
   the invented demo of 10,000 policies.
