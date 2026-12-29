@@ -78,6 +78,8 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
             said |= {"StressCapital"} if "stress capital" in runs else set()
             said |= {"IFRS17", "IFRS17 roll-forward"} if "IFRS 17" in runs else set()
             said |= {"USReserves"} if "statutory reserves" in runs else set()
+            if "reserve before VM-22 and under VM-22, without the standard projection" in runs:
+                said.add("USAnnuityReserves")
             # The table leaves Solvency II out: every product but those of the United States has it.
             assert said == can - {"TechnicalProvisions", "SolvencyII"}, name
             if "IFRS 17" in runs:
@@ -90,7 +92,8 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
     assert models[1].strip() == (
         "Term, three riders, credit life, unit-linked, participating, savings, "
         "two annuities, universal life, United States level term and whole life, "
-        "United States fixed and income annuities (reserve before VM-22)"
+        "United States fixed and income annuities (reserve before VM-22 and under VM-22, "
+        "without the standard projection)"
     ), "compare the list with the products of the engine"
     assert len(offered) == 15
 

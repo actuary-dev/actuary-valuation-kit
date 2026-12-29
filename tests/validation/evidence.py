@@ -87,6 +87,8 @@ EVIDENCE: list[Entry] = [
      "calculator", (C,), US_ANNUITIES, ALL),
     ("tests/us/test_us_reserves.py::test_reserves_match_the_second_calculation",
      "calculator", (U,), US, ALL),
+    ("tests/us/test_us_vm22.py::test_every_amount_matches_the_second_calculation",
+     "calculator", ("USAnnuityReserves",), US_ANNUITIES, ALL),
     ("tests/us/test_published_examples.py::"
      "test_term_example_of_the_soa_smaller_insurance_company_section",
      "example", (V,), ("US_TERM",), ("reserving",)),
