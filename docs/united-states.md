@@ -90,9 +90,50 @@ The nonforfeiture rate `j` follows VM-02 section 3.A: 125% of the statutory valu
 to the nearest quarter of 1% (a tie goes up), and not below the floor from section 7702 of the tax
 code. You supply that floor.
 
+### Universal life with a no-lapse guarantee
+
+The product is the built-in [universal life](products/universal-life.md) with one addition: for a number of
+policy years the policy stays in force although its account is empty, as long as a second account, the
+**guarantee account**, is not empty. The second account is only a test. It is never paid out.
+
+**One account, three sets of terms.** The same monthly account is used three times:
+
+```text
+Y    = opening account + deposit x (1 - load) - fee
+R    = max(face - max(Y, 0), 0)           amount at risk, level option;  R = face, increasing option
+left = Y - R x (cost of insurance rate of the attained age / 12)
+closing account = left x (1 + yearly interest)^(1/12)
+```
+
+| Terms | Load | Fee a month | Cost of insurance | Interest |
+|---|---|---|---|---|
+| Current: what the holder is charged today | `premium_load` | `monthly_policy_fee` | `coi_rates` | The credited rate |
+| Contract: the worst the contract allows | `maximum_premium_load` | `maximum_monthly_fee` | `maximum_coi_rates` | `Minimum Credited Rate` |
+| Guarantee | `guarantee_premium_load` | `Guarantee Monthly Charge` of the policy | `guarantee_coi_rates` | `guarantee_interest_rate` |
+
+A guarantee that only asks for a stated total of premiums is the same account with rates of zero: the
+monthly charge is then the premium the contract asks for in a month.
+
+In each month `M` of the projection:
+
+- **The guarantee holds** when `M` is not after the guarantee term and `left` on the guarantee terms is not below
+  zero. A gap of less than half a cent counts as none. The guarantee account may fall below zero and earns its
+  interest there too; a later payment can bring the guarantee back.
+- **While it holds**, charges that the policy's account cannot pay are waived, and the months of grace start
+  again at zero.
+- **When it does not hold**, the policy ends after `grace_period_months` months in a row without enough money.
+- **Leaving:** the yearly rate of the policy year and channel comes from `surrender_rates`, times one plus the lapse
+  margin. In a month in which the guarantee holds and the surrender value at its end is zero, it comes from
+  `guarantee_lapses` instead, times one plus `prudent_margin_guarantee_lapse`. A negative margin is the careful side
+  where few lapses cost money.
+- **Mortality** is `us_mortality` of the policy's class, times its rating, times one plus the mortality margin.
+
+Everything else is as in the built-in product: premiums, charges, credited rate, surrender charges, death
+benefit, maturity, commissions and expenses.
+
 ### The projected month
 
-Both products project each policy month by month from the valuation date, on two bases: `reserving`
+Level term and whole life project each policy month by month from the valuation date, on two bases: `reserving`
 with your margins, and `be` (best estimate) without them. One policy opens with one life. `M` is the
 policy month (a policy that starts in the valuation month has completed one), `k` the policy year
 and `s` the months between instalments. All annual rates come from your tables.
@@ -155,6 +196,26 @@ One row for each policy, in `policies_us_term` or `policies_us_whole_life`:
 | `lapse_rates_us_term`, `surrender_rates_us_whole_life` | Yearly lapse rates by policy year and channel |
 | `commissions_us_term`, `commissions_us_whole_life` | Commission and premium tax, as shares of the premium |
 | `expenses_us_term`, `expenses_us_whole_life` | Expenses, as for the other products |
+
+**Universal life** reads `policies_us_universal_life`: the columns of the built-in product, with `Smoking Status`,
+the optional `Mortality Rating`, and these:
+
+| Column | Rule |
+|---|---|
+| `Policy Term (Years)` | 121 less the age at the start, or shorter |
+| `Guarantee Term (Years)` | More than five years, at most the policy term. The years for which the guarantee can keep the policy in force |
+| `Guarantee Account` | The guarantee account on the valuation date. It may be below zero |
+| `Guarantee Monthly Charge` | The fixed charge of the guarantee account in a month. Zero or more |
+
+| Table | Holds |
+|---|---|
+| `coi_rates_us_universal_life`, `maximum_coi_rates_us_universal_life`, `guarantee_coi_rates_us_universal_life` | Yearly cost of insurance rates by attained age, for the four classes of `us_mortality`. A current rate may not be above the maximum |
+| `surrender_rates_us_universal_life`, `guarantee_lapses_us_universal_life` | Yearly rates by policy year and channel: ordinary, and while only the guarantee keeps the policy alive |
+| `surrender_charges_us_universal_life`, `premium_patterns_us_universal_life`, `commissions_us_universal_life`, `expenses_us_universal_life` | As for the built-in product |
+
+`guarantee_lapses` is your own assumption. In the years after your own data ends it must move within five years to the
+more careful of two sources: the Canadian study of Term-to-100 lapses of December 2021, or your usual industry
+basis (VM-20 section 9.D.5). AVK does not check this.
 
 A lapse case changes the yearly lapse rates. It leaves the extra lapse at the end of the level period
 as it is. To test that lapse, replace its table.
@@ -286,11 +347,105 @@ cash value        = (1 - f) CV(k-1) + f CV(k)      zero for level term
 
 `NPR = max(reserve, cost of insurance, cash value)`. A negative reserve is never held.
 
+### Universal life with a no-lapse guarantee
+
+The rules value the policy twice, with the guarantee and without it (VM-20 section 3.B.5). The net premium reserve is
+the larger of the two while the guarantee term runs, and the second alone afterwards. It is worked out at the
+valuation date only.
+
+| Assumption | With the guarantee (3.B.5.c) | Without it (3.B.5.d) |
+|---|---|---|
+| Interest | The level term rate above | `s` |
+| Lapses at the end of each policy year | `L` below; 1% for everything fixed at issue | None |
+| Benefits | The face amount at death, to the end of the guarantee term | Death benefit and maturity value on the contract terms, to the end of the policy term |
+| Mortality, time of death | As for level term | Same |
+
+**Present values.** `q(k)` is the CSO rate of policy year `k` times the rating, at most 1. Deaths are spread evenly over
+the policy year and paid at once; lapses follow at its end. For yearly interest `i`, `v = 1/(1+i)`:
+
+```text
+deaths of month j = 1..12 of year k, valued at the start of the year, for 1 of benefit
+            = q(k) (v^((j-1)/12) - v^(j/12)) / ln(1+i)
+to the next anniversary, for 1 life at the start of the year:  p(k) = (1 - q(k)) (1 - lapse) v
+D           = completed policy months;  T = D/12 rounded up;  m = D - 12 (T-1) when D is not a multiple of 12
+from D to T = (1 - q(T)) (1 - lapse) v^((12-m)/12) / (1 - q(T) m/12)        1 when D = 12 T
+a(j, u)     = value at anniversary j of 1 a year at anniversaries j, j+1, ... before u
+```
+
+A value between two anniversaries counts the later months of that year with the same division by `1 - q(T) m/12`,
+and discounts them from the valuation date. On an anniversary the lapses of the year before have happened and the premium
+due that day is still to come.
+
+**Money needed.** `need(M)` is the smallest opening account in month `M` with which all charges can be paid to the
+last month `Z`, given the deposits to come. It is found backwards from `need(Z+1) = 0`, with `c` = cost of
+insurance rate / 12:
+
+```text
+X       = need(M+1) / (1 + yearly interest)^(1/12)
+Y       = X when X >= face, otherwise (X + c face) / (1 + c)          level option
+        = X + c face                                                increasing option
+need(M) = max(0, Y + fee - deposit x (1 - load))
+```
+
+The **level premium** of an account is the smallest amount, paid at the start of each premium year from issue, with which
+an account of zero lasts to month `Z`: the amount at which `Y + fee - deposit x (1 - load)` of month 1 is zero.
+
+**With the guarantee.** `n` is the guarantee term, `v1` the smaller of the premium payment term and `n`, and `F` the face amount.
+All accounts are on the guarantee terms and end with month `12 n`:
+
+```text
+G     = level premium
+U(D)  = value of the death benefits F from D to the end of year n
+ratio = U(0) / (G a(0, v1))                                          interest above, lapse 1%
+full  = need(D+1) without any later deposit                           FFSG in the rules
+paid  = Guarantee Account of the policy                               ASG
+level = guarantee account after D months when G was paid each year    LSG
+gap   = (full - paid) / (full - level), between 0 and 1
+        when full is not above level: 1 if paid is below full, otherwise 0
+L     = 0.01 gap + 0.005 (1 - gap) r                                  r from the second value
+with  = min(paid / full, 1) U(D) - E(D)                               first factor 1 when full = 0
+```
+
+`U(D)` in the last line uses the lapse `L`. `E` is what is left of the expense allowance (lapse 1%):
+
+```text
+E(T)  = ratio a(T, v1) [ (G + 0.0025 F) / a(0, v1) + 0.10 G C(T) ]     0 when T >= v1
+C(T)  = sum of 1 / a(w, v1) for w = 1 to min(T - 1, 4)                0 when T = 1
+E(D)  = E(T) x (from D to T)
+```
+
+**Without the guarantee.** `s1` is the premium payment term and `Z` the last month of the policy. All accounts are on
+the contract terms:
+
+```text
+G2     = level premium
+W(D,A) = value of the death benefits and of the maturity value from D, when the account is A at D
+         and G2 is paid on each later anniversary before s1 (also on D itself when D = 12 T)
+ratio2 = W(0, 0) / (G2 a(0, s1))                                     interest s, no lapse
+f      = need(D+1) with the later deposits G2
+A      = Account Value of the policy
+r      = 1 when f = 0, otherwise min(A / f, 1)
+E2(D)  = as E(D), with G2, ratio2 and s1
+without = r [ W(D, max(A, f)) - ratio2 G2 a(T, s1) x (from D to T) - E2(D) ]
+```
+
+The death benefit of a month is the larger of `F` and the closing account, or their sum for the increasing option.
+
+**Floors** (VM-20 section 3.D.2), with the policy year of month `D+1` for `q` and of month `D` for the surrender charge:
+
+```text
+cost of insurance = q / 12 x max(F - A, 0)                level option;  q / 12 x F, increasing option
+cash value        = A x (1 - surrender charge rate)
+```
+
+There is no deferred premium. The reserve starts from the money that is in the two accounts, so a premium that has not
+been paid is not counted (VM-20 section 2.A.2.d).
+
 ## Deterministic, stochastic and minimum reserve (VM-20 sections 2 and 4 to 7)
 
 A run with `Run_Type` `USReserves` values the policies as above and then works out the reserves of
-the whole group. Each product is one group. Level term is the Term category of VM-20 and whole life
-the All Other category.
+the whole group. Each product is one group. Level term is the Term category of VM-20, universal life
+the category for policies with a secondary guarantee, and whole life the All Other category.
 
 ### What goes in
 
@@ -347,14 +502,27 @@ g(t)   = (1 + e(t))^(1/12)                                    growth over month 
 
 ### Cashflows
 
-The group's cashflows come from the `reserving` basis, with your margins. In this version they do not
-change with the scenario: neither product has a benefit or an option that depends on interest rates
-in the projection.
+The group's cashflows come from the `reserving` basis, with your margins. Those of level
+term and whole life do not change with the scenario: neither has a benefit or an option that depends on
+interest rates in the projection. Universal life differs, see below.
 
 ```text
 S(t) = commissions + initial expenses + renewal expenses - premiums          start of month t
 E(t) = death + surrender + maturity benefits + claim expenses                end of month t
 ```
+
+### Universal life in this run
+
+Universal life with a no-lapse guarantee is a category of its own in VM-20 (section 2.A.2), also after the guarantee has ended. Three
+things differ:
+
+- **Cashflows change with the scenario.** The credited rate of month `t` is `e(t)` less `crediting_spread`, not below the
+  minimum of the contract. It moves the account, and with it the charges, the surrender values and the months in which only
+  the guarantee keeps the policy alive. So `S(t)` and `E(t)` are projected for each scenario. The charges themselves
+  stay on today's scale. With `Alternative_Spread` the assets earn the other rate and the cashflows stay as they are.
+- **The deterministic reserve always counts.** A guarantee that is more than "non-material" may not leave it out
+  (section 6.B.1), and AVK does not test which guarantees are. `Exclude_Deterministic_Reserve` is refused for this product.
+- **The stochastic reserve** may be left out when the ratio test is passed, as for the others. The test is due each year.
 
 ### Deterministic reserve (section 4.A)
 
@@ -794,9 +962,14 @@ The percentages are for the 1,000 policies of the commands above, at the valuati
 | Cost of insurance floor | Not discounted | At most one year's interest higher |
 | Cash values | The legal minimum. Your contract may guarantee more | A higher cash value raises the floor and the surrender payments |
 | Assets | One portfolio of equal parts, bought and sold at book value, that does not depend on the cashflows | A shortage early in the run is invested again at the portfolio rate rather than at the rate of that month |
-| Cashflows in the scenarios | The same in every scenario | Leaves out policyholders who react to interest rates |
+| Level term and whole life: cashflows in the scenarios | The same in every scenario | Leaves out policyholders who react to interest rates |
 | Discounting the stochastic reserve | 1.05 times the yearly rate from the 1-year coupon yield | Using the coupon yield itself would discount slightly less |
 | Premium after the level period | The guaranteed maximum is charged | A company that charges less collects less than AVK projects |
+| Universal life: length of the guarantee | The whole `Guarantee Term (Years)` | The rules ask for a shorter period when it gives a materially higher reserve. Value a copy of the policies with a shorter term to see it |
+| Universal life: benefit while only the guarantee holds | The face amount, for both death benefit options | The account of such a policy is empty, so there is nothing to add |
+| Universal life: charges that the account cannot pay | Waived for good | A contract that keeps them as a debt, or lets the account fall below zero, needs less |
+| Universal life: charges in the scenarios | Today's scale | A company that would raise its charges when it earns less holds more than it needs |
+| Universal life: lapses of a paid-up guarantee | 1% when the account is below what is needed, otherwise the funding of the policy itself decides | The formula of the rules divides by zero there |
 | Annuity: benefits a holder can choose | A full surrender at a contract year end, or none. The contract runs to its end otherwise | A contract that guarantees rich annuity rates or free withdrawals can need more |
 | Annuity: surrenders and interest rates | A straight line above a threshold, with your own slope | The rules prescribe a curve only for a disclosure that AVK does not make |
 | Annuity: shortages under VM-22 | Covered by a slice of the same portfolio | Cash invested at the rates of the valuation date could earn more or less |
@@ -808,6 +981,10 @@ The percentages are for the 1,000 policies of the commands above, at the valuati
   does not have. They can be a large part of a portfolio. AVK refuses the run and gives the
   number of such policies and the first row: take them out of the file and value them elsewhere.
 - Reinsurance credit in the net premium reserve (VM-20 section 8).
+- Universal life: policy loans, partial withdrawals, credited rates tied to an index, several guarantees in one policy,
+  guarantees of five years or less, and the higher death benefit that tax law asks for when the account
+  is large. The death benefit is the larger of the face amount and the account.
+- The test that lets a small guarantee skip the deterministic reserve (VM-01, non-material secondary guarantee).
 - The scenario generator, prescribed spreads and default costs: you supply the rates after costs.
 - Hedging, policy loans, separate accounts, and the three-year phase-in of section 2.
 - The other ways to pass the stochastic exclusion test (sections 6.A.1.a and 6.A.3).
