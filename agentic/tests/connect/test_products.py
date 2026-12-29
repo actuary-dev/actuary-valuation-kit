@@ -148,8 +148,10 @@ def test_a_tool_without_a_new_conversation_says_so_on_the_label(tmp_path: Path) 
     async def go() -> None:
         async with connected(tmp_path) as call:
             made = await built(call)
+            page = await call("continue_build", build_id=made, page=1)  # without its number
+            assert "Open" not in page and "must not have seen the formulas" in page
             again = await call("continue_build", build_id=made, question=3, answer={})
-            assert "Open a new conversation" in again and asked_in(again) == 3
+            assert "It needs a new conversation" in again and asked_in(again) == 3
             why = {"cannot": "I have no agent\ntool."}
             ready = await call("continue_build", build_id=made, question=3, answer=why)
             assert ready["label"]["headline"] == "The second calculation is not finished"
@@ -161,6 +163,8 @@ def test_a_tool_without_a_new_conversation_says_so_on_the_label(tmp_path: Path) 
             await call("continue_build", build_id=made, question=4, answer=given)
             ready = await call("continue_build", build_id=made)
             assert ready["label"]["headline"] == "A second calculation agrees"
+
+    asyncio.run(go())
 
 
 def test_only_a_built_product_has_its_figures_worked_out_again(tmp_path: Path) -> None:
