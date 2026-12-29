@@ -111,7 +111,9 @@ EVIDENCE: list[Entry] = [
     ("tests/solvency_ii/test_requirement.py::"
      "test_every_figure_agrees_with_the_second_calculation", "calculator", (Q,), EVERY, ALL),
     ("tests/solvency_ii/test_second_time_value.py::test_whole_run",
-     "calculator", (Q,), ("UNIVERSAL_LIFE",), ALL),
+     "calculator", (Q,), ("UNIVERSAL_LIFE", "UNIT_LINKED"), ALL),
+    ("tests/solvency_ii/test_second_time_value.py::test_bond",
+     "example", (Q,), ("UNIT_LINKED",), ALL),
     (f"{HERE}stress_capital.py::test_capital_of_each_policy_and_of_the_book",
      "calculator", (S,), GENERAL, ALL),
     (f"{UL}oracle_capital.py::test_oracle_stress_capital",

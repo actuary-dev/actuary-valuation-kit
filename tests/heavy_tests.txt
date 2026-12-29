@@ -160,6 +160,8 @@ tests/savings/test_reference_cases.py::test_every_value_and_boundary_state
 tests/solvency_ii/test_best_estimate.py::test_every_product_agrees_with_the_second_calculation
 tests/solvency_ii/test_own_products.py::test_the_same_requirement_under_another_name
 tests/solvency_ii/test_requirement.py::test_every_figure_agrees_with_the_second_calculation
+tests/solvency_ii/test_second_time_value.py::test_bond
+tests/solvency_ii/test_second_time_value.py::test_whole_run
 tests/ui/test_start.py::test_a_server_that_is_no_studio_is_replaced
 tests/ui/test_start.py::test_the_studio_starts_and_the_address_opens_it
 tests/ui/test_studio.py::test_edited_run_and_audit_workbook
