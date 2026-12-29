@@ -257,14 +257,14 @@ factor of its own:
 `z_c` is normal with mean 0 and variance 1, independent from month to month, and changes sign in the mirrored
 path. The mean of `X_c` is 1, so a fund that is discounted along its own path keeps its value on average,
 whatever its volatility. The volatilities `sigma_c` per year and the correlations are the user's. The correlation
-of `z_c` with interest rates is the one with the month's change of the short rate. A class without a volatility
+of `z_c` with interest rates is the one with the random part of the month's change of the short rate. A class without a volatility
 earns the interest rate of the path, and the notes name it. A fund's own outperformance (its alpha) does not count
 on the paths, just as it does not on the central path. Dynamic lapses answer to the fund of each path if the run
 has them; other lapses do not.
 
 **The test of the paths.** For 1, 10 and 30 years, or the last year of the projection if that is earlier, the
 mean of `v(k, t) / v(t)` must be 1 within four standard errors, and so must the mean of the product of the
-`X_c(k, t)` up to that year for each asset class with a volatility. The means are plain ones, before the weights
+`X_c(k, t)` up to that year for each asset class with a volatility, or with a column in the user's file. The means are plain ones, before the weights
 below. Otherwise the run stops and names the maturity and the class. The standard error here is
 
 ```text
@@ -305,11 +305,12 @@ margin the part of each loss that comes from the time value therefore runs off w
 loss(y) = loss on the central path(y) + [ loss on the paths(0) - loss on the central path(0) ] x U(y) / U(0)
 ```
 
-The same ratio carries the time value itself into the best estimate of later years. The driver follows the
-guarantee policy by policy, and is never negative:
+The same ratio carries the time value itself into the best estimate of later years. Each product has a ratio of
+its own, and the parts of several products are added up afterwards. The driver follows the guarantee policy by
+policy, and is never negative:
 
 ```text
-U(y) = sum over the policies p of max( TV_p, 0 ) x A_p(y) / A_p(0)
+U(y) = sum over the policies p of the product of max( TV_p, 0 ) x A_p(y) / A_p(0)
 ```
 
 `TV_p` is the time value of policy `p` today, before reinsurance. `A_p(y)` is the value at the end of year `y`, on
