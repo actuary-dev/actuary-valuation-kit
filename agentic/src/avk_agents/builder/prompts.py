@@ -19,7 +19,9 @@ The engine projects each policy monthly. Month 0 is the valuation date; premiums
 at the start of a month, claims and maturities at its end. Decrements in a month are deaths, then
 lapses, then maturity. There are two bases, prudent reserving and best estimate. A product is made
 by replacing or adding formulas in a starting product:
-- TERM: level term assurance with surplus reinsurance, lapses and no surrender value.
+- TERM: level term assurance with surplus reinsurance, lapses and no surrender value. Claim
+  expenses, reinsurance, sum at risk and coverage units use the sum assured, not the benefit paid:
+  when the death benefit changes, say in `text` for each of the four whether it follows.
 - NONPAR_SAVINGS: endowment with a maturity sum assured, a death sum assured, limited premium
   payment and a surrender value that is a share of the premiums paid. No reinsurance.
 - PARTICIPATING: endowment with yearly reversionary, interim and terminal bonuses, reduced paid-up

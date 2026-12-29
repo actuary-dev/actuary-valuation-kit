@@ -9,11 +9,23 @@ import pytest
 from avk.cli import main
 from avk.extend import label
 from avk.extend.checks import check_package, passed
-from avk.extend.child import FAILED, FIGURES, HAND, NOT_CHECKED, PASSED, SECOND, _second, check
+from avk.extend.child import (
+    AT_RISK,
+    FAILED,
+    FIGURES,
+    HAND,
+    NOT_CHECKED,
+    PASSED,
+    SECOND,
+    _left_out,
+    _second,
+    check,
+)
 from avk.extend.create import BASES, for_product, new_package
 from avk.extend.label import Label, Second, after_checks, comparison, last_report
 from avk.extend.packages import disable, enable, find_packages, on_trial, read_package
 from avk.products.registry import ProductRegistry
+from avk.runs.compile import product_ir
 from avk.runtime.errors import ConfigError
 
 
@@ -180,6 +192,53 @@ def test_a_label_keeps_what_is_still_true_and_tells_the_latest_comparison(packag
     formulas(package).write_text(formulas(package).read_text() + "\n")
     after_checks(read_package(package), [loads]).write(package)  # other formulas
     assert (label.read(package).writer, label.read(package).second) == ("Writer AI", ())
+
+
+MORE_ON_DEATH = """
+    @override
+    def death_benefits(self, t):
+        \"\"\"A twentieth more on each death.\"\"\"
+        return 1.05 * self.policy.Sum_Assured * self.deaths(t) * (t > 0)
+"""
+MORE_AT_RISK = """
+    @override
+    def sum_assured(self, t):
+        \"\"\"The amount paid on a death.\"\"\"
+        return 1.05 * self.policy.Sum_Assured
+"""
+OTHER_DEATHS = """
+    @override
+    def mortality_rate(self, t):
+        \"\"\"Another death rate.\"\"\"
+        return 0.001
+"""
+
+
+@pytest.mark.parametrize(
+    ("added", "told"),
+    [
+        (MORE_ON_DEATH, True),
+        (MORE_ON_DEATH + MORE_AT_RISK, False),
+        (OTHER_DEATHS, False),
+    ],
+)
+def test_a_benefit_that_the_sum_at_risk_does_not_follow_is_named(added, told, package, trial):
+    path = formulas(package)
+    text = path.read_text(encoding="utf-8").replace(
+        "from avk.products", "from avk.model.lang import override\nfrom avk.products", 1
+    )
+    path.write_text(text + added, encoding="utf-8")
+    factory = trial(package)
+    quantities = product_ir(factory.definition()).quantities
+    own = {q.name for q in quantities if "avk_ext_plain_term" in q.source.file}
+    left = _left_out(quantities, own, factory.output_schema("Valuation").entries)
+    assert bool(left) is told
+    if told:
+        label = after_checks(read_package(package), [check(AT_RISK, NOT_CHECKED, left)])
+        said = " ".join(label.lines())
+        assert "CASHFLOWS_REINS_SUM_ASSURED_BE" in said
+        assert "CASHFLOWS_GROSS_SAR_BE" in said
+        assert "replace `sum_assured` as well" in said
 
 
 @pytest.mark.parametrize(

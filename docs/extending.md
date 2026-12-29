@@ -94,7 +94,9 @@ uv run avk extend new my-term --from TERM --columns columns.toml
 ```
 
 Follow the benefit through the starting product: reinsurance, claim expenses, capital and the
-IFRS 17 coverage units may use the sum assured too.
+IFRS 17 coverage units may use the sum assured too. If your formulas change a benefit and not
+`sum_assured`, `avk extend check` names the reinsurance and capital results that stay with the
+unchanged amount, and the label keeps that.
 
 - **A run checks every row first.** It refuses a missing column, a blank without a default, a value
   that is not a number and a value outside the range. The message names the column, the rows and
