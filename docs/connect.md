@@ -50,14 +50,16 @@ A run started this way is stored on your computer in `~/avk-studio/assistant`.
 
 ## 4. Make a product
 
-Describe the product in your own words: "Build a term policy whose cover falls by a tenth each year."
-Your tool's AI writes it, and AVK asks the questions, checks each answer and sends faults back.
+Describe the product in your own words: "Build a term policy whose cover falls by a tenth each year.
+A new conversation may work the figures out again." Your tool's AI writes it, and AVK asks the
+questions, checks each answer and sends faults back.
 
 1. The AI writes a specification. It asks you when an answer changes the product.
 2. It writes the formulas. AVK compiles them, runs an invented example and checks the result.
-3. A new conversation works the figures out again without seeing the formulas. AVK compares them. If
-   your tool asks whether it may start one, answer yes. AVK cannot see whether the conversation is
-   new, so the label says that this is the tool's own word.
+3. A new conversation works the figures out again without seeing the formulas. AVK compares them. Some
+   tools open one only when you ask for it, so say it in your request or answer yes when your tool
+   asks. AVK cannot see whether the conversation is new, so the label says that this is the tool's
+   own word. To have it done later, ask for only the second calculation.
 4. You read the report and put the product in use, on the **New products** page of `avk start` or with
    `avk extend enable NAME --workspace ~/avk-studio`. AVK's tools cannot do this step. A coding tool
    with a terminal could type that command, so do not let your tool run it for you.

@@ -169,6 +169,7 @@ class Loop(Build):
         super().__init__(state, *given)
         self.model, self.seconds = model, seconds
         self.sources: Sources | None = None  # the person's own servers, where a build may read
+        self.again = False  # the product stays as it is, and only the figures are worked out again
         self.version = 0  # of the formulas
         self.good: dict[str, bytes] = {}  # the last files that passed AVK's own checks
         self.before: tuple[Path, dict[str, bytes]] | None = None  # the product before a change
@@ -211,13 +212,16 @@ class Loop(Build):
         talk.append({"role": "user", "content": fault})
 
     def _run(self) -> None:
-        spec, folder = self.specify()
+        spec, folder = self.as_it_is() if self.again else self.specify()
         if spec is None or folder is None:
             return
         if engine.last_report(engine.read_package(folder)):
             self.before = folder, _files(folder)
         code_talk = [{"role": "user", "content": prompts.code_request(spec, folder)}]
-        self.write_code(spec, folder, code_talk)
+        if self.again:
+            self.look_over(spec, folder)
+        else:
+            self.write_code(spec, folder, code_talk)
         authors = self.second_checks(spec, folder, code_talk)
         report = self.report
         opinions = tuple(Opinion(a.model.label, a.outcome, a.told) for a in authors)
@@ -238,6 +242,22 @@ class Loop(Build):
             folder, files = self.before
             _put_back(folder, files, _files(folder))
         super().end(status, stage, detail)
+
+    def as_it_is(self) -> tuple[Spec, Path]:
+        folder = engine.package_folder(self.workspace, self.state.slug)
+        if self.state.spec is None or not folder.is_dir():
+            raise Stopped("This build has no product yet. Ask for a change to go on with it.")
+        return kept(self.state.spec), folder
+
+    def look_over(self, spec: Spec, folder: Path) -> None:
+        """AVK's own checks of a product that stays as it is, without the earlier figures."""
+        self.stage("compile", "Checking the product as it is")
+        self.put(folder, None)
+        self.check(folder, compare=False)
+        if fault := self.own_faults(spec):
+            raise Stopped(f"The product does not pass AVK's own checks. Ask for a change:\n{fault}")
+        self.version += 1
+        self.keep(folder)
 
     def specify(self) -> tuple[Spec | None, Path | None]:
         state = self.state
