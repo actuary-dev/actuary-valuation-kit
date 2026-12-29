@@ -24,6 +24,7 @@ RunType = Literal[
     "IFRS17",
     "TechnicalProvisions",
     "USReserves",
+    "USAnnuityReserves",
     "SolvencyII",
 ]
 Unit = Literal[

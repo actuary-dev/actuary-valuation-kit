@@ -60,9 +60,9 @@ new golden question.
 - UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY and IMMEDIATE_ANNUITY support Valuation
   and Sensitivities. They have no IFRS 17, StressCapital or TechnicalProvisions run modes.
   The required capital stock where published remains a valuation measure.
-- US_TERM and US_WHOLE_LIFE support Valuation, Sensitivities and USReserves, US_FIXED_ANNUITY and
-  US_INCOME_ANNUITY only the first two. None of the four has saved demo tables yet: an engine test
-  reads their results.
+- US_TERM and US_WHOLE_LIFE support Valuation, Sensitivities and USReserves. US_FIXED_ANNUITY and
+  US_INCOME_ANNUITY support Valuation, Sensitivities and USAnnuityReserves. An engine test reads
+  their results, including the reserves held in `us_reserves.csv`.
 - SolvencyII runs have no measures yet.
 - UNIT_LINKED and PARTICIPATING have StressCapital without TechnicalProvisions.
   Technical provisions based on a separate book-level projection are unavailable for those

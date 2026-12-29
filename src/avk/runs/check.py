@@ -37,6 +37,7 @@ from avk.products.registry import ProductFactory, ProductRegistry
 from avk.runs.batching import group_by_code
 from avk.runs.compile import product_ir
 from avk.runs.config import RunConfig, load_run_config
+from avk.runs.us_scenarios import Scenarios
 from avk.runtime.errors import AvkError, ConfigError, Finding, InputError, OutputError, findings_of
 from avk.runtime.progress import checked
 
@@ -86,6 +87,7 @@ class CheckReport:
     points: ModelPoints[pl.DataFrame] | None = None
     horizon: dict[str, Any] | None = None
     scenarios: ScenarioSet | None = None
+    reserve_paths: dict[str, Scenarios] = field(default_factory=dict)
     products: dict[str, "CheckReport"] = field(default_factory=dict)
     cases: tuple["Case", ...] = ()  # the run's named cases, parsed and validated once
     case_reports: dict[str, "CheckReport"] = field(default_factory=dict)
@@ -115,6 +117,15 @@ class CheckReport:
         summaries = []
         for code, child in products.items():
             assert child.points is not None and child.scenarios is not None
+            if self.config.us_annuity_reserves is not None:
+                paths = ", ".join(f"{len(s.ids)} {kind}" for kind, s in self.reserve_paths.items())
+                detail = (
+                    f"The VM-22 files contain {paths} scenarios."
+                    if paths
+                    else "No VM-22 scenarios supplied."
+                )
+                summaries.append(f"{code} has {child.points.frame.height} contracts. {detail}")
+                continue
             summaries.append(
                 f"{code}: {child.points.frame.height} policies; "
                 f"{len(child.tables)} tables; "
@@ -499,6 +510,14 @@ def _prepare(
     are folded by the same rules, so the verdict depends on the rows alone."""
     table = factory.policy_table
     validator = factory.recognition_validator() if recognition else factory.validator()
+    if cfg.run_type == "USAnnuityReserves":
+        from avk.products.us_annuity.validation import (
+            FixedAnnuityPolicyValidator,
+            IncomeAnnuityPolicyValidator,
+        )
+
+        if isinstance(validator, (FixedAnnuityPolicyValidator, IncomeAnnuityPolicyValidator)):
+            validator.allow_vm22 = True
     companions: dict[str, pl.DataFrame] | None = None
     batches: Iterable[pl.DataFrame]
     spool = None
@@ -725,7 +744,7 @@ def _prepare_single(
     _check_runoff(factory, report)
 
     location = cfg.inputs.scenarios if cfg.inputs else None
-    if location is None:
+    if location is None and cfg.us_annuity_reserves is None:
         report.notes.append(
             "No scenarios in the run file (Inputs.Scenarios): one path follows the interest curve"
         )
@@ -944,6 +963,10 @@ def _check_analyses(
         from avk.runs.technical_provisions import check_provisions
 
         check_provisions(report)
+    if cfg.run_type == "USAnnuityReserves":
+        from avk.runs.us_annuity_reserves import check_annuity_reserves
+
+        check_annuity_reserves(report, base_root)
     if cfg.run_type == "USReserves":
         from avk.runs.us_reserves import check_reserves
 

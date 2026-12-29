@@ -307,6 +307,24 @@ export function Notice({ tone = "info", children, className }: { tone?: "info" |
   );
 }
 
+const errorText = (error: unknown) => error instanceof Error ? error.message : "Try that action again.";
+
+export function Problem({ error }: { error: unknown }) {
+  return error ? <div role="alert"><Notice tone="error">{errorText(error)}</Notice></div> : null;
+}
+
+export function Table({ headings, label = headings[0] + " table", numeric = [], children }: {
+  label?: string; headings: string[]; numeric?: number[]; children: ReactNode;
+}) {
+  return <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
+    <table className="grid-table w-full tabular-nums">
+      <thead><tr>{headings.map((heading, i) =>
+        <th key={heading} scope="col" className={numeric.includes(i) ? "num" : undefined}>{heading}</th>)}</tr></thead>
+      <tbody>{children}</tbody>
+    </table>
+  </div>;
+}
+
 export function Spinner({ label }: { label?: string }) {
   return (
     <div role="status" className="type-small flex items-center gap-2 p-4 text-text-2">

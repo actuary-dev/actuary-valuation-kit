@@ -64,10 +64,16 @@ def growth(term_rates: Array, starting_yield: float, years: int, spread: float) 
     return result
 
 
-def present_values(flows: Cashflows, grown: Array) -> tuple[Array, Array]:
-    """For each scenario, the value of all outgo less income and the value of the benefits."""
+def discounts(grown: Array) -> tuple[Array, Array]:
+    """Discounts to the valuation date from each month's start and end."""
     end = 1 / np.cumprod(grown, axis=1)
     start = np.pad(end[:, :-1], ((0, 0), (1, 0)), constant_values=1.0)
+    return start, end
+
+
+def present_values(flows: Cashflows, grown: Array) -> tuple[Array, Array]:
+    """For each scenario, the value of all outgo less income and the value of the benefits."""
+    start, end = discounts(grown)
     return (start * flows.start + end * flows.end).sum(axis=1), (end * flows.benefits).sum(axis=1)
 
 

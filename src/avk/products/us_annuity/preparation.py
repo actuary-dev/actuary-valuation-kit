@@ -63,6 +63,7 @@ def published_rates(
     key: pl.Series,
     what: str,
     *,
+    optional: bool = False,
     fields: Sequence[str] = (),
     field: npt.NDArray[np.int64] | int = 0,
 ) -> tuple[npt.NDArray[np.float64], list[Issue]]:
@@ -76,7 +77,7 @@ def published_rates(
     known = (years >= first) & (years < first + table.axes[0].size) & key.is_in(keys)
     faults = (
         []
-        if known.all()
+        if optional or known.all()
         else [
             row_finding(
                 "error",
@@ -95,7 +96,7 @@ def published_rates(
     rows = np.where(known, years.to_numpy() - first, 0)
     places = np.array([keys.index(k) if k in keys else 0 for k in key.to_list()], dtype=np.int64)
     values = np.stack([adapter.tables[one].values for one in fields or (name,)])
-    return values[field, rows, places], faults
+    return np.where(known, values[field, rows, places], np.nan), faults
 
 
 class FixedAnnuityModelPointAdapter(ProductModelPointAdapter):
@@ -119,7 +120,12 @@ class FixedAnnuityModelPointAdapter(ProductModelPointAdapter):
             codes,
         )
         rates, faults = published_rates(
-            self, FIXED_VALUATION_RATES, frame, prepared["Guarantee_Years"], "guarantee"
+            self,
+            FIXED_VALUATION_RATES,
+            frame,
+            prepared["Guarantee_Years"],
+            "guarantee",
+            optional=config.run_type == "USAnnuityReserves",
         )
         faults += key_faults(
             frame,
@@ -163,6 +169,7 @@ class IncomeAnnuityModelPointAdapter(ImmediateAnnuityModelPointAdapter):
             frame,
             issued["quarter"],
             "quarter",
+            optional=config.run_type == "USAnnuityReserves",
             fields=tuple(RATE_LETTERS),
             field=letters,
         )

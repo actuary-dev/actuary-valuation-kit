@@ -898,20 +898,6 @@ def _settlement_end() -> pl.Expr:
     return term + (pl.col("V_settlement_instalments") - 1) * interval
 
 
-def settlement_horizon_findings(prepared: pl.DataFrame, projection_years: int) -> list[Issue]:
-    """Ensure the horizon includes the last instalment, including a delayed maturity."""
-    last = _settlement_end()
-    r = RowRules(prepared, POLICY_TABLE, Stage.BASIS + 3)
-    r.add(
-        (pl.col("V_settlement_on") == 1) & (last >= projection_years * 12),
-        "Policy Term (Years)",
-        "horizon.short",
-        "settlement period extends beyond Projection_Term",
-        "a projection through the last settlement instalment",
-    )
-    return r.faults
-
-
 def _cap_findings(
     tables: Mapping[str, Table], variants: pl.DataFrame, caps: pl.DataFrame, dpf_fmc: float
 ) -> list[Issue]:

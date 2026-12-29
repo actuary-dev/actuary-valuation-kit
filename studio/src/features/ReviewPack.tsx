@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { request, useRuns } from "@/api/client";
 import type { RunMeta } from "@/api/types";
 import { confirmed } from "@/components/confirm";
-import { Button, Card, Field, Input, NoRun, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
+import { Button, Card, Field, Input, NoRun, Notice, Num, PageHeader, Problem, Select, Spinner, StatusChip, Table, Unread } from "@/components/ui";
 import { cn, fmtDate, fmtPct, fmtTime } from "@/lib/format";
 import { columnLabel, productLabel, variableHint } from "@/lib/labels";
 import { useStudio } from "@/store/studio";
@@ -40,7 +40,6 @@ interface NewPack { run: string; reference: string | null; title: string; prepar
 
 const base = "/api/packs/";
 const post = <T,>(path: string, body: unknown = {}) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
-const errorText = (error: unknown) => error instanceof Error ? error.message : "Try that action again.";
 const figures = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 6 });
 const figure = (value: number | string | null) => typeof value === "string"
   ? <span title={value}>{value.slice(0, 16) + (value.length > 16 ? "…" : "")}</span>
@@ -72,22 +71,6 @@ export function likelyPrior(packs: PackSummary[], pack: PackSummary) {
   const same = (item: PackSummary) => [...item.products].sort().join() === [...pack.products].sort().join();
   return packs.filter((item) => item.created < pack.created && same(item))
     .sort((a, b) => b.created.localeCompare(a.created))[0]?.id ?? "";
-}
-
-function Problem({ error }: { error: unknown }) {
-  return error ? <div role="alert"><Notice tone="error">{errorText(error)}</Notice></div> : null;
-}
-
-function Table({ label, headings, numeric = [], children }: {
-  label: string; headings: string[]; numeric?: number[]; children: ReactNode;
-}) {
-  return <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
-    <table className="grid-table w-full tabular-nums">
-      <thead><tr>{headings.map((heading, i) =>
-        <th key={heading} scope="col" className={numeric.includes(i) ? "num" : undefined}>{heading}</th>)}</tr></thead>
-      <tbody>{children}</tbody>
-    </table>
-  </div>;
 }
 
 function CreateCard({ onCreated }: { onCreated: (pack: PackDetail) => void }) {

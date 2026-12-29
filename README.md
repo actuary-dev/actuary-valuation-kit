@@ -37,7 +37,7 @@ Or spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
 | Unit-linked | Valuation, stress capital, IFRS 17 (variable fee approach) |
 | Savings endowment, immediate and deferred annuity, universal life | Valuation, cases |
 | United States level term, United States whole life | Valuation, cases, [United States statutory reserves](docs/united-states.md) |
-| United States fixed annuity, United States income annuity | Valuation, cases, [reserve before VM-22](docs/united-states.md#annuities) |
+| United States fixed annuity, United States income annuity | Valuation, cases, [reserve before VM-22 and under VM-22, without the standard projection](docs/united-states.md#reserve-under-vm-22) |
 
 **A product or basis of your own.** [Describe it](docs/describe-a-product.md), and AVK holds the formulas
 back until a second calculation gives the same figures.
@@ -59,8 +59,8 @@ out a figure itself.
 
 ## Why trust it
 
-- **A second calculation.** A separate calculator that shares no code with the projection covers 100 of
-  the 100 combinations of product, run and basis. Some options inside them are still open.
+- **A second calculation.** A separate calculator that shares no code with the projection covers 102 of
+  the 102 combinations of product, run and basis. Some options inside them are still open.
 - **Published examples.** AVK reproduces an example of the IFRS 17 standard and a Society of
   Actuaries life table.
 - **You can check it yourself.** Any policy becomes an Excel workbook of live formulas, compared with

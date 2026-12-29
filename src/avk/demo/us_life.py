@@ -272,16 +272,9 @@ def whole_life_book(count: int, seed: int) -> pl.DataFrame:
 
 def save_runs(folder: Path, config: dict[str, Any], horizon: int) -> Path:
     """The valuation, its cases, and the reserves of the group on invented scenarios."""
-    us_scenarios.exclusion_scenarios(folder / "us_exclusion_scenarios.csv", 12 * horizon)
-    us_scenarios.stochastic_scenarios(folder / "us_scenarios.csv", 12 * horizon)
-    settings = {
-        "Exclusion_Scenario_File": "us_exclusion_scenarios.csv",
-        "Scenario_File": "us_scenarios.csv",
-        "Starting_Yield": 0.045,
-        "Asset_Term_Years": us_scenarios.ASSET_TERM,
-        "Reinvestment_Spread": 0.01,
-        "Alternative_Spread": 0.009,
-    }
+    settings = us_scenarios.reserve_settings(
+        folder, 12 * horizon, "us_exclusion_scenarios.csv", "us_scenarios.csv"
+    )
     save(folder, "reserves", config, Run_Type="USReserves", US_Reserves=settings)
     return save_valuation_and_cases(folder, config, CASES)
 

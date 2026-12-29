@@ -147,8 +147,7 @@ FIELDS = (
     *(f"R_{name}" for name in REGIME_FIELDS),
     *(f"F_{name}" for name in FUND_FIELDS),
 )
-# Product parameters (column PARTICIPATING of `product_parameters`); tests tie this tuple to
-# `bindings.PARAMETERS`.
+# Product parameters (column PARTICIPATING of `product_parameters`).
 PARAMETERS = (
     "mortality_experience_pct",
     "female_setback_years",

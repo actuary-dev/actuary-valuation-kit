@@ -11,7 +11,8 @@ used in a statement. Read [what is not covered](#what-is-not-covered) first.
 | Short name | Document | Version read |
 |---|---|---|
 | VM | [NAIC Valuation Manual](https://content.naic.org/sites/default/files/pbr_data_valuation_manual_future_edition.pdf) | 1 January 2027 edition, NAIC adoptions through 14 August 2026 |
-| VM changes | [Amendments for the 2027 Valuation Manual](https://content.naic.org/sites/default/files/pbr-data-plenary-amendments-future-edition.pdf) | Adopted 14 August 2026: 2025-16 for the mix of bonds |
+| VM changes | [Amendments for the 2027 Valuation Manual](https://content.naic.org/sites/default/files/pbr-data-plenary-amendments-future-edition.pdf) | Adopted 14 August 2026: 2025-16 for the mix of bonds, 2025-20 for the aggregation of VM-22 section 3.F |
+| Practice note | [American Academy of Actuaries, Annuity Principle-Based Reserves Under VM-22](https://actuary.org/wp-content/uploads/2026/09/Life-Practice-Annuity-Principle-Based-Reserves-Under-VM-22.pdf) | September 2026. Question 1.2: only contracts issued from 1 January 2029 have to be under VM-22 |
 | SVL | [Standard Valuation Law, Model 820](https://content.naic.org/sites/default/files/model-law-820.pdf) | July 2010 text |
 | SNFL | [Standard Nonforfeiture Law for Life Insurance, Model 808](https://content.naic.org/sites/default/files/model-law-808.pdf) | January 2014 text |
 
@@ -491,8 +492,9 @@ Which reserve applies depends on the date of issue (VM Section II, Subsection 2.
 | 2026 to 2028 | Either. Once a block is on VM-22, it stays there |
 | From 1 January 2029 | VM-22 |
 
-**AVK has the first of the two.** It refuses contracts issued from 2029. A contract issued from 2026 to 2028
-belongs in the file only while your company has not moved its block to VM-22.
+**AVK has both.** A `Valuation` gives the reserve of the valuation law and refuses contracts issued from 2029. In it, a
+contract issued from 2026 to 2028 belongs in the file only while your company has not moved its block to
+VM-22. A run of type `USAnnuityReserves` gives [the reserve under VM-22](#reserve-under-vm-22) as well.
 
 ```sh
 uv run avk demo generate "$HOME/avk-work/us-fixed-annuity" --product US_FIXED_ANNUITY --count 1000 --seed 209
@@ -651,6 +653,135 @@ reserve(t) = income x (alive(t) (C(t) + L(t)) + guarantee only(t) C(t))
 
 The last payment for life is that of month `12 (annuity_terminal_age - Age at Policy Start)`, and `L` is 0 from its end.
 
+### Reserve under VM-22
+
+A run with `Run_Type` `USAnnuityReserves` holds the reserve above for contracts under the valuation law and works
+out the VM-22 reserve for the others. **It leaves out the standard projection of section 6.** That amount is not
+part of the reserve, but when it is higher your company has to strengthen its assumptions or justify them
+(section 3.C). The first row of the results says so.
+
+**Which contracts.** The year of issue decides, and between the years your company:
+
+| Issued | Reserve |
+|---|---|
+| Before 1 January 2026 | Valuation law |
+| 2026 to 2028 | VM-22 when issued on `Principle_Based_From` or later, otherwise the valuation law |
+| From 1 January 2029 | VM-22. There is nothing to choose |
+
+`Principle_Based_From` is the first issue date that your company values under VM-22. It has no default, and AVK asks
+for it as soon as the file holds a contract issued from 2026 to 2028, because only your company knows which
+contracts it moved. Enter 1 January 2026 when all of them moved, also when that happened at a later valuation, and
+1 January 2029 when none did. Those that never move keep the valuation law after 2029 as well: only new contracts
+have to be under VM-22 from then on. Contracts that have moved stay (section 2.B), so never enter a later date than at
+your last valuation. Two groups of contracts with different dates need two runs. The valuation date must be
+1 January 2026 or later.
+
+| Setting in `US_Annuity_Reserves` | Meaning |
+|---|---|
+| `Principle_Based_From` | See above. A date from 1 January 2026 to 1 January 2029 |
+| `Scenario_File` | The scenarios of the stochastic reserve. Without it AVK gives no stochastic reserve |
+| `Exclusion_Scenario_File` | The 16 published scenarios. Needed for `Exclusion_Test` and `Single_Scenario_Products` |
+| `Starting_Yield`, `Asset_Term_Years`, `Reinvestment_Spread`, `Alternative_Spread` | As for [life insurance](#what-goes-in) |
+| `Interest_Maintenance_Reserve` | Optional. The amount before tax for each product, only for its contracts under VM-22. AVK takes it off in full. Default 0 |
+| `Exclusion_Test` | Whether a product that passes keeps the reserve of the valuation law. Default false |
+| `Exclusion_Limit` | Needed for both tests: 0.06, or the change that your materiality standard would report when that is smaller. No default |
+| `Improvement_Change` | Needed for `Exclusion_Test`: 0.01, or your margin for mortality improvement when that is larger. No default |
+| `Single_Scenario_Products` | Optional. Products whose cashflows you certify as stable. Only `US_INCOME_ANNUITY` |
+| `Aggregate` | Whether both products form one group. Default false |
+
+The behaviour rates `crediting_spread`, `rate_threshold`, `rate_response`, `charge_deterrent` and
+`surrender_rate_maximum`, and `future_mortality_improvement`, are your own. They have no default, and those of the
+demo are invented.
+
+**Two editions.** The edition in force on the valuation date applies. AVK follows the 2027 edition. For a
+valuation date in 2026 two things differ, and both are yours to enter:
+
+| | Valuation date in 2026 | From 1 January 2027 |
+|---|---|---|
+| `Aggregate` (section 3.F.2) | Only when your company manages the risks of both categories together, and the contracts are in one portfolio or in portfolios with one asset and liability strategy | Allowed. The effect must be disclosed (VM-31 section 3.F.14.j) |
+| Bonds behind `Alternative_Spread` (section 4.D.3.b) | 5% Treasury, 15% AA, 80% A | 5% Treasury, 15% AA, 40% A, 40% BBB |
+
+**Reserve on one scenario** (section 4.B.1). `new(t)` is the yearly rate on new investments and `g(t)` the growth
+of the portfolio, both [as for life insurance](#yearly-rates-from-the-scenario). `new(t)` is the `y(t)` of the
+fixed annuity: it moves the credited rate and the surrenders. `X(0) = 1` and `X(t) = X(t-1) g(t)`. For the outgo of
+the whole group, over the years `n` of 12 months from the valuation date, up to the year in which the last contract ends:
+
+```text
+P(0) = 0
+P(n) = sum over months t <= 12n of (outgo at start(t) / X(t-1) + outgo at end(t) / X(t))
+S    = max(surrender value of the group today, max over n of P(n) - interest maintenance reserve)
+```
+
+`P(n)` is the value of the outgo of the first `n` years. The rules add the greatest value of the shortage to the
+starting assets. When the added assets are a slice of the same portfolio (section 4.B.3.a), the starting
+assets cancel and this formula remains, so there is no amount to solve for. AVK refuses a projection that
+ends before the last contract.
+
+**Stochastic reserve** (section 3.D.2): the average of the worst 30% of the `S`, as for life insurance.
+
+**Alternative mix.** With `Alternative_Spread`, AVK works out the stochastic reserve, and the deterministic reserve
+below, with both spreads and holds the higher. When they are equal, `Reinvestment_Spread` decides. Only the growth `g(t)` changes. The credited rate and the surrenders keep `Reinvestment_Spread`,
+because the holders see your real policy. Both tests use `Reinvestment_Spread`.
+
+**Exclusion test** (section 7.C), for each product alone. AVK takes the 16 scenarios three times: with
+`future_mortality_improvement` as it is, less `Improvement_Change` and plus `Improvement_Change`.
+
+```text
+ratio = (largest S of the 48 - S on scenario 9) / value of benefits on scenario 9
+```
+
+Scenario 9 is taken with your own improvement. The value of benefits is `P` over all years without expenses. A
+product passes when the ratio is below `Exclusion_Limit`. Its contracts then keep the reserve of the
+valuation law (section 3.G), which can be higher or lower than the stochastic reserve. The year of issue does not
+matter here, so AVK refuses the test when one of those contracts has no valuation rate. A product without
+benefits to divide by does not pass.
+
+**One scenario** (section 7.E). For products in `Single_Scenario_Products` you certify that the cashflows are
+stable and do not answer to interest rates. AVK takes the 16 scenarios once, with your own improvement:
+
+```text
+ratio = (largest S of the 16 - S on scenario 12) / value of benefits on scenario 12
+```
+
+Below `Exclusion_Limit` the product holds `S` on scenario 12, the deterministic reserve, with the higher of the two
+mixes. Otherwise it needs the stochastic reserve. When both tests are asked for, the exclusion test comes first.
+
+**Together** (section 3.F). `Aggregate` adds the outgo, the surrender values and the interest maintenance reserves of
+both products before `S`. It is a statement of your company: see the table of editions. Gains on one product then
+cover losses on the other, so the total can only fall. A product that passes one of the tests stays outside.
+
+**Each contract** (section 13). Take the scenario whose `S` is the largest that is not above the stochastic
+reserve, the one with the lowest number when several are equal, or scenario 12 for a deterministic reserve, with the spread that
+decided. `APV` is the value of the
+contract's outgo in all years at the growth `X` of that scenario. The least amount `MAV` is the surrender
+value of a fixed annuity, and `max(APV, 0)` for an income annuity.
+
+```text
+excess  = group reserve - sum of MAV
+reserve = MAV + excess x max(APV - MAV, 0) / sum of max(APV - MAV, 0)
+        = MAV + excess x MAV / sum of MAV          when every APV - MAV is 0 or less
+        = excess / number of contracts             when every MAV is 0 as well
+```
+
+A negative excess lowers the income annuities alone, in proportion to their `MAV`.
+
+All amounts under VM-22 use your own assumptions with your margins, the reserving basis.
+
+**Results.** This run does not write the files of an ordinary valuation. `us_reserves.csv` has the rows below for each product, or for `US_FIXED_ANNUITY + US_INCOME_ANNUITY`
+with `Aggregate`. `us_scenario_reserves.csv` has `S` for each scenario, and `<product>_reserve_by_policy.csv` the
+`Minimum_Reserve` of each contract and its `Rule`: `FORMULA_RESERVE`, `STOCHASTIC_RESERVE` or `DETERMINISTIC_RESERVE`.
+When a product needs the stochastic reserve and `Scenario_File` is missing, the minimum reserve stays empty and the file
+of its contracts is not written.
+
+| `Item` | Amount | `Note` says |
+|---|---|---|
+| `NOT_COVERED` | None. The first row | The standard projection and the other parts left out |
+| `FORMULA_RESERVE` | The reserve under the valuation law, for the contracts that hold it | How many contracts, and why: year of issue, `Principle_Based_From` or the exclusion test |
+| `STOCHASTIC_RESERVE` | The average of the worst 30% | The spread that decided |
+| `DETERMINISTIC_RESERVE` | `S` on scenario 12 | That your company certified the cashflows |
+| `EXCLUSION_RATIO`, `SINGLE_SCENARIO_RATIO` | The ratio | The limit, passed or not, and the scenario and improvement that gave the largest `S` |
+| `MINIMUM_RESERVE` | The sum of what the contracts hold | The choice that decided. With `Aggregate`, the statement it stands for on that valuation date |
+
 ## Choices that change a figure
 
 The percentages are for the 1,000 policies of the commands above, at the valuation date.
@@ -668,6 +799,8 @@ The percentages are for the 1,000 policies of the commands above, at the valuati
 | Premium after the level period | The guaranteed maximum is charged | A company that charges less collects less than AVK projects |
 | Annuity: benefits a holder can choose | A full surrender at a contract year end, or none. The contract runs to its end otherwise | A contract that guarantees rich annuity rates or free withdrawals can need more |
 | Annuity: surrenders and interest rates | A straight line above a threshold, with your own slope | The rules prescribe a curve only for a disclosure that AVK does not make |
+| Annuity: shortages under VM-22 | Covered by a slice of the same portfolio | Cash invested at the rates of the valuation date could earn more or less |
+| Annuity: alternative mix under VM-22 | Changes what the assets earn, not what the contracts are credited | With a lower spread the reserve is higher than when the credited rate falls too |
 
 ## What is not covered
 
@@ -687,6 +820,7 @@ The percentages are for the 1,000 policies of the commands above, at the valuati
 - Annuities: variable and indexed contracts, living benefits, market value adjustments, bonuses, partial
   withdrawals, later premiums, joint lives, incomes that change or start later, incomes for a fixed term
   only, pension risk transfer, longevity reinsurance and contracts of 250 million dollars or more.
-- **The reserve under VM-22** for annuities: the scenario reserve, its exclusion test and the standard projection.
+- VM-22: the standard projection amount (section 6), the demonstration and certification ways to pass the exclusion
+  test (sections 7.B.2 and 7.B.3), hedging, reinsurance, and the exemption for small companies.
 - The smallest surrender value that a state requires for a deferred annuity (Model 805).
 - State variations of the model laws.

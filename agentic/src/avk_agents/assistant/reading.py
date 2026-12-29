@@ -277,18 +277,22 @@ class Reader:
 
     async def _reserves(self, detail: Json) -> list[Json]:
         """The rows of the reserves file, when the run made one."""
-        if detail["run"]["run_type"] != reserves.RUN_TYPE:
+        if detail["run"]["run_type"] not in reserves.RUN_TYPES:
             return []
         return (await self.studio.rows(detail["run"]["id"], reserves.FILE)).to_dicts()
 
     async def _reserve(self, words: str | None, run_id: str | None) -> Result | None:
         """The amount that the words mean, when the run is one of statutory reserves."""
-        item = reserves.named(words) if words else reserves.MINIMUM
-        if item is None or run_id is None:
+        if run_id is None:
             return None
         detail = await self.studio.run(run_id)
+        run = detail["run"]
+        annuity = run["run_type"] == reserves.ANNUITY_RUN_TYPE
+        item = reserves.named(words, annuity=annuity) if words else reserves.MINIMUM
+        if item is None:
+            return None
         rows = await self._reserves(detail)
-        return Result(*reserves.figure(item, rows, detail["run"])) if rows else None
+        return Result(*reserves.figure(item, rows, run)) if rows else None
 
     @staticmethod
     def _main(detail: Json) -> str:
@@ -447,6 +451,8 @@ class Reader:
             words, absent = reserves.in_valuation(args.term, known)
             if absent:
                 return Result(reserves.meaning(absent))
+        if code in cards.ANNUITY_PRODUCTS and (item := reserves.annuity_valuation_item(words)):
+            return Result(reserves.missing(item, reserves.ANNUITY_RUN_TYPE))
         if code in cards.ANNUITY_PRODUCTS and (column := cards.annuity_column(words)):
             if context.run_id and not args.product and column != "VALUATION_RATE":
                 return await self.trace_figure(FigureArgs(measure=column), context)
@@ -555,6 +561,8 @@ class Reader:
             if absent:
                 raise NotFound(reserves.missing(absent))
         if line["product"] in cards.ANNUITY_PRODUCTS:
+            if item := reserves.annuity_valuation_item(words):
+                raise NotFound(reserves.missing(item, reserves.ANNUITY_RUN_TYPE))
             words = cards.annuity_column(words) or words
         measure = cards.pick(words, list(line["values"]), known)
         return run_id, line, measure, detail["run"]["currency"]

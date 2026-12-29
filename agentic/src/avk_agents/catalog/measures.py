@@ -20,10 +20,10 @@ from avk_agents.analytics.identities import check_sum
 from avk_agents.analytics.waterfall import check_rollforward
 from avk_agents.catalog.duckdb_catalog import Catalog
 from avk_agents.schemas.catalog import StoredTable
+from avk_agents.schemas.catalog import table_source as _source
 from avk_agents.schemas.data import BridgeStep, IdentityResult, Waterfall, WaterfallGroup
 from avk_agents.schemas.provenance import (
     EvidenceItem,
-    InputDigest,
     Provenance,
     result_sha256,
     seal,
@@ -67,14 +67,6 @@ def _literal(text: str) -> str:
 
 def _tool(name: str) -> str:
     return f"avk_agents.catalog/{name}@{package_version()}"
-
-
-def _source(run_id: str, table: StoredTable) -> InputDigest:
-    return InputDigest(
-        logical_name=table.name,
-        path=f"runs/{run_id}/{table.parquet}",
-        sha256=table.parquet_sha256,
-    )
 
 
 def _float(value: Any, where: str) -> float:
