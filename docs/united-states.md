@@ -12,6 +12,7 @@ used in a statement. Read [what is not covered](#what-is-not-covered) first.
 |---|---|---|
 | VM | [NAIC Valuation Manual](https://content.naic.org/sites/default/files/pbr_data_valuation_manual_future_edition.pdf) | 1 January 2027 edition, NAIC adoptions through 14 August 2026 |
 | VM changes | [Amendments for the 2027 Valuation Manual](https://content.naic.org/sites/default/files/pbr-data-plenary-amendments-future-edition.pdf) | Adopted 14 August 2026: 2025-16 for the mix of bonds, 2025-20 for the aggregation of VM-22 section 3.F |
+| Practice note | [American Academy of Actuaries, Annuity Principle-Based Reserves Under VM-22](https://actuary.org/wp-content/uploads/2026/09/Life-Practice-Annuity-Principle-Based-Reserves-Under-VM-22.pdf) | September 2026. Question 1.2: only contracts issued from 1 January 2029 have to be under VM-22 |
 | SVL | [Standard Valuation Law, Model 820](https://content.naic.org/sites/default/files/model-law-820.pdf) | July 2010 text |
 | SNFL | [Standard Nonforfeiture Law for Life Insurance, Model 808](https://content.naic.org/sites/default/files/model-law-808.pdf) | January 2014 text |
 
@@ -664,12 +665,16 @@ part of the reserve, but when it is higher your company has to strengthen its as
 | Issued | Reserve |
 |---|---|
 | Before 1 January 2026 | Valuation law |
-| 2026 to 2028 | VM-22 from the date `Principle_Based_From`, the valuation law before it |
+| 2026 to 2028 | VM-22 when issued on `Principle_Based_From` or later, otherwise the valuation law |
 | From 1 January 2029 | VM-22. There is nothing to choose |
 
-`Principle_Based_From` has no default. AVK asks for it as soon as the file holds a contract issued from 2026 to
-2028, because only your company knows when it moved the block, and a block that has moved stays (section 2.B).
-Two blocks with different dates need two runs. The valuation date must be 1 January 2026 or later.
+`Principle_Based_From` is the first issue date that your company values under VM-22. It has no default, and AVK asks
+for it as soon as the file holds a contract issued from 2026 to 2028, because only your company knows which
+contracts it moved. Enter 1 January 2026 when all of them moved, also when that happened at a later valuation, and
+1 January 2029 when none did. Those that never move keep the valuation law after 2029 as well: only new contracts
+have to be under VM-22 from then on. Contracts that have moved stay (section 2.B), so never enter a later date than at
+your last valuation. Two groups of contracts with different dates need two runs. The valuation date must be
+1 January 2026 or later.
 
 | Setting in `US_Annuity_Reserves` | Meaning |
 |---|---|
@@ -677,7 +682,7 @@ Two blocks with different dates need two runs. The valuation date must be 1 Janu
 | `Scenario_File` | The scenarios of the stochastic reserve. Without it AVK gives no stochastic reserve |
 | `Exclusion_Scenario_File` | The 16 published scenarios. Needed for `Exclusion_Test` and `Single_Scenario_Products` |
 | `Starting_Yield`, `Asset_Term_Years`, `Reinvestment_Spread`, `Alternative_Spread` | As for [life insurance](#what-goes-in) |
-| `Interest_Maintenance_Reserve` | Optional. The amount before tax for each product. Default 0 |
+| `Interest_Maintenance_Reserve` | Optional. The amount before tax for each product, only for its contracts under VM-22. AVK takes it off in full. Default 0 |
 | `Exclusion_Test` | Whether a product that passes keeps the reserve of the valuation law. Default false |
 | `Exclusion_Limit` | Needed for both tests: 0.06, or the change that your materiality standard would report when that is smaller. No default |
 | `Improvement_Change` | Needed for `Exclusion_Test`: 0.01, or your margin for mortality improvement when that is larger. No default |
@@ -699,7 +704,7 @@ valuation date in 2026 two things differ, and both are yours to enter:
 **Reserve on one scenario** (section 4.B.1). `new(t)` is the yearly rate on new investments and `g(t)` the growth
 of the portfolio, both [as for life insurance](#yearly-rates-from-the-scenario). `new(t)` is the `y(t)` of the
 fixed annuity: it moves the credited rate and the surrenders. `X(0) = 1` and `X(t) = X(t-1) g(t)`. For the outgo of
-the whole group, over projection years `n`:
+the whole group, over the years `n` of 12 months from the valuation date, up to the year in which the last contract ends:
 
 ```text
 P(0) = 0
@@ -719,7 +724,7 @@ below, with both spreads and holds the higher. When they are equal, `Reinvestmen
 because the holders see your real policy. Both tests use `Reinvestment_Spread`.
 
 **Exclusion test** (section 7.C), for each product alone. AVK takes the 16 scenarios three times: with
-`future_mortality_improvement` as it is, `Improvement_Change` lower and `Improvement_Change` higher.
+`future_mortality_improvement` as it is, less `Improvement_Change` and plus `Improvement_Change`.
 
 ```text
 ratio = (largest S of the 48 - S on scenario 9) / value of benefits on scenario 9
@@ -746,7 +751,7 @@ both products before `S`. It is a statement of your company: see the table of ed
 cover losses on the other, so the total can only fall. A product that passes one of the tests stays outside.
 
 **Each contract** (section 13). Take the scenario whose `S` is the largest that is not above the stochastic
-reserve, the first one when several are equal, or scenario 12 for a deterministic reserve, with the spread that
+reserve, the one with the lowest number when several are equal, or scenario 12 for a deterministic reserve, with the spread that
 decided. `APV` is the value of the
 contract's outgo in all years at the growth `X` of that scenario. The least amount `MAV` is the surrender
 value of a fixed annuity, and `max(APV, 0)` for an income annuity.
@@ -765,7 +770,8 @@ All amounts under VM-22 use your own assumptions with your margins, the reservin
 **Results.** This run does not write the files of an ordinary valuation. `us_reserves.csv` has the rows below for each product, or for `US_FIXED_ANNUITY + US_INCOME_ANNUITY`
 with `Aggregate`. `us_scenario_reserves.csv` has `S` for each scenario, and `<product>_reserve_by_policy.csv` the
 `Minimum_Reserve` of each contract and its `Rule`: `FORMULA_RESERVE`, `STOCHASTIC_RESERVE` or `DETERMINISTIC_RESERVE`.
-When a product needs the stochastic reserve and `Scenario_File` is missing, the minimum reserve stays empty.
+When a product needs the stochastic reserve and `Scenario_File` is missing, the minimum reserve stays empty and the file
+of its contracts is not written.
 
 | `Item` | Amount | `Note` says |
 |---|---|---|

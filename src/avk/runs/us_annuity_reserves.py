@@ -63,8 +63,9 @@ def check_annuity_reserves(report: CheckReport, root: Path) -> None:
         issued = frame.select(dates(START, frame.schema[START])).to_series()
         if settings.principle_based_from is None and issued.dt.year().is_between(2026, 2028).any():
             raise ConfigError(
-                "Set Principle_Based_From for contracts issued in 2026 to 2028. Only your company "
-                "knows when it moved this block to VM-22. Once moved, it stays there."
+                "Set Principle_Based_From to the first issue date that your company values under "
+                "VM-22. Contracts issued in 2026 to 2028 need it. Only your company knows which "
+                "ones it moved: 2026-01-01 when all did, 2029-01-01 when none did."
             )
         vm = issued >= (settings.principle_based_from or VM22_ONLY)
         missing = frame["Valuation_Rate"].is_nan()
