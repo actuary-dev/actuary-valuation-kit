@@ -59,8 +59,8 @@ out a figure itself.
 
 ## Why trust it
 
-- **A second calculation.** A separate calculator that shares no code with the projection covers 100 of
-  the 100 combinations of product, run and basis. Some options inside them are still open.
+- **A second calculation.** A separate calculator that shares no code with the projection covers 102 of
+  the 102 combinations of product, run and basis. Some options inside them are still open.
 - **Published examples.** AVK reproduces an example of the IFRS 17 standard and a Society of
   Actuaries life table.
 - **You can check it yourself.** Any policy becomes an Excel workbook of live formulas, compared with

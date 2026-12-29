@@ -2,7 +2,11 @@
   "about": "Plain names of result columns and variables, read by avk.outputs.labels and by the two web apps. `names` holds whole names, without their basis; `{}` in `groups` and `endings` stands for the name of the rest; other names are put together from `words`.",
   "products": {
     "NONPAR_SAVINGS": "Non-participating savings",
-    "UNIT_LINKED": "Unit-linked"
+    "UNIT_LINKED": "Unit-linked",
+    "US_FIXED_ANNUITY": "United States fixed annuity",
+    "US_INCOME_ANNUITY": "United States income annuity",
+    "US_TERM": "United States level term",
+    "US_WHOLE_LIFE": "United States whole life"
   },
   "run_types": {
     "IFRS17": "IFRS 17",

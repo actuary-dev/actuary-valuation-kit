@@ -25,7 +25,7 @@ VALUATION, RESERVES = "20260301-100000-aaaa", "20260302-100000-bbbb"
 NET, GROSS = reserves.WRITTEN["NET_PREMIUM_RESERVE"], "CASHFLOWS_GROSS_PREMIUM_VALUE_RESERVING"
 US_TERM: Json = TERM | {
     "code": "US_TERM",
-    "label": "Us term",
+    "label": "United States level term",
     "headline_metrics": [GROSS, "CASHFLOWS_GROSS_PREMIUM_VALUE_BE"],
     "headline_step": 0,
 }
@@ -123,7 +123,11 @@ def test_a_us_term_run_gives_its_figures_with_their_meaning(
 )
 def test_the_country_names_the_product(text: str, product: str) -> None:
     known = {code: TERM | {"code": code} for code in ("TERM", "US_TERM", "US_WHOLE_LIFE")}
-    labels = {"TERM": "Term", "US_TERM": "Us term", "US_WHOLE_LIFE": "Us whole life"}
+    labels = {
+        "TERM": "Term",
+        "US_TERM": "United States level term",
+        "US_WHOLE_LIFE": "United States whole life",
+    }
     known = {code: info | {"label": labels[code]} for code, info in known.items()}
     assert understand(text, known) == ("propose_run", {"product": product})
     question = text.lower().replace("run", "why did the reserves change for").replace("value", "")
