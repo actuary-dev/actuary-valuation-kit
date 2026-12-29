@@ -17,6 +17,7 @@ MONEY = ("CASHFLOWS_", "MCEV_")
 KEYS = ("Policy", "Column", "Step", "Value")
 LARGEST_BOOK = 200  # policies of a package's own example
 COLUMNS = "Its own policy columns are read"
+AT_RISK = "The sum at risk follows the benefits"
 HAND = "The figures worked out by hand"
 SECOND = "The second calculation agrees"
 FIGURES = "The independent figures agree"  # the name in `avk.conformance.checks`
@@ -187,6 +188,8 @@ def _engine(job: dict[str, Any]) -> Work:
             checks.append(check(stage, FAILED if missing else PASSED, told))
             if missing:
                 return found
+            if left := _left_out(after.quantities, set(own), schema.entries):
+                checks.append(check(AT_RISK, NOT_CHECKED, left))
 
             stage = "The example is valid and projects"
             result = api.run(config, output=folder / ".build" / "output")
@@ -243,6 +246,37 @@ def _place(ir: Any) -> str:
     """The folder of the product's own formula file."""
     definition = ir.quantities[-1].source.file.replace("\\", "/")
     return str(Path(definition).parent.name)
+
+
+def _left_out(quantities: Iterable[Any], own: set[str], entries: Iterable[Any]) -> str:
+    """The results that a changed benefit does not reach. What is at risk on a death comes from
+    `sum_assured`, not from the benefits that are paid, so a product can change these alone."""
+    reads: dict[str, set[str]] = {}
+    for quantity in quantities:
+        reads.setdefault(quantity.name, set()).update(dep.name for dep in quantity.deps)
+
+    def behind(name: str) -> set[str]:
+        seen, waiting = {name}, [name]
+        while waiting:
+            new = reads.get(waiting.pop(), set()) - seen
+            seen |= new
+            waiting += new
+        return seen
+
+    # Another death rate moves the benefits as well, but the amount of each stays the same.
+    changed = (behind("benefit_outgo") - behind("deaths")) & own
+    if not changed or behind("sum_assured") & own:
+        return ""
+    readers = {name for name, columns in reads.items() if "sum_assured" in columns} - own
+    left = [name for name, column, _ in entries if column in readers]
+    if not left:
+        return ""
+    return (
+        f"The formulas change a benefit, but not `sum_assured`. {', '.join(left)}, and what "
+        "follows from them, such as the solvency margin, still use the unchanged `sum_assured`. "
+        "That is right for an amount that goes to survivors, such as a maturity or surrender "
+        "value. If it is paid on a death or another insured event, replace `sum_assured` as well."
+    )
 
 
 def _second(mine: Any, rows: Any, added: Iterable[str], name: str, compared: bool = True) -> Check:
