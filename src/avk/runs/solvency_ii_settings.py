@@ -89,23 +89,30 @@ NonNegative = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 
 
 class Guarantees(FrozenSpec):
-    """The interest rate paths for the time value of guarantees: generated, or from a file."""
+    """Paths of rates and fund returns for the time value of guarantees."""
 
     paths: PathCount = Field(alias="Paths")
     paths_for_capital: PathCount | None = Field(None, alias="Paths_For_Capital")
     file: str | None = Field(None, alias="File", min_length=1)
     seed: int | None = Field(None, alias="Seed", ge=0, strict=True)
     interest_volatility: NonNegative | None = Field(None, alias="Interest_Volatility")
+    assets: str | None = Field(None, alias="Assets", min_length=1)
+    correlations: str | None = Field(None, alias="Correlations", min_length=1)
     mean_reversion: NonNegative | None = Field(None, alias="Mean_Reversion")
 
     @model_validator(mode="after")
     def _source(self) -> "Guarantees":
         if self.paths_for_capital and self.paths_for_capital > self.paths:
             raise ValueError("Paths_For_Capital cannot exceed Paths")
-        for value in (self.seed, self.interest_volatility, self.mean_reversion):
+        if bool(self.assets) != bool(self.correlations):
+            raise ValueError("Supply Assets and Correlations together")
+        if self.assets and self.interest_volatility is not None:
+            raise ValueError("Leave out Interest_Volatility when supplying Assets")
+        for value in (self.seed, self.mean_reversion, self.assets or self.interest_volatility):
             if (value is None) != (self.file is not None):
                 raise ValueError(
-                    "Supply either File or all of Seed, Interest_Volatility and Mean_Reversion"
+                    "Supply File alone, or Seed and Mean_Reversion with either "
+                    "Interest_Volatility or Assets and Correlations"
                 )
         return self
 

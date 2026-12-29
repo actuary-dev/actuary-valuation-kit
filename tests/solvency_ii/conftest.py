@@ -1,6 +1,7 @@
 """Small invented books, and a run file that puts one on an invented curve."""
 
 import json
+import shutil
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -10,6 +11,8 @@ import polars as pl
 import pytest
 
 from avk.demo.generate import generate
+from avk.extend.create import new_package
+from avk.extend.packages import on_trial, read_package
 from avk.runs.solvency_ii_curve import extrapolated
 
 POINT, LIQUID, ULTIMATE = 20, 0.036, 0.033
@@ -61,6 +64,70 @@ def run_file(tmp_path_factory: pytest.TempPathFactory, curve: Path) -> RunFile:
         return path
 
     return write
+
+
+def single_premium(f, tmp_path):
+    """One in-force investment bond, invested only in shares with a maturity floor."""
+    inputs = json.loads(f.read_text())["Inputs"]
+
+    def change(name, fn):
+        source = inputs["Replace"][name]
+        target = tmp_path / f"{name}.csv"
+        data = fn(pl.read_csv(source["Path"]))
+        data.write_csv(target)
+        source["Path"] = str(target)
+        return data
+
+    policy = change("policies_ul", lambda df: df.filter(pl.col("Premium Frequency") == 0).head(1))
+    g = policy["Annualised Premium"][0]
+    change(
+        "policy_funds_ul",
+        lambda df: (
+            df.filter(pl.col("Policy Number") == policy["Policy Number"][0])
+            .head(1)
+            .with_columns(
+                **{"Fund Code": pl.lit("EQ_LARGE_CAP"), "Units": g / 50, "Premium Allocation": 1.0}
+            )
+        ),
+    )
+    field = pl.col("field")
+    change(
+        "ul_funds",
+        lambda df: df.with_columns(
+            value=pl.when(
+                (pl.col("key") == "EQ_LARGE_CAP")
+                & field.is_in(["fmc", "w_money_market", "w_eq_large"])
+            )
+            .then((field == "w_eq_large").cast(float))
+            .otherwise(pl.col("value"))
+        ),
+    )
+    change(
+        "ul_variants",
+        lambda df: df.with_columns(
+            value=pl.when(field.is_in(["gmmb_on", "gmmb_premium_multiple"]))
+            .then(1.0)
+            .otherwise(pl.col("value"))
+        ),
+    )
+    for name in [
+        "mortality",
+        "mortality_charges_ul",
+        "partial_withdrawals_ul",
+        "lapse_rates_ul",
+        "ul_charge_scales",
+    ]:
+        change(name, lambda df: df.with_columns(value=0.0))
+    change(
+        "product_parameters",
+        lambda df: df.with_columns(
+            value=pl.when(pl.col("parameter").str.contains("expense"))
+            .then(0)
+            .otherwise(pl.col("value"))
+        ),
+    )
+    edit(f, Inputs=inputs)
+    return g
 
 
 @pytest.fixture
@@ -208,3 +275,59 @@ def opening_fault(balance_book, curve, tmp_path):
         return after
 
     return write
+
+
+G = dict(Paths=32, Seed=7, Mean_Reversion=0.05, Interest_Volatility=0.01)
+TREATY = """
+    @override
+    def reins_sum_assured(self, t):
+        return 50000.0
+
+    @override
+    def reins_premiums(self, t):
+        return 2.0 * self.lives_begin(t) * (t > 0)
+
+    @override
+    def reins_recoveries(self, t):
+        return 50000.0 * self.deaths(t)
+"""
+
+
+def assets(
+    folder, rho=0.4, sigma=0.18, rate=0.01, names=("ret_eq_large", "interest_rate", "ret_eq_mid")
+):
+    vol, corr = folder / "vol.csv", folder / "corr.csv"
+    pl.DataFrame(dict(variable=names, volatility=[sigma, rate, sigma][: len(names)])).write_csv(vol)
+    pl.DataFrame(
+        [dict(risk=x, other=y, value=1.0 if x == y else rho) for x in names for y in names]
+    ).write_csv(corr)
+    return dict(Seed=42, Paths=32, Mean_Reversion=0.05, Assets=str(vol), Correlations=str(corr))
+
+
+@pytest.fixture(params=["UNIVERSAL_LIFE", "UNIT_LINKED", "MADE", "OWN_LINKED"])
+def guarantee_book(request, run_file, curve, tmp_path, monkeypatch):
+    """Built-in products and copies, with a treaty on the universal life copy."""
+    source = {"MADE": "UNIVERSAL_LIFE", "OWN_LINKED": "UNIT_LINKED"}.get(
+        request.param, request.param
+    )
+    g = assets(tmp_path) if source == "UNIT_LINKED" else G
+    block = dict(Capital={}, Guarantees=dict(g, Paths_For_Capital=4))
+    if request.param == source:
+        yield run_file(source, "capital", **block)
+        return
+    # On the copies use a prefix with fitted weights as well as the four-path fallback above.
+    block["Guarantees"] = dict(g, Seed=7, Paths=128, Paths_For_Capital=24)
+    monkeypatch.setenv("AVK_EXTENSIONS_FILE", str(tmp_path / "extensions.json"))
+    folder = new_package(tmp_path, "made", source)
+    if source == "UNIVERSAL_LIFE":
+        formulas = folder / "src" / "avk_ext_made" / "formulas.py"
+        text = formulas.read_text(encoding="utf-8").rstrip()
+        text = text.replace("\n\nfrom avk", "\n\nfrom avk.model.lang import override\nfrom avk", 1)
+        formulas.write_text(text + "\n" + TREATY, encoding="utf-8")
+    f = shutil.copy(folder / "example" / "run.json", folder / "example" / "capital.json")
+    block |= {"Currency": "INR", "Curve": {"Path": str(curve)}}
+    block["Reinsurer_Default_Probability"] = 0.004
+    with on_trial(read_package(folder)):
+        yield edit(
+            f, Run_Type="SolvencyII", Solvency_II=block, Output_path=str(f.parent / "capital")
+        )

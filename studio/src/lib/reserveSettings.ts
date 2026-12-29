@@ -10,8 +10,12 @@ type Kind = "number" | "money" | "amounts" | "date" | "currency" | "text" | "cur
 type Context = { products: string[]; made: string[]; get: (path: string) => unknown; modern: boolean };
 export type Row = [path: string, label: string, kind: Kind, help: string, when?: (c: Context) => boolean];
 const test = ({ get }: Context) => !!(get("Exclusion_Test") || (get("Single_Scenario_Products") as string[])?.length);
-const drawn = ["Guarantees.Interest_Volatility", "Guarantees.Mean_Reversion", "Guarantees.Seed"];
+const funds = ["Guarantees.Assets", "Guarantees.Correlations"];
+const drawn = ["Guarantees.Interest_Volatility", "Guarantees.Mean_Reversion", "Guarantees.Seed", ...funds];
 const generated = ({ get }: Context) => !get("Guarantees.File");
+// Funds need volatilities of their own. A field that already holds a value stays, so it can be cleared.
+const interestOnly = (c: Context) => generated(c) && (!c.made.includes("UNIT_LINKED") || c.get(drawn[0]) != null);
+const withFunds = (c: Context) => generated(c) && (c.made.includes("UNIT_LINKED") || funds.some(key => c.get(key) != null));
 const workbook = ({ get }: Context) => /\.xlsx$/i.test(String(get("Curve.Path")));
 const scenarios = ["Exclusion_Scenario_File", "Test scenarios", "csv", "Choose the 16 published exclusion scenarios from the valuation team."] satisfies Row;
 const assets: Row[] = [
@@ -67,10 +71,12 @@ const fields: Record<string, { first: Row[]; more: Row[] }> = {
       ["Volatility_Adjustment.Last_Forward_Weight", "Last forward weight", "number", "Use the supervisor’s weight for the final forward rate if the workbook cannot supply it."],
       ["Volatility_Adjustment.Macro_Adjustment", "Euro macroeconomic adjustment", "number", "Use the country adjustment from the supervisor’s release. Default 0.", ({ get }) => get("Currency") === "EUR"],
       ["Volatility_Adjustment.Convergence_Speed", "Annual convergence speed", "number", "Use the extrapolation parameter from the curve specification. Default 0.11, or 0.40 for Swedish kronor."],
-      ["Guarantees", "Value guarantees on many interest rate paths", "group", "Use the reporting plan. This adds the time value of the minimum rates of universal life. Off by default.", ({ made }) => made.includes("UNIVERSAL_LIFE")],
+      ["Guarantees", "Value guarantees on many market paths", "group", "Use the reporting plan. This adds the time value of the guarantees of universal life and unit-linked policies. Off by default.", ({ made }) => made.includes("UNIVERSAL_LIFE") || made.includes("UNIT_LINKED")],
       ["Guarantees.Paths", "Number of paths", "number", "Required, an even number. 100 paths are enough to try it. Take 1,000 for a figure that counts."],
       ["Guarantees.Paths_For_Capital", "Paths for the capital requirements", "number", "An even number up to the number of paths. Fewer paths make the run faster. By default all paths are used.", ({ get }) => !!get("Capital")],
-      ["Guarantees.Interest_Volatility", "Annual interest rate volatility", "number", "Required without a file of paths. Use the figure that the investment team fitted to market prices.", generated],
+      ["Guarantees.Interest_Volatility", "Annual interest rate volatility", "number", "Required without a file of paths. Use the figure that the investment team fitted to market prices.", interestOnly],
+      ["Guarantees.Assets", "Volatility of interest rates and funds", "csv", "Required without a file of paths. Choose the investment team’s table with one row for interest rates and one for each asset class.", withFunds],
+      ["Guarantees.Correlations", "Correlations", "csv", "Required with the volatilities. Choose the table with every pair of their rows.", withFunds],
       ["Guarantees.Mean_Reversion", "Annual mean reversion", "number", "Required without a file of paths. Take it from the same fit as the volatility. It can be 0.", generated],
       ["Guarantees.Seed", "Seed", "number", "Required without a file of paths. Any whole number. The same number gives the same paths again.", generated],
       ["Guarantees.File", "Your own paths", "paths", "Choose paths made for the curve of this run, in place of the volatility, mean reversion and seed.", ({ get }) => !drawn.some(key => get(key) != null)],
@@ -132,11 +138,14 @@ const labels = new Map<string, string>([
 for (const [type, block] of Object.entries(blocks)) {
   labels.set(type, runTypeLabel(type));
   labels.set(block, runTypeLabel(type));
-  for (const [path, label] of [...fields[type].first, ...fields[type].more]) labels.set(path.split(".").at(-1)!, label);
+  for (const [path, label] of [...fields[type].first, ...fields[type].more]) labels.set(path, label).set(path.split(".").at(-1)!, label);
 }
 
 // Settings that switch a part of the calculation on and hold the settings of that part.
 const blockNames = new Set(["Guarantees", "Capital", "Past_Years", "Balance_Sheet", "Volatility_Adjustment"]);
+
+/** Two parts of a run can use one name: `Assets` are investments under capital, and volatilities under guarantees. */
+const labelOf = (key: string, part = "") => labels.get(`${part}.${key}`) ?? labels.get(key);
 
 export function settingText(message: string) {
   return message
@@ -145,7 +154,7 @@ export function settingText(message: string) {
     .replaceAll("Value error, ", "")
     .replaceAll("Inputs.Scenarios", "economic scenarios")
     .replace(/\b(?:Solvency_II|US_Reserves|US_Annuity_Reserves|Capital|Balance_Sheet|Curve|Past_Years|Volatility_Adjustment|Guarantees)(?:\.\w+)+/g,
-      path => path.split(".").map(key => labels.get(key) ?? key).join(" · "))
+      path => path.split(".").map((key, i, keys) => labelOf(key, keys[i - 1]) ?? key).join(" · "))
     .replace(/\b\w+\b/g, word => {
       if (/^US_[A-Z_]+$/.test(word)) return productLabel(word);
       if (/_2027$/.test(word) && word !== message) return labels.get(word)?.replace("Rules", "the rules") ?? word;
@@ -157,16 +166,16 @@ export function settingText(message: string) {
 /** The server shortens changes to 80 characters, often partway through a file name. */
 export function changeText(name: string, detail: string, settings: Settings) {
   if (!Object.values(blocks).includes(name)) return settingText(detail);
-  function describe(value: unknown, label: string): string[] {
+  function describe(value: unknown, label: string, part: string): string[] {
     if (Array.isArray(value)) return [`${label}: ${value.map(productLabel).join(", ")}`];
     if (value === true || value === false) return [`${label}: ${value ? "on" : "off"}`];
     if (!value || typeof value !== "object") return [`${label}: ${settingText(String(value))}`];
     return Object.entries(value).flatMap(([key, item]) => {
-      const name = labels.get(key);
-      const inner = describe(item, name ?? `${label}, ${productLabel(key)}`);
+      const name = labelOf(key, part);
+      const inner = describe(item, name ?? `${label}, ${productLabel(key)}`, key);
       return name && item && typeof item === "object" && blockNames.has(key) ? [`${name}: on`, ...inner] : inner;
     });
   }
   const block = settings[name];
-  return block ? describe(block, "").join("; ") : "Removed";
+  return block ? describe(block, "", "").join("; ") : "Removed";
 }

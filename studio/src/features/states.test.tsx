@@ -200,8 +200,8 @@ describe("reserve runs", () => {
     routes["/api/catalog"] = { products: [{ code: "MY_LIFE", made_from: "UNIVERSAL_LIFE", policy_table: "policies_my_life", companion_tables: [], optional_companion_tables: [], parameters: [], supported_shocks: [], tables: [], family: "savings", bases: [] }] };
     await setup("MY_LIFE");
     await press("Solvency II");
-    await until(() => expect(page()).toContain("Value guarantees on many interest rate paths"));
-    toggle("Value guarantees on many interest rate paths");
+    await until(() => expect(page()).toContain("Value guarantees on many market paths"));
+    toggle("Value guarantees on many market paths");
     enter("Number of paths", "100");
     expect(page()).toContain("Your own paths");
     enter("Annual interest rate volatility", "0.01");
@@ -210,7 +210,19 @@ describe("reserve runs", () => {
     expect(page()).not.toContain("Your own paths");
     expect(settings().Solvency_II).toEqual({ Guarantees: { Paths: 100, Interest_Volatility: 0.01, Mean_Reversion: 0.05, Seed: 7 } });
   });
+  it("asks for the volatility of the funds with unit-linked policies", async () => {
+    routes["/api/catalog"] = { products: [{ code: "UNIT_LINKED", made_from: "UNIT_LINKED", policy_table: "policies_unit_linked", companion_tables: [], optional_companion_tables: [], parameters: [], supported_shocks: [], tables: [], family: "savings", bases: [] }] };
+    await setup("UNIT_LINKED");
+    await press("Solvency II");
+    await until(() => expect(page()).toContain("Value guarantees on many market paths"));
+    toggle("Value guarantees on many market paths");
+    expect(page()).toContain("Volatility of interest rates and funds");
+    expect(page()).toContain("Correlations");
+    expect(page()).not.toContain("Annual interest rate volatility");
+  });
   it("names each changed setting with its value", () => {
+    const paths = { Guarantees: { Assets: "volatilities.csv" }, Capital: { Assets: "assets.csv" } };
+    expect(changeText("Solvency_II", "", { Solvency_II: paths })).toContain("Volatility of interest rates and funds: volatilities.csv; Calculate capital requirements: on; Investments: assets.csv");
     const block = { Curve: { Path: "curve.csv" }, Capital: {}, Rule_Version: "from_2027" };
     expect(changeText("Solvency_II", "", { Solvency_II: block })).toBe("Risk-free curve: curve.csv; Calculate capital requirements: on; Rules to apply: Rules from 30 January 2027");
     expect(changeText("US_Reserves", "", { US_Reserves: { Starting_Assets: { US_TERM: 10 } } })).toBe("Starting assets, United States level term: 10");

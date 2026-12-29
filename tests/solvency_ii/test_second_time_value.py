@@ -20,7 +20,7 @@ GUARANTEES = dict(Seed=7, Interest_Volatility=0.02, Mean_Reversion=0.05)
 
 
 def factors(config):
-    return np.asarray(basis(load_run_config(config), config.parent).paths)
+    return basis(load_run_config(config), config.parent).paths.rates
 
 
 @pytest.mark.parametrize("a", [0.0, 0.05])
