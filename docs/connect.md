@@ -55,8 +55,9 @@ Your tool's AI writes it, and AVK asks the questions, checks each answer and sen
 
 1. The AI writes a specification. It asks you when an answer changes the product.
 2. It writes the formulas. AVK compiles them, runs an invented example and checks the result.
-3. A new conversation works the figures out again without seeing the formulas. AVK compares them. AVK
-   cannot see whether the conversation is new, so the label says that this is the tool's own word.
+3. A new conversation works the figures out again without seeing the formulas. AVK compares them. If
+   your tool asks whether it may start one, answer yes. AVK cannot see whether the conversation is
+   new, so the label says that this is the tool's own word.
 4. You read the report and put the product in use, on the **New products** page of `avk start` or with
    `avk extend enable NAME --workspace ~/avk-studio`. AVK's tools cannot do this step. A coding tool
    with a terminal could type that command, so do not let your tool run it for you.

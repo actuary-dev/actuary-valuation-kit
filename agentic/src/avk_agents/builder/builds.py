@@ -119,17 +119,23 @@ class Builds:
         self._seen: dict[str, int] = {}  # when each state was written that is known here
         self._look()
 
+    @property
+    def running(self) -> str:
+        """The build that this program runs now, or nothing."""
+        thread = self._running[0] if self._running else None
+        return thread.name.removeprefix("build-") if thread and thread.is_alive() else ""
+
     def _look(self) -> None:
         """Take in what is new in the folder: another program, such as the server for connected
         tools, may build here too."""
         with self._lock:
-            own = self._running[0].name if self._running and self._running[0].is_alive() else ""
+            own = self.running
             for path in self.folder.glob("*/state.json"):
                 name = path.parent.name
                 held = self._states.get(name)
                 with contextlib.suppress(OSError):  # another program has just moved it
                     known = self._seen.get(name) == path.stat().st_mtime_ns
-                    if own != f"build-{name}" and (
+                    if own != name and (
                         not known or (held is not None and held.status == "running")
                     ):
                         self._read(path)
@@ -161,6 +167,7 @@ class Builds:
             self._states[state.id], self._events[state.id] = state, events
             self._seen[state.id] = written
             if free and state.status == "running":
+                (path.parent / "question.json").unlink(missing_ok=True)  # nobody waits for it
                 state.status, state.stage = "stopped", "failed"
                 state.detail = "AVK was closed during this build. Send it again to go on."
                 self._save(state)
@@ -364,9 +371,7 @@ class Builds:
 
     def ended(self, build_id: str) -> bool:
         """Whether a build has ended and told all its events."""
-        running = self._running is not None and self._running[0]
-        busy = running and running.name == f"build-{build_id}" and running.is_alive()
-        return self.state(build_id).status != "running" and not busy
+        return self.state(build_id).status != "running" and self.running != build_id
 
     def package(self, state: State) -> Path:
         return engine.package_folder(self.workspace, state.slug)
