@@ -8,7 +8,7 @@ from pydantic import field_validator
 
 from avk_agents.schemas.names import column_name
 
-from .provenance import Frozen, RunId, Sha256
+from .provenance import Frozen, InputDigest, RunId, Sha256
 
 ToleranceClassName = Literal["identifier", "text", "list", "rate", "decrement", "value"]
 
@@ -41,6 +41,12 @@ class StoredTable(Frozen):
         if isinstance(value, dict):
             return {column_name(name): item for name, item in value.items()}
         return tuple(column_name(name) for name in value)
+
+
+def table_source(run_id: str, table: StoredTable) -> InputDigest:
+    return InputDigest(
+        logical_name=table.name, path=f"runs/{run_id}/{table.parquet}", sha256=table.parquet_sha256
+    )
 
 
 class RunFiles(Frozen):

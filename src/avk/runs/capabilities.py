@@ -25,6 +25,7 @@ from avk.runtime.errors import ConfigError, Finding
 
 TP = "TechnicalProvisions"
 US = "USReserves"
+US_ANNUITY = "USAnnuityReserves"
 ROLL = "IFRS17 roll-forward"
 # compile.product_kernel refuses GPU before compilation.
 DEVICE_ERRORS = {"gpu": "GPU execution is not available in this release"}
@@ -90,6 +91,8 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         conditions.append("Provide capital settings and valid Technical_Provisions settings.")
     if mode == US:
         conditions.append("Supply US_Reserves settings and one interest path, without Cases.")
+    if mode == US_ANNUITY:
+        conditions.append("Supply US_Annuity_Reserves settings, without Cases.")
     if mode == S2:
         conditions.append("Supply Solvency_II settings with a published curve.")
         if output in (SOLVENCY_BALANCE, SOLVENCY_MOVEMENT):
@@ -242,9 +245,11 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
         names.append("seriatim")
     if mode == "Valuation":
         names.append("scenario_summary")
-    if mode == US:
+    if mode in (US, US_ANNUITY):
         names.extend(("Product", "Item", "Amount", "Note", "Minimum_Reserve"))
         names.extend(("Scenario", "Scenario_Reserve"))
+    if mode == US_ANNUITY:
+        names.append("Rule")
     if mode == "Cases":
         names.extend(("Product", "Case"))
         for metric in map(column_name, factory.case_impact_metrics):
@@ -292,8 +297,9 @@ def _check_mode(factory: ProductFactory, request: SimpleNamespace, mode: str) ->
         raise ConfigError(
             f"{FRAMEWORK} does not measure {code}; eligible products: {', '.join(ELIGIBLE)}"
         )
-    if mode == US and not (factory.capabilities and factory.capabilities.supports(US)):
-        raise ConfigError(f"{US} does not value {code}: use a United States product")
+    for named, wanted in ((US, "life product"), (US_ANNUITY, "annuity")):
+        if mode == named and not (factory.capabilities and factory.capabilities.supports(named)):
+            raise ConfigError(f"{named} does not value {code}: use a United States {wanted}")
     if factory.made_from in PREPARATION:
         PREPARATION[factory.made_from].require_run_type(request.run_type)
     if mode == "Cases":
@@ -422,7 +428,7 @@ def _product(registry: ProductRegistry, code: str) -> dict[str, Any]:
     factory = registry.for_code(code)
     bases = product_ir(factory.definition()).bases
     modes = {}
-    for mode in (*RUN_MODES, TP, US, S2):
+    for mode in (*RUN_MODES, TP, US, S2, US_ANNUITY):
         run_type = {"Cases": "Valuation", ROLL: "IFRS17"}.get(mode, mode)
         answer = _answer(registry, code, run_type, cases=mode == "Cases", roll_forward=mode == ROLL)
         modes[mode] = dict(

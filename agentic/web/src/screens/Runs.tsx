@@ -17,7 +17,7 @@ import {
 } from "@/lib/names";
 import { href } from "@/route";
 
-const runTypes: RunType[] = ["Valuation", "Sensitivities", "StressCapital", "IFRS17", "TechnicalProvisions"];
+const runTypes: RunType[] = ["Valuation", "Sensitivities", "StressCapital", "IFRS17", "TechnicalProvisions", "SolvencyII", "USReserves", "USAnnuityReserves"];
 function runLabel(run: Run) {
   return "purpose" in run ? (run.purpose ? purposeName(run.purpose) : run.run_id) : `${run.products.map(productName).join(", ")} · ${run.mode}`;
 }

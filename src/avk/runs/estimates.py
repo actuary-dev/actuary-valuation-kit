@@ -115,6 +115,9 @@ def workload(report: CheckReport) -> Workload:
         )
     children = [c for book in books for c in (book.products or {"": book}).values()]
     request = config.output_request
+    paths = max((len(c.scenarios.ids) for c in children if c.scenarios is not None), default=1)
+    if report.reserve_paths:
+        paths = sum(len(s.ids) for s in report.reserve_paths.values())
     return Workload(
         run_type=config.run_type,
         products=(
@@ -122,7 +125,7 @@ def workload(report: CheckReport) -> Workload:
             *(f"Opening_Run/{code}" for book in books[1:] for code in book.config.products_to_run),
         ),
         policies=sum(c.points.frame.height for c in children if c.points is not None),
-        paths=max((len(c.scenarios.ids) for c in children if c.scenarios is not None), default=1),
+        paths=paths,
         months=config.projection_term * 12,
         cases=len(report.cases),
         stresses=len(report.stresses),
@@ -141,7 +144,10 @@ def workload(report: CheckReport) -> Workload:
                     request,
                     config.dynamic_lapse,
                     # Older records have no such block: leave it out of their digest.
-                    *filter(None, (config.solvency_ii, config.us_reserves)),
+                    *filter(
+                        None,
+                        (config.solvency_ii, config.us_reserves, config.us_annuity_reserves),
+                    ),
                     *opening_options,
                 )
             )

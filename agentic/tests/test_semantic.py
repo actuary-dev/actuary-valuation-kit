@@ -211,6 +211,11 @@ def test_product_reporting_run_types_have_measures(product: str) -> None:
         "StressCapital": ("capital.total", "capital.risk_margin_proxy"),
         "TechnicalProvisions": ("sii.technical_provisions", "sii.risk_margin"),
         "USReserves": ("us.minimum_reserve", "us.deterministic_reserve", "us.stochastic_reserve"),
+        "USAnnuityReserves": (
+            "us_annuity.minimum_reserve",
+            "us_annuity.deterministic_reserve",
+            "us_annuity.stochastic_reserve",
+        ),
     }
     for run_type, keys in required.items():
         for key in keys:

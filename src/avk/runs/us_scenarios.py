@@ -21,6 +21,19 @@ SCENARIO, MONTH = "Scen", "TIME"
 SOURCE = "Get the file from the NAIC's scenario provider, or write the same column names"
 
 
+BASELINE, DETERMINISTIC = 9, 12
+TESTED = tuple(range(1, 17))
+
+
+def test_paths(path: Path, years: int, months: int) -> "Scenarios":
+    scenarios = read_scenarios(path, years, months)
+    if scenarios.ids != TESTED:
+        raise InputError(
+            f"{path.name} must hold the 16 scenarios of the exclusion test, numbered 1 to 16"
+        )
+    return scenarios
+
+
 def yield_column(years: int) -> str:
     return f"US Treasury {years} Year Yield - Coupon"
 

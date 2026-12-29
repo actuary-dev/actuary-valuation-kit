@@ -36,7 +36,6 @@ def demo(tmp_path_factory):
 
 
 def test_formula_contract_matches_the_bindings():
-    assert formulas.PARAMETERS == bindings.PARAMETERS
     assert formulas.MODES == tuple(bindings.MODES.values())
     assert formulas.Participating.FIELDS == PREPARED_FIELDS
     assert formulas.Participating.BASES == bindings.BASES

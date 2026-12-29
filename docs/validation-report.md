@@ -103,8 +103,8 @@ A test fails when a table is out of date. To rebuild them, run
 
 <!-- matrix: start -->
 
-AVK offers 100 combinations of product, run and basis. A second calculation
-covers 100 of them. A number is the count of tests or saved books, a dash is a gap.
+AVK offers 102 combinations of product, run and basis. A second calculation
+covers 102 of them. A number is the count of tests or saved books, a dash is a gap.
 
 ### ACCIDENTAL_DEATH_RIDER
 
@@ -251,6 +251,7 @@ covers 100 of them. A number is the count of tests or saved books, a dash is a g
 | Valuation | be | 1 | - | - | - | - | - |
 | Cases | reserving | 1 | - | - | - | - | - |
 | Cases | be | 1 | - | - | - | - | - |
+| USAnnuityReserves | reserving | 1 | - | - | - | - | - |
 
 ### US_INCOME_ANNUITY
 
@@ -260,6 +261,7 @@ covers 100 of them. A number is the count of tests or saved books, a dash is a g
 | Valuation | be | 1 | - | - | - | - | - |
 | Cases | reserving | 1 | - | - | - | - | - |
 | Cases | be | 1 | - | - | - | - | - |
+| USAnnuityReserves | reserving | 1 | - | - | - | - | - |
 
 ### US_TERM
 
@@ -301,6 +303,7 @@ covers 100 of them. A number is the count of tests or saved books, a dash is a g
 | Second calculation | `tests/us/test_us_annuity.py` `test_annuity_matches_the_second_calculation` |
 | Second calculation | `tests/us/test_us_annuity.py` `test_a_named_case_matches_the_second_projection` |
 | Second calculation | `tests/us/test_us_reserves.py` `test_reserves_match_the_second_calculation` |
+| Second calculation | `tests/us/test_us_vm22.py` `test_every_amount_matches_the_second_calculation` |
 | Known answer | `tests/us/test_published_examples.py` `test_term_example_of_the_soa_smaller_insurance_company_section` |
 | Known answer | `tests/us/test_published_examples.py` `test_modified_premium_example_of_an_insurance_textbook` |
 | Second calculation | `tests/solvency_ii/test_best_estimate.py` `test_every_product_agrees_with_the_second_calculation` |

@@ -23,7 +23,7 @@ FUTURE_IMPROVEMENT = "future_mortality_improvement"
 
 BASES = ("reserving", "be")
 CAPABILITIES = Capabilities(
-    {"Valuation": BASES, "Cases": BASES},
+    {"Valuation": BASES, "Cases": BASES, "USAnnuityReserves": ("reserving",)},
     bases=BASES,
     note="IFRS 17 and StressCapital are not defined for the United States products",
 )
