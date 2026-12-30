@@ -1935,6 +1935,17 @@ Book ratio columns (held numerator / eligible lives; sign shown):
 | `CASHFLOWS_GROSS_RESERVE_PP_BE` | `gross_reserve_amount` | `eligible_reserve_lives` | be | 1 |
 | `NET_PREMIUM_RESERVE_PP` | `net_premium_reserve` | `lives_end` | be | 1 |
 
+## US_UNIVERSAL_LIFE with US_7702
+
+These fields appear only with the [minimum death benefit](../united-states.md#minimum-death-benefit-under-section-7702).
+The monthly flag covers one month. The seriatim flag covers valuation and all projected months.
+
+| Output | Name | Source | Basis | File |
+|---|---|---|---|---|
+| `TAX_FACTOR` | Minimum death benefit per dollar of account value | `tax_factor` | - | monthly |
+| `TAX_BENEFIT_RAISED` | Minimum raised the death benefit (yes = 1) | `tax_raised` | be | monthly |
+| `TAX_BENEFIT_RAISED` | Minimum raised the death benefit (yes = 1) | `tax_ever_raised` | be | seriatim step 0 |
+
 ## Term cases reporting tables
 
 ### TERM_Base_aggregate_output.parquet

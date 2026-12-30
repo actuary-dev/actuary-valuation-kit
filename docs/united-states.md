@@ -133,6 +133,89 @@ In each month `M` of the projection:
 Everything else is as in the built-in product: premiums, charges, credited rate, surrender charges, death
 benefit, maturity, commissions and expenses.
 
+### Minimum death benefit under section 7702
+
+For `US_UNIVERSAL_LIFE`, add one of these settings to the run file, alongside `Run_Type`.
+Leave out `US_7702` or set it to `{"Method": "none"}` for the ordinary product.
+
+```json
+"US_7702": {"Method": "corridor"}
+```
+
+```json
+"US_7702": {"Method": "cash_value_test", "Interest_Rate": 0.04, "Mortality_Table": "us_valuation_mortality"}
+```
+
+**The cash value test is an approximation.** AVK does not check whether the maturity age,
+interest rate or mortality basis qualifies. A short table can understate the minimum.
+For example, at age 90 with no deaths and 4% interest, a table ending at 90 gives 1.04.
+Payment at age 95 gives about 1.21665. Check all three assumptions before using the result.
+
+Enter the annual effective interest rate as a decimal. The example uses
+4%. Use a finite rate above -100%. There is no default. Omit `Mortality_Table` to use the
+product's CSO table. To use another table, give its name in the input table list.
+Use the same age column and four risk classes as for
+`us_valuation_mortality` in `avk_mortality_v1` format.
+
+#### The rule in symbols
+
+Let `x` be age at issue plus the number of whole policy years before this policy month.
+At valuation use completed years at that date. On an anniversary, step 0 and the first
+projected month both use the new age.
+Let `A` be the nonnegative account before surrender charges and `F` the face amount.
+
+```text
+B(A) = max(F, A) for level cover, F + A for increasing cover
+D(A) = max(B(A), f(x) A)
+R(A) = D(A) - A
+```
+
+For `none`, use `f = 1`. For `corridor`, use these points from Internal Revenue Code
+section 7702(d). Check them against the statute before use.
+
+| Age | 40 or less | 45 | 50 | 55 | 60 | 65 | 70 | 75 | 90 | 95 or more |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Percent | 250 | 215 | 185 | 150 | 130 | 120 | 115 | 105 | 105 | 100 |
+
+Between successive ages `a,b` with percentages `p,r`, use
+`f(x) = [p + (r - p) (x - a) / (b - a)] / 100`. At age 42 the factor is 2.36.
+
+For `cash_value_test`, let `i` be your rate and `q(x)` the annual death probability for the
+policy's class, without ratings, margins or shocks. Let `w` be the earlier of age 100 and the
+end of the last year in the table (last age plus one). Work backwards. One unit is paid at
+the end of the year of death or at age `w` on survival. There are no expenses or lapses.
+
+```text
+P(x) = 1                                          x >= w
+P(x) = [q(x) + (1 - q(x)) P(x+1)] / (1 + i)       x < w
+f(x) = 1 / P(x)
+```
+
+In each of the three accounts above, charge insurance on `R(max(Y, 0))` using that account's
+own balance. Pay `D` on the closing policy account. The guarantee account is never paid.
+For example, take level cover of 1,000 at age 42 with 600 left after the fee. The corridor
+requires 1,416 of cover. Charge insurance on 816. If the closing account is 590, pay
+1,392.40 on death, even if surrender would pay less than 590.
+The same rule applies on each investment path. Surrender and maturity still use the account.
+
+For the VM-20 calculation below, first find `Y` from `X` as usual. Before adding the fee,
+raise `Y` to at least `X / [1 - c (f(x) - 1)]`. This reverses the extra insurance charge.
+AVK needs a positive denominator. Use `q / 12` times `R(A)` for the insurance floor.
+Use `D` for the contract benefit in `W`. For `U` with the switch on, follow the policy
+account on contract terms with premium `G`, from zero at issue or the actual balance at
+valuation. Until the guarantee ends, use `F + (D - B)` for deaths. This adds only the
+extra claim caused by the minimum. If the minimum never binds, the guarantee still
+uses face alone, even for increasing cover. This estimate cannot establish VM-20 compliance.
+
+Keep `Aggregate_Only` off. In the seriatim file, filter `TAX_BENEFIT_RAISED` to 1 for policies
+whose death benefit rose at valuation or in a later month with lives in force on the best
+estimate basis on that path. The monthly file gives `TAX_FACTOR`
+and `TAX_BENEFIT_RAISED` for each month. For `USReserves`, these files describe the base
+projection. The reserve scenarios use the same rule.
+
+This calculation leaves out guideline premium limits, the seven-pay test and changes after
+issue. It cannot establish tax qualification. AVK has no older-law reserve for pre-2020 life policies.
+
 ### The projected month
 
 Level term and whole life project each policy month by month from the valuation date, on two bases: `reserving`
@@ -354,6 +437,9 @@ cash value        = (1 - f) CV(k-1) + f CV(k)      zero for level term
 The rules value the policy twice, with the guarantee and without it (VM-20 section 3.B.5). The net premium reserve is
 the larger of the two while the guarantee term runs, and the second alone afterwards. It is worked out at the
 valuation date only.
+
+The formulas below show the default. With `US_7702` on, apply [the rule in symbols](#the-rule-in-symbols)
+to the money needed, both death benefits and the insurance floor.
 
 | Assumption | With the guarantee (3.B.5.c) | Without it (3.B.5.d) |
 |---|---|---|
@@ -999,8 +1085,8 @@ The percentages are for the 1,000 policies of the commands above, at the valuati
   number of such policies and the first row: take them out of the file and value them elsewhere.
 - Reinsurance credit in the net premium reserve (VM-20 section 8).
 - Universal life: policy loans, partial withdrawals, credited rates tied to an index, several guarantees in one policy,
-  guarantees of five years or less, and the higher death benefit that tax law asks for when the account
-  is large. The death benefit is the one of the level or the increasing option, whatever tax law asks for.
+  guarantees of five years or less, guideline premium limits, the seven-pay test and changes after issue.
+  The [minimum death benefit](#minimum-death-benefit-under-section-7702) is off by default.
 - The test that lets a small guarantee skip the deterministic reserve (VM-01, non-material secondary guarantee).
 - The scenario generator, prescribed spreads and default costs: you supply the rates after costs.
 - Hedging, policy loans, separate accounts, and the three-year phase-in of section 2.
