@@ -391,6 +391,63 @@ expenses, active benefits and shareholder transfer. The market-consistent path
 uses best-estimate decrements and expenses with its own active benefits and
 transfer. Each calculates surrender at its own claim point.
 
+### Order and conventions within a month
+
+`A(t)` is the asset share per policy in force at the end of month `t`, `B(t)` the vested
+bonus after a declaration in that month, `S` the basic sum assured, `m` the policy
+month, and `r(t)` the bonus rate in force after a declaration in that month. Shares of
+lives are per life in force at the start of the month, active and paid-up together.
+
+1. **Claim point.** `C(t) = A(t-1) + active share x (premium - commission) - acquisition
+   expense - maintenance expense`. It comes before claims, charges and investment
+   return. Every surrender value based on the asset share uses `C(t)`.
+2. **Death** is paid on the opening bonus:
+
+   ```text
+   sum assured on death + B(t-1) x ( 1 + terminal rate )
+     + r(t) x ( S + B(t-1) ) x ( (m - 1) mod 12 ) / 12        where the variant has an interim bonus
+   ```
+
+   A death in the month of an anniversary therefore gets 11 months of interim bonus at
+   the new rate, and not the declaration itself. Maturity is paid on `B(t)`.
+3. **Costs** fall on the survivors: `A before return = C(t) - cost / surviving share`, with
+
+   ```text
+   cost     =  deaths x ( benefit - C ) + surrenders x ( value - C ) - lapses without value x C
+               + claim expenses + shareholder transfer + hurdle_rate / 12 x capital
+   capital  =  control_level x ( solvency_factor_reserve x max( C, 0 )
+               + solvency_factor_sum_at_risk x max( S + B(t) - C, 0 ) )
+   ```
+
+   All deaths and surrenders count with the benefit of an active policy. The shareholder
+   transfer is `declaration x unit guarantee x active share x shareholder_fraction`.
+4. **Return.** `A(t) = A before return x ( 1 + return x ( 1 - tax_rate ) )`.
+
+The unit guarantee `U` of one unit of bonus counts active and paid-up lives `L` together:
+`U(t) = [ deaths + maturities + surrenders x bonus scale, all of month t+1, + L(t+1) U(t+1) ]
+/ L(t) / ( 1 + discount rate of month t+1 )`, and 1 at maturity.
+
+**Surrender scales.** The premium scale is 0 in policy year 1 and follows the prescribed
+table up to `gsv_prescribed_years`. In the last `gsv_final_years` years it is
+`gsv_final_rate`. In between it runs in a straight line from the last prescribed rate and
+reaches the final rate in policy year `term - gsv_final_years`. The bonus scale is 0
+before `bonus_sv_first_year` completed years. From there it runs in a straight line, by
+completed years, from `bonus_sv_start_rate` to `bonus_sv_maturity_rate` at the term.
+
+**Discounted paid-up benefit** of an active policy: its reduced sum assured plus the
+bonus of its guaranteed surrender value, times `V(t)`, the value of 1 paid at the end of
+the month of death or at maturity, with best-estimate mortality `q`:
+`V(t) = [ q(t+1) + ( 1 - q(t+1) ) V(t+1) ] / ( 1 + ssv_comparator_rate )^(1/12)`.
+
+**Paid-up policies** carry the opening averages of their stock. The reduced sum assured is
+`S` times instalments paid over instalments payable, and the premiums that belong to it are
+`reduced sum assured / S x Instalments_Payable x Instalment_Premium`. Death pays the higher of
+the reduced sum assured and the paid-premium floor on those premiums, maturity the reduced
+sum assured, and both add the bonus times `1 + paid-up terminal rate`. Surrender pays the
+higher of the guaranteed value on those averages and `C(t) x reduced sum assured / S`. A
+policy that becomes paid-up takes the bonus of its guaranteed surrender value with it,
+which on the market-consistent basis is the static best-estimate bonus.
+
 In Python, `avk.model.executor.project` with `OutputRequest(diagnostics=True)`
 returns the monthly policy grids with a basis suffix on basis-specific columns.
 
