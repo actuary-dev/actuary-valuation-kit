@@ -229,10 +229,16 @@ def test_reverse_charges_and_both_reserve_values():
     result = reserve(a, a, np.full(6, 0.12), 0.04, 0.04, 71, 500.0, 500.0, 0.8)
     discount = 1.04 ** (-1 / 12)
     closing = 400 * 0.985
-    death = 2.5 * closing * 0.12 * (1 - discount) / math.log1p(0.04) / 0.89
+    # The level option pays the closing balance here because it exceeds face.
+    # The guarantee values face plus the extra claim caused by the tax minimum.
+    contract_death = 2.5 * closing
+    guarantee_death = 100 + (contract_death - closing)
+    death_weight = 0.12 * (1 - discount) / math.log1p(0.04) / 0.89
     assert result[11] == pytest.approx(0.01 * 1.5 * 500)
-    assert result[15] == pytest.approx(death, rel=1e-12)
-    assert result[16] == pytest.approx(death + closing * discount * 88 / 89, rel=1e-12)
+    assert result[15] == pytest.approx(guarantee_death * death_weight, rel=1e-12)
+    assert result[16] == pytest.approx(
+        contract_death * death_weight + closing * discount * 88 / 89, rel=1e-12
+    )
 
 
 def test_first_raise_after_valuation_in_each_case(book):
