@@ -85,8 +85,8 @@ class AssetShare(Component):
 
     @on("mc", overrides="fund_return")
     def fund_return_mc(self, t):
-        """Risk-free forward return on the market-consistent path."""
-        return self.disc_rate(t)
+        """Fund return on a simulated path, otherwise the risk-free forward rate."""
+        return if_(self.mc_bonus_rule, self.par_fund_return[t], self.disc_rate(t))
 
     def as_inflation(self, t):
         """Expense price factor using the annual equivalent of the scenario addition."""
@@ -441,7 +441,11 @@ class AssetShare(Component):
 
     def bonus_ref_return(self, t):
         """Monthly central fund return before any equity shock."""
-        return if_(t > 0, (1 + self.net_fund_return_annual(t)) ** (1 / 12) - 1, 0)
+        return if_(
+            self.mc_bonus_rule,
+            at_basis("mc", self.disc_rate)(t),
+            if_(t > 0, (1 + self.net_fund_return_annual(t)) ** (1 / 12) - 1, 0),
+        )
 
     def as_expected_before(self, t):
         """Reference balance with this month's actual movements before returns."""
@@ -452,26 +456,20 @@ class AssetShare(Component):
     def as_expected_value(self, t):
         """Reference balance rolled forward using the central investment return."""
         return if_(
-            t == 0,
-            self.policy.Opening_Asset_Share,
+            self.bonus_rule == 0,
+            0.0,
             if_(
-                self.maturity(t) or self.in_projection(t) == 0,
-                0,
-                self.as_expected_before(t)
-                + self.as_expected_before(t) * self.bonus_ref_return(t)
-                - self.tax_rate * (self.as_expected_before(t) * self.bonus_ref_return(t)),
+                t == 0,
+                self.policy.Opening_Asset_Share,
+                if_(
+                    self.maturity(t) or self.in_projection(t) == 0,
+                    0,
+                    self.as_expected_before(t)
+                    + self.as_expected_before(t) * self.bonus_ref_return(t)
+                    - self.tax_rate * (self.as_expected_before(t) * self.bonus_ref_return(t)),
+                ),
             ),
         )
-
-    @on("reserving", overrides="as_expected_value")
-    def as_expected_reserving(self, t):
-        """The reserving asset share does not use a bonus-rule reference balance."""
-        return 0.0
-
-    @on("mc", overrides="as_expected_value")
-    def as_expected_mc(self, t):
-        """The market-consistent asset share does not use a bonus-rule reference balance."""
-        return 0.0
 
     def as_expected(self, t):
         """Closing asset share at the central reference return, carried between months."""

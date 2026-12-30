@@ -533,6 +533,19 @@ Full JSON Schema (including nested definitions):
           "default": null,
           "title": "Mean Reversion"
         },
+        "Participating_Shares": {
+          "anyOf": [
+            {
+              "pattern": "^ret_\\w+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Participating Shares"
+        },
         "Paths": {
           "minimum": 4,
           "multipleOf": 2,

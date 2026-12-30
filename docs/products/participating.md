@@ -736,7 +736,9 @@ the existing lapse stress factor. A month-12 declaration first affects the
 month-13 rates.
 
 Reserving and market-consistent calculations use static bonus and decrement
-sources. The best-estimate cost of a declaration also uses expected static
+sources. The one exception is a `Guarantees` block of a
+[Solvency II run](../solvency-ii.md#the-time-value-of-guarantees), where the bonus
+rule answers on each path from `rate_mc`. The best-estimate cost of a declaration also uses expected static
 decrements. Calibration solves the base rates with both switches set to 0.
 The sensitivity grid uses the configured actions and reports rate trials
 outside the enabled rule's band as `rate_out_of_range`. Investment-return

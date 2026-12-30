@@ -142,7 +142,7 @@ CASHFLOWS: Mapping[str, Cashflows] = {
         at_risk=(("eligible_reserve_lives", "death_strain_pp", 1),),
         linked_expenses=("acquisition_cost", "expense_outgo", "claim_expenses"),
     ),
-    # Its bonuses on this basis do not answer to experience, so a change leaves them as they are.
+    # The bonus rule runs only on simulated paths.
     "PARTICIPATING": Cashflows(
         "mc",
         end={"benefit_outgo": 1, "claim_expense_outgo": 1},
