@@ -7,21 +7,22 @@ import numpy as np
 
 def covariance(month, other, a, sigma):
     s, t = np.minimum(month, other) / 12, np.maximum(month, other) / 12
-    # Integrating the OU process gives kernel sigma*h(s-u), h(x)=(1-exp(-ax))/a.
-    # On the shared interval h(t-u)=h(s-u)+exp(-a(s-u))*h(t-s).
-    # Integrating the product of these kernels gives the covariance.
+    # The integrated OU process has kernel sigma*h(s-u), h(x)=(1-exp(-a*x))/a.
+    # On the shared interval h(t-u)=h(s-u)+exp(-a*(s-u))*h(t-s).
+    # Integrate the product over [0, s]: the first term gives Var(S_s),
+    # and the second uses integral h(v)*exp(-a*v) dv = h(s)^2/2.
     if a == 0:
+        # With h(v)=v the integral is that of (s-u)*(t-u) over [0, s].
         return sigma**2 * s**2 * (t / 2 - s / 6)
     x = a * s
     h = -np.expm1(-x)
     variance = (x - h - h**2 / 2) / a**3
-    # Evaluate the same closed formula by its Taylor expansion near zero.
+    # Expand that same variance near zero to avoid cancellation.
     series = sum(
         ((-2) ** n - 2 * (-1) ** n) * x ** (n - 2) / (factorial(n) * (n + 1)) for n in range(2, 12)
     )
-    return sigma**2 * (
-        np.where(x < 0.05, s**3 * series, variance) - h**2 * np.expm1(-a * (t - s)) / (2 * a**3)
-    )
+    increment = h**2 * np.expm1(-a * (t - s)) / (2 * a**3)
+    return sigma**2 * (np.where(x < 0.05, s**3 * series, variance) - increment)
 
 
 def mean(month, a, sigma):
@@ -39,12 +40,13 @@ def step(a, sigma):
 
 
 def rate_covariance(months, a, sigma):
+    # The endpoint and same-step integral have kernels sigma*exp(-a*u) and sigma*h(u).
+    # Their product integrates to sigma^2*h(1/12)^2/2. Add the endpoint carried
+    # through the remaining months, then divide by the endpoint standard deviation.
     variance, cross = step(a, sigma)
     remaining = np.arange(months - 1, -1, -1) / 12
     return (
-        (cross + variance * loading(remaining, a)) / sqrt(variance)
-        if variance
-        else np.zeros(months)
+        (cross + variance * loading(remaining, a)) / sqrt(variance) if variance else remaining * 0
     )
 
 
@@ -63,20 +65,18 @@ def simulate(count, months, a, sigma, corr, vol, seed):
         integrated = loading(1 / 12, a) * x + slope * z[:, 0] + bridge
         x = np.exp(-a / 12) * x + sqrt(variance) * z[:, 0]
         shares = s * z[:, 1:]
-        yield (
-            mu + np.stack((integrated, -integrated), axis=1).ravel(),
-            np.stack((shares, -shares), axis=1).reshape(count, len(s)) - s**2 / 2,
-        )
+        pair = np.stack((integrated, -integrated), axis=1).ravel()
+        assets = np.stack((shares, -shares), axis=1).reshape(count, len(s))
+        yield mu + pair, assets - s**2 / 2
 
 
 def guarantee(fund, strike_pv, months, a, sigma, vol, rho):
-    # For d=1/12, the OU endpoint innovation has kernel sigma*exp(-au),
-    # and its same-step integral has kernel sigma*h(u), h(u)=(1-exp(-au))/a.
-    # Their product integrates to sigma^2*h(d)^2/2. Add the endpoint carried
-    # through all remaining months, h(remaining)*Var(endpoint), then standardize.
-    # The log ratio of discounted strike to discounted fund has variance
-    # Var(sum Y)+T*vol^2+2*s*rho*sum Cov(sum Y, innovation). Tilting the
-    # Gaussian by either discounted leg gives the two normal tail terms.
+    # Exercise when the log of discounted strike / discounted fund is positive.
+    # This log ratio subtracts both the integrated rate shock and the log asset shock,
+    # so its variance includes twice their covariance.
+    # Each discounted leg is lognormal with mean equal to its opening value. Weighting
+    # the Gaussian by that leg shifts the log ratio by its covariance with the leg's
+    # log. The shifted means are log(strike_pv/fund) ± variance/2, yielding the two tails.
     variance = covariance(months, months, a, sigma) + months / 12 * vol**2
     variance += 2 * vol / sqrt(12) * rho * rate_covariance(months, a, sigma).sum()
     spread = sqrt(variance)
@@ -108,13 +108,15 @@ class Weights:
         n, columns = x.shape
         self.w = np.full(n, 1 / n)
         self.z = np.ones((n, 1))
-        # Center and scale the controls. The minimum-norm correction to 1/n
-        # lies in their span, with coefficients fixed by the moment constraints.
+        # The correction to equal weights has zero sum. After centering the controls,
+        # the smallest correction lies in their span, so write w = 1/n + z*b.
+        # Setting the weighted deviations from one to zero gives
+        # (z.T @ z)*b = -mean(x)/scale. Scaling conditions the system and the
+        # pseudoinverse drops dependent constraints, such as repeated maturities.
         centered = x - x.mean(axis=0)
         scale = np.linalg.norm(centered, axis=0)
         present = scale > 0
         z = centered[:, present] / scale[present]
-        # The symmetric normal equations also handle redundant maturities.
         if n > columns + 1:
             inverse = np.linalg.pinv(z.T @ z, hermitian=True)
             w = self.w - z @ inverse @ (x.mean(axis=0)[present] / scale[present])
@@ -127,6 +129,9 @@ class Weights:
         return np.tensordot(self.w, pair_means(values), axes=1)
 
     def error(self, values):
+        # Regress the pair means on the intercept and the controls. The residual
+        # variance uses n minus rank degrees of freedom, and the variance of the
+        # weighted mean multiplies that estimate by the sum of the squared weights.
         z, y = self.z, pair_means(values)
         coefficients = np.linalg.pinv(z.T @ z, hermitian=True) @ (z.T @ y)
         residual = np.linalg.norm(y - z @ coefficients)
@@ -152,17 +157,10 @@ def surrender(grid, month, linked):
 
 
 def guarantee_driver(time, account, rates):
-    def exposure(month):
-        discount = np.cumprod(1 + rates[month + 1 :])
-        return (account[:, month + 1 :] / discount).sum(axis=1)
-
-    initial = exposure(0)
-    share = np.divide(np.maximum(time, 0), initial, out=np.zeros_like(initial), where=initial > 0)
-    return np.array([share @ exposure(t) for t in range(0, len(rates), 12)])
-
-
-def runoff_ratio(driver, year):
-    return 1 if year == 0 else driver[year] / driver[0] if driver[0] else 0
+    discount = np.cumprod(1 / (1 + rates))
+    future = np.cumsum((account[:, 1:] * discount[1:])[:, ::-1], axis=1)[:, ::-1]
+    exposures = np.pad(future, ((0, 0), (0, 1)))[:, ::12] / discount[::12]
+    return per_life(np.maximum(time, 0), exposures[:, 0]) @ exposures
 
 
 def add(rows):
@@ -170,20 +168,166 @@ def add(rows):
     return {key: sum(row.get(key, 0) for row in rows) for key in keys}
 
 
-def margin_row(life, gross, p, q, expenses, rate, year, old):
-    operational = min(0.3 * life, max(0.04 * (p + max(p - 1.2 * q, 0)), 0.0045 * gross))
-    capital = life + operational + 0.25 * expenses
-    time = 1 if old else max(0.96**year, 0.5)
-    discount = (1 + rate) ** (-year - 1)
-    return capital, time, discount, (0.06 if old else 0.0475) * time * discount * capital
+def per_life(amount, lives):
+    return np.divide(amount, lives, out=np.zeros_like(amount), where=lives > 0)
 
 
-def provisions(gross, net, basic_net, margin, time, error, count):
-    return dict(
-        gross_best_estimate=gross, net_best_estimate=net,
-        recoverables_before_default=0, default_adjustment=0, reinsurance_recoverables=0,
-        effect_of_volatility_adjustment=net - basic_net,
-        risk_margin=margin,
-        technical_provisions=gross + margin, net_technical_provisions=net + margin,
-        time_value_of_guarantees=time, paths=count, standard_error_of_time_value=error,
-    )  # fmt: skip
+def declare(base, held, experience, sensitivity, cut, rise, step, floor, cap):
+    change = np.clip(base + sensitivity * experience - held, -cut, rise)
+    return np.clip(held + step * np.floor(change / step + 0.5), floor, cap)
+
+
+def participating(p, g, scales, curve, rates, shares, params):
+    """Roll forward path cashflows using the product page's monthly conventions."""
+    t = np.arange(len(curve))
+    month, term = p("Duration_in_Months")[:, None] + t, p("Policy_Term_Months")[:, None]
+    year, completed = (month + 11) // 12, month // 12
+    first, last = (
+        p("R_gsv_prescribed_years").astype(int)[:, None],
+        term // 12 - p("R_gsv_final_years")[:, None],
+    )
+    terminal, paid_terminal, prescribed = scales(completed, np.minimum(year, first))
+    grade = np.clip((year - first) / np.maximum(last - first, 1), 0, 1)
+    premium_scale = prescribed + grade * (p("R_gsv_final_rate")[:, None] - prescribed)
+    premium_scale = np.where(year <= 1, 0, premium_scale)
+    first = p("V_bonus_sv_first_year")[:, None]
+    low, high = p("V_bonus_sv_start_rate")[:, None], p("V_bonus_sv_maturity_rate")[:, None]
+    grade = np.clip((completed - first) / np.maximum(term // 12 - first, 1), 0, 1)
+    bonus_scale = (completed >= first) * (low + (high - low) * grade)
+    gap, instalment = p("Instalment_Gap")[:, None], p("Instalment_Premium")[:, None]
+    due = (month > 0) & (month <= p("Premium_Term_Months")[:, None])
+    due &= ((month - 1) % gap == 0) & (t > 0)
+    due &= p("Is_Paid_Up")[:, None] == 0
+    premiums = p("Premiums_Paid_To_Date")[:, None] + instalment * due.cumsum(axis=1)
+    active, paid = g["active_end"], g["paid_up_end"]
+    lives = active + paid
+    da, dp, ma, mp = (g[k] for k in (
+        "deaths_active", "deaths_paid_up", "maturities_active", "maturities_paid_up"))  # fmt: skip
+    surrender, ps = g["surrenders_active"], g["surrenders_paid_up"]
+    entrants = np.maximum(paid + dp + mp + ps - np.pad(paid[:, :-1], ((0, 0), (1, 0))), 0)
+    deaths, surrenders = da + dp, surrender + ps
+    # Transfers to paid-up stay in the total. The remaining exits are lapses without value.
+    lapses = lives[:, :-1] - (lives + deaths + surrenders + ma + mp)[:, 1:]
+    start = g["acquisition_cost"] + g["expense_outgo"] - g["premium_income"]
+    claims = g["claim_expense_outgo"]
+    mix = 1 + p("F_equity_weight")[:, None] * (shares[:, None, :] - 1)
+    tax = params["tax_rate"]
+    growth = 1 + ((1 + rates[:, None, :]) * mix - 1) * (1 - tax)
+    unit, comparator = (month >= term).astype(float), (month >= term).astype(float)
+    comparator_growth = (1 + params["ssv_comparator_rate"]) ** (1 / 12)
+    # Value one unit of vested bonus on the curve and the separate death-or-maturity
+    # comparator at its fixed rate. Neither backward recursion uses a path return.
+    for j in range(len(t) - 2, -1, -1):
+        k = j + 1
+        exits = deaths[:, k] + ma[:, k] + mp[:, k] + surrenders[:, k] * bonus_scale[:, k]
+        next_unit = per_life(exits + lives[:, k] * unit[:, k], lives[:, j]) / (1 + curve[k])
+        unit[:, j] = np.where(month[:, j] >= term[:, 0], 1, next_unit)
+        q = g["q_monthly_be"][:, k]
+        next_value = (q + (1 - q) * comparator[:, k]) / comparator_growth
+        comparator[:, j] = np.where(month[:, j] < term[:, 0], next_value, comparator[:, j])
+    asset, reference, held, vest, account, sv, benefits, fdb = (
+        np.zeros_like(growth) for _ in range(8)
+    )
+    sa, base = p("Sum_Assured"), p("B_rate_mc")
+    be = np.where(p("B_bonus_mode") == 1, p("B_rate_be_derived"), p("B_rate_be"))
+    asset[..., 0] = reference[..., 0] = p("Opening_Asset_Share")
+    held[..., 0], vest[..., 0] = base, p("Vested_Bonus")
+    reduced = paid[:, 0] * p("Paid_Up_Sum_Assured")
+    frozen = paid[:, 0] * vest[..., 0]
+    rule = [p("B_rule_" + k) for k in (
+        "sensitivity", "max_cut", "max_rise", "rate_step", "rate_floor", "rate_cap")]  # fmt: skip
+    fraction = np.minimum(np.ceil(month / gap) / p("Instalments_Payable")[:, None], 1)
+    total_premiums = p("Instalments_Payable") * instalment[:, 0]
+    death_floor = p("R_death_premium_floor")
+    originally_active = p("Is_Paid_Up") == 0
+    anniversaries = (month > 0) & (month % 12 == 0) & (month <= term) & (t > 0)
+    anniversaries &= originally_active[:, None]
+    declarations = anniversaries.cumsum(axis=1)
+    opening_guarantee = sa + p("Vested_Bonus")
+    # Surrender and paid-up entry use static BE plus the path's departure from static MC.
+    static_difference = opening_guarantee[:, None] * (
+        (1 + be[:, None]) ** declarations - (1 + base[:, None]) ** declarations
+    )
+    for j in t:
+        prev = max(0, j - 1)
+        before, rate, opening_bonus = asset[..., prev], held[..., prev], vest[..., prev]
+        bonus = opening_bonus
+        claim = before - per_life(start[:, j], lives[:, prev])
+        if j:
+            anniversary = anniversaries[:, j]
+            experience = (before - reference[..., prev]) / (sa + bonus)
+            revised = declare(base, rate, experience, *rule)
+            held[..., j] = rate = np.where(anniversary & (p("B_dynamic_bonus") > 0), revised, rate)
+            increment = anniversary * rate * (sa + bonus)
+            vest[..., j] = bonus = bonus + increment
+        reduced_sa = sa * fraction[:, j]
+        surrender_bonus = bonus + static_difference[:, j]
+        comparator_sv = (reduced_sa + surrender_bonus) * comparator[:, j]
+        basis = p("V_ssv_basis")
+        special = np.maximum((basis != 1) * claim, (basis != 0) * comparator_sv)
+        active_sv = np.maximum(
+            premiums[:, j] * premium_scale[:, j] + surrender_bonus * bonus_scale[:, j], special
+        )
+        opening = paid[:, prev]
+        paid_sa, paid_bonus = per_life(reduced, opening), per_life(frozen, opening)
+        paid_premiums = paid_sa * total_premiums / sa
+        paid_gsv = paid_premiums * premium_scale[:, j] + paid_bonus * bonus_scale[:, j]
+        paid_sv = np.maximum(claim * paid_sa / sa, paid_gsv)
+        paid_claim_bonus = paid_bonus * (1 + paid_terminal[:, j])
+        paid_death = np.maximum(paid_sa, death_floor * paid_premiums) + paid_claim_bonus
+        if j:
+            interim = rate * (sa + opening_bonus) * ((month[:, j] - 1) % 12)
+            # An already paid-up policy earns no interim bonus, even for the active
+            # death benefit used to charge its asset share.
+            interim *= originally_active * p("V_interim_bonus_on") / 12
+            death_bonus = opening_bonus * (1 + terminal[:, j]) + interim
+            maturity_bonus = bonus * (1 + terminal[:, j])
+            death_sa = np.maximum.reduce((sa, p("Death_Benefit_Multiple")*p("Annualised_Premium"),
+                                          death_floor * premiums[:, j]))  # fmt: skip
+            death_benefit = death_sa + death_bonus
+            paid_ends = dp[:, j] + mp[:, j]
+            benefits[..., j] = (
+                da[:, j] * death_benefit
+                + surrender[:, j] * active_sv
+                + ma[:, j] * (sa + maturity_bonus)
+                + dp[:, j] * paid_death
+                + mp[:, j] * (paid_sa + paid_claim_bonus)
+                + ps[:, j] * paid_sv
+            )
+            fdb[..., j] = (da[:, j]*death_bonus + ma[:, j]*maturity_bonus +
+                           paid_ends*paid_bonus*paid_terminal[:, j])  # fmt: skip
+            stay = np.maximum(opening - paid_ends - ps[:, j], 0)
+            reduced = stay * paid_sa + entrants[:, j] * reduced_sa
+            frozen = stay * paid_bonus + entrants[:, j] * surrender_bonus
+            capital = p("R_control_level") * (
+                p("R_solvency_factor_reserve") * np.maximum(claim, 0)
+                + p("R_solvency_factor_sum_at_risk") * np.maximum(sa + bonus - claim, 0)
+            )
+            transfer = increment * unit[:, j] * active[:, prev] * p("R_shareholder_fraction")
+            cost = (deaths[:, j] * (death_benefit - claim)
+                    + surrenders[:, j] * (active_sv - claim) - lapses[:, prev] * claim
+                    + claims[:, j] + transfer)  # fmt: skip
+            cost += capital * params["hurdle_rate"] / 12 * lives[:, prev]
+            # Cash movements are common to both balances. Only their earnings differ.
+            movement = claim - before - per_life(cost, lives[:, j])
+            surviving = lives[:, j] > 0
+            asset[..., j] = np.where(surviving, (before + movement) * growth[..., j], 0)
+            expected = (reference[..., prev] + movement) * (1 + curve[j] * (1 - tax))
+            reference[..., j] = np.where(surviving, expected, 0)
+        # The paid-up exposure is the payable death benefit on the opening averages.
+        account[..., j] = active[:, j] * (sa + bonus) + paid[:, j] * paid_death
+        sv[..., j] = active[:, j] * active_sv + paid[:, j] * paid_sv
+    discount = np.cumprod(1 / (1 + rates), axis=-1)[:, None, :]
+    flows = (benefits[..., 1:] + claims[:, 1:]) * discount[..., 1:] + start[:, 1:] * discount[
+        ..., :-1
+    ]
+    value = np.pad(flows[..., ::-1].cumsum(axis=-1)[..., ::-1], ((0, 0), (0, 0), (0, 1))) / discount
+    return dict(value=value, fdb=fdb, discount=discount, vest=vest, account=account, sv=sv,
+                held=held, asset=asset, reference=reference, benefits=benefits)  # fmt: skip
+
+
+def future_bonuses(result, grid, month):
+    future, discount = slice(month + 1, None), result["discount"]
+    exits = grid["deaths_active"] + grid["maturities_active"]
+    undeclared = result["fdb"][..., future] - result["vest"][..., month, None] * exits[:, future]
+    return (undeclared * discount[..., future] / discount[..., month, None]).sum(axis=(-1, -2))

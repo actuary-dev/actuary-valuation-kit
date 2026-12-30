@@ -276,9 +276,10 @@ target rate    =  rate_mc + rule_sensitivity x experience(k)          then the r
 ```
 
 `w` is the share weight of the fund. All its shares follow the one asset class `c` that the run names, and the
-rest of the fund earns the interest rate of the path. Bonuses paid on death and at maturity, terminal bonuses,
-the bonuses inside guaranteed surrender values and those of policies that become paid-up follow the declarations
-of the path. Surrender values based on the asset share follow the fund of the path. On the central path the
+rest of the fund earns the interest rate of the path. Bonuses paid on death and at maturity and terminal bonuses
+follow the declarations of the path. The bonus inside a guaranteed surrender value, and the one a policy takes
+along when it becomes paid-up, is the one of the central path plus the bonus declared on the path less the bonus
+at `rate_mc`. Surrender values based on the asset share follow the fund of the path. On the central path the
 experience is zero, so `V(central)` stays the value without the block. `rate_mc` must lie between the rule's
 floor and cap.
 
@@ -349,7 +350,7 @@ the central path, of what the guarantee still has to serve at each later month e
 |---|---|
 | Universal life | The accounts in force |
 | Unit-linked | The unit funds in force |
-| Participating | The sum assured and the bonuses declared so far of the policies in force, and the benefit of paid-up policies |
+| Participating | The sum assured and the bonuses declared so far of the policies in force, and for paid-up policies the death benefit on the averages at the start of the month |
 
 The time value of a participating policy can be negative, so `U` takes its size, `| TV_p |`, in place of
 `max( TV_p, 0 )`. The amount that runs off keeps its sign.

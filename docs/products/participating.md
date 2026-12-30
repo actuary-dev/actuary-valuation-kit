@@ -419,7 +419,8 @@ lives are per life in force at the start of the month, active and paid-up togeth
                + solvency_factor_sum_at_risk x max( S + B(t) - C, 0 ) )
    ```
 
-   All deaths and surrenders count with the benefit of an active policy. The shareholder
+   All deaths and surrenders count with the benefit of an active policy, which has no
+   interim bonus if the policy was paid-up at the valuation date. The shareholder
    transfer is `declaration x unit guarantee x active share x shareholder_fraction`.
 4. **Return.** `A(t) = A before return x ( 1 + return x ( 1 - tax_rate ) )`.
 
