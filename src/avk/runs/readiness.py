@@ -69,6 +69,12 @@ def run_kernels(
             for definition, device, columns in reserve_kernels(factory, settings.device):
                 found.append(kernel_info(definition, device, depth, columns))
             continue
+        if settings.run_type == "USGAAP":
+            from avk.runs.us_gaap import gaap_kernel
+
+            definition, device, columns = gaap_kernel(factory, settings.device)
+            found.append(kernel_info(definition, device, depth, columns))
+            continue
         if settings.solvency_ii is not None:
             from avk.runs.solvency_ii import kernel_spec
 

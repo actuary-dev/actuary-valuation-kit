@@ -146,7 +146,12 @@ def workload(report: CheckReport) -> Workload:
                     # Older records have no such block: leave it out of their digest.
                     *filter(
                         None,
-                        (config.solvency_ii, config.us_reserves, config.us_annuity_reserves),
+                        (
+                            config.solvency_ii,
+                            config.us_reserves,
+                            config.us_annuity_reserves,
+                            config.us_gaap,
+                        ),
                     ),
                     *opening_options,
                 )

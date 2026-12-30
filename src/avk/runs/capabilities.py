@@ -21,6 +21,7 @@ from avk.runs.solvency_ii import OUTPUTS as S2_OUTPUTS
 from avk.runs.solvency_ii_cashflows import CASHFLOWS
 from avk.runs.stress_capital import METRICS
 from avk.runs.technical_provisions import ELIGIBLE, FRAMEWORK
+from avk.runs.us_gaap_settings import OUTPUTS as GAAP_OUTPUTS
 from avk.runtime.errors import ConfigError, Finding
 
 TP = "TechnicalProvisions"
@@ -90,6 +91,10 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         conditions.append("Supply Stress_Set without Cases.")
     if mode == TP:
         conditions.append("Provide capital settings and valid Technical_Provisions settings.")
+    if mode == "USGAAP":
+        conditions.append("Supply US_GAAP settings and one deterministic path, without Cases.")
+        if output == "us_gaap_movement":
+            conditions.append("Supply Opening_Folder and monthly Actuals.")
     if mode == US:
         conditions.append("Supply US_Reserves settings and one interest path, without Cases.")
     if mode == US_ANNUITY:
@@ -226,6 +231,8 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
             "POOLED_RISK_MARGIN",
             "DIVERSIFICATION_BENEFIT",
         ]
+    if mode == "USGAAP":
+        return [*GAAP_OUTPUTS, f"{factory.code}_us_gaap_policies"]
     if mode == S2:
         return [*S2_OUTPUTS, SOLVENCY_BALANCE, SOLVENCY_MOVEMENT]
     if mode == "StressCapital":
@@ -300,7 +307,11 @@ def _check_mode(factory: ProductFactory, request: SimpleNamespace, mode: str) ->
         raise ConfigError(
             f"{FRAMEWORK} does not measure {code}; eligible products: {', '.join(ELIGIBLE)}"
         )
-    for named, wanted in ((US, "life product"), (US_ANNUITY, "annuity")):
+    for named, wanted in (
+        (US, "life product"),
+        (US_ANNUITY, "annuity"),
+        ("USGAAP", "level term, whole life or income annuity"),
+    ):
         if mode == named and not (factory.capabilities and factory.capabilities.supports(named)):
             raise ConfigError(f"{named} does not value {code}: use a United States {wanted}")
     if factory.made_from in PREPARATION:
@@ -362,8 +373,8 @@ def _answer(
             reasons.append(str(exc))
         if roll_forward and (run_type != "IFRS17" or cases):
             reasons.append("IFRS17 roll-forward requires IFRS17 without additional Cases")
-        if cases and run_type == S2:
-            reasons.append(f"{S2} cannot also supply Cases")
+        if cases and run_type in (S2, "USGAAP"):
+            reasons.append(f"{run_type} cannot also supply Cases")
         if cases and run_type in ("StressCapital", TP):
             reasons.append(f"{run_type} needs Stress_Set and cannot also supply Cases")
         if not reasons and basis is not None:
@@ -395,7 +406,9 @@ def config_support(config: RunConfig) -> tuple[Support, ...]:
     """Report each product in run-file order."""
     registry = ProductRegistry.default()
     output = "seriatim"
-    if config.run_type in (TP, S2) or (
+    if config.run_type == "USGAAP":
+        output = "us_gaap_closing"
+    elif config.run_type in (TP, S2) or (
         config.output_request and config.output_request.aggregate_only
     ):
         output = "aggregate"
@@ -431,7 +444,7 @@ def _product(registry: ProductRegistry, code: str) -> dict[str, Any]:
     factory = registry.for_code(code)
     bases = product_ir(factory.definition()).bases
     modes = {}
-    for mode in (*RUN_MODES, TP, US, S2, US_ANNUITY):
+    for mode in (*RUN_MODES, TP, US, S2, US_ANNUITY, "USGAAP"):
         run_type = {"Cases": "Valuation", ROLL: "IFRS17"}.get(mode, mode)
         answer = _answer(registry, code, run_type, cases=mode == "Cases", roll_forward=mode == ROLL)
         modes[mode] = dict(

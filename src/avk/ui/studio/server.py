@@ -207,7 +207,7 @@ def create_app(
         declared = {(row["product"], row["run_mode"]) for row in rows}
         for product in api.capability_manifest()["products"]:
             code = product["code"]
-            for mode in ("SolvencyII", "USReserves", "USAnnuityReserves"):
+            for mode in ("SolvencyII", "USReserves", "USAnnuityReserves", "USGAAP"):
                 if (code, mode) not in declared:
                     supported = product["modes"][mode]["supported"]
                     rows.append(dict(product=code, run_mode=mode, basis=None, supported=supported))

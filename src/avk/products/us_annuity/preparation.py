@@ -169,7 +169,7 @@ class IncomeAnnuityModelPointAdapter(ImmediateAnnuityModelPointAdapter):
             frame,
             issued["quarter"],
             "quarter",
-            optional=config.run_type == "USAnnuityReserves",
+            optional=config.run_type in ("USAnnuityReserves", "USGAAP"),
             fields=tuple(RATE_LETTERS),
             field=letters,
         )

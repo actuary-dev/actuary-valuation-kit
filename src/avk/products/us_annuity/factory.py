@@ -214,6 +214,7 @@ class FixedAnnuityFactory(UsAnnuityFactory):
 
 
 class IncomeAnnuityFactory(UsAnnuityFactory):
+    capabilities = replace(CAPABILITIES, modes={**CAPABILITIES.modes, "USGAAP": ("be",)})
     code = parameter_column = INCOME
     policy_table = INCOME_POLICY_TABLE
     definition_class = IncomeAnnuity

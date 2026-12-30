@@ -103,8 +103,8 @@ A test fails when a table is out of date. To rebuild them, run
 
 <!-- matrix: start -->
 
-AVK offers 107 combinations of product, run and basis. A second calculation
-covers 107 of them. A number is the count of tests or saved books, a dash is a gap.
+AVK offers 110 combinations of product, run and basis. A second calculation
+covers 110 of them. A number is the count of tests or saved books, a dash is a gap.
 
 ### ACCIDENTAL_DEATH_RIDER
 
@@ -262,6 +262,7 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | Cases | reserving | 1 | - | - | - | - | - |
 | Cases | be | 1 | - | - | - | - | - |
 | USAnnuityReserves | reserving | 1 | - | - | - | - | - |
+| USGAAP | be | 1 | 2 | 1 | - | 1 | - |
 
 ### US_TERM
 
@@ -272,6 +273,7 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | Cases | reserving | 1 | - | - | - | - | - |
 | Cases | be | 1 | - | - | - | - | - |
 | USReserves | reserving | 1 | - | - | - | - | - |
+| USGAAP | be | 1 | 1 | 1 | 1 | 1 | - |
 
 ### US_UNIVERSAL_LIFE
 
@@ -292,11 +294,21 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | Cases | reserving | 1 | - | - | - | - | - |
 | Cases | be | 1 | - | - | - | - | - |
 | USReserves | reserving | 1 | - | - | - | - | - |
+| USGAAP | be | 1 | 1 | - | - | 1 | - |
 
 ### The tests
 
 | Check | Test |
 | --- | --- |
+| Second calculation | `tests/us_gaap/test_second_us_gaap.py` `test_demo` |
+| Known answer | `tests/us_gaap/test_gaap.py` `test_exit_and_replacement_movements` |
+| Known answer | `tests/us_gaap/test_gaap.py` `test_level_mortality` |
+| Known answer | `tests/us_gaap/test_gaap.py` `test_single_premium` |
+| Known answer | `tests/us_gaap/test_gaap.py` `test_whole_life_limited_service` |
+| Identity | `tests/us_gaap/test_gaap.py` `test_income_movement_and_no_expenses` |
+| Limit case | `tests/us_gaap/test_gaap.py` `test_cap_floor_and_transition` |
+| Identity | `tests/us_gaap/test_gaap.py` `test_split_and_movement` |
+| Order and split | `tests/us_gaap/test_gaap.py` `test_threads_and_batches` |
 | Second calculation | `tests/validation/test_term_valuation.py` `test_monthly_figures_of_each_policy_on_both_bases` |
 | Second calculation | `tests/validation/test_term_valuation.py` `test_monthly_figures_of_a_case` |
 | Second calculation | `tests/credit_life/test_reference_cases.py` `test_every_state_and_shock_on_both_bases` |

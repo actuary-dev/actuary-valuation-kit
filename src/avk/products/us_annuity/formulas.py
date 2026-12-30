@@ -608,3 +608,7 @@ class IncomeBenefits(IncomeAnnuity):
     def benefits_in_advance(self, t):
         """Payments made at the start of the month, without expenses."""
         return self.payments(t) * self.in_advance(t)
+
+    def benefits_in_arrears(self, t):
+        """Payments due at month end, before aggregation."""
+        return self.payments(t) * (1 - self.in_advance(t))

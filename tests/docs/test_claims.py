@@ -78,6 +78,8 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
             said |= {"Cases"} if "cases" in runs else set()
             said |= {"StressCapital"} if "stress capital" in runs else set()
             said |= {"IFRS17", "IFRS17 roll-forward"} if "IFRS 17" in runs else set()
+            if "US GAAP" in runs:
+                said.add("USGAAP")
             if "statutory reserves" in runs:
                 said.add("USReserves")
             if product["code"] == "US_UNIVERSAL_LIFE":

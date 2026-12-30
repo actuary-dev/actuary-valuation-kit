@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from avk.runs.cases import Case
     from avk.runs.ifrs17_settings import MeasurementSettings
     from avk.runs.stresses import Stress
+    from avk.runs.us_gaap_inputs import Group
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,7 @@ class CheckReport:
     capital_settings: "CapitalSettings | None" = None
     measurement: "MeasurementSettings | None" = None
     rollforward_balances: pl.DataFrame | None = None
+    gaap_groups: list["Group"] = field(default_factory=list)
     streamed_policies: bool = False
     recognition_snapshot: bool = False
     # Companion policy tables, read once per run (`ProductFactory.companion_tables`).
@@ -510,7 +512,7 @@ def _prepare(
     are folded by the same rules, so the verdict depends on the rows alone."""
     table = factory.policy_table
     validator = factory.recognition_validator() if recognition else factory.validator()
-    if cfg.run_type == "USAnnuityReserves":
+    if cfg.run_type in ("USAnnuityReserves", "USGAAP"):
         from avk.products.us_annuity.validation import (
             FixedAnnuityPolicyValidator,
             IncomeAnnuityPolicyValidator,
@@ -967,6 +969,10 @@ def _check_analyses(
         from avk.runs.us_annuity_reserves import check_annuity_reserves
 
         check_annuity_reserves(report, base_root)
+    if cfg.run_type == "USGAAP":
+        from avk.runs.us_gaap_inputs import check_gaap
+
+        report.gaap_groups = check_gaap(report, base_root)
     if cfg.run_type == "USReserves":
         from avk.runs.us_reserves import check_reserves
 
