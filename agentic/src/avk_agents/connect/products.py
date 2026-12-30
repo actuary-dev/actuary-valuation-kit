@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import itertools
 import json
-import math
 import secrets
 import subprocess
 import tempfile
@@ -29,6 +28,7 @@ from avk_agents.builder import engine
 from avk_agents.builder.builds import BuildError, Builds, seconds_of
 from avk_agents.builder.loop import Model
 from avk_agents.builder.shapes import BASES, Second
+from avk_agents.catalog.object_store import is_run_id
 from avk_agents.connect.questions import Question, ask, asked
 from avk_agents.connect.questions import answer as give
 from avk_agents.mcp_servers import entry_point
@@ -61,6 +61,7 @@ AGAIN = (
     "To have only the second calculation done, call continue_build with this build_id and second "
     "true. "
 )
+PASS_TABLE = "Show each table_markdown unchanged and give its table_path. Do not retype figures."
 Json = dict[str, Any]
 WRITER = ContextVar("writer", default="An AI in a connected tool")  # who asked for this build
 
@@ -88,22 +89,18 @@ def pages(text: str) -> list[str]:
     return [*found, held]
 
 
-def totals(output: Path) -> list[Json]:
-    """Every total of a run at projection step 1 that is not zero, for each table of totals and
-    scenario: sums over the run's policies. The tables with a row for each policy are not read."""
-    found = []
-    for path in sorted(output.rglob("*_aggregate_output.*")):
-        table = pl.read_parquet(path) if path.suffix == ".parquet" else pl.read_csv(path)
-        at = table.columns.index("Projection_Step")  # the scenario, if there is one, is before it
-        for row in table.filter(pl.col("Projection_Step") == 1).iter_rows():
-            named = list(zip(table.columns, row, strict=True))
-            figures = {
-                name: float(f"{value:.10g}") if math.isfinite(value) else str(value)
-                for name, value in named[at + 1 :]
-                if value
-            }
-            found.append({"table": path.stem, **dict(named[:at]), "figures": figures})
-    return found
+def result_table(workspace: Path, name: str, sections: Sequence[str]) -> Json:
+    folder = workspace.resolve() / "results"
+    path = folder / name
+    if path.parent != folder or path.resolve() != path:
+        raise OSError("Keep the table inside the results folder. Remove any links first.")
+    folder.mkdir(parents=True, exist_ok=True)
+    text = "\n\n".join(sections) + "\n"
+    with tempfile.TemporaryDirectory(dir=folder) as temporary:
+        staged = Path(temporary) / path.name
+        staged.write_text(text, encoding="utf-8", newline="\n")
+        staged.replace(path)
+    return {"table_markdown": text, "table_path": str(path)}
 
 
 class Author:
@@ -141,8 +138,9 @@ class Author:
 class Products:
     """The tools that describe, build, check, compare and run products of the person's own."""
 
-    def __init__(self, workspace: Path, open_results: Callable[[str], Json]) -> None:
+    def __init__(self, workspace: Path, open_results: Callable[[str], Json], runs: Path) -> None:
         self.workspace, self.open_results = workspace, open_results
+        self.runs = runs
         # An answer to a question from before a restart must not fit one that comes after it.
         self.numbers = itertools.count(secrets.randbelow(1_000_000) + 1)
         self._builds: Builds | None = None
@@ -326,23 +324,25 @@ class Products:
         return await self._done(f"check {name}", lambda: asyncio.to_thread(work))
 
     async def compare_product(self, name: str, page: int = 1) -> Any:
-        """Compare a product with the one it was made from: the results that moved in its example,
-        and every changed line of its formulas."""
+        """Compare example results and formulas with the base product.
+        Show table_markdown unchanged and give table_path."""
         try:
-            package = engine.read_package(engine.package_folder(self.workspace, name))
-        except engine.AvkError as error:
-            return {"error": str(error), "do": "describe_product without a name lists them."}
-        report = engine.last_report(package) or {}
-        moved = [f"{r['column']}: {r['sum_of_changes']:+,.2f}" for r in report.get("changed", ())]
-        lines = [f"Compared with {package.base}. Sum of the changes over the example's policies:"]
-        lines += moved or ["(the last checks compared no figures)"]
+            folder = engine.package_folder(self.workspace, name)
+            if folder.resolve() != folder:
+                raise OSError("Keep the product inside the workspace.")
+            package = engine.read_package(folder)
+            sections = engine.comparison_table(package)
+            table = result_table(self.workspace, f"comparison-{name}.md", sections)
+        except (engine.AvkError, OSError) as error:
+            return {"error": str(error), "do": "Check the product and its results folder."}
         made = self._build_of(name)
         changes = self.builds.diff(made) if made else "Read them with describe_product."
-        return self._paged("\n".join([*lines, "", "Changed formulas:", changes]), page)
+        return table | {"formulas": self._paged(changes, page), "do": PASS_TABLE}
 
     async def run_product(self, name: str, run_file: str = "") -> Any:
-        """Value a product that the person put in use: its invented example, or a run file. Gives
-        the totals at the valuation date and run ids. Ask the person first."""
+        """Ask first. Run an enabled product's example. With run_file, the file chooses which
+        products run, even if it omits the named product.
+        Show each table_markdown unchanged and give its table_path."""
         try:
             folder = engine.package_folder(self.workspace, name)
             if not engine.is_enabled(folder):
@@ -384,10 +384,24 @@ class Products:
                     }
                 if done.returncode:
                     return {"error": done.stderr.strip()[-1500:], "do": "Correct this first."}
-                found[file.name] = self.open_results(output) | {"totals": totals(Path(output))}
+                opened = self.open_results(output)
+                if run_id := opened.get("run_id"):
+                    original = self.runs / run_id / "original"
+                    if not is_run_id(run_id):
+                        return {"error": "The run ID is invalid. Open the results again."}
+                    try:
+                        _, sections = engine.totals(original, run_id)
+                        opened |= result_table(self.workspace, f"{run_id}.md", sections)
+                    except pl.exceptions.PolarsError:
+                        opened["error"] = (
+                            "The run finished, but AVK could not read its aggregate table. "
+                            "Open the original output."
+                        )
+                    except (engine.AvkError, OSError) as error:
+                        opened["error"] = str(error)
+                found[file.name] = opened
         return found | {
-            "do": "The totals are of projection step 1, the valuation date. For other months, "
-            "describe_run names the tables and use_tool runs query_sql on them."
+            "do": PASS_TABLE + " For other steps, use describe_run and then query_sql via use_tool."
         }
 
     # What they share

@@ -1,7 +1,7 @@
 # Use AVK from the tools you already have
 
-AVK can work inside an assistant or a coding agent. You ask in plain words. The tool calls AVK,
-and AVK calculates: the language model never works out a figure itself.
+AVK can work inside an assistant or a coding agent. You ask in plain words.
+AVK calculates the run results. A separate AI conversation can calculate figures for a product check.
 
 ## 1. Install both packages
 
@@ -63,11 +63,26 @@ questions, checks each answer and sends faults back.
 4. You read the report and put the product in use, on the **New products** page of `avk start` or with
    `avk extend enable NAME --workspace ~/avk-studio`. AVK's tools cannot do this step. A coding tool
    with a terminal could type that command, so do not let your tool run it for you.
-5. Ask for a run. It values the product's invented example or your own run file, and gives the totals
-   at the valuation date. The AI can read the totals of the other months as well.
+5. Ask for a run of the invented example or your own run file. If you supply a file, it
+   chooses which products run. Check that it includes the product you want.
+
+AVK writes a Markdown table in the workspace's `results` folder and asks the AI to show it
+unchanged. If the reply would be too long, AVK gives the file path instead. Use the file
+for the figures.
+
+Read each case and scenario separately. The table shows the aggregate values at the reporting
+step printed for each product. It leaves out zeros, individual policies, other steps and other
+tables. A blank value appears as **Missing**. Ask for the original table if a value or row is
+missing. Do not treat it as zero.
 
 A build has the same limits as one on the New products page: 45 minutes and eight corrections. The
 AI may read a product, compare it with the one it was made from, and check it again after a change.
+When a current comparison is available, AVK subtracts the base total from the new total
+for each changed shared column. It sums over all policies and steps in the invented example,
+skipping missing values. If the comparison is missing, ask AVK to check the product again.
+A zero change can mean that increases and decreases cancelled out. The comparison excludes
+your own data and columns found in only one product. Each comparison replaces the previous
+file for that product.
 
 **What leaves your computer.** AVK runs locally. The answers it gives to your tool go wherever
 that tool sends its conversations, usually to a model provider. Follow your company's rules
