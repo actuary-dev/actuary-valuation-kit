@@ -125,7 +125,7 @@ class FixedAnnuityModelPointAdapter(ProductModelPointAdapter):
             frame,
             prepared["Guarantee_Years"],
             "guarantee",
-            optional=config.run_type == "USAnnuityReserves",
+            optional=config.run_type in ("USAnnuityReserves", "USGAAP"),
         )
         faults += key_faults(
             frame,

@@ -1,4 +1,4 @@
-"""An invented opening history and interest rates for the three US GAAP products."""
+"""Invented opening histories and interest rates for US GAAP."""
 
 from collections.abc import Mapping
 from pathlib import Path
@@ -8,8 +8,9 @@ import polars as pl
 
 from avk.demo.common import save
 from avk.inputs.policies import dates
-from avk.products.us_annuity.bindings import INCOME
+from avk.products.us_annuity.bindings import FIXED, INCOME
 from avk.products.us_life.bindings import WHOLE_LIFE
+from avk.products.us_universal_life.bindings import CODE as UL
 
 
 def save_gaap(folder: Path, config: Mapping[str, Any]) -> None:
@@ -17,6 +18,20 @@ def save_gaap(folder: Path, config: Mapping[str, Any]) -> None:
     frame = pl.read_csv(folder / "policies.csv")
     start = "Policy Start Date"
     year = dates(start, frame.schema[start]).dt.year().alias("Issue_Year")
+    name = "invented_gaap_history.csv"
+    if code in (FIXED, UL):
+        account_settings: dict[str, Any] = {"Opening_Table": name}
+        history = frame.group_by(year).agg((pl.len() * 75.0).alias("DAC")).sort("Issue_Year")
+        if code == UL:
+            account_settings["No_Lapse_Only"] = True
+            history = history.with_columns(
+                AccE=pl.lit(0.0), AccA=pl.col("DAC") * 10, Margin_Included=pl.lit(0)
+            )
+        history.with_columns(
+            Product=pl.lit(code), Group=pl.lit("All"), Date=pl.lit(config["Valuation_Date"])
+        ).write_csv(folder / name)
+        save(folder, "us_gaap", config, Run_Type="USGAAP", US_GAAP=account_settings)
+        return
     if code == INCOME:
         premium = pl.col("Single Premium")
         limited = pl.lit(True)
@@ -46,7 +61,6 @@ def save_gaap(folder: Path, config: Mapping[str, Any]) -> None:
             (pl.col("AccP") * 0.1).alias("AccB"),
         )
     )
-    name = "invented_gaap_history.csv"
     history.write_csv(folder / name)
     settings = {
         "Opening_Table": name,

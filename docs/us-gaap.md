@@ -1,18 +1,25 @@
 # US GAAP for long-duration contracts
 
-Use `USGAAP` for United States level term, whole life without dividends and single-premium
-income annuities. Start with [the US product files](united-states.md). The run reports the
-liability for future policy benefits (LFPB), deferred profit liability (DPL) and deferred
-acquisition costs (DAC). It explains the change since an earlier run if you give its folder.
+Start with [the US product files](united-states.md). Choose `USGAAP` for any of the five products.
+
+* For level term, whole life without dividends and single-premium income annuities,
+  read the liability for future policy benefits (LFPB) and deferred profit liability (DPL).
+* For [universal life and fixed deferred annuities](#universal-life-and-fixed-deferred-annuities),
+  read the full account balance. For universal life add the no-lapse liability.
+
+All five report deferred acquisition costs (DAC). Give the earlier run's folder
+to explain the change since that date.
 
 **What is left out.** Participating contracts, market risk benefits, reinsurance recoverable,
-deferred tax, premium deficiency tests, universal life and fixed deferred annuities.
-There is no DAC impairment test or separate write-off for individual exits within a pool.
+deferred tax, unearned revenue and the premium deficiency test.
+Remove contracts with extra guaranteed living or minimum death benefits beyond the account.
+Keep the ordinary universal life death cover and no-lapse guarantee.
+Account projections exclude policy loans and partial withdrawals. Remove contracts
+that need either feature. There is no DAC impairment test. Account groups with
+opening snapshots have a separate write-off for excess exits.
 AVK cannot detect sales missing from both your records and the closing file.
 L0 does not implement transition rules. AVK does not select a market
 curve, decide which costs qualify or produce a complete financial statement.
-The output note calls universal life and fixed deferred annuities “part 2”.
-This is a project label with no accounting significance.
 
 ## Try it
 
@@ -22,9 +29,12 @@ avk check example/us_gaap.json
 avk run example/us_gaap.json
 ```
 
-Try `US_WHOLE_LIFE` or `US_INCOME_ANNUITY` in another folder. The rates, history and
+Try `US_WHOLE_LIFE`, `US_INCOME_ANNUITY`, `US_UNIVERSAL_LIFE` or
+`US_FIXED_ANNUITY` in another folder. The rates, history and
 costs are invented. Replace them before using the figures. Read `us_gaap_closing.csv`
-first. Compare `LFPB_Locked` with `LFPB_Current`. A larger current liability gives a
+first. For a policy with an account check `Account_Balance` against your records
+before surrender charges. For the other products compare `LFPB_Locked` with
+`LFPB_Current`. A larger current liability gives a
 positive adjustment to the liability. It reduces equity.
 The column named `AOCI` shows that closing liability adjustment. Reverse its sign
 for the equity effect before tax. For the period change, compare the two closing
@@ -53,8 +63,9 @@ movements, file layouts and examples below are AVK choices.
 Keep the valuation file's product assumptions and projection term. Include only policies
 in force at the valuation date. For life, supply the usual statutory tables for each
 issue year from 2020, even though this run uses best estimates. Allow enough
-years for the last payment. Use one deterministic path, without cases. Replace the run type,
-choose a fresh output folder and add a block like this one.
+years for the last payment. Remove Cases. Choose a fresh output folder.
+For the two products with accounts, use the [account settings below](#universal-life-and-fixed-deferred-annuities).
+For term, whole life and income use one deterministic path and add a block like this one.
 
 ```yaml
 Run_Type: USGAAP
@@ -89,7 +100,8 @@ life if it needs its own net premium ratio. A mixed group shares one ratio.
 * **Check the dates.** Use month ends and ISO dates such as `2025-12-31`. One opening
   date applies to the book. Keep fully terminated groups in the actuals for their final
   settlement. Keep rows with zero Policies in the closing table. AVK carries their
-  history forward at the locked rate without requiring further existing-business rows.
+  history forward without requiring further existing-business rows. After settlement
+  it adds locked interest for traditional products and no interest for accounts.
   Later sales under the same key reuse that history. Use a different group for a new cohort.
   As for other AVK runs, each product needs at least one policy in the closing file.
   This run cannot process the final exit of an entire product.
@@ -116,7 +128,8 @@ US_TERM,2024,F,2025-01-31,87.50,0,20,100000,15
 ### Group and history arrays
 
 All CSV files have headers. Leave a cell blank only where a default is given. A group key is `Product,Issue_Year,Group`. Product is
-`US_TERM`, `US_WHOLE_LIFE` or `US_INCOME_ANNUITY`. Derive the year from
+`US_TERM`, `US_WHOLE_LIFE`, `US_INCOME_ANNUITY`, `US_UNIVERSAL_LIFE` or
+`US_FIXED_ANNUITY`. Derive the year from
 `Policy Start Date`. Group is the extra column as text, or `All`. Even identical
 group names in different years have separate histories, caps and floors.
 
@@ -125,6 +138,8 @@ set duration = 12 × (valuation year − issue year) + valuation month − issue
 It is existing business if duration > D. Otherwise it is a new sale in elapsed month
 D − duration + 1, numbering months from 1. The day of issue does not change the timing.
 
+For accounts go to [Universal life and fixed deferred annuities](#universal-life-and-fixed-deferred-annuities).
+The next calculations cover term, whole life and income.
 Opening has one row per existing key. Give `Date` and either `AccB,AccP` or `L0`.
 For a carrying amount L0 set AccB = -L0 and AccP = 0. AccB may therefore be negative.
 If the shortcut gives a negative net premium ratio, the run stops. Supply
@@ -437,3 +452,240 @@ Closing_Locked = Opening + Assumptions + Experience + New_Business + Interest
                + Net_Premiums + Benefits + Release + Deferrable + Amortisation
 Closing_Current = Closing_Locked + Discount_Rate
 ```
+
+### Universal life and fixed deferred annuities
+
+Use the same month ends, keys, duration, opening options and sales records as above.
+Choose `US_UNIVERSAL_LIFE` or `US_FIXED_ANNUITY`. For example, start with
+
+```yaml
+Run_Type: USGAAP
+US_GAAP:
+  Opening_Table: history.csv
+  Actuals: experience.csv
+  No_Lapse_Only: true
+  Earned_Rate: 0.05
+```
+
+For universal life, set `No_Lapse_Only` to true only after checking every
+contract. The only excess benefit valued is death cover when the ordinary
+account is exhausted and no-lapse protection holds. Exclude any contract
+that needs an additional liability for funded cover or another feature.
+The confirmation defaults to false. Omit it for fixed annuities.
+
+`Earned_Rate` is optional. It is a single annual effective investment yield for
+future universal life margins. Omit it to exclude the margin. Zero means a yield
+of zero and includes the cost of crediting. Use decimal rates above −1.
+Neither account uses `Locked_Rates` or `Current_Curve`. Keep those inputs
+if the run also includes term, whole life or income.
+
+**Check the contracts.** Mark any extra guarantee beyond the account in the policy
+file with `Guaranteed Living Benefit` or `Guaranteed Minimum Death Benefit`.
+Use Yes for present and No for absent. Omission means absent. AVK refuses
+these market risk benefits. It also recognises GMDB, GMLB, GMWB, GMIB and GMAB.
+Map other names before running. AVK cannot detect an undisclosed rider.
+The fixed rate guarantee, minimum crediting rate and ordinary insured face
+amount are part of the base contracts.
+
+**History and actuals.** For example, for 31 January 2026 use these rows in
+`history.csv` and `experience.csv` respectively. Use the rows for your product.
+
+```csv
+Product,Issue_Year,Group,Date,DAC,AccE,AccA,Margin_Included
+US_UNIVERSAL_LIFE,2024,All,2025-12-31,90,20,200,1
+US_FIXED_ANNUITY,2024,All,2025-12-31,75,,,
+```
+
+```csv
+Product,Issue_Year,Group,Date,Units,Deferrable,Deposits,Interest,Account_Exits,Credited_Rate,Charges,Surrender_Charges,Interest_Margin,Excess
+US_UNIVERSAL_LIFE,2024,All,2026-01-31,100000,10,100,5,0,0.03,12,0,3,0
+US_FIXED_ANNUITY,2024,All,2026-01-31,1,0,0,5,0,,,,,
+```
+
+Supply one opening row per existing key. DAC defaults to zero. For universal
+life supply both accumulators, including interest to the opening date. Enter
+explicit zeros when appropriate. A new group starts with zero history.
+For a movement give `Opening_Folder` in place of `Opening_Table`.
+Keep its closing table and policy snapshots together.
+
+For universal life give `Margin_Included` as 1 if opening assessments
+include the interest margin and 0 otherwise. It must match whether you
+supply `Earned_Rate`. To change that choice, recalculate opening AccA
+from the underlying records and rerun the opening date. For an older
+file, verify its basis before adding the flag. Restore damaged snapshots
+from the original run. AVK checks policy ranges and contract terms again.
+
+For each elapsed month give one row for existing policies and, from the first
+sale, one for new issues. Use `New` and `First_Sale` as above. Report amounts
+for the whole set. Enter zero months too. Amounts are nonnegative except
+for signed interest, margins and accumulated assessments.
+
+| Actual | What to enter |
+|---|---|
+| `Units` | Start-of-month face amount in force for life or count in force for annuities. Include issues that month. |
+| `Deferrable` | Eligible cost added at the start. Defaults to zero. |
+| `Deposits`, `Interest`, `Account_Exits` | Gross receipts, interest credited in money and full accounts removed on death, surrender or maturity. Each defaults to zero. Supply them for a movement or the unexplained change goes to Experience. |
+| `Credited_Rate` | Life only. Annual effective rate actually credited that month. Use one rate across both sets in a key. Split different rates with Group_Field. |
+| `Charges` | Life only. Loads, fees and insurance costs actually deducted at the start. Exclude waived amounts. |
+| `Surrender_Charges` | Life only. Charges retained on surrender at the end. |
+| `Interest_Margin` | Life only when Earned_Rate is supplied. Actual investment earnings less credited interest on the post-charge account. Give the signed amount at the end. |
+| `Excess` | Life only. Full death payments at the end while the account was exhausted and the guarantee held. Include no other payments or expenses. |
+
+For life, in each elapsed month let g = (1 + Credited_Rate)^(1/12).
+Add the two sets of amounts. Take J = Surrender_Charges + Interest_Margin,
+with the margin zero when excluded. Update in date order.
+
+```text
+AccE <- AccE g + Excess
+AccA <- (AccA + Charges) g + J
+```
+
+**Projection for both products.** At valuation take `Account_Balance` as the
+sum of `Account Value` on the closing policies. Deduct no surrender charge.
+Start each policy with N = 1 in force. For each path project months t = 1
+through maturity. Use zeros thereafter. As above M = duration + t,
+k = 1 + floor((M−1)/12) and age = entry age + k − 1. Use the last table
+row beyond the last year or age. Read parameters from `product_parameters`
+for the product. Use the best estimate without margins.
+
+Read the monthly return r[t] from `roi` in the scenario at step t, skipping
+step zero. Set R = (1+r[t])^12 − 1. Without scenarios, use the annual
+`roi` curve in `interest_rates` converted to monthly rates, starting at
+step 1. One path does not cover a range of outcomes. To supply several,
+use [Inputs.Scenarios](scenarios.md) on the account product. For example,
+place this entry inside Inputs for a scenario file with the product's variables.
+
+```yaml
+Scenarios:
+  Source: parquet
+  Path: paths.parquet
+  Settings: {Measure: real_world}
+```
+
+Use a deterministic path or equal-weight `real_world` paths. AVK refuses
+risk-neutral paths and unequal weights. Use the arithmetic mean. Average
+monthly service units before computing DAC. For life average the two
+present values separately before computing the ratio.
+
+**Life account and guarantee.** Start B at Account Value, H at Guarantee
+Account and L at Grace Months Elapsed. Use F = Face Amount, f = Premium
+Frequency, h = Premium Payment Term, T = Policy Term (Years) and G =
+Guarantee Term (Years). Use `Death Benefit Option` to define risk(x) as
+F for Increasing or max(0,F − max(0,x)) for Level.
+
+Read the following tables with suffix `_us_universal_life`. Use
+`coi_rates` and `guarantee_coi_rates` for c and b at age by sex and
+smoking class. Use `premium_patterns` at k and Premium Pattern for p,
+and `surrender_charges` at k and Distribution Channel for s.
+Take m[f] from `premium_frequency_factors`. Brackets are 1 when true
+and 0 otherwise. Amounts below are per policy until multiplied by lives.
+
+```text
+X = Planned Premium × m[f] p [M <= 12h] [(M−1) mod (12/f) = 0]
+fee = premium_load X + monthly_policy_fee
+C = min(B + X, fee + risk(B + X − fee) c/12)
+P = B + X − C
+i = R − crediting_spread
+if crediting_floor_applies: i = max(i, Minimum Credited Rate)
+g = (1 + max(−0.99,i))^(1/12)
+B <- P g
+
+Y = H + X (1 − guarantee_premium_load) − Guarantee Monthly Charge
+Z = Y − risk(Y) b/12
+protected = [M <= 12G] [Z > −0.005]
+H <- [M <= 12G] Z (1 + guarantee_interest_rate)^(1/12)
+L <- L + 1 if a charge went unpaid and protection is absent, else 0
+```
+
+Read q from `us_mortality` at age and class. Multiply by Mortality Rating
+(default 1) and cap at 1. Use annual w from `guarantee_lapses` when
+protected with B(1−s) = 0, otherwise `surrender_rates`, at k and channel.
+Set w to zero after 12h if `lapses_after_payment_term` is off.
+
+```text
+U = N F
+D = N (1 − (1−q)^(1/12))
+S = (N−D) (1 − (1−w)^(1/12)) [L < grace_period_months] [M < 12T]
+E = D F [B = 0] protected
+A_start = N C
+A_end = S B s
+if Earned_Rate supplied: A_end += N P ((1+Earned_Rate)^(1/12) − g)
+N <- max(0,N−D−S) [L < grace_period_months] [M < 12T]
+```
+
+S counts voluntary surrenders. Exhaustion without protection gives no E,
+even during grace. A surrender value of zero alone is insufficient.
+Include all assessments through maturity, even after protection ends.
+Start v[0] = 1 separately for each policy and path. Use the ordinary
+credited rate even when B is zero. The guarantee account rate only affects H.
+
+```text
+v[t] = v[t−1] / g
+PVE = mean over paths of sum over policies and months of E v[t]
+PVA = mean over paths of sum over policies and months of (A_start v[t−1] + A_end v[t])
+Benefit_Ratio = (AccE + PVE) / (AccA + PVA)
+Additional_Liability = max(0, Benefit_Ratio AccA − AccE)
+```
+
+Recalculate from the whole group's history and revised future amounts at
+each valuation. There is no cap on the ratio. At settlement, with no
+future service or amounts, report zero for both ratio and liability
+regardless of history. Otherwise use zero if both totals are zero.
+AVK stops for negative total assessments or zero assessments with benefits.
+Check the charges and history. Resolve any remaining case outside this run.
+With no future amounts the additional liability is zero.
+
+**Fixed deferred annuity.** Use U = N. Take G and T from Guarantee Period
+(Years) and Contract Period (Years). Start i at Credited Rate. Keep it
+through 12G. After that, at the first month of each contract year, reset
+i to max(Minimum Rate, R − crediting_spread). Hold it between resets.
+Use the income mortality and improvement rule above for q at age and sex.
+Read annual w and charge s by k and channel from `surrender_rates_us_fixed_annuity`
+and `surrender_charges_us_fixed_annuity`. Set s to zero from month 12G.
+Take e from row 1 of `guarantee_end_surrenders_us_fixed_annuity` for key G.
+
+```text
+gap = max(0,R − i − rate_threshold)
+w = min(surrender_rate_maximum, w + rate_response gap max(0,1 − charge_deterrent s))
+D = N (1 − (1−q)^(1/12))
+S = (N−D) (1 − (1−w)^(1/12) (1 − e [M = 12G])) [M < 12T]
+N <- max(0,N−D−S) [M < 12T]
+```
+
+**DAC and files.** Sum U over policies each month. Apply the undiscounted
+DAC calculation above separately to existing policies and sales. For example,
+one contract with 90 opening DAC, 10 added and one month of service used
+out of two equal months leaves 50.
+
+With `Opening_Folder`, compare existing service in force at closing with
+the opening projection for the first month after closing. Use face amount
+for life and contract count for annuities. If actual service is lower,
+first amortise on the projected schedule. Write off the same fraction
+of remaining DAC as the shortfall in service. For example, if one of ten
+expected contracts remains, write off 45 of the 50 and keep 5. Report
+the reduction as negative `Exit_Write_Off` in the movement. Include it
+once when adding the signed steps. This comparison covers the whole period.
+Use monthly snapshots to recognise exits monthly. Sales and runs without
+opening snapshots use pooled service only. Check their exits separately.
+
+In `us_gaap_closing.csv` read the key, Date, Policies, Paths, Account_Balance,
+DAC and Note. Life also gives AccE, AccA, PVE, PVA, Benefit_Ratio and
+Additional_Liability and Margin_Included. Keep the policy snapshot with its identifiers,
+durations, contract terms and opening account states for the next run.
+
+The movement file uses the same signed steps, rounding and DAC calculation
+as above. Read one row per balance. Reproject the opening policies with
+today's assumptions and paths from step 1. Recalculate the opening guarantee
+with opening AccE and AccA. Put the change in Assumptions. Use that revised
+ratio p for the following steps on existing business.
+
+* For Account_Balance add Deposits and Interest. Subtract Charges and Account_Exits.
+  Exits already include the part kept as a surrender charge.
+* For Additional_Liability start with the revised amount W. For each month
+  add p(Charges + J) to Assessments, subtract Excess in Benefits and add
+  (W + p Charges)(g−1) to Interest. Carry W = (W + p Charges)g + p J − Excess
+  without a monthly floor.
+* Experience brings each roll to the remeasured closing for existing contracts.
+  New_Business is the full closing less that existing closing, including any
+  change in the group ratio. Sum all signed movements with Opening for
+  Closing_Locked. Discount_Rate is zero. Closing_Current equals Closing_Locked.

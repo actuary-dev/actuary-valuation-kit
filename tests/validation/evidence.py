@@ -56,6 +56,20 @@ Entry = tuple[str, str, tuple[str, ...], tuple[str, ...], tuple[str, ...]]
 ALL: tuple[str, ...] = ()
 BE = ("be",)
 EVIDENCE: list[Entry] = [
+    ("tests/us_gaap/test_accounts.py::test_last_month",
+     "example", ("USGAAP",), US_UL, BE),
+    ("tests/us_gaap/test_accounts.py::test_load_and_surrender",
+     "example", ("USGAAP",), US_UL, BE),
+    ("tests/us_gaap/test_accounts.py::test_mean_before_ratio",
+     "identity", ("USGAAP",), US_UL, BE),
+    ("tests/us_gaap/test_accounts.py::test_account_movement",
+     "example", ("USGAAP",), (*US_UL, "US_FIXED_ANNUITY"), BE),
+    ("tests/us_gaap/test_accounts.py::test_account_batches",
+     "order", ("USGAAP",), (*US_UL, "US_FIXED_ANNUITY"), BE),
+    ("tests/us_gaap/test_second_us_gaap_accounts.py::test_demo",
+     "calculator", ("USGAAP",), (*US_UL, "US_FIXED_ANNUITY"), BE),
+    ("tests/us_gaap/test_second_us_gaap_accounts.py::test_examples",
+     "calculator", ("USGAAP",), (*US_UL, "US_FIXED_ANNUITY"), BE),
     ("tests/us_gaap/test_second_us_gaap.py::test_demo",
      "calculator", ("USGAAP",), (*US, "US_INCOME_ANNUITY"), BE),
     ("tests/us_gaap/test_gaap.py::test_exit_and_replacement_movements",

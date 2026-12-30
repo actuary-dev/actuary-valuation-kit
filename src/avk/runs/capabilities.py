@@ -10,6 +10,7 @@ from avk.products.capabilities import RUN_MODES, require_supported, run_mode
 from avk.products.participating import preparation as participating
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.products.unit_linked import preparation as unit_linked
+from avk.runs import us_gaap_settings as gaap
 from avk.runs.build import build_identity
 from avk.runs.check import output_factory
 from avk.runs.compile import DEVICES, product_ir
@@ -21,7 +22,6 @@ from avk.runs.solvency_ii import OUTPUTS as S2_OUTPUTS
 from avk.runs.solvency_ii_cashflows import CASHFLOWS
 from avk.runs.stress_capital import METRICS
 from avk.runs.technical_provisions import ELIGIBLE, FRAMEWORK
-from avk.runs.us_gaap_settings import OUTPUTS as GAAP_OUTPUTS
 from avk.runtime.errors import ConfigError, Finding
 
 TP = "TechnicalProvisions"
@@ -92,7 +92,11 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
     if mode == TP:
         conditions.append("Provide capital settings and valid Technical_Provisions settings.")
     if mode == "USGAAP":
-        conditions.append("Supply US_GAAP settings and one deterministic path, without Cases.")
+        conditions.append(
+            "Supply US_GAAP settings without Cases or market risk benefits."
+            if factory.code in gaap.ACCOUNTS
+            else "Supply US_GAAP settings and one deterministic path, without Cases."
+        )
         if output == "us_gaap_movement":
             conditions.append("Supply Opening_Folder and monthly Actuals.")
     if mode == US:
@@ -232,7 +236,26 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
             "DIVERSIFICATION_BENEFIT",
         ]
     if mode == "USGAAP":
-        return [*GAAP_OUTPUTS, f"{factory.code}_us_gaap_policies"]
+        snapshot = f"{factory.code}_us_gaap_policies"
+        if factory.code in gaap.ACCOUNTS:
+            names = [
+                gaap.CLOSING,
+                gaap.MOVEMENT,
+                *gaap.KEY,
+                "Date",
+                "Policies",
+                "Paths",
+                *gaap.account_balances(factory.code),
+                "Note",
+                "Balance",
+                *gaap.STEPS,
+                *gaap.ACCOUNT_STEPS,
+                snapshot,
+            ]
+            if factory.code == gaap.UL:
+                names.extend(("AccE", "AccA", "PVE", "PVA", "Benefit_Ratio", "Margin_Included"))
+            return names
+        return [*gaap.OUTPUTS, snapshot]
     if mode == S2:
         return [*S2_OUTPUTS, SOLVENCY_BALANCE, SOLVENCY_MOVEMENT]
     if mode == "StressCapital":
@@ -310,7 +333,7 @@ def _check_mode(factory: ProductFactory, request: SimpleNamespace, mode: str) ->
     for named, wanted in (
         (US, "life product"),
         (US_ANNUITY, "annuity"),
-        ("USGAAP", "level term, whole life or income annuity"),
+        ("USGAAP", "level term, whole life, universal life, fixed or income annuity"),
     ):
         if mode == named and not (factory.capabilities and factory.capabilities.supports(named)):
             raise ConfigError(f"{named} does not value {code}: use a United States {wanted}")

@@ -7,6 +7,8 @@ from typing import Annotated, Self
 from pydantic import Field, model_validator
 
 from avk.inputs.registry import FrozenSpec
+from avk.products.us_annuity.bindings import FIXED
+from avk.products.us_universal_life.bindings import CODE
 from avk.runs.us_settings import Amount
 
 type Rate = Annotated[Amount, Field(gt=-1)]
@@ -14,6 +16,9 @@ KEY = ("Product", "Issue_Year", "Group")
 CLOSING = "us_gaap_closing"
 MOVEMENT = "us_gaap_movement"
 BALANCES = ("LFPB_Locked", "DPL", "DAC")
+UL = CODE
+ACCOUNTS = (FIXED, UL)
+ACCOUNT_STEPS = ("Deposits", "Charges", "Account_Exits", "Assessments", "Exit_Write_Off")
 STEPS = (
     "Opening",
     "Assumptions",
@@ -57,9 +62,19 @@ OUTPUTS = (
 )
 
 
+def account_balances(code: str) -> tuple[str, ...]:
+    if code == UL:
+        return ("Account_Balance", "Additional_Liability", "DAC")
+    return ("Account_Balance", "DAC")
+
+
 class GaapSettings(FrozenSpec):
-    locked_rates: dict[int, Rate] = Field(alias="Locked_Rates")
-    current_curve: tuple[Rate, ...] = Field(alias="Current_Curve")
+    no_lapse_only: bool = Field(
+        False, alias="No_Lapse_Only", strict=True, exclude_if=lambda v: not v
+    )
+    locked_rates: dict[int, Rate] = Field(default_factory=dict, alias="Locked_Rates")
+    current_curve: tuple[Rate, ...] = Field((), alias="Current_Curve")
+    earned_rate: Rate | None = Field(None, alias="Earned_Rate", exclude_if=lambda v: v is None)
     group_field: str | None = Field(None, alias="Group_Field")
     opening_table: Path | None = Field(None, alias="Opening_Table")
     opening_folder: Path | None = Field(None, alias="Opening_Folder")

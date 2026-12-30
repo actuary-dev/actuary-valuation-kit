@@ -15,7 +15,7 @@ from avk.testing.parity import CLASS_RULES
 from tests.us.engine import CLASS, Tables
 
 MOVEMENT = "us_gaap_movement.csv"
-RATES = {"Locked_Rate", "Net_Premium_Ratio", "Release_Rate"}
+RATES = {"Locked_Rate", "Net_Premium_Ratio", "Release_Rate", "Benefit_Ratio"}
 KEY = ("Product", "Issue_Year", "Group")
 CLASSES = tuple(CLASS.values())
 
@@ -28,9 +28,12 @@ def compare(folder, expected):
         assert row.keys() == ref.keys() - {MOVEMENT}
         for note in (row["Note"], ref["Note"]):
             assert "premium deficiency" in note and "DAC impairment" in note
-        for name in (*KEY, "Policies", "Date"):
+        exact = {*KEY, "Policies", "Date"}
+        if "Paths" in ref:
+            exact.add("Paths")
+        for name in exact:
             assert row[name] == ref[name]
-        for name in row.keys() - {*KEY, "Date", "Policies", "Note"}:
+        for name in row.keys() - exact - {"Note"}:
             rel, scaled = CLASS_RULES["rate" if name in RATES else "value"]
             scale = max(abs(group[name]) for group in expected)
             tolerance = rel * abs(ref[name]) + scaled * scale
@@ -40,6 +43,7 @@ def compare(folder, expected):
         assert pl.read_csv(folder / MOVEMENT).sort("Balance").to_dicts() == sorted(
             movements, key=lambda row: row["Balance"]
         )
+    return actual
 
 
 def demo_basis(folder, code, years):

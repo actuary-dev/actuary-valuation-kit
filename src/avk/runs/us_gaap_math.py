@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from avk.runs.us_gaap_settings import BALANCES, STEPS
+from avk.runs.us_gaap_settings import ACCOUNT_STEPS, BALANCES, STEPS
 from avk.runs.us_reserve_math import Array, discounts
 from avk.runtime.errors import InputError
 
@@ -37,6 +37,67 @@ class History:
     dac: float = 0
 
 
+@dataclass(frozen=True)
+class AccountMonth:
+    growth: float = 1
+    charges: float = 0
+    end_assessments: float = 0
+    excess: float = 0
+    deposits: float = 0
+    credit: float = 0
+    exits: float = 0
+
+
+class AccountFuture(NamedTuple):
+    units: Array
+    balance: float
+    pve: float
+    pva: float
+
+
+def measure_account(
+    opening: dict[str, float],
+    months: list[AccountMonth],
+    future: AccountFuture,
+    dac: float,
+    sales: list[AccountMonth] | None = None,
+) -> dict[str, float]:
+    values = dict(Account_Balance=future.balance)
+    if "AccE" in opening:
+        e, a = opening["AccE"], opening["AccA"]
+        for i, old in enumerate(months):
+            new = sales[i] if sales else AccountMonth()
+            e = e * old.growth + old.excess + new.excess
+            a = (
+                (a + old.charges + new.charges) * old.growth
+                + old.end_assessments
+                + new.end_assessments
+            )
+        total = a + future.pva
+        settled = not (future.pve or future.pva or future.units.any())
+        ratio = 0.0
+        if not settled:
+            if total < 0 or (total == 0 and e + future.pve):
+                raise InputError(
+                    "Zero total assessments with benefits or negative assessments. "
+                    "Check AccA and charges. Resolve the treatment before reporting."
+                )
+            if total:
+                ratio = (e + future.pve) / total
+        values.update(
+            AccE=e,
+            AccA=a,
+            PVE=future.pve,
+            PVA=future.pva,
+            Benefit_Ratio=ratio,
+            Additional_Liability=max(0.0, ratio * a - e) if future.pve or future.pva else 0.0,
+        )
+    values["DAC"] = dac
+    if not np.isfinite(list(values.values())).all():
+        raise InputError("Check US_GAAP rates and amounts. A group value is not finite.")
+    return values
+
+
 def remaining_dac(dac: float, actual: Flows, remaining: float) -> float:
     if not remaining:
         return 0.0
@@ -44,6 +105,12 @@ def remaining_dac(dac: float, actual: Flows, remaining: float) -> float:
     for units, cost, total in zip(actual.units, actual.costs, service, strict=True):
         dac = (dac + cost) * (1 - units / total)
     return dac
+
+
+def scheduled_dac(dac: float, actual: Flows, units: Array) -> float:
+    """Amortise the opening pool and actual additions on the opening projection."""
+    months = len(actual.units)
+    return remaining_dac(dac, actual._replace(units=units[:months]), float(units[months:].sum()))
 
 
 def accumulate(opening: History, actual: Flows, growth: float, dac: float) -> History:
@@ -117,28 +184,49 @@ def movement(
     opening: dict[str, float],
     revised: dict[str, float],
     actual: Flows,
-    expected_units: Array,
+    scheduled: float,
     existing: dict[str, float],
     closing: dict[str, float],
+    ledger: list[AccountMonth] | None = None,
+    balances: tuple[str, ...] = BALANCES,
+    write_off: float = 0.0,
 ) -> list[dict[str, float]]:
     """Take differences in cents so the published rows reconcile in decimal arithmetic."""
-    p, z = revised["Net_Premium_Ratio"], revised["Release_Rate"]
-    interest = (1 + revised["Locked_Rate"]) ** (1 / 12) - 1
     rows = []
-    for name in BALANCES:
+    for name in balances:
         initial = revised[name] if name != "DAC" else opening[name]
-        parts = dict.fromkeys(STEPS, 0)
+        parts = dict.fromkeys(
+            STEPS if ledger is None else (*STEPS[:-3], *ACCOUNT_STEPS, *STEPS[-3:]), 0
+        )
         parts["Opening"] = round(opening[name] * 100)
         parts["Assumptions"] = round(initial * 100) - parts["Opening"]
         parts["New_Business"] = round(closing[name] * 100) - round(existing[name] * 100)
         if name == "DAC":
             parts["Deferrable"] = round(actual.costs.sum() * 100)
-            months = len(actual.units)
-            units = np.pad(expected_units, (0, max(0, months - len(expected_units))))
-            schedule = actual._replace(units=units[:months])
-            expected = remaining_dac(initial, schedule, float(units[months:].sum()))
-            parts["Amortisation"] = round(expected * 100) - parts["Opening"] - parts["Deferrable"]
+            parts["Amortisation"] = round(scheduled * 100) - parts["Opening"] - parts["Deferrable"]
+            if ledger is not None:
+                parts["Exit_Write_Off"] = -round(write_off * 100)
+        elif name == "Account_Balance":
+            assert ledger is not None
+            parts["Deposits"] = round(sum(m.deposits for m in ledger) * 100)
+            parts["Charges"] = -round(sum(m.charges for m in ledger) * 100)
+            parts["Interest"] = round(sum(m.credit for m in ledger) * 100)
+            parts["Account_Exits"] = -round(sum(m.exits for m in ledger) * 100)
+        elif name == "Additional_Liability":
+            assert ledger is not None
+            ratio = revised["Benefit_Ratio"]
+            balance, earned, added_total = initial, 0.0, 0.0
+            for m in ledger:
+                balance += ratio * m.charges
+                earned += balance * (m.growth - 1)
+                balance = balance * m.growth + ratio * m.end_assessments - m.excess
+                added_total += ratio * (m.charges + m.end_assessments)
+            parts["Assessments"] = round(added_total * 100)
+            parts["Interest"] = round(earned * 100)
+            parts["Benefits"] = -round(sum(m.excess for m in ledger) * 100)
         else:
+            p, z = revised["Net_Premium_Ratio"], revised["Release_Rate"]
+            interest = (1 + revised["Locked_Rate"]) ** (1 / 12) - 1
             if name == "DPL":
                 added, start, end = (1 - p) * actual.limited, z * actual.start, z * actual.end
                 outgo = "Release"

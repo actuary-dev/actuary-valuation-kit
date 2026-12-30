@@ -482,11 +482,23 @@ Full JSON Schema (including nested definitions):
           "title": "Actuals"
         },
         "Current_Curve": {
+          "default": [],
           "items": {
             "$ref": "#/$defs/Rate"
           },
           "title": "Current Curve",
           "type": "array"
+        },
+        "Earned_Rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "Group_Field": {
           "anyOf": [
@@ -506,6 +518,11 @@ Full JSON Schema (including nested definitions):
           },
           "title": "Locked Rates",
           "type": "object"
+        },
+        "No_Lapse_Only": {
+          "default": false,
+          "title": "No Lapse Only",
+          "type": "boolean"
         },
         "Opening_Date": {
           "anyOf": [
@@ -547,10 +564,6 @@ Full JSON Schema (including nested definitions):
           "title": "Opening Table"
         }
       },
-      "required": [
-        "Locked_Rates",
-        "Current_Curve"
-      ],
       "title": "GaapSettings",
       "type": "object"
     },

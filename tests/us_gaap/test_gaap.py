@@ -306,9 +306,17 @@ def test_threads_and_batches(tmp_path, code):
         set_num_threads(original)
 
 
-@pytest.mark.parametrize("code", ["US_FIXED_ANNUITY", "US_UNIVERSAL_LIFE", "TERM", "PARTICIPATING"])
-def test_products(code):
-    assert not support(code, "USGAAP").supported
+@pytest.mark.parametrize(
+    ("code", "supported"),
+    [
+        ("US_FIXED_ANNUITY", True),
+        ("US_UNIVERSAL_LIFE", True),
+        ("TERM", False),
+        ("PARTICIPATING", False),
+    ],
+)
+def test_products(code, supported):
+    assert support(code, "USGAAP").supported is supported
 
 
 def test_scenario_and_product_checks(tmp_path):

@@ -8,20 +8,37 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
+from avk.inputs.validation import PolicyValidator
 from avk.products.authoring import parameter
 from avk.products.immediate_annuity.bindings import TERMINAL_AGE
-from avk.products.us_annuity.bindings import INCOME
+from avk.products.us_annuity.bindings import FIXED, INCOME
+from avk.products.us_annuity.validation import FixedAnnuityPolicyValidator
 from avk.products.us_life.bindings import LEVEL_TERM, WHOLE_LIFE
 from avk.runs.check import CheckReport, run_factory
 from avk.runs.ifrs17_settings import month_date, serial
-from avk.runs.us_gaap_math import Flows, History
-from avk.runs.us_gaap_settings import BALANCES, CLOSING
+from avk.runs.us_gaap_math import AccountMonth, Flows, History
+from avk.runs.us_gaap_settings import ACCOUNTS, BALANCES, CLOSING, UL, account_balances
 from avk.runtime.errors import ConfigError, InputError
 from avk.runtime.progress import fingerprint
 
 type Key = tuple[str, int, str]
 type Row = dict[str, str]
 LIMITED = pl.col("Premium_Payment_Term") < pl.col("Policy_Term")
+MARKET_BENEFITS = (
+    "guaranteed living benefit",
+    "guaranteed minimum living benefit",
+    "minimum death benefit",
+    "guaranteed minimum death benefit",
+    "guaranteed minimum withdrawal benefit",
+    "guaranteed minimum income benefit",
+    "guaranteed minimum accumulation benefit",
+    "market risk benefit",
+    "gmdb",
+    "gmlb",
+    "gmwb",
+    "gmib",
+    "gmab",
+)
 
 
 @dataclass
@@ -35,6 +52,8 @@ class Group:
     actual: Flows
     new: Flows
     has_sales: bool
+    ledger: list[AccountMonth]
+    sales: list[AccountMonth]
 
 
 def _read(path: Path) -> pl.DataFrame:
@@ -54,7 +73,8 @@ def _amount(row: Row, name: str, default: float | None = None) -> float:
         value = float(row[name])
     except (KeyError, TypeError, ValueError) as exc:
         raise InputError(f"Supply a number in {name} for each group.") from exc
-    if not math.isfinite(value) or (value < 0 and name not in ("AccB", "Locked_Rate")):
+    signed = ("AccB", "Locked_Rate", "AccA", "Interest_Margin", "Interest", "Credited_Rate")
+    if not math.isfinite(value) or (value < 0 and name not in signed):
         raise InputError(f"Check {name}. Supply a finite amount in the permitted range.")
     return value
 
@@ -131,6 +151,59 @@ def _actual(row: Row, code: str, limited_life: bool) -> tuple[float, ...]:
     )
 
 
+def _account_month(row: Row, code: str, margin: bool) -> AccountMonth:
+    rate = _amount(row, "Credited_Rate") if code == UL else 0.0
+    if rate <= -1:
+        raise InputError("Use an annual Credited_Rate above -1.")
+    end = 0.0
+    if code == UL:
+        end = _amount(row, "Surrender_Charges")
+        if margin:
+            end += _amount(row, "Interest_Margin")
+    return AccountMonth(
+        growth=(1 + rate) ** (1 / 12),
+        charges=_amount(row, "Charges") if code == UL else 0.0,
+        end_assessments=end,
+        excess=_amount(row, "Excess") if code == UL else 0.0,
+        deposits=_amount(row, "Deposits", 0.0),
+        credit=_amount(row, "Interest", 0.0),
+        exits=_amount(row, "Account_Exits", 0.0),
+    )
+
+
+def _check_account_snapshot(validator: PolicyValidator, frame: pl.DataFrame, month: int) -> None:
+    """Restore the policy headings and codes for the same checks as at closing."""
+    headings = {
+        "Age_at_Entry": "Age at Policy Start",
+        "Contract_Years": "Contract Period (Years)",
+        "Guarantee_Years": "Guarantee Period (Years)",
+        "Policy_Term": "Policy Term (Years)",
+        "Guarantee_Term": "Guarantee Term (Years)",
+        "Grace_Months": "Grace Months Elapsed",
+    }
+    raw = frame.rename({n: headings.get(n, n.replace("_", " ")) for n in frame.columns})
+    raw = raw.with_columns(
+        pl.date(pl.col("Issue Year"), (month + 1 - pl.col("Duration in Months")) % 12 + 1, 1).alias(
+            "Policy Start Date"
+        ),
+        pl.col("Gender Code").replace_strict({0: "M", 1: "F"}, default="").alias("Gender"),
+    )
+    if isinstance(validator, FixedAnnuityPolicyValidator):
+        validator.allow_vm22 = True
+    else:
+        raw = raw.with_columns(
+            (pl.col("Risk Class") - pl.col("Gender Code"))
+            .replace_strict({0: "NS", 2: "S"}, default="")
+            .alias("Smoking Status"),
+            pl.col("Death Benefit Option").replace_strict(
+                {0: "Level", 1: "Increasing"}, default=""
+            ),
+        )
+    for issue in validator.validate(raw):
+        if issue.severity == "error":
+            raise InputError(f"Restore the policies in Opening_Folder. {issue.message}")
+
+
 def _policies(child: CheckReport, folder: Path | None, elapsed: int) -> pl.DataFrame:
     """Keep contract values and the identifiers needed to compare the two dates."""
     assert child.points is not None and child.config.us_gaap is not None
@@ -138,7 +211,30 @@ def _policies(child: CheckReport, folder: Path | None, elapsed: int) -> pl.DataF
     frame = child.points.frame
     field = child.config.us_gaap.group_field
     names = ["Issue_Year", "Age_at_Entry", "Duration_in_Months"]
-    if code == INCOME:
+    if code in ACCOUNTS:
+        names.extend(("Gender_Code", "Distribution_Channel", "Account_Value"))
+        if code == FIXED:
+            names.extend(("Credited_Rate", "Minimum_Rate", "Guarantee_Years", "Contract_Years"))
+        else:
+            names.extend(
+                (
+                    "Policy_Term",
+                    "Premium_Payment_Term",
+                    "Planned_Premium",
+                    "Premium_Frequency",
+                    "Premium_Pattern",
+                    "Face_Amount",
+                    "Death_Benefit_Option",
+                    "Minimum_Credited_Rate",
+                    "Grace_Months",
+                    "Risk_Class",
+                    "Mortality_Rating",
+                    "Guarantee_Term",
+                    "Guarantee_Monthly_Charge",
+                    "Guarantee_Account",
+                )
+            )
+    elif code == INCOME:
         names.extend(
             (
                 "Gender_Code",
@@ -168,6 +264,14 @@ def _policies(child: CheckReport, folder: Path | None, elapsed: int) -> pl.DataF
             else ("Adjusted_Premium", "Cash_Value_Interest")
         )
     source = frame if folder is None else _read(folder / f"{code}_us_gaap_policies.csv")
+    if code in ACCOUNTS:
+        for name in source.columns:
+            if name.strip().lower().replace("_", " ").startswith(MARKET_BENEFITS):
+                flags = source[name].cast(pl.String).str.strip_chars().str.to_lowercase()
+                if (~flags.is_in(["0", "0.0", "no", "false", "none", ""])).any():
+                    raise InputError(
+                        f"Remove contracts with {name}. USGAAP excludes market risk benefits."
+                    )
     if (
         "Policy_Number" not in source
         or source["Policy_Number"].n_unique() != source.height
@@ -176,7 +280,8 @@ def _policies(child: CheckReport, folder: Path | None, elapsed: int) -> pl.DataF
         raise InputError("Keep a unique Policy_Number for each policy in the product.")
     if folder is None:
         duration = frame["Duration_in_Months"]
-        if code != INCOME and ((duration < 1) | (duration >= 12 * frame["Policy_Term"])).any():
+        term = "Contract_Years" if code == FIXED else "Policy_Term"
+        if code != INCOME and ((duration < 1) | (duration >= 12 * frame[term])).any():
             raise InputError(f"Use only {code} policies in force at the valuation date.")
         if field is not None and field not in frame:
             raise InputError(f"Choose a Group_Field in the {code} policy file.")
@@ -216,10 +321,16 @@ def _policies(child: CheckReport, folder: Path | None, elapsed: int) -> pl.DataF
         or not np.isfinite(result.select(names).to_numpy()).all()
     ):
         raise InputError("Restore the complete policy values in Opening_Folder.")
-    year = (serial(child.config.valuation_date) - elapsed + 1 - result["Duration_in_Months"]) // 12
+    month = serial(child.config.valuation_date) - elapsed
+    year = (month + 1 - result["Duration_in_Months"]) // 12
     if ((year != result["Issue_Year"]) | (result["Duration_in_Months"] < 1)).any():
         raise InputError("Keep issue years separate. Check Issue_Year in Opening_Folder.")
-    steps = run_factory(child.config).validator().final_steps(result, child.tables)
+    validator = run_factory(child.config).validator()
+    steps = validator.final_steps(result, child.tables)
+    if code in ACCOUNTS:
+        if steps is not None and (steps <= 0).any():
+            raise InputError("Restore the contract terms in Opening_Folder.")
+        _check_account_snapshot(validator, result, month)
     if steps is not None and (steps >= 12 * child.config.projection_term).any():
         raise InputError("Increase Projection_Term to cover the opening policies too.")
     return result
@@ -257,9 +368,24 @@ def check_gaap(report: CheckReport, root: Path) -> list[Group]:
     before: dict[Key, pl.DataFrame] = {}
     products = report.products or {cfg.products_to_run[0]: report}
     for code, child in products.items():
-        if code not in (INCOME, LEVEL_TERM, WHOLE_LIFE):
-            raise ConfigError("Use USGAAP for US_TERM, US_WHOLE_LIFE and US_INCOME_ANNUITY.")
-        if (
+        if code != child.config.products_to_run[0] or code not in (
+            INCOME,
+            LEVEL_TERM,
+            WHOLE_LIFE,
+            *ACCOUNTS,
+        ):
+            raise ConfigError(f"Check the USGAAP product for {child.config.products_to_run[0]}.")
+        if code == UL and not settings.no_lapse_only:
+            raise ConfigError(
+                "Set No_Lapse_Only to true only if no funded benefit needs an additional liability."
+            )
+        if code in ACCOUNTS:
+            paths = child.scenarios
+            if paths is None or paths.measure not in ("deterministic", "real_world"):
+                raise ConfigError("Use deterministic or real_world paths for USGAAP accounts.")
+            if not (paths.weights == paths.weights[0]).all():
+                raise ConfigError("Use equal path weights for USGAAP accounts.")
+        elif (
             child.scenarios is None
             or child.scenarios.measure != "deterministic"
             or len(child.scenarios.ids) != 1
@@ -271,6 +397,16 @@ def check_gaap(report: CheckReport, root: Path) -> list[Group]:
             saved = _policies(child, folder, elapsed)
             books.append((saved, before))
             matches = current.join(saved, on="Policy_Number", how="inner")
+            if code in ACCOUNTS:
+                terms = (
+                    ("Contract_Years", "Guarantee_Years")
+                    if code == FIXED
+                    else ("Policy_Term", "Guarantee_Term")
+                )
+                if any(
+                    (matches[n] != matches[n + "_right"]).any() for n in ("Age_at_Entry", *terms)
+                ):
+                    raise InputError("Keep the opening age, contract term and guarantee term.")
             if code == INCOME and (
                 (matches["Age_at_Entry"] != matches["Age_at_Entry_right"]).any()
                 or (matches["Guarantee_Months"] != matches["Guarantee_Months_right"]).any()
@@ -330,20 +466,28 @@ def check_gaap(report: CheckReport, root: Path) -> list[Group]:
             raise InputError(
                 "Match each opening group to policies or actuals for its final settlement."
             )
-        if year not in settings.locked_rates:
+        if code not in ACCOUNTS and year not in settings.locked_rates:
             raise InputError(f"Add {year} to Locked_Rates.")
-        rate = settings.locked_rates[year]
+        rate = settings.locked_rates.get(year, 0.0)
         row = opening.get(key, {})
-        if _amount(row, "Locked_Rate", rate) != rate:
+        if code not in ACCOUNTS and _amount(row, "Locked_Rate", rate) != rate:
             raise InputError(f"Keep Locked_Rates unchanged for {year}.")
         frame = policies.get(key, pl.DataFrame())
         duration = frame["Duration_in_Months"] if frame.height else pl.Series([], dtype=pl.Int64)
         if (duration > elapsed).any() and key not in active:
+            if code in ACCOUNTS:
+                raise InputError(f"Supply an Opening_Table row for {code}, {year}, {label}.")
             raise InputError(
                 f"Supply an Opening_Table row for {code}, {year}, {label} with AccB and AccP "
                 "or L0. Keep issue years separate."
             )
         prior = before.get(key)
+        if (
+            code in ACCOUNTS
+            and prior is not None
+            and math.fsum(prior["Account_Value"]) != _amount(row, "Account_Balance")
+        ):
+            raise InputError("Restore the opening policies that make up Account_Balance.")
         old_limited = new_limited = False
         if code == WHOLE_LIFE:
             if frame.height:
@@ -352,7 +496,7 @@ def check_gaap(report: CheckReport, root: Path) -> list[Group]:
                 new_limited = (limited & (duration <= elapsed)).any()
             if prior is not None:
                 old_limited |= prior.select(LIMITED.any()).item()
-        history = _history(row, code, old_limited)
+        history = History() if code in ACCOUNTS else _history(row, code, old_limited)
         first = first_sales.get(key, elapsed)
         if ((duration <= elapsed) & (duration > elapsed - first)).any():
             raise InputError(
@@ -362,6 +506,8 @@ def check_gaap(report: CheckReport, root: Path) -> list[Group]:
             (True, t) for t in range(first, elapsed)
         }
         old, sales = Flows.zeros(elapsed), Flows.zeros(elapsed)
+        ledger = [AccountMonth()] * elapsed if code in ACCOUNTS else []
+        issued = ledger.copy()
         for t, entry in actuals.get(key, []):
             flag = (entry.get("New") or "").strip()
             if not flag and (key not in active or first == elapsed):
@@ -371,6 +517,13 @@ def check_gaap(report: CheckReport, root: Path) -> list[Group]:
                     "Check Date and New in Actuals. Give each month once per set of policies."
                 )
             expected.remove((flag == "1", t))
+            if code in ACCOUNTS:
+                flows = sales if flag == "1" else old
+                flows.units[t] = _amount(entry, "Units")
+                flows.costs[t] = _amount(entry, "Deferrable", 0.0)
+                book = issued if flag == "1" else ledger
+                book[t] = _account_month(entry, code, settings.earned_rate is not None)
+                continue
             amounts = _actual(entry, code, new_limited if flag == "1" else old_limited)
             for array, value in zip(sales if flag == "1" else old, amounts, strict=True):
                 array[t] = value
@@ -378,8 +531,38 @@ def check_gaap(report: CheckReport, root: Path) -> list[Group]:
             raise InputError(
                 f"Supply monthly Actuals for {code}, {year}, {label}, including zero months."
             )
-        balances = {n: _amount(row, n) if folder and row else 0.0 for n in BALANCES}
+        names = account_balances(code) if code in ACCOUNTS else BALANCES
+        balances = {n: _amount(row, n) if folder and row else 0.0 for n in names}
+        if code in ACCOUNTS:
+            balances["DAC"] = _amount(row, "DAC", 0.0)
+        if code == UL:
+            for n in ("AccE", "AccA"):
+                balances[n] = _amount(row, n) if row else 0.0
+            if row and row.get("Margin_Included") != str(int(settings.earned_rate is not None)):
+                raise InputError(
+                    "Restate AccA. Set Margin_Included to 1 with Earned_Rate or 0 without it."
+                )
+            if key in active and any(
+                ledger[t].growth != issued[t].growth for t in range(first, elapsed)
+            ):
+                raise InputError(
+                    "Use one Credited_Rate per group and month. Split rates with Group_Field."
+                )
+            if key not in active:
+                ledger = [AccountMonth(growth=m.growth) for m in issued]
         groups.append(
-            Group(key, rate, history, balances, prior, frame, old, sales, first < elapsed)
+            Group(
+                key,
+                rate,
+                history,
+                balances,
+                prior,
+                frame,
+                old,
+                sales,
+                first < elapsed,
+                ledger,
+                issued,
+            )
         )
     return groups

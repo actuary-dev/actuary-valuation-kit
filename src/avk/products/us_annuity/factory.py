@@ -99,7 +99,7 @@ class UsAnnuityFactory(DefinedProductFactory):
     """Valuation, with or without Cases, on the reserving and best-estimate bases, with the
     reserve of the Standard Valuation Law in the same projection."""
 
-    capabilities = CAPABILITIES
+    capabilities = replace(CAPABILITIES, modes={**CAPABILITIES.modes, "USGAAP": ("be",)})
     # Cases compare the value of all outgo at the valuation date.
     case_impact_step = 0
     case_impact_metrics = tuple(output_name("CASHFLOWS_RESERVE", LAYERS[basis]) for basis in BASES)
@@ -214,7 +214,6 @@ class FixedAnnuityFactory(UsAnnuityFactory):
 
 
 class IncomeAnnuityFactory(UsAnnuityFactory):
-    capabilities = replace(CAPABILITIES, modes={**CAPABILITIES.modes, "USGAAP": ("be",)})
     code = parameter_column = INCOME
     policy_table = INCOME_POLICY_TABLE
     definition_class = IncomeAnnuity

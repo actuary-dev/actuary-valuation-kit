@@ -56,6 +56,7 @@ any input is read, for a mode it does not support.
 | IFRS17 | no | no |
 | IFRS17 roll-forward | no | no |
 | USAnnuityReserves | yes | no |
+| USGAAP | no | yes |
 
 ## US_INCOME_ANNUITY
 
@@ -91,6 +92,7 @@ any input is read, for a mode it does not support.
 | IFRS17 | no | no |
 | IFRS17 roll-forward | no | no |
 | USReserves | yes | no |
+| USGAAP | no | yes |
 
 ## US_WHOLE_LIFE
 

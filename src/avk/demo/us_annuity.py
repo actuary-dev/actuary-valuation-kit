@@ -202,8 +202,7 @@ def _save_runs(
     cases: Mapping[str, tuple[str, dict[str, float]]],
 ) -> Path:
     config = {**config, "Valuation_Date": VALUED.isoformat()}
-    if config["Products_to_run"] == [INCOME]:
-        us_gaap.save_gaap(folder, config)
+    us_gaap.save_gaap(folder, config)
     months = 12 * config["Projection_Term"]
     (folder / "INVENTED.txt").write_text(
         "Every rate and scenario in reserves.json and the files it names is invented.\n"

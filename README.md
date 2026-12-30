@@ -37,8 +37,8 @@ Or spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
 | Unit-linked | Valuation, stress capital, IFRS 17 (variable fee approach) |
 | Savings endowment, immediate and deferred annuity, universal life | Valuation, cases |
 | United States level term, United States whole life | Valuation, cases, [United States statutory reserves](docs/united-states.md), [US GAAP](docs/us-gaap.md) |
-| United States universal life with a no-lapse guarantee | Valuation, cases, [United States statutory reserves, without policy loans and withdrawals](docs/united-states.md#universal-life-in-this-run) |
-| United States fixed annuity | Valuation, cases, [reserve before VM-22 and under VM-22, without the standard projection](docs/united-states.md#reserve-under-vm-22) |
+| United States universal life with a no-lapse guarantee | Valuation, cases, [United States statutory reserves, without policy loans and withdrawals](docs/united-states.md#universal-life-in-this-run), [US GAAP](docs/us-gaap.md) |
+| United States fixed annuity | Valuation, cases, [reserve before VM-22 and under VM-22, without the standard projection](docs/united-states.md#reserve-under-vm-22), [US GAAP](docs/us-gaap.md) |
 | United States income annuity | Valuation, cases, [reserve before VM-22 and under VM-22, without the standard projection](docs/united-states.md#reserve-under-vm-22), [US GAAP](docs/us-gaap.md) |
 
 **Solvency II.** Every product except those of the United States also has a
@@ -66,7 +66,7 @@ out a figure itself.
 ## Why trust it
 
 - **A second calculation.** A separate calculator that shares no code with the projection covers 110 of
-  the 110 combinations of product, run and basis.
+  the 112 combinations of product, run and basis.
 - **Published examples.** AVK reproduces an example of the IFRS 17 standard and a Society of
   Actuaries life table.
 - **You can check it yourself.** Any policy becomes an Excel workbook of live formulas, compared with
