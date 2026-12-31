@@ -83,6 +83,39 @@ class DynamicLapse(FrozenSpec):
     mc: DynamicLapseBasis
 
 
+class Us7702(FrozenSpec):
+    method: Literal["none", "corridor", "cash_value_test"] = Field(alias="Method")
+    interest: float | None = Field(
+        None, alias="Interest_Rate", strict=True, allow_inf_nan=False, gt=-1
+    )
+    mortality: str | None = Field(None, alias="Mortality_Table", min_length=1)
+
+    @property
+    def note(self) -> str:
+        warning = (
+            "The cash value test is an approximation. A short table can understate cover. "
+            "Check maturity, interest and mortality. "
+            if self.method == "cash_value_test"
+            else ""
+        )
+        return (
+            f"Section 7702 ({self.method}). {warning}Filter TAX_BENEFIT_RAISED to 1 in the "
+            "seriatim file. AVK adds only the extra death claim to face for the guarantee. "
+            "This estimate cannot establish tax qualification or VM-20 compliance. "
+            "It excludes guideline premium limits, the seven-pay test, changes after issue "
+            "and older-law reserves for pre-2020 policies."
+        )
+
+    @model_validator(mode="after")
+    def basis(self) -> Self:
+        if self.method == "cash_value_test":
+            if self.interest is None:
+                raise ValueError("Supply Interest_Rate for cash_value_test")
+        elif self.interest is not None or self.mortality is not None:
+            raise ValueError("Use Interest_Rate and Mortality_Table only with cash_value_test")
+        return self
+
+
 class RunConfig(FrozenSpec):
     valuation_date: date = Field(alias="Valuation_Date")
     fiscal_start_month: int = Field(ge=1, le=12, strict=True)
@@ -110,6 +143,7 @@ class RunConfig(FrozenSpec):
     us_reserves: UsReserveSettings | None = Field(
         None, alias="US_Reserves", exclude_if=lambda value: value is None
     )
+    us_7702: Us7702 | None = Field(None, alias="US_7702", exclude_if=lambda value: value is None)
     solvency_ii: SolvencySettings | None = Field(
         None, alias="Solvency_II", exclude_if=lambda value: value is None
     )
@@ -128,6 +162,11 @@ class RunConfig(FrozenSpec):
     def dispatch_version(cls, data: Any) -> Any:
         """Accept a mapping of either run-file version (see `avk.runs.run_file`)."""
         return normalize(data, cls)[0] if isinstance(data, Mapping) else data
+
+    @field_validator("us_7702")
+    @classmethod
+    def tax_choice(cls, value: Us7702 | None) -> Us7702 | None:
+        return None if value and value.method == "none" else value
 
     @field_validator("valuation_date", mode="before")
     @classmethod
@@ -149,6 +188,11 @@ class RunConfig(FrozenSpec):
 
     @model_validator(mode="after")
     def valid_products(self) -> Self:
+        if self.us_7702:
+            if "US_UNIVERSAL_LIFE" not in self.products_to_run:
+                raise ValueError("US_7702 requires US_UNIVERSAL_LIFE")
+            if self.output_request and self.output_request.aggregate_only:
+                raise ValueError("Set Aggregate_Only to false to report policies raised by US_7702")
         if len(set(self.products_to_run)) != len(self.products_to_run):
             raise ValueError("Products_to_run must not contain duplicates")
         if (self.technical_provisions is not None) != (self.run_type == "TechnicalProvisions"):

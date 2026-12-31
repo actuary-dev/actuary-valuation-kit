@@ -8,6 +8,7 @@ from avk.model.lang import (
     if_,
     int_axis,
     keymap,
+    nxt,
     override,
     param,
     prev,
@@ -395,3 +396,72 @@ class GaapGuarantee(UsUniversalLife):
 
     def insurance_in_force(self, t):
         return self.policy.Face_Amount * self.lives_begin(t)
+
+
+class TaxBenefit(UsUniversalLife):
+    """Section 7702 on the policy and guarantee accounts."""
+
+    factors = table(
+        "us_tax_factors", axes=(int_axis("tax_age", below="error", above="clamp"), AGE[1])
+    )
+    option_benefit = UniversalLifeBenefits.death_benefit_pp
+
+    def tax_age(self, t):
+        """Opening age at valuation and age during each projected policy month."""
+        return if_(t == 0, self.policy.Age_at_Entry + self.policy_month(t) // 12, self.age(t))
+
+    def tax_factor(self, t):
+        """Minimum death benefit per dollar before surrender charges."""
+        return self.factors[self.tax_age(t), self.policy.Risk_Class]
+
+    def charge_balance(self, t):
+        """Policy account after the load and fee, before insurance."""
+        return max(
+            self.account_begin(t)
+            + self.account_deposit(t)
+            - self.premium_load_charge(t)
+            - self.policy_fee_charge(t),
+            0.0,
+        )
+
+    @override
+    def net_amount_at_risk(self, t):
+        """Apply both cover rules to the same balance after the load and fee."""
+        return max(
+            if_(
+                self.policy.Death_Benefit_Option == 1,
+                self.policy.Face_Amount,
+                max(self.policy.Face_Amount - self.charge_balance(t), 0.0),
+            ),
+            (self.tax_factor(t) - 1) * self.charge_balance(t),
+        ) * self.in_term(t)
+
+    @override
+    def guarantee_left(self, t):
+        """Charge the guarantee account on its own amount at risk."""
+        return self.guarantee_balance(t) - max(
+            if_(
+                self.policy.Death_Benefit_Option == 1,
+                self.policy.Face_Amount,
+                self.policy.Face_Amount - max(self.guarantee_balance(t), 0.0),
+            ),
+            max(self.tax_factor(t) - 1, 0.0) * max(self.guarantee_balance(t), 0.0),
+        ) * (self.guarantee_rates[self.age(t), self.policy.Risk_Class] / 12)
+
+    @override
+    def death_benefit_pp(self, t):
+        """Death benefit after applying the minimum to the closing account."""
+        return max(self.option_benefit(t), self.tax_factor(t) * self.account_end(t))
+
+    def tax_raised(self, t):
+        """One when the minimum raises the benefit of a policy still in force."""
+        return (
+            (self.policy_month(t) > 0)
+            * (self.policy_month(t) <= self.term_months(t))
+            * (self.lives_begin(t) > 0)
+            * (self.death_benefit_pp(t) > self.option_benefit(t))
+        )
+
+    def tax_ever_raised(self, t):
+        """One if the minimum raises the benefit this month or later."""
+        return max(self.tax_raised(t), nxt(self.tax_ever_raised, 0.0))

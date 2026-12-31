@@ -26,6 +26,7 @@ both versions. See [run files](../run-files.md) for paths and migration.
 | `IFRS17` | `IFRS17` | no | `{"anyOf": [{"additionalProperties": true, "type": "object"}, {"type": "null"}], "default": null}` |
 | `Technical_Provisions` | `Technical_Provisions` | no | `{"anyOf": [{"additionalProperties": true, "type": "object"}, {"type": "null"}], "default": null}` |
 | `US_Reserves` | `US_Reserves` | no | `{"anyOf": [{"$ref": "#/$defs/UsReserveSettings"}, {"type": "null"}], "default": null}` |
+| `US_7702` | `US_7702` | no | `{"anyOf": [{"$ref": "#/$defs/Us7702"}, {"type": "null"}], "default": null}` |
 | `Solvency_II` | `Solvency_II` | no | `{"anyOf": [{"$ref": "#/$defs/SolvencySettings"}, {"type": "null"}], "default": null}` |
 | `US_Annuity_Reserves` | `US_Annuity_Reserves` | no | `{"anyOf": [{"$ref": "#/$defs/AnnuitySettings"}, {"type": "null"}], "default": null}` |
 | `US_GAAP` | `US_GAAP` | no | `{"anyOf": [{"$ref": "#/$defs/GaapSettings"}, {"type": "null"}], "default": null}` |
@@ -1071,6 +1072,51 @@ Full JSON Schema (including nested definitions):
       ],
       "type": "string"
     },
+    "Us7702": {
+      "additionalProperties": false,
+      "properties": {
+        "Interest_Rate": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interest Rate"
+        },
+        "Method": {
+          "enum": [
+            "none",
+            "corridor",
+            "cash_value_test"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "Mortality_Table": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mortality Table"
+        }
+      },
+      "required": [
+        "Method"
+      ],
+      "title": "Us7702",
+      "type": "object"
+    },
     "UsReserveSettings": {
       "additionalProperties": false,
       "properties": {
@@ -1462,6 +1508,17 @@ Full JSON Schema (including nested definitions):
       ],
       "default": null,
       "title": "Technical Provisions"
+    },
+    "US_7702": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Us7702"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "US_Annuity_Reserves": {
       "anyOf": [

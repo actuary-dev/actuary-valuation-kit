@@ -120,6 +120,8 @@
     "wop": "waiver of premium"
   },
   "names": {
+    "TAX_FACTOR": "Minimum death benefit per dollar of account value",
+    "TAX_BENEFIT_RAISED": "Minimum raised the death benefit (yes = 1)",
     "NPR_WITH_GUARANTEE": "Value with the guarantee at step 0",
     "NPR_WITHOUT_GUARANTEE": "Value without the guarantee at step 0",
     "NPR_GUARANTEE_FUNDED": "Funded share of the guarantee at step 0",

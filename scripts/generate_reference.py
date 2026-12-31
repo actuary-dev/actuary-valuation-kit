@@ -8,8 +8,10 @@ import polars as pl
 
 from avk.inputs.public_formats import PUBLIC_READERS
 from avk.inputs.registry import InputSpec, Location
+from avk.outputs.labels import column_label
 from avk.outputs.names import column_name
 from avk.products.registry import ProductRegistry
+from avk.products.us_universal_life.factory import TaxBenefitFactory
 from avk.runs.config import RunConfig
 from avk.runs.jobs import records as job_records
 from avk.runs.operator.dictionary import output_dictionary, reference_page
@@ -112,6 +114,32 @@ def pages():
         for name, (numerator, denominator, basis, sign) in factory.aggregate_ratios(schema).items():
             lines.append(f"| `{name}` | `{numerator}` | `{denominator}` | {basis} | {sign:g} |")
         lines += [""]
+    tax = TaxBenefitFactory(None, None)
+    ordinary = registry.for_code(tax.code).output_schema("Valuation")
+    enabled = tax.output_schema("Valuation")
+    extra = [
+        "## US_UNIVERSAL_LIFE with US_7702",
+        "",
+        "These fields appear only with the [minimum death benefit]"
+        "(../united-states.md#minimum-death-benefit-under-section-7702).",
+        "The monthly flag covers one month. The seriatim flag covers valuation "
+        "and all projected months.",
+        "",
+        "| Output | Name | Source | Basis | File |",
+        "|---|---|---|---|---|",
+    ]
+    for name, source, basis in enabled.keys:
+        if (name, source, basis) not in ordinary.keys:
+            extra.append(
+                f"| `{name}` | {column_label(name)} | `{source}` | {basis or '-'} | monthly |"
+            )
+    for name, source, basis, step in enabled.seriatim:
+        if (name, source, basis, step) not in ordinary.seriatim:
+            extra.append(
+                f"| `{name}` | {column_label(name)} | `{source}` | {basis or '-'} "
+                f"| seriatim step {step} |"
+            )
+    lines += [*extra, ""]
     # Dynamic reporting tables have no standalone schema class. Read only public
     # Parquet headers, never their numerical values; preserve writer order. The saved files
     # keep the names they were written with; the page shows the names a run writes now.
@@ -175,6 +203,7 @@ def pages():
     result["capabilities.md"] = "\n".join(lines)
     result["job-files.md"] = job_files()
     result["output-dictionary.md"] = reference_page(output_dictionary(registry=registry))
+    result["output-dictionary.md"] += "\n" + "\n".join(extra) + "\n"
     return result
 
 

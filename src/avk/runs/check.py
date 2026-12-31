@@ -150,6 +150,10 @@ class CheckReport:
 def run_factory(cfg: RunConfig) -> ProductFactory:
     if len(cfg.products_to_run) != 1:
         raise ConfigError("Preparation currently supports one product per run")
+    if cfg.products_to_run == ("US_UNIVERSAL_LIFE",) and (tax := cfg.us_7702):
+        from avk.products.us_universal_life.factory import TaxBenefitFactory
+
+        return TaxBenefitFactory(tax.interest, tax.mortality)
     # Technical provisions value the IFRS 17 measurement cashflows of the same products.
     return output_factory(cfg.products_to_run[0], cfg.run_type)
 
@@ -710,6 +714,8 @@ def _prepare_single(
     _check_declarations(factory.code, spec, declared)
     assumptions = load_declared(spec, inputs, cfg)
     report.assumptions = assumptions
+    if cfg.us_7702 and factory.code == "US_UNIVERSAL_LIFE":
+        report.notes.append(cfg.us_7702.note)
     for name in sorted(declared.params):
         parameters.require(name)
     # The generator reads the interest curves its scenario variables name; schedule curves are

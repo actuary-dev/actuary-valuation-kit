@@ -29,7 +29,7 @@ from avk.products.us_life.validation import (
 )
 from avk.products.us_universal_life import bindings as b
 from avk.products.us_universal_life.formulas import UsUniversalLife
-from avk.products.us_universal_life.reserve import Terms, reserve
+from avk.products.us_universal_life.reserve import NO_FACTORS, Terms, reserve
 
 GUARANTEE = "Guarantee Term (Years)"
 PAID = "Guarantee Account"
@@ -103,8 +103,11 @@ class Adapter(UniversalLifeModelPointAdapter, UsLifeModelPointAdapter):
     age_tables = (INSURED_MORTALITY, VALUATION_MORTALITY, b.COI, b.GUARANTEE, b.MAXIMUM)
 
     def age_faults(self, frame: pl.DataFrame, prepared: pl.DataFrame) -> list[Issue]:
+        names: tuple[str, ...] = self.age_tables
+        if b.FACTORS in self.tables:
+            names = (*names, b.FACTORS)
         return age_faults(
-            frame, self.tables, self.age_tables, prepared["Age_at_Entry"]
+            frame, self.tables, names, prepared["Age_at_Entry"]
         ) + self.issue_year_faults(frame, prepared[START].dt.year())
 
     def additional_fields(self, prepared: pl.DataFrame) -> pl.DataFrame:
@@ -197,6 +200,7 @@ class Adapter(UniversalLifeModelPointAdapter, UsLifeModelPointAdapter):
 
         results = []
         excessive = np.zeros(frame.height, dtype=bool)
+        exhausted = np.zeros(frame.height, dtype=bool)
         free = np.zeros(frame.height, dtype=bool)
         for index, row in enumerate(frame.iter_rows(named=True)):
             age, risk, term = row["Age_at_Entry"], row["Risk_Class"], int(row["Policy_Term"])
@@ -204,6 +208,13 @@ class Adapter(UniversalLifeModelPointAdapter, UsLifeModelPointAdapter):
             face, inc = row["Face_Amount"], bool(row["Death_Benefit_Option"])
             maximum = rates(b.MAXIMUM, age, risk, term)
             guarantee = rates(b.GUARANTEE, age, risk, n)
+            factors = rates(b.FACTORS, age, risk, term) if b.FACTORS in self.tables else NO_FACTORS
+            if len(factors) and (
+                ((maximum / 12) * (factors - 1) >= 1).any()
+                or ((guarantee / 12) * (factors[:n] - 1) >= 1).any()
+            ):
+                exhausted[index] = True
+                continue
             excessive[index] = (rates(b.COI, age, risk, term) > maximum).any()
             free[index] = not row["Guarantee_Monthly_Charge"] and not guarantee.any()
             g = Terms(
@@ -215,6 +226,7 @@ class Adapter(UniversalLifeModelPointAdapter, UsLifeModelPointAdapter):
                 gload,
                 (1 + interest) ** (1 / 12),
                 guarantee,
+                factors,
             )
             contract = Terms(
                 face,
@@ -225,6 +237,7 @@ class Adapter(UniversalLifeModelPointAdapter, UsLifeModelPointAdapter):
                 load,
                 (1 + row["Minimum_Credited_Rate"]) ** (1 / 12),
                 maximum,
+                factors,
             )
             q = np.minimum(
                 rates(VALUATION_MORTALITY, age, risk, term) * row["Mortality_Rating"], 1.0
@@ -245,6 +258,12 @@ class Adapter(UniversalLifeModelPointAdapter, UsLifeModelPointAdapter):
                     charge,
                 )
             )
+        check(
+            pl.Series(exhausted),
+            AGE,
+            "US_7702 insurance can take the whole account",
+            "Check Interest_Rate, mortality and insurance rates",
+        )
         check(
             pl.Series(excessive),
             AGE,
