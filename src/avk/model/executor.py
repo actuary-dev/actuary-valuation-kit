@@ -241,7 +241,13 @@ def _rows(kernel: Kernel, labels: tuple[str, ...], what: str) -> npt.NDArray[np.
     return np.array([kernel.columns.index(label) for label in labels], dtype=np.int64)
 
 
-def _pack(kernel: Kernel, inputs: KernelInputs) -> tuple[object, ...]:
+def _pack(
+    kernel: Kernel,
+    inputs: KernelInputs,
+    paths: PathTile | None = None,
+    *,
+    totals_only: bool = False,
+) -> tuple[object, ...]:
     layout, n = kernel.layout, inputs.policies
     missing = [name for name in layout.fields if name not in inputs.fields]
     missing += [name for name, _ in layout.tables if name not in inputs.tables]
@@ -272,9 +278,19 @@ def _pack(kernel: Kernel, inputs: KernelInputs) -> tuple[object, ...]:
         raise ValueError(f"expected {len(layout.params)} parameters, got {prm.shape[0]}")
     run = np.array([inputs.run_params[name] for name in layout.run_params], dtype=np.float64)
     prm = np.concatenate([prm, run])
-    scn = np.empty((len(layout.scen_vars), inputs.paths, inputs.months))
-    for j, name in enumerate(layout.scen_vars):
-        scn[j] = inputs.scenarios[name]
+    count = inputs.paths if paths is None else paths.size
+    rows = slice(None) if paths is None else slice(paths.start, paths.stop)
+    variables = [inputs.scenarios[name][rows] for name in layout.scen_vars]
+    # Identical paths can share a block partial. Compare bytes so even the sign of zero counts.
+    if (
+        totals_only
+        and count > 1
+        and all(memoryview(v[1:]).cast("B") == memoryview(v[:-1]).cast("B") for v in variables)
+    ):
+        count = 1
+    scn = np.empty((len(variables), count, inputs.months))
+    for j, values in enumerate(variables):
+        scn[j] = values[:count]
     tables = tuple(np.array(inputs.tables[name].values, order="C") for name, _ in layout.tables)
     # Writable copies, like the tables: `KernelInputs` freezes its arrays, and Numba types a
     # read-only array apart from the writable one the kernel was compiled for, so passing
@@ -356,22 +372,22 @@ def project(
         raise ValueError("slice steps must lie inside the projection")
     nout, ngrid, nsel = len(out_idx), len(grid_idx), len(sel_idx)
     _check_aggregate(aggregate, (S, nout, M))
-    packed = _pack(kernel, inputs)
+    totals_only = nout > 0 and not ngrid and not nsel and on_block is None
+    packed = _pack(kernel, inputs, paths, totals_only=totals_only)
     fld, key, scn = (
         cast(Array, packed[0]),
         cast(npt.NDArray[np.int64], packed[1]),
         cast(Array, packed[4]),
     )
     ist, prm, rest = packed[2], packed[3], packed[5:]
-    if paths is not None and S != inputs.paths:
-        scn = np.ascontiguousarray(scn[:, paths.start : paths.stop])
-    st = min(S, scenario_tile or default_scenario_tile(kernel, S, nout, M))
+    work_paths = scn.shape[1]
+    st = min(work_paths, scenario_tile or default_scenario_tile(kernel, work_paths, nout, M))
     nblocks = -(-P // BLOCK)
     blocks = max(1, min(nblocks, window or PARTIAL_BYTES // max(1, S * nout * M * 8)))
     total = aggregate if aggregate is not None else np.zeros((S, nout, M))
     reduction = OrderedReduction(total, window=blocks)
-    # One flat buffer: each driver call views a C-contiguous prefix as (S, count, nout, M).
-    buffer = np.zeros(S * blocks * nout * M)
+    # Each driver call views a contiguous prefix as (work_paths, count, nout, M).
+    buffer = np.zeros(work_paths * blocks * nout * M)
     carry: Array | None = None  # the partial of a block a batch boundary splits
     sel_out = np.full((S, nsel, P), np.nan)
     # Batches bound the grids handed over; without a grid the threads share the whole book.
@@ -387,7 +403,7 @@ def project(
             stop = min(hi, (first + blocks) * BLOCK)
             count = (stop - 1) // BLOCK - first + 1
             base = first * BLOCK
-            part = buffer[: S * count * nout * M].reshape(S, count, nout, M)
+            part = buffer[: work_paths * count * nout * M].reshape(work_paths, count, nout, M)
             part.fill(0.0)
             if carry is not None:
                 part[:, 0] = carry
@@ -413,6 +429,8 @@ def project(
                 sel_step,
                 sel,
             )
+            if work_paths != S:
+                part = np.broadcast_to(part, (S, count, nout, M))
             sel_out[:, :, start:stop] = sel[:, :, start - base :]
             if not whole_batch:
                 grid_out[:, :, start - lo : stop - lo] = grids
