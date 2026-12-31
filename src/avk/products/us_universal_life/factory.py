@@ -34,7 +34,7 @@ class UsUniversalLifeFactory(UniversalLifeFactory):
     definition_class = UsUniversalLife
     validator_class = Validator
     adapter_class = Adapter
-    capabilities = replace(CAPABILITIES, modes={**CAPABILITIES.modes, "USGAAP": ("be",)})
+    capabilities = CAPABILITIES
 
     def assumption_spec(self) -> AssumptionSpec:
         tables = AssumptionTables(self.definition_class)

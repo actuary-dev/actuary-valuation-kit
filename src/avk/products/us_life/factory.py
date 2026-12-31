@@ -1,7 +1,6 @@
 """The factories of United States level term and whole life."""
 
 from collections.abc import Mapping
-from dataclasses import replace
 from typing import Literal
 
 import numpy as np
@@ -87,7 +86,7 @@ class UsLifeFactory(DefinedProductFactory):
     """Valuation, with or without Cases, on the reserving and best-estimate bases, and the net
     premium reserve in the same projection."""
 
-    capabilities = replace(CAPABILITIES, modes={**CAPABILITIES.modes, "USGAAP": ("be",)})
+    capabilities = CAPABILITIES
     supported_shocks = frozenset({"mortality", "lapse", "expense", "inflation", "interest"})
     # Cases compare the gross premium value at the valuation date: the prescribed reserve has
     # fixed assumptions, so it moves only with the lives.

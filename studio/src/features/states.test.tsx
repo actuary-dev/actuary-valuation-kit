@@ -210,14 +210,19 @@ describe("reserve runs", () => {
     expect(page()).not.toContain("Your own paths");
     expect(settings().Solvency_II).toEqual({ Guarantees: { Paths: 100, Interest_Volatility: 0.01, Mean_Reversion: 0.05, Seed: 7 } });
   });
-  it("asks for the volatility of the funds with unit-linked policies", async () => {
-    routes["/api/catalog"] = { products: [{ code: "UNIT_LINKED", made_from: "UNIT_LINKED", policy_table: "policies_unit_linked", companion_tables: [], optional_companion_tables: [], parameters: [], supported_shocks: [], tables: [], family: "savings", bases: [] }] };
-    await setup("UNIT_LINKED");
+  it.each(["UNIT_LINKED", "PARTICIPATING"])("asks for fund volatilities for %s", async code => {
+    routes["/api/catalog"] = { products: [{ code, made_from: code, policy_table: `policies_${code.toLowerCase()}`, companion_tables: [], optional_companion_tables: [], parameters: [], supported_shocks: [], tables: [], family: "savings", bases: [] }] };
+    await setup(code);
     await press("Solvency II");
     await until(() => expect(page()).toContain("Value guarantees on many market paths"));
     toggle("Value guarantees on many market paths");
     expect(page()).toContain("Volatility of interest rates and funds");
     expect(page()).toContain("Correlations");
+    if (code === "PARTICIPATING") {
+      enter("Participating share class", "ret_equity");
+      expect(page()).toContain("Your own paths");
+      expect(settings().Solvency_II).toEqual({ Guarantees: { Participating_Shares: "ret_equity" } });
+    } else expect(page()).not.toContain("Participating share class");
     expect(page()).not.toContain("Annual interest rate volatility");
   });
   it("names each changed setting with its value", () => {

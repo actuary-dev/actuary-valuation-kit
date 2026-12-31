@@ -13,7 +13,8 @@ to explain the change since that date.
 **What is left out.** Participating contracts, market risk benefits, reinsurance recoverable,
 deferred tax, unearned revenue and the premium deficiency test.
 Remove contracts with extra guaranteed living or minimum death benefits beyond the account.
-Keep the ordinary universal life death cover and no-lapse guarantee.
+Keep the ordinary universal life death cover and no-lapse guarantee. Leave out `US_7702`.
+This run cannot project the higher death benefit or its insurance charges.
 Account projections exclude policy loans and partial withdrawals. Remove contracts
 that need either feature. There is no DAC impairment test. Account groups with
 opening snapshots have a separate write-off for excess exits.

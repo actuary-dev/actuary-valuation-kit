@@ -158,9 +158,17 @@ tests/runs/test_scenario_summary.py::test_summary_matches_paths_and_has_stable_c
 tests/savings/test_reference_cases.py::test_a_shock_limited_to_some_months
 tests/savings/test_reference_cases.py::test_every_value_and_boundary_state
 tests/solvency_ii/test_best_estimate.py::test_every_product_agrees_with_the_second_calculation
+tests/solvency_ii/test_bonus_paths.py::test_capital_and_run_off
+tests/solvency_ii/test_bonus_paths.py::test_copy
+tests/solvency_ii/test_bonus_paths.py::test_curve
+tests/solvency_ii/test_bonus_paths.py::test_declarations
+tests/solvency_ii/test_bonus_paths.py::test_fixed_variant
+tests/solvency_ii/test_bonus_paths.py::test_together
 tests/solvency_ii/test_own_products.py::test_the_same_requirement_under_another_name
 tests/solvency_ii/test_requirement.py::test_every_figure_agrees_with_the_second_calculation
 tests/solvency_ii/test_second_time_value.py::test_bond
+tests/solvency_ii/test_second_time_value.py::test_participating_months
+tests/solvency_ii/test_second_time_value.py::test_path_law
 tests/solvency_ii/test_second_time_value.py::test_whole_run
 tests/ui/test_start.py::test_a_server_that_is_no_studio_is_replaced
 tests/ui/test_start.py::test_the_studio_starts_and_the_address_opens_it
@@ -189,6 +197,8 @@ tests/unit_linked/test_spec_checks.py::test_check_01_decrements_are_exhaustive
 tests/unit_linked/test_stress_capital.py::test_stress_capital_run
 tests/unit_linked/test_ul_tvog.py::test_ul_tvog_projects_risk_neutral_mcev_paths
 tests/universal_life/test_reference_cases.py::test_every_state_and_shock_on_both_bases
+tests/us/test_us_7702.py::test_none_is_byte_identical
+tests/us/test_us_7702.py::test_threads_and_batches
 tests/us/test_us_life.py::test_a_named_case_matches_the_second_projection
 tests/us/test_us_life.py::test_projection_matches_the_second_projection
 tests/us/test_us_reserves.py::test_reserves_match_the_second_calculation

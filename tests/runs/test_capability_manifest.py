@@ -133,6 +133,15 @@ def test_names():
     assert not support("TERM", cases=True, output="scenario_summary").supported
 
 
+def test_optional_guarantees():
+    paths = support("PARTICIPATING", "SolvencyII", output="solvency_ii_paths")
+    assert paths.supported and "Participating_Shares" in " ".join(paths.conditions)
+    for column in ("TAX_FACTOR", "TAX_BENEFIT_RAISED"):
+        tax = support("US_UNIVERSAL_LIFE", output=column)
+        assert tax.supported and "US_7702" in " ".join(tax.conditions)
+        assert not support("US_UNIVERSAL_LIFE", "USGAAP", output=column).supported
+
+
 def test_requests(books):
     cfg = load_run_config(books("TERM") / "valuation.json")
     for aggregate, output in [(False, "seriatim"), (True, "aggregate")]:

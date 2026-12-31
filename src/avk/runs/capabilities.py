@@ -10,6 +10,7 @@ from avk.products.capabilities import RUN_MODES, require_supported, run_mode
 from avk.products.participating import preparation as participating
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.products.unit_linked import preparation as unit_linked
+from avk.products.us_universal_life.factory import TaxBenefitFactory
 from avk.runs import us_gaap_settings as gaap
 from avk.runs.build import build_identity
 from avk.runs.check import output_factory
@@ -97,8 +98,12 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
             if factory.code in gaap.ACCOUNTS
             else "Supply US_GAAP settings and one deterministic path, without Cases."
         )
-        if output == "us_gaap_movement":
+        if factory.code == gaap.UL:
+            conditions.append("Leave out US_7702. US GAAP cannot project the higher death benefit.")
+        if output == gaap.MOVEMENT:
             conditions.append("Supply Opening_Folder and monthly Actuals.")
+    if factory.code == gaap.UL and output in ("TAX_FACTOR", "TAX_BENEFIT_RAISED"):
+        conditions.append("Enable US_7702 for the minimum death benefit. Leave Aggregate_Only off.")
     if mode == US:
         conditions.append("Supply US_Reserves settings and one interest path, without Cases.")
     if mode == US_ANNUITY:
@@ -108,12 +113,11 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         if output in (SOLVENCY_BALANCE, SOLVENCY_MOVEMENT):
             conditions.append("Supply Capital and Balance_Sheet.")
         if output == "solvency_ii_paths":
-            if factory.made_from == "PARTICIPATING":
-                return [
-                    *conditions,
-                    "Supply Guarantees and name the share class in Participating_Shares.",
-                ]
-            conditions.append("Supply Guarantees with universal life or unit-linked policies.")
+            conditions.append(
+                "Supply Guarantees and name the share class in Participating_Shares."
+                if factory.made_from == "PARTICIPATING"
+                else "Supply Guarantees with universal life, unit-linked or participating policies."
+            )
         if output == SOLVENCY_MOVEMENT:
             conditions.append("Supply Opening_Run with an earlier SolvencyII run file.")
     if output == "LIABILITY_BASE":
@@ -277,6 +281,9 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
         return names
     if run_type == "IFRS17":
         factory = output_factory(factory.code, run_type)
+    elif factory.code == gaap.UL:
+        # Include optional columns here. Only a run with US_7702 writes them.
+        factory = TaxBenefitFactory(None, None)
     schema = factory.output_schema(run_type)
     names = ["aggregate", "policy_month"]
     if schema.seriatim or run_type == "IFRS17":
@@ -435,7 +442,7 @@ def config_support(config: RunConfig) -> tuple[Support, ...]:
     registry = ProductRegistry.default()
     output = "seriatim"
     if config.run_type == "USGAAP":
-        output = "us_gaap_closing"
+        output = gaap.CLOSING
     elif config.run_type in (TP, S2) or (
         config.output_request and config.output_request.aggregate_only
     ):

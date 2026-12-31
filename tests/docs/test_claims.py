@@ -78,6 +78,7 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
     table = re.findall(r"^\| (.+?) \| (Valuation.*?) \|$", raw("README.md"), re.M)
     codes = {name.lower(): code for name, code in PRODUCTS.items()}
     offered, seen = products(), set()
+    assert words("README.md").count("US GAAP covers all five United States products.") == 1
     for names, runs in table:
         # "immediate and deferred annuity" names two products
         for name in names.lower().replace("immediate and", "immediate annuity,").split(", "):
@@ -88,7 +89,7 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
             said |= {"Cases"} if "cases" in runs else set()
             said |= {"StressCapital"} if "stress capital" in runs else set()
             said |= {"IFRS17", "IFRS17 roll-forward"} if "IFRS 17" in runs else set()
-            if "US GAAP" in runs:
+            if product["code"].startswith("US_"):
                 said.add("USGAAP")
             if "statutory reserves" in runs:
                 said.add("USReserves")

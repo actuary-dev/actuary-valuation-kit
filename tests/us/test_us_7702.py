@@ -51,6 +51,14 @@ def book(tmp_path):
     return tmp_path
 
 
+@pytest.mark.parametrize("method", [CORRIDOR, CASH])
+def test_gaap_refuses_a_raised_benefit(book, method):
+    path = book / "us_gaap.json"
+    update(path, US_7702=method)
+    with pytest.raises(ConfigError, match="USGAAP.*higher death benefit.*US_7702"):
+        check(path)
+
+
 def test_corridor(book):
     path = book / "valuation.json"
     update(path, US_7702=CORRIDOR)
@@ -295,7 +303,7 @@ def test_threads_and_batches(book, method, count, small_batch, large_batch):
 )
 def test_none_is_byte_identical(tmp_path, product):
     generate(tmp_path, product, 4, 209)
-    for name in ("valuation", "cases", "reserves"):
+    for name in ("valuation", "cases", "reserves", "us_gaap"):
         path = tmp_path / f"{name}.json"
         original = files(path, tmp_path / name / "default")
         update(path, US_7702={"Method": "none"})

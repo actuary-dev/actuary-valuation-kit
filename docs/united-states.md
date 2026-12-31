@@ -137,7 +137,8 @@ benefit, maturity, commissions and expenses.
 
 ### Minimum death benefit under section 7702
 
-For `US_UNIVERSAL_LIFE`, add one of these settings to the run file, alongside `Run_Type`.
+For `US_UNIVERSAL_LIFE`, add one of these settings alongside `Run_Type` for valuation, cases
+or statutory reserves. [US GAAP](us-gaap.md) cannot project the higher benefit.
 Leave out `US_7702` or set it to `{"Method": "none"}` for the ordinary product.
 
 ```json

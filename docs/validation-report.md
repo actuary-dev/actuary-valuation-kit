@@ -205,7 +205,7 @@ covers 112 of them. A number is the count of tests or saved books, a dash is a g
 | StressCapital | be | 1 | - | - | - | 1 | 1 |
 | IFRS17 | be | 1 | - | 1 | - | 1 | 1 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | - |
-| SolvencyII | mc | 2 | - | - | - | - | - |
+| SolvencyII | mc | 4 | - | - | - | - | - |
 
 ### TERM
 
@@ -345,6 +345,7 @@ covers 112 of them. A number is the count of tests or saved books, a dash is a g
 | Second calculation | `tests/solvency_ii/test_best_estimate.py` `test_every_product_agrees_with_the_second_calculation` |
 | Second calculation | `tests/solvency_ii/test_requirement.py` `test_every_figure_agrees_with_the_second_calculation` |
 | Second calculation | `tests/solvency_ii/test_second_time_value.py` `test_whole_run` |
+| Second calculation | `tests/solvency_ii/test_second_time_value.py` `test_participating_months` |
 | Known answer | `tests/solvency_ii/test_second_time_value.py` `test_bond` |
 | Second calculation | `tests/validation/test_stress_capital.py` `test_capital_of_each_policy_and_of_the_book` |
 | Second calculation | `tests/unit_linked/test_oracle_capital.py` `test_oracle_stress_capital` |

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **[US GAAP](docs/us-gaap.md) for all five United States products.** Run `USGAAP` to see balances
+  by issue year and group. Supply the opening folder and actuals to explain the change.
+- **[Minimum death benefit under section 7702](docs/united-states.md#minimum-death-benefit-under-section-7702).**
+  Set `US_7702` for United States universal life in valuation, cases or statutory reserves.
+  It is off by default. US GAAP cannot use it.
+- **Results tables for connected AI tools.** Read the [first steps](docs/getting-started.md) and
+  [ten worked requests](docs/ten-wishes.md). Ask for a [table](docs/connect.md#4-make-a-product)
+  of nonzero totals for each case and scenario.
+
 - **Solvency II and the United States reserves run from the Studio.** Choose the run type on Run setup,
   fill in its card, check and run. No run file has to be written by hand, and a product of your own
   gets the fields of the product it is made from. [The Studio](docs/studio.md).

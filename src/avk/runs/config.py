@@ -191,6 +191,11 @@ class RunConfig(FrozenSpec):
         if self.us_7702:
             if "US_UNIVERSAL_LIFE" not in self.products_to_run:
                 raise ValueError("US_7702 requires US_UNIVERSAL_LIFE")
+            if self.run_type == "USGAAP":
+                raise ValueError(
+                    "USGAAP cannot project the higher death benefit under US_7702. "
+                    "Remove US_7702 or run a Valuation."
+                )
             if self.output_request and self.output_request.aggregate_only:
                 raise ValueError("Set Aggregate_Only to false to report policies raised by US_7702")
         if len(set(self.products_to_run)) != len(self.products_to_run):

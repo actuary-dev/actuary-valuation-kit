@@ -32,17 +32,23 @@ Keep the terminal open. In **Results**, choose **Demo valuation** → **Tables**
 | Participating endowment | Valuation, cases, stress capital, IFRS 17 (variable fee approach) |
 | Unit-linked | Valuation, stress capital, IFRS 17 (variable fee approach) |
 | Savings endowment, immediate and deferred annuity, universal life | Valuation, cases |
-| United States level term, United States whole life | Valuation, cases, [United States statutory reserves](docs/united-states.md), [US GAAP](docs/us-gaap.md) |
-| United States universal life with a no-lapse guarantee | Valuation, cases, [United States statutory reserves, without policy loans and withdrawals](docs/united-states.md#universal-life-in-this-run), [US GAAP](docs/us-gaap.md) |
-| United States fixed annuity | Valuation, cases, [reserve before VM-22 and under VM-22, without the standard projection](docs/united-states.md#reserve-under-vm-22), [US GAAP](docs/us-gaap.md) |
-| United States income annuity | Valuation, cases, [reserve before VM-22 and under VM-22, without the standard projection](docs/united-states.md#reserve-under-vm-22), [US GAAP](docs/us-gaap.md) |
+| United States level term, United States whole life | Valuation, cases, [United States statutory reserves](docs/united-states.md) |
+| United States universal life with a no-lapse guarantee | Valuation, cases, [United States statutory reserves, without policy loans and withdrawals](docs/united-states.md#universal-life-in-this-run) |
+| United States fixed annuity, United States income annuity | Valuation, cases, [reserve before VM-22 and under VM-22, without the standard projection](docs/united-states.md#reserve-under-vm-22) |
+
+[US GAAP](docs/us-gaap.md) covers all five United States products. For universal life, the optional
+[minimum death benefit under section 7702](docs/united-states.md#minimum-death-benefit-under-section-7702)
+is available in valuation, cases and statutory reserves only.
 
 **Solvency II.** Every product except those of the United States also has a
 [Solvency II run](docs/solvency-ii.md), under the rules in force today and those from 30 January 2027:
-best estimate, risk margin, capital requirement and balance sheet.
+best estimate, risk margin, capital requirement and balance sheet. Include the
+[time value of guarantees](docs/solvency-ii.md#the-time-value-of-guarantees) to see how participating
+bonuses change with fund returns.
 
 **A product or basis of your own.** [Describe it](docs/describe-a-product.md), and AVK holds the formulas
-back until a second calculation gives the same figures.
+back until a second calculation gives the same figures. A connected AI can show the
+[results table](docs/connect.md#4-make-a-product) for each case and scenario.
 
 **Run times.** AVK computes eight policies at once. A valuation of 100,000 term policies took
 0.57 seconds, files included, and stress capital 2.15 seconds, on an Intel Core i7-13620H with

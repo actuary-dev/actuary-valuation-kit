@@ -171,10 +171,12 @@ def pages():
         "# Product capabilities",
         "",
         "Generated from the product factories' declared capabilities; do not edit.",
-        "Run with `avk capabilities` or `avk.api.capabilities()`. A run mode is",
-        "`Valuation`, `Cases` (Valuation or Sensitivities with `Cases`), `StressCapital`,",
-        "`IFRS17` or `IFRS17 roll-forward`. A declared product fails during `check`, before",
-        "any input is read, for a mode it does not support.",
+        "Run `avk capabilities` or `avk.api.capabilities()` to see the declared modes.",
+        "`Cases` covers Valuation or Sensitivities with cases. For United States products,",
+        "the tables also show statutory reserves and [US GAAP](../us-gaap.md).",
+        "The [capability manifest](../capability-manifest.md) covers Solvency II,",
+        "including participating guarantees, and the optional section 7702 death benefit.",
+        "Use `avk check` to check the settings for your book.",
         "",
     ]
     undeclared = []

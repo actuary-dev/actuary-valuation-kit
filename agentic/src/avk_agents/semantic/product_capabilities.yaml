@@ -11,7 +11,8 @@
 #   TechnicalProvisions (docs/technical-provisions.md, illustrative) is accepted by the
 #   general-measurement products TERM, CREDIT_LIFE and the three riders only.
 #   USReserves is for US_TERM, US_WHOLE_LIFE and US_UNIVERSAL_LIFE. USAnnuityReserves is for
-#   US_FIXED_ANNUITY and US_INCOME_ANNUITY (docs/united-states.md). SolvencyII is not listed:
+#   US_FIXED_ANNUITY and US_INCOME_ANNUITY (docs/united-states.md). USGAAP uses the best
+#   estimate for all five (docs/us-gaap.md). SolvencyII is not listed:
 #   avk.api.capabilities() does not report it by product either.
 # native_cases: whether Valuation runs may carry Cases and Sensitivities runs are accepted.
 #   UNIT_LINKED cannot (gap G2): the engine rejects Sensitivities ("UNIT_LINKED supports the
@@ -115,7 +116,7 @@ products:
     <<: *account
     case_impact_metrics: *reserve_metrics
   US_TERM: &united_states
-    run_types: [Valuation, Sensitivities, USReserves]
+    run_types: [Valuation, Sensitivities, USReserves, USGAAP]
     native_cases: true
     supported_shocks: [mortality, lapse, expense, inflation, interest]
     bases: [reserving, be]
@@ -130,7 +131,7 @@ products:
     <<: *united_states
     case_impact_metrics: *account_metrics
   US_FIXED_ANNUITY: &us_annuity
-    run_types: [Valuation, Sensitivities, USAnnuityReserves]
+    run_types: [Valuation, Sensitivities, USAnnuityReserves, USGAAP]
     native_cases: true
     supported_shocks: [mortality, lapse, expense, inflation, interest]
     bases: [reserving, be]
