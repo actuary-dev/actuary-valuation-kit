@@ -188,6 +188,24 @@ def test_path_tiles_join_to_the_whole_run(book, size):
     assert seen == [(tile, start, tile.size) for tile in tiles for start in (0, 1500)]
 
 
+def test_identical_paths_keep_their_own_starting_totals(book, threads):
+    inputs = book.inputs(POLICIES, PATHS)
+    rates = inputs.scenarios["roi"].copy()
+    rates[2] = rates[1]
+    inputs = replace(inputs, scenarios={**inputs.scenarios, "roi": rates})
+    request = replace(book.request, grids=(), slices=())
+    opening = np.zeros((PATHS, len(request.aggregate), inputs.months))
+    opening[2] = 1e16
+    set_num_threads(1)
+    expected = reference_project(book.kernel, inputs, request, aggregate=opening.copy())
+    set_num_threads(2)
+    tile = PathTile(1, 1, PATHS)
+    actual = project(
+        book.kernel, inputs, request, paths=tile, aggregate=opening[1:], completion=reversed
+    )
+    assert actual.aggregate.tobytes() == expected.aggregate[1:].tobytes()
+
+
 def test_shuffled_completion_keeps_the_block_order(book):
     inputs = book.inputs(POLICIES, PATHS)
     request = replace(book.request, slices=(), grids=())
