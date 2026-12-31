@@ -184,6 +184,31 @@ def result_text(
     return _dump({"note": "Too large to show. " + advice, "parts": [str(p) for p in parts[:40]]})
 
 
+def _product_text(value: dict[str, Any], limit: int) -> str:
+    """Keep tables whole. If the reply is too long, point to the saved files."""
+    text = _dump(value)
+    if len(text) <= limit:
+        return text
+    short = _essential(value, frozenset({"table_markdown", "formulas"}))
+    short["do"] = "Reply too long. Give each table_path. Open the files for the figures."
+    if "formulas" in value:
+        short["do"] += " Use describe_product for the formulas."
+    text = _dump(short)
+    if len(text) <= limit:
+        return text
+    paths = [
+        item["table_path"]
+        for item in (value, *value.values())
+        if isinstance(item, dict) and "table_path" in item
+    ]
+    if paths:
+        text = _dump({"table_paths": paths})
+        if len(text) <= limit:
+            return text
+        return _dump({"do": "Open the tables in the workspace's results folder."})
+    return _dump({"error": "Reply too long. Increase --result-limit and try again."})
+
+
 class ShortAnswers(Middleware):
     """Lists the everyday tools in few words and returns each result once, as compact text."""
 
@@ -221,9 +246,12 @@ class ShortAnswers(Middleware):
         value = result.structured_content
         if value is None:
             return result
-        if set(value) == {"result"}:  # the envelope of a list
-            value = value["result"]
-        text = result_text(value, self.limit, LEFT_OUT.get(context.message.name, frozenset()))
+        if context.message.name in ("compare_product", "run_product"):
+            text = _product_text(value, self.limit)
+        else:
+            if set(value) == {"result"}:  # the envelope of a list
+                value = value["result"]
+            text = result_text(value, self.limit, LEFT_OUT.get(context.message.name, frozenset()))
         return ToolResult(content=[TextContent(type="text", text=text)])
 
 
@@ -333,12 +361,12 @@ def build_server(
     bench = Workbench(engine, studio)
     server.tool(bench.open_run_file, annotations=_ADD)
     server.tool(bench.open_results, annotations=_ADD)
-    products = Products(studio, bench.open_results)
+    products = Products(studio, bench.open_results, engine.store.runs)
     server.tool(products.describe_product, annotations=_READ)
     server.tool(products.build_product, annotations=_BUILD)
     server.tool(products.continue_build, annotations=_BUILD)
     server.tool(products.check_product, annotations=_ADD)
-    server.tool(products.compare_product, annotations=_READ)
+    server.tool(products.compare_product, annotations=_ADD)
     server.tool(products.run_product, annotations=_ADD)
 
     async def more_tools(name: str | None = None) -> dict[str, Any]:

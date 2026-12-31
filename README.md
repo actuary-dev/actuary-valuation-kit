@@ -9,24 +9,20 @@ why, down to the formula and the policy.**
 
 ## Start
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run one command:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Open a new PowerShell
+window on Windows or a terminal on Linux. AVK is tested on Windows and Linux.
 
 ```sh
 uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip" avk start
 ```
 
-It fetches AVK, writes an invented book of 1,000 term policies, values it and opens the result in
-your browser. The first start takes a minute or two. It runs on your computer only: no account, no
-cloud service.
+On a fresh start, AVK creates and values 1,000 invented term policies.
+Later starts reuse the existing demo book and completed runs. It runs on your computer only.
+Keep the terminal open. In **Results**, choose **Demo valuation** → **Tables** →
+**Totals by month**. Read **Reserves (best estimate)** at projection step **1**.
 
-It is tested on Windows and Linux. A Mac needs an Apple chip (M1 or later). AVK, with its new
-faster engine, has never been run on one:
-[tell us how it went](docs/good-first-issues.md#1-try-the-first-five-minutes-on-a-mac). On Windows you can double-click
-[`Start AVK.cmd`](packaging/Start%20AVK.cmd) instead, which adds the assistant.
-[Getting started](docs/getting-started.md) helps if a step fails and shows how to add the assistant.
-Never programmed? [Ten minutes with clicks and plain sentences](docs/tutorials/ten-minutes.md).
-Or spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
-[Python](docs/first-hour/python.md), or [Prophet and AXIS](docs/first-hour/prophet-axis.md).
+[First steps and help](docs/getting-started.md) · [Ask the assistant](docs/getting-started.md#ask-the-assistant) ·
+[Connect your own AI](docs/getting-started.md#connect-your-own-ai) · [Ten wishes and their checks](docs/ten-wishes.md)
 
 ## What it does
 
@@ -48,7 +44,7 @@ best estimate, risk margin, capital requirement and balance sheet.
 **A product or basis of your own.** [Describe it](docs/describe-a-product.md), and AVK holds the formulas
 back until a second calculation gives the same figures.
 
-**Fast on a laptop.** AVK computes eight policies at once. A valuation of 100,000 term policies took
+**Run times.** AVK computes eight policies at once. A valuation of 100,000 term policies took
 0.57 seconds, files included, and stress capital 2.15 seconds, on an Intel Core i7-13620H with
 Windows 11 (the best of six runs). [All run times](docs/run-times.md).
 
@@ -59,11 +55,10 @@ An IFRS 17 run shows each step from the opening to the closing balance:
   <img src="docs/images/studio-ifrs17-light.png" alt="The contractual service margin from opening to closing, with new business, interest, experience and release">
 </picture>
 
-It also works from [Python](docs/how-tos.md#python-api), as the `avk` command, and
-[inside Claude, Cursor, VS Code and other AI tools](docs/connect.md). The language model never works
-out a figure itself.
+You can also use [Python](docs/how-tos.md#python-api) or the `avk` command.
+AVK calculates the run results. A separate AI conversation can calculate figures for a product check.
 
-## Why trust it
+## What has been checked
 
 - **A second calculation.** A separate calculator that shares no code with the projection covers 112 of
   the 112 combinations of product, run and basis.
