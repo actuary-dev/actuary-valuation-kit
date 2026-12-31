@@ -61,6 +61,7 @@
 ## Check the figures
 
 - [Reference cases](reference-cases.md): what an independent calculation proves, and what is open.
+- [Bring an old Excel model into AVK](old-excel-models.md) and check the differences.
 - [Excel replica workbooks](excel-replica.md): the projection recalculated in live Excel formulas.
 - [Review packs](review-packs.md): a finished run for a reviewer.
 - [Convergence](convergence.md): how precise a multi-path result is.
