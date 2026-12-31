@@ -65,7 +65,7 @@ out a figure itself.
 
 ## Why trust it
 
-- **A second calculation.** A separate calculator that shares no code with the projection covers 110 of
+- **A second calculation.** A separate calculator that shares no code with the projection covers 112 of
   the 112 combinations of product, run and basis.
 - **Published examples.** AVK reproduces an example of the IFRS 17 standard and a Society of
   Actuaries life table.

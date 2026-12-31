@@ -185,6 +185,14 @@ def test_account_movement(tmp_path, code):
         "partial withdrawals",
     ):
         assert text in prior["Note"]
+    if code == UL:
+        change(file, Earned_Rate=0.06)
+        revised = value(file, "revised")
+        assumption_change = (
+            round(revised["Additional_Liability"] * 100)
+            - round(prior["Additional_Liability"] * 100)
+        ) / 100
+        assert assumption_change < 0
     record = dict(
         Product=code,
         Issue_Year=2021,
@@ -234,7 +242,7 @@ def test_account_movement(tmp_path, code):
         assert row["AccA"] == pytest.approx(212 * g + 3)
         extra = rows["Additional_Liability"]
         assert float(extra["Benefits"]) == -30
-        assert float(extra["Assumptions"]) != 0
+        assert float(extra["Assumptions"]) == assumption_change
     else:
         assert set(rows) == {"Account_Balance", "DAC"}
         # New money at 4% exceeds 3% plus the half-point threshold.
