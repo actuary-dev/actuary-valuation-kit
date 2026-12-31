@@ -403,3 +403,5 @@ uv run python scripts/rebaseline.py --check
 
 Wrap `pytest -m engine` and the reproduction's run phase in the machine's engine lock, and set
 `AVK_CACHE_DIR` to a warm kernel cache.
+After changing the engine or its package metadata, run
+`uv sync --locked --reinstall-package actuary-valuation-kit` from `agentic/` before the checks.

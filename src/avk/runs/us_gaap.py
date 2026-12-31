@@ -61,11 +61,12 @@ EXPENSES = ("claim_expense_rate", "renewal_fixed_expense", "renewal_percent_prem
 
 
 def gaap_kernel(factory: ProductFactory, device: str) -> KernelChoice:
-    if factory.code == UL:
+    code = factory.made_from
+    if code == UL:
         return reserve_kernel(GaapGuarantee, device, *GUARANTEE, basis="be")
-    if factory.code == FIXED:
+    if code == FIXED:
         return reserve_kernel(factory.definition(), device, *CONTRACTS, basis="be")
-    income = factory.code == INCOME
+    income = code == INCOME
     definition = IncomeBenefits if income else factory.definition()
     return reserve_kernel(definition, device, *(ANNUITY if income else LIFE), basis="be")
 

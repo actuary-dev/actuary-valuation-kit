@@ -368,13 +368,6 @@ def check_gaap(report: CheckReport, root: Path) -> list[Group]:
     before: dict[Key, pl.DataFrame] = {}
     products = report.products or {cfg.products_to_run[0]: report}
     for code, child in products.items():
-        if code != child.config.products_to_run[0] or code not in (
-            INCOME,
-            LEVEL_TERM,
-            WHOLE_LIFE,
-            *ACCOUNTS,
-        ):
-            raise ConfigError(f"Check the USGAAP product for {child.config.products_to_run[0]}.")
         if code == UL and not settings.no_lapse_only:
             raise ConfigError(
                 "Set No_Lapse_Only to true only if no funded benefit needs an additional liability."

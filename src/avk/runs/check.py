@@ -714,7 +714,7 @@ def _prepare_single(
     _check_declarations(factory.code, spec, declared)
     assumptions = load_declared(spec, inputs, cfg)
     report.assumptions = assumptions
-    if cfg.us_7702 and factory.code == "US_UNIVERSAL_LIFE":
+    if cfg.us_7702 and cfg.products_to_run == ("US_UNIVERSAL_LIFE",):
         report.notes.append(cfg.us_7702.note)
     for name in sorted(declared.params):
         parameters.require(name)

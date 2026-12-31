@@ -57,6 +57,10 @@ def run_kernels(
     `diagnostics` asks for a run with a diagnostics folder, which may use a wider kernel.
     """
     settings = config if isinstance(config, RunConfig) else load_run_config(config)
+    if settings.run_type == "USGAAP":
+        from avk.runs.capabilities import require_support
+
+        require_support(settings)
     depth: Depth = "build" if build else "list"
     found = []
     outputs: frozenset[tuple[str, str | None]] | None

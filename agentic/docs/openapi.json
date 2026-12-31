@@ -571,6 +571,7 @@
               "TechnicalProvisions",
               "USReserves",
               "USAnnuityReserves",
+              "USGAAP",
               "SolvencyII"
             ],
             "title": "Run Type",
@@ -2896,6 +2897,7 @@
                 "TechnicalProvisions",
                 "USReserves",
                 "USAnnuityReserves",
+                "USGAAP",
                 "SolvencyII"
               ],
               "type": "string"
@@ -3553,6 +3555,7 @@
               "TechnicalProvisions",
               "USReserves",
               "USAnnuityReserves",
+              "USGAAP",
               "SolvencyII"
             ],
             "title": "Run Type",
@@ -3700,6 +3703,7 @@
               "TechnicalProvisions",
               "USReserves",
               "USAnnuityReserves",
+              "USGAAP",
               "SolvencyII"
             ],
             "title": "Run Type",
@@ -3926,6 +3930,7 @@
               "TechnicalProvisions",
               "USReserves",
               "USAnnuityReserves",
+              "USGAAP",
               "SolvencyII"
             ],
             "title": "Run Type",

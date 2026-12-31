@@ -7,7 +7,8 @@ from typing import Annotated, Self
 from pydantic import Field, model_validator
 
 from avk.inputs.registry import FrozenSpec
-from avk.products.us_annuity.bindings import FIXED
+from avk.products.us_annuity.bindings import FIXED, INCOME
+from avk.products.us_life.bindings import LEVEL_TERM, WHOLE_LIFE
 from avk.products.us_universal_life.bindings import CODE
 from avk.runs.us_settings import Amount
 
@@ -18,6 +19,7 @@ MOVEMENT = "us_gaap_movement"
 BALANCES = ("LFPB_Locked", "DPL", "DAC")
 UL = CODE
 ACCOUNTS = (FIXED, UL)
+ELIGIBLE = (LEVEL_TERM, WHOLE_LIFE, INCOME, *ACCOUNTS)
 ACCOUNT_STEPS = ("Deposits", "Charges", "Account_Exits", "Assessments", "Exit_Write_Off")
 STEPS = (
     "Opening",

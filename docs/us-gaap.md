@@ -1,6 +1,7 @@
 # US GAAP for long-duration contracts
 
-Start with [the US product files](united-states.md). Choose `USGAAP` for any of the five products.
+Start with [the US product files](united-states.md). Choose `USGAAP` for any of the five
+built-in US products. This run does not cover extensions of those products.
 
 * For level term, whole life without dividends and single-premium income annuities,
   read the liability for future policy benefits (LFPB) and deferred profit liability (DPL).

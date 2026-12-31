@@ -72,6 +72,7 @@ def _restrictions(factory: ProductFactory) -> list[str]:
 
 
 def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[str]:
+    code = factory.code
     conditions = ["The projection horizon must pass the product's runoff check."]
     if (
         not factory.capabilities
@@ -95,14 +96,14 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
     if mode == "USGAAP":
         conditions.append(
             "Supply US_GAAP settings without Cases or market risk benefits."
-            if factory.code in gaap.ACCOUNTS
+            if code in gaap.ACCOUNTS
             else "Supply US_GAAP settings and one deterministic path, without Cases."
         )
-        if factory.code == gaap.UL:
+        if code == gaap.UL:
             conditions.append("Leave out US_7702. US GAAP cannot project the higher death benefit.")
         if output == gaap.MOVEMENT:
             conditions.append("Supply Opening_Folder and monthly Actuals.")
-    if factory.code == gaap.UL and output in ("TAX_FACTOR", "TAX_BENEFIT_RAISED"):
+    if code == gaap.UL and output in ("TAX_FACTOR", "TAX_BENEFIT_RAISED"):
         conditions.append("Enable US_7702 for the minimum death benefit. Leave Aggregate_Only off.")
     if mode == US:
         conditions.append("Supply US_Reserves settings and one interest path, without Cases.")
@@ -218,6 +219,7 @@ def _measurement_columns(factory: ProductFactory, mode: str) -> list[str]:
 
 
 def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
+    code = factory.code
     if mode == TP:
         # TechnicalProvisions writes item names as rows.
         return [
@@ -245,8 +247,8 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
             "DIVERSIFICATION_BENEFIT",
         ]
     if mode == "USGAAP":
-        snapshot = f"{factory.code}_us_gaap_policies"
-        if factory.code in gaap.ACCOUNTS:
+        snapshot = f"{code}_us_gaap_policies"
+        if code in gaap.ACCOUNTS:
             names = [
                 gaap.CLOSING,
                 gaap.MOVEMENT,
@@ -254,14 +256,14 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
                 "Date",
                 "Policies",
                 "Paths",
-                *gaap.account_balances(factory.code),
+                *gaap.account_balances(code),
                 "Note",
                 "Balance",
                 *gaap.STEPS,
                 *gaap.ACCOUNT_STEPS,
                 snapshot,
             ]
-            if factory.code == gaap.UL:
+            if code == gaap.UL:
                 names.extend(("AccE", "AccA", "PVE", "PVA", "Benefit_Ratio", "Margin_Included"))
             return names
         return [*gaap.OUTPUTS, snapshot]
@@ -280,8 +282,8 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
             names.extend(("policy_capital", "Nonfinancial_Capital", "Nonhedgeable_Capital"))
         return names
     if run_type == "IFRS17":
-        factory = output_factory(factory.code, run_type)
-    elif factory.code == gaap.UL:
+        factory = output_factory(code, run_type)
+    elif code == gaap.UL:
         # Include optional columns here. Only a run with US_7702 writes them.
         factory = TaxBenefitFactory(None, None)
     schema = factory.output_schema(run_type)
@@ -341,6 +343,10 @@ def _check_mode(factory: ProductFactory, request: SimpleNamespace, mode: str) ->
     if mode == TP and code not in ELIGIBLE:
         raise ConfigError(
             f"{FRAMEWORK} does not measure {code}; eligible products: {', '.join(ELIGIBLE)}"
+        )
+    if mode == "USGAAP" and code not in gaap.ELIGIBLE:
+        raise ConfigError(
+            f"USGAAP does not value {code}; use a built-in product: {', '.join(gaap.ELIGIBLE)}"
         )
     for named, wanted in (
         (US, "life product"),
