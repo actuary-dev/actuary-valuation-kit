@@ -376,6 +376,11 @@ def path_sites(data: Mapping[str, Any]) -> Iterator[Site]:
                         yield ("Inputs", "Scenarios", "Settings", key), value, "opaque"
                     elif key in known:
                         yield ("Inputs", "Scenarios", "Settings", key), value, "path"
+    gaap = data.get("US_GAAP")
+    if isinstance(gaap, Mapping):
+        for name in ("Opening_Table", "Opening_Folder", "Actuals"):
+            if isinstance(gaap.get(name), str):
+                yield ("US_GAAP", name), gaap[name], "path"
     annuities = data.get("US_Annuity_Reserves")
     if isinstance(annuities, Mapping):
         for name in ("Scenario_File", "Exclusion_Scenario_File"):

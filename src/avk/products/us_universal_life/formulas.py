@@ -359,3 +359,39 @@ class UsUniversalLife(
     def npr_before_floors(self, t):
         """Larger applicable value before floors at step 0 only."""
         return self.policy.NPR_before_floors
+
+
+class GaapGuarantee(UsUniversalLife):
+    """Discount each contract before combining policies with different crediting floors."""
+
+    def credit_discount(self, t):
+        return prev(self.credit_discount, 1.0) / (1 + self.account_crediting_rate(t))
+
+    def discounted_excess(self, t):
+        return (
+            self.death_benefits(t)
+            * (self.account_end(t) == 0)
+            * self.guarantee_holds(t)
+            * self.credit_discount(t)
+        )
+
+    def discounted_charges(self, t):
+        return self.account_charge_in_force(t) * prev(self.credit_discount, 1.0) + (
+            self.account_end(t)
+            * self.surrender_charge_rate(t)
+            * self.surrenders(t)
+            * self.credit_discount(t)
+        )
+
+    def discounted_principal(self, t):
+        return (
+            (self.account_begin(t) + self.account_deposit(t) - self.account_charge(t))
+            * self.lives_begin(t)
+            * self.credit_discount(t)
+        )
+
+    def discounted_credit(self, t):
+        return self.account_credit_in_force(t) * self.credit_discount(t)
+
+    def insurance_in_force(self, t):
+        return self.policy.Face_Amount * self.lives_begin(t)

@@ -6,6 +6,8 @@ formula AVK uses, and every choice the rules leave open.
 **AVK is not an approved regulatory tool.** An appointed actuary decides whether a result may be
 used in a statement. Read [what is not covered](#what-is-not-covered) first.
 
+For financial reporting on all five products, see [US GAAP](us-gaap.md).
+
 ## Sources
 
 | Short name | Document | Version read |

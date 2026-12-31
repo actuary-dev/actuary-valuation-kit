@@ -41,6 +41,7 @@ New here? Start with [getting started](getting-started.md).
 | Immediate annuity | [Immediate annuity](products/immediate-annuity.md) |
 | Universal life | [Universal life](products/universal-life.md) |
 | United States level term and whole life | [United States](united-states.md) |
+| Financial reporting for United States life and annuity products | [US GAAP](us-gaap.md) |
 | United States universal life with a no-lapse guarantee | [United States](united-states.md#universal-life-with-a-no-lapse-guarantee) |
 | United States fixed and income annuities | [Annuities](united-states.md#annuities) |
 | Riders, credit life | [Input reference](reference/inputs.md) |

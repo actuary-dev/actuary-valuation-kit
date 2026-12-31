@@ -28,6 +28,7 @@ both versions. See [run files](../run-files.md) for paths and migration.
 | `US_Reserves` | `US_Reserves` | no | `{"anyOf": [{"$ref": "#/$defs/UsReserveSettings"}, {"type": "null"}], "default": null}` |
 | `Solvency_II` | `Solvency_II` | no | `{"anyOf": [{"$ref": "#/$defs/SolvencySettings"}, {"type": "null"}], "default": null}` |
 | `US_Annuity_Reserves` | `US_Annuity_Reserves` | no | `{"anyOf": [{"$ref": "#/$defs/AnnuitySettings"}, {"type": "null"}], "default": null}` |
+| `US_GAAP` | `US_GAAP` | no | `{"anyOf": [{"$ref": "#/$defs/GaapSettings"}, {"type": "null"}], "default": null}` |
 | `Scenario_Summary` | `Scenario_Summary` | no | `{"anyOf": [{"$ref": "#/$defs/ScenarioSummary"}, {"type": "null"}], "default": null}` |
 | `Output_Request` | `Output_Request` | no | `{"anyOf": [{"$ref": "#/$defs/OutputRequestSpec"}, {"type": "null"}], "default": null}` |
 | `Dynamic_Lapse` | `Dynamic_Lapse` | no | `{"anyOf": [{"$ref": "#/$defs/DynamicLapse"}, {"type": "null"}], "default": null}` |
@@ -464,6 +465,108 @@ Full JSON Schema (including nested definitions):
       "title": "DynamicLapseBasis",
       "type": "object"
     },
+    "GaapSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "Actuals": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actuals"
+        },
+        "Current_Curve": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Rate"
+          },
+          "title": "Current Curve",
+          "type": "array"
+        },
+        "Earned_Rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "Group_Field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group Field"
+        },
+        "Locked_Rates": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Rate"
+          },
+          "title": "Locked Rates",
+          "type": "object"
+        },
+        "No_Lapse_Only": {
+          "default": false,
+          "title": "No Lapse Only",
+          "type": "boolean"
+        },
+        "Opening_Date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Opening Date"
+        },
+        "Opening_Folder": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Opening Folder"
+        },
+        "Opening_Table": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Opening Table"
+        }
+      },
+      "title": "GaapSettings",
+      "type": "object"
+    },
     "Guarantees": {
       "additionalProperties": false,
       "description": "Paths of rates and fund returns for the time value of guarantees.",
@@ -810,6 +913,10 @@ Full JSON Schema (including nested definitions):
       ],
       "title": "PastYears",
       "type": "object"
+    },
+    "Rate": {
+      "exclusiveMinimum": -1,
+      "type": "number"
     },
     "RuleVersion": {
       "enum": [
@@ -1360,6 +1467,17 @@ Full JSON Schema (including nested definitions):
       "anyOf": [
         {
           "$ref": "#/$defs/AnnuitySettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "US_GAAP": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GaapSettings"
         },
         {
           "type": "null"

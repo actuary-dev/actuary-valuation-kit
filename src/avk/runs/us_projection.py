@@ -1,4 +1,4 @@
-"""Monthly reserve projections shared by VM-20 and VM-22."""
+"""Monthly projections shared by VM-20, VM-22 and US GAAP."""
 
 from dataclasses import replace
 from typing import NamedTuple
@@ -27,8 +27,10 @@ class KernelChoice(NamedTuple):
         return product_kernel(self.definition, device=self.device, outputs=self.outputs)
 
 
-def reserve_kernel(definition: type, device: str, *wanted: str) -> KernelChoice:
-    columns = read_columns(definition, ((name, "reserving") for name in wanted))
+def reserve_kernel(
+    definition: type, device: str, *wanted: str, basis: str = "reserving"
+) -> KernelChoice:
+    columns = read_columns(definition, ((name, basis) for name in wanted))
     return KernelChoice(definition, device, columns)
 
 
@@ -43,6 +45,7 @@ def projection(
     discount: Array | None = None,
     contexts: dict[str, AssumptionContext] | None = None,
     slices: tuple[str, ...] = (),
+    basis: str = "reserving",
 ) -> Projection:
     """Supply monthly returns and discount growth factors starting in month one."""
     cfg = report.config
@@ -63,7 +66,7 @@ def projection(
         )
 
     def label(name: str) -> str:
-        return kernel_label(kernel, name, "reserving")
+        return kernel_label(kernel, name, basis)
 
     request = OutputRequest(
         aggregate=() if slices else tuple(map(label, aggregates)),

@@ -14,6 +14,7 @@ from avk.runs.run_file import describe_errors, normalize, read_run_file
 from avk.runs.scenario_statistics import Tail
 from avk.runs.solvency_ii_settings import SolvencySettings
 from avk.runs.us_annuity_settings import AnnuitySettings
+from avk.runs.us_gaap_settings import ACCOUNTS, GaapSettings
 from avk.runs.us_settings import UsReserveSettings
 from avk.runtime.errors import ConfigError
 
@@ -28,6 +29,7 @@ RUN_TYPES = (
     "USReserves",
     "SolvencyII",
     "USAnnuityReserves",
+    "USGAAP",
 )
 
 
@@ -114,6 +116,7 @@ class RunConfig(FrozenSpec):
     us_annuity_reserves: AnnuitySettings | None = Field(
         None, alias="US_Annuity_Reserves", exclude_if=lambda value: value is None
     )
+    us_gaap: GaapSettings | None = Field(None, alias="US_GAAP", exclude_if=lambda v: v is None)
     scenario_summary: ScenarioSummary | None = Field(None, alias="Scenario_Summary")
     output_request: OutputRequestSpec | None = Field(None, alias="Output_Request")
     dynamic_lapse: DynamicLapse | None = Field(None, alias="Dynamic_Lapse")
@@ -150,6 +153,15 @@ class RunConfig(FrozenSpec):
             raise ValueError("Products_to_run must not contain duplicates")
         if (self.technical_provisions is not None) != (self.run_type == "TechnicalProvisions"):
             raise ValueError("Run_Type TechnicalProvisions requires Technical_Provisions settings")
+        if (self.us_gaap is not None) != (self.run_type == "USGAAP"):
+            raise ValueError("Run_Type USGAAP requires US_GAAP settings")
+        if self.us_gaap is not None:
+            if self.cases is not None:
+                raise ValueError("Remove Cases from USGAAP")
+            if (
+                self.us_gaap.current_curve or set(self.products_to_run).difference(ACCOUNTS)
+            ) and len(self.us_gaap.current_curve) != self.projection_term:
+                raise ValueError("Supply one Current_Curve spot rate per projection year")
         if (self.us_annuity_reserves is not None) != (self.run_type == "USAnnuityReserves"):
             raise ValueError("Run_Type USAnnuityReserves requires US_Annuity_Reserves settings")
         if self.us_annuity_reserves is not None:

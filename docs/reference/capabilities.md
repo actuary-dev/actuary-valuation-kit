@@ -56,6 +56,7 @@ any input is read, for a mode it does not support.
 | IFRS17 | no | no |
 | IFRS17 roll-forward | no | no |
 | USAnnuityReserves | yes | no |
+| USGAAP | no | yes |
 
 ## US_INCOME_ANNUITY
 
@@ -67,6 +68,7 @@ any input is read, for a mode it does not support.
 | IFRS17 | no | no |
 | IFRS17 roll-forward | no | no |
 | USAnnuityReserves | yes | no |
+| USGAAP | no | yes |
 
 ## US_TERM
 
@@ -78,6 +80,7 @@ any input is read, for a mode it does not support.
 | IFRS17 | no | no |
 | IFRS17 roll-forward | no | no |
 | USReserves | yes | no |
+| USGAAP | no | yes |
 
 ## US_UNIVERSAL_LIFE
 
@@ -89,6 +92,7 @@ any input is read, for a mode it does not support.
 | IFRS17 | no | no |
 | IFRS17 roll-forward | no | no |
 | USReserves | yes | no |
+| USGAAP | no | yes |
 
 ## US_WHOLE_LIFE
 
@@ -100,5 +104,6 @@ any input is read, for a mode it does not support.
 | IFRS17 | no | no |
 | IFRS17 roll-forward | no | no |
 | USReserves | yes | no |
+| USGAAP | no | yes |
 
 Products without a declaration keep their own run-type checks: `ACCIDENTAL_DEATH_RIDER`, `CREDIT_LIFE`, `CRITICAL_ILLNESS_RIDER`, `DISABILITY_RIDER`, `PARTICIPATING`, `TERM`, `UNIT_LINKED`.
