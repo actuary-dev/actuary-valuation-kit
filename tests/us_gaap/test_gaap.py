@@ -319,15 +319,19 @@ def test_products(code, supported):
     assert support(code, "USGAAP").supported is supported
 
 
-def test_scenario_and_product_checks(tmp_path):
+def test_traditional_liabilities_require_a_deterministic_scenario(tmp_path):
     file = term(tmp_path)
     report = check(file)
     report.scenarios = replace(report.scenarios, measure="real_world")
     with pytest.raises(ConfigError, match="deterministic"):
         check_gaap(report, tmp_path)
-    report.products = {"US_FIXED_ANNUITY": report}
-    with pytest.raises(ConfigError, match="US_TERM"):
-        check_gaap(report, tmp_path)
+
+
+def test_check_rejects_an_unsupported_product(tmp_path):
+    file = demo(tmp_path)
+    change(file, Products_to_run=["TERM"])
+    with pytest.raises(ConfigError, match=r"USGAAP does not value TERM\b"):
+        check(file)
 
 
 def test_accumulation_must_stay_finite(tmp_path):

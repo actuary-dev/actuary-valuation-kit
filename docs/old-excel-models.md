@@ -19,7 +19,7 @@ The script writes invented policies and assumptions. Each workbook calculates it
 with live Excel formulas. Change a premium or opening account, recalculate and save to try
 another amount. The examples use fixed ages, dates, table rows and payment schedules.
 
-| Workbook | What to look for | The one change that matches Excel |
+| Workbook | What to look for | Rule used in the example |
 |---|---|---|
 | Level term | Two months of cover | Round each month's expected death benefit to cents |
 | Level premium endowment | The last year of premiums, deaths, lapses, expenses and maturity | Charge renewal expenses on the lives left at month end |
@@ -35,8 +35,12 @@ A saved value can be stale. If AVK flags a calculation, check the named cell and
 1. On **Assumptions**, put the product code in B1, the valuation date in B2
    (`YYYY-MM-DD`) and the projection years in B3 (1 to 100). Keep the labels
    `Product`, `Valuation date` and `Projection years` in column A.
-   Put `Table` and `Sheet` in A4 and B4. From row 5, pair each AVK table name with
-   the sheet holding it. For example, put `mortality` beside `Rates` to use the
+   Put `Table` and `Sheet` in A4 and B4. Put `Fiscal start month` in A5 and
+   a number from 1 to 12 in B5. Older copies can use any spare row below row 4.
+   If omitted, AVK uses January. Check this
+   month, the valuation date and the scenario in the report before comparing rates.
+   Pair each AVK table name with its sheet on the following rows.
+   For example, put `mortality` beside `Rates` to use the
    age, field and value columns on **Rates**. Use annual rates as fractions.
    Supply all the tables the product needs. AVK checks them before projecting.
 2. On **Policies**, use one row per policy. Put the field names in row 1.
@@ -45,7 +49,10 @@ A saved value can be stale. If AVK flags a calculation, check the named cell and
 3. On **Results**, start row 1 with `Policy Number` and `Month`. Follow them with
    AVK formula names such as `premiums`, `deaths` and `death_benefits`.
    Give each policy and month one row. Month 0 is the valuation date.
-   Leave a figure blank to omit it.
+   Use numeric cells for months and results. Use percentages only for rates, such
+   as `q` and `w`. Leave a figure blank to omit it. AVK counts each populated row
+   once. A compared row has at least one recognised figure. A blank row has only
+   the policy and month. Other rows without recognised figures are unmapped.
 4. Run `avk compare-excel copy.xlsx --output check.html`. Open the page and look at
    **Cells AVK could not map** first. Check extra columns and sheets there. Correct a
    heading or move a figure into Results and run again. Keep the page private. It
@@ -54,13 +61,16 @@ A saved value can be stale. If AVK flags a calculation, check the named cell and
 ## Read a difference
 
 The difference is Excel less AVK. AVK compares the unrounded numbers to one part in a
-trillion. It tries each change separately against the original AVK figures.
+trillion. It shows trial values for each applicable change and their combinations.
+AVK changes payment timing first, then the lives charged, then rounds.
 
 - Round a monthly premium, benefit, commission, renewal expense, income or payment to cents.
 - Apply the expense per opening life to the closing lives.
 - For a deferred annuity, rerun the policy with the other payment timing.
 
-**Unexplained** means no single change uniquely reproduces that figure. Check the
+**Numerical match** means the figures agree within that limit. Check every marked
+trial. Rounding can hide a second change even when the original figures agree.
+**Unexplained** means neither AVK nor any trial matches. Check the
 first such month. Compare the opening lives, rates and dates before changing a benefit.
 A match shows what reproduces the number. It cannot establish the author's intent.
 

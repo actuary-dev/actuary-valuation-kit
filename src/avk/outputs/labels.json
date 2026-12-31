@@ -238,6 +238,7 @@
     "PROFITABILITY": "Profitability group",
     "POLICIES": "Policies",
     "Q": "Mortality in the month",
+    "PV_IFRS_EXPENSES": "Present value of renewal expenses at locked-in rates",
     "W": "Lapse in the month",
     "ANNUALISED_PREMIUM": "Annual premium",
     "ANNUITY_FACTOR": "Annuity factor",

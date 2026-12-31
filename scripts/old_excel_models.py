@@ -152,12 +152,13 @@ def write(path, code, example, cache=None):
         control.write_row(1, 0, ["Valuation date", config["Valuation_Date"]])
         control.write_row(2, 0, ["Projection years", config["Projection_Term"]])
         control.write_row(3, 0, ["Table", "Sheet"], heading)
+        control.write_row(4, 0, ["Fiscal start month", config["fiscal_start_month"]])
         aliases = {
             "surrender_rates_nonpar_savings": "Exits",
             "expenses_nonpar_savings": "Costs",
             "annuity_factors_deferred_annuity": "Factors",
         }
-        for i, (name, place) in enumerate(config["Inputs"]["Replace"].items(), 4):
+        for i, (name, place) in enumerate(config["Inputs"]["Replace"].items(), 5):
             data = pl.read_csv(example / place["Path"])
             if name.startswith("policies_"):
                 page = sheet("Policies", [c for c in data.columns if c != "IFRS_Profitability"])

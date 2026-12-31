@@ -248,8 +248,9 @@ def book(work: Path, product: str, policies: int, term: int) -> tuple[Path, dict
     return file, json.loads(file.read_text())
 
 
-def paths_file(file: Path, paths: int) -> Path:
-    target = file.parent / f"paths-{paths}.parquet"
+def paths_file(file: Path, paths: int, pattern: str = "distinct") -> Path:
+    suffix = "" if pattern == "distinct" else f"-{pattern}"
+    target = file.parent / f"paths-{paths}{suffix}.parquet"
     if not target.exists():
         base = check(file).scenarios
         assert base is not None
@@ -263,6 +264,11 @@ def paths_file(file: Path, paths: int) -> Path:
             if name in variables:
                 shift = rng.normal(0.0, scale, size=shape)
                 shift[0] = 0.0
+                if pattern == "identical":
+                    shift.fill(0)
+                elif pattern == "mixed":
+                    shift[1::3] = 0.0
+                    shift[::3] = 0.0
                 variables[name] = variables[name] + shift
         scenarios = replace(
             base,
@@ -375,6 +381,7 @@ def main() -> None:
     parser.add_argument("--product", default="TERM")
     parser.add_argument("--policies", type=int, nargs="+", default=[10_000])
     parser.add_argument("--paths", type=int, nargs="+", default=[1, 10, 100])
+    parser.add_argument("--pattern", choices=("identical", "mixed", "distinct"), default="distinct")
     parser.add_argument("--term", type=int, default=31, help="projection years")
     parser.add_argument("--modes", nargs="+", default=["standard", "aggregate"])
     parser.add_argument("--batch", type=int, default=8192)
@@ -386,14 +393,14 @@ def main() -> None:
     parser.add_argument("--source", help="a checkout's src folder for the children")
     parser.add_argument("--work", type=Path, help="keep books here (default: temporary)")
     args = parser.parse_args()
-    work = args.work or Path(tempfile.mkdtemp(prefix="avk-release-"))
+    work = args.work.resolve() if args.work else Path(tempfile.mkdtemp(prefix="avk-release-"))
     work.mkdir(parents=True, exist_ok=True)
     print(json.dumps({"host": host(), "threads": args.threads, "seed": SEED}), flush=True)
     cold_pending = args.cold
     for policies in args.policies:
         file, base = book(work, args.product, policies, args.term)
         for paths in args.paths:
-            scenarios = paths_file(file, paths)
+            scenarios = paths_file(file, paths, args.pattern)
             for mode in args.modes:
                 config = {
                     **base,
@@ -446,6 +453,7 @@ def main() -> None:
                                 "product": args.product,
                                 "policies": policies,
                                 "paths": paths,
+                                "pattern": args.pattern,
                                 "months": args.term * 12,
                                 "mode": mode,
                                 "trial": trial,

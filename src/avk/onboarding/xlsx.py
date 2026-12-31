@@ -235,7 +235,9 @@ class _Workbook:
                 self.date1904 = element.get("date1904") in {"1", "true"}
                 continue
             if _local(element.tag) == "calcPr":
-                self.recalculate = element.get("fullCalcOnLoad") in {"1", "true"}
+                self.recalculate |= element.get("fullCalcOnLoad") in {"1", "true"} or element.get(
+                    "calcCompleted"
+                ) in {"0", "false"}
                 continue
             if element.get("state") == "veryHidden":
                 continue
@@ -466,6 +468,16 @@ def read_sheet(
 
 # A model is a small, untrusted testbed. Apply these limits to the entire package,
 # including parts that the ordinary single-sheet policy importer never opens.
+class Number(str):
+    """A stored Excel number with its display format, ready for CSV export."""
+
+    code: str
+
+    @property
+    def percent(self) -> bool:
+        return "%" in _FORMAT_LITERALS.sub("", self.code)
+
+
 type Cells = dict[str, dict[int, dict[int, str]]]
 _MODEL_BYTES = 4 * 1024**2
 _EXTERNAL = re.compile(
@@ -487,12 +499,15 @@ def _check_model(archive: ZipFile) -> None:
             raise InputError(macros)
         if "externallink" in name or "connections.xml" in name or "querytables/" in name:
             raise InputError(links)
+    sheets: set[str] = set()
     for part in parts:
         if part.is_dir():
             continue
         if not part.filename.lower().endswith((".xml", ".rels")):
             raise InputError("Remove images and embedded files. Use a plain .xlsx copy.")
+        ids: set[str] = set()
         tags = (
+            "connections",
             "Relationship",
             "Override",
             "Default",
@@ -523,6 +538,9 @@ def _check_model(archive: ZipFile) -> None:
                 or ":" in target
                 or target.startswith("//")
                 or "externallink" in kind
+                or "connections" in kind
+                or "querytable" in kind
+                or _local(item.tag) == "connections"
                 or _local(item.tag) in {"externalReference", "externalBook", "ddeLink", "oleLink"}
                 or _EXTERNAL.search(item.get("location", ""))
                 or _EXTERNAL.search(item.text or "")
@@ -530,6 +548,16 @@ def _check_model(archive: ZipFile) -> None:
                 raise InputError(links)
             if item.get("state") == "veryHidden":
                 raise InputError("Unhide the very hidden sheets before comparing this workbook.")
+            if _local(item.tag) == "sheet" and part.filename == _WORKBOOK:
+                title = item.get("name", "").casefold()
+                if not title or title in sheets:
+                    raise InputError("Use a unique sheet name for each sheet.")
+                sheets.add(title)
+            if _local(item.tag) == "Relationship":
+                key = item.get("Id", "")
+                if not key or key in ids:
+                    raise InputError("Missing or duplicate relationship ID. Save a clean copy.")
+                ids.add(key)
 
 
 def model_cells(path: Path) -> Cells:
@@ -565,7 +593,7 @@ def model_cells(path: Path) -> Cells:
                         if index <= column or (ref and ref != address):
                             raise InputError(f"Check the cell order in {sheet}, row {number}.")
                         column = index
-                        value, _, issue = _read_cell(cell, book, strings, formats)
+                        value, code, issue = _read_cell(cell, book, strings, formats)
                         if issue or (book.recalculate and _child(cell, "f") is not None):
                             action = (
                                 "Store long numbers as text."
@@ -576,6 +604,9 @@ def model_cells(path: Path) -> Cells:
                         if value is not None:
                             if len(value) > 256 or not value.isprintable():
                                 raise InputError(f"Use short, plain text at {sheet}!{address}.")
+                            if code is not None:
+                                value = Number(value)
+                                value.code = code
                             sheets[sheet].setdefault(number, {})[column] = value
             return sheets
     except (*_WORKBOOK_FAILURES, ZlibError, LookupError) as exc:

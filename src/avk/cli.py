@@ -421,7 +421,9 @@ def _parser() -> AvkParser:
     add_operator_arguments(commands)
     add_analysis_arguments(commands)
     add_import_arguments(commands)
-    excel = commands.add_parser("compare-excel", help="Compare saved Excel results with AVK")
+    excel = commands.add_parser(
+        "compare-excel", help="Check saved Excel figures and trial values against AVK"
+    )
     excel.add_argument("workbook", type=Path, help="model workbook (.xlsx)")
     excel.add_argument("--product", help="use this enabled product instead of the workbook code")
     excel.add_argument("--output", type=Path, required=True, help="comparison page (.html)")

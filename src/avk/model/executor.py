@@ -91,10 +91,13 @@ class OrderedReduction:
     blocks in this one order keeps a total bitwise equal however the work was scheduled.
     """
 
-    def __init__(self, total: Array, *, first: int = 0, window: int = 1) -> None:
+    def __init__(
+        self, total: Array, *, first: int = 0, window: int = 1, shared: bool = False
+    ) -> None:
         if window < 1:
             raise ValueError("the reduction window holds at least one block")
         self.total = total
+        self._shape = total[:1].shape if shared else total.shape
         self.next = first
         self.window = window
         self._waiting: dict[int, Array] = {}
@@ -112,8 +115,8 @@ class OrderedReduction:
                 f"block {block} completed outside the window of {self.window} blocks "
                 f"starting at block {self.next}"
             )
-        if partial.shape != self.total.shape:
-            raise ValueError(f"a block partial has shape {partial.shape}, not {self.total.shape}")
+        if partial.shape != self._shape:
+            raise ValueError(f"a block partial has shape {partial.shape}, not {self._shape}")
         if block != self.next:
             self._waiting[block] = partial.copy()
             return
@@ -383,9 +386,16 @@ def project(
     work_paths = scn.shape[1]
     st = min(work_paths, scenario_tile or default_scenario_tile(kernel, work_paths, nout, M))
     nblocks = -(-P // BLOCK)
-    blocks = max(1, min(nblocks, window or PARTIAL_BYTES // max(1, S * nout * M * 8)))
+    blocks = max(1, min(nblocks, window or PARTIAL_BYTES // max(1, work_paths * nout * M * 8)))
     total = aggregate if aggregate is not None else np.zeros((S, nout, M))
-    reduction = OrderedReduction(total, window=blocks)
+    # Equal openings need just one sum. Different openings need each addition in order,
+    # but even then only one copy of a waiting block is needed.
+    shared = work_paths != S
+    expand = shared and (
+        aggregate is None
+        or all(np.array_equal(row.view(np.uint64), total[0].view(np.uint64)) for row in total[1:])
+    )
+    reduction = OrderedReduction(total[:1] if expand else total, window=blocks, shared=shared)
     # Each driver call views a contiguous prefix as (work_paths, count, nout, M).
     buffer = np.zeros(work_paths * blocks * nout * M)
     carry: Array | None = None  # the partial of a block a batch boundary splits
@@ -429,8 +439,6 @@ def project(
                 sel_step,
                 sel,
             )
-            if work_paths != S:
-                part = np.broadcast_to(part, (S, count, nout, M))
             sel_out[:, :, start:stop] = sel[:, :, start - base :]
             if not whole_batch:
                 grid_out[:, :, start - lo : stop - lo] = grids
@@ -454,7 +462,9 @@ def project(
             on_batch(Batch(lo, hi, grid_columns, grid_out, paths))
     if reduction.next != nblocks or carry is not None:
         raise AssertionError("every logical block is reduced exactly once")
-    _one_nan(total, sel_out)
+    _one_nan(reduction.total, sel_out)
+    if expand:
+        total[1:] = total[0]
     return Projection(total, sel_out, grid_columns, whole, paths)
 
 

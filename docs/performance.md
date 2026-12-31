@@ -6,6 +6,24 @@ The figures describe one machine, measured while other work shared it. They are 
 guarantee for another computer. Treat them as an upper bound on what is known to finish,
 and rerun the harness on your own hardware before relying on them.
 
+## Check repeated paths
+
+For aggregate totals, AVK can calculate one path when every path in a tile has
+identical values for all inputs the formulas read. Each path keeps its own starting
+total and receives additions in block order. A tile with two equal paths and one
+different path still calculates all three. Policy detail and block exports also
+calculate every path. The measurements below do not establish a general speed gain.
+
+To time a full valuation, run
+`python scripts/measure_release.py --paths 3 --modes aggregate --pattern identical`.
+Repeat with `mixed` and `distinct` on the same machine. Compare warm runs.
+
+With `--policies 3072 --term 5 --threads 3`, the median of three warm TERM
+valuations was 3.66 seconds for identical paths, 2.83 seconds for mixed paths
+and 2.70 seconds for distinct paths. Other work ran at the same time, including
+another valuation during the identical case. These times include writing totals
+and scenario summaries. Repeat on an idle machine before drawing conclusions.
+
 ## Reference machine and workload
 
 - 13th Gen Intel Core i7-13620H (6 performance and 4 efficiency cores, 16 threads),

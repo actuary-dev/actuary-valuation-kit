@@ -206,6 +206,27 @@ def test_identical_paths_keep_their_own_starting_totals(book, threads):
     assert actual.aggregate.tobytes() == expected.aggregate[1:].tobytes()
 
 
+def test_identical_paths_budget_and_queue_only_one_partial(book, monkeypatch):
+    inputs = book.inputs(POLICIES, PATHS)
+    inputs = replace(
+        inputs, scenarios={k: np.repeat(v[:1], PATHS, axis=0) for k, v in inputs.scenarios.items()}
+    )
+    request = replace(book.request, slices=(), grids=())
+    expected = reference_project(book.kernel, inputs, request)
+    monkeypatch.setattr("avk.model.executor.PARTIAL_BYTES", expected.aggregate[0].nbytes * 3)
+    calls = []
+    add = OrderedReduction.add
+
+    def record(self, block, partial):
+        calls.append((block, partial.shape[0], self.total.shape[0]))
+        add(self, block, partial)
+
+    monkeypatch.setattr(OrderedReduction, "add", record)
+    result = project(book.kernel, inputs, request, completion=reversed)
+    assert calls == [(2, 1, 1), (1, 1, 1), (0, 1, 1)]
+    assert result.aggregate.tobytes() == expected.aggregate.tobytes()
+
+
 def test_shuffled_completion_keeps_the_block_order(book):
     inputs = book.inputs(POLICIES, PATHS)
     request = replace(book.request, slices=(), grids=())
