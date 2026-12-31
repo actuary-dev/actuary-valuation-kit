@@ -99,6 +99,11 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         if output in (SOLVENCY_BALANCE, SOLVENCY_MOVEMENT):
             conditions.append("Supply Capital and Balance_Sheet.")
         if output == "solvency_ii_paths":
+            if factory.made_from == "PARTICIPATING":
+                return [
+                    *conditions,
+                    "Supply Guarantees and name the share class in Participating_Shares.",
+                ]
             conditions.append("Supply Guarantees with universal life or unit-linked policies.")
         if output == SOLVENCY_MOVEMENT:
             conditions.append("Supply Opening_Run with an earlier SolvencyII run file.")

@@ -262,6 +262,32 @@ earns the interest rate of the path, and the notes name it. A fund's own outperf
 on the paths, just as it does not on the central path. Dynamic lapses answer to the fund of each path if the run
 has them; other lapses do not.
 
+**The bonuses of participating policies.** On the central path every policy keeps the bonus rate `rate_mc` of its
+variant. On the paths the variant's own bonus rule (`dynamic_bonus = 1`) decides at each anniversary, as the
+[product page](products/participating.md#management-actions-and-dynamic-policyholder-behaviour) describes, with
+three differences: it starts from `rate_mc`, the fund earns the return of the path, and the reference balance earns
+the curve. The insurer so cuts bonuses only after a return below the curve, and raises them only after one above
+it:
+
+```text
+1 + f(k, t)    =  ( 1 + i(k, t) ) x ( w X_c(k, t) + 1 - w )           return of the fund on path k
+experience(k)  =  ( asset share at f(k, t) - asset share at i(t) ) / ( sum assured + bonuses declared so far )
+target rate    =  rate_mc + rule_sensitivity x experience(k)          then the rule's limits, step, floor and cap
+```
+
+`w` is the share weight of the fund. All its shares follow the one asset class `c` that the run names, and the
+rest of the fund earns the interest rate of the path. Bonuses paid on death and at maturity and terminal bonuses
+follow the declarations of the path. The bonus inside a guaranteed surrender value, and the one a policy takes
+along when it becomes paid-up, is the one of the central path plus the bonus declared on the path less the bonus
+at `rate_mc`. Surrender values based on the asset share follow the fund of the path. On the central path the
+experience is zero, so `V(central)` stays the value without the block. `rate_mc` must lie between the rule's
+floor and cap.
+
+A variant with `dynamic_bonus = 0` keeps `rate_mc` on every path. Then only its surrender values answer, and the
+notes say so. Lapses do not answer to bonuses. The cost of a new bonus inside the asset share is discounted on
+the curve and not on the path, and the paid-up benefit inside a special surrender value keeps its own fixed
+rate. The time value can be negative: a rule that cuts faster than it raises lowers the mean of the benefits.
+
 **The test of the paths.** For 1, 10 and 30 years, or the last year of the projection if that is earlier, the
 mean of `v(k, t) / v(t)` must be 1 within four standard errors, and so must the mean of the product of the
 `X_c(k, t)` up to that year for each asset class with a volatility, or with a column in the user's file. The means are plain ones, before the weights
@@ -296,7 +322,11 @@ ones alone, and the notes say so. The paths for capital have weights of their ow
 share funds) is valued on the same paths with the same random numbers. A changed curve replaces `i(t)` and keeps
 `Y` and `X_c`. The fall of the share funds comes before the first month of each path. The loss of a policy is
 the rise of its mean value, and the articles' choice of policies looks at that mean. `Paths_For_Capital` can
-limit the number of pairs for this step; both sides of a difference then use the same paths.
+limit the number of pairs for this step; both sides of a difference then use the same paths. The bonus rule of
+participating policies runs again after each change. It looks at investment returns only, so a life change moves
+bonuses just through the size of the asset share, and a changed curve moves the fund and its reference together.
+The fall of shares leaves the value of participating business as it is, like on the central path: what lower
+bonuses absorb is the [relief of section 4](#relief-from-bonuses).
 
 **Later years.** Paths inside every later year would multiply the work by the number of years. For the risk
 margin the part of each loss that comes from the time value therefore runs off with a driver (DR 58(a)):
@@ -320,6 +350,10 @@ the central path, of what the guarantee still has to serve at each later month e
 |---|---|
 | Universal life | The accounts in force |
 | Unit-linked | The unit funds in force |
+| Participating | The sum assured and the bonuses declared so far of the policies in force, and for paid-up policies the death benefit on the averages at the start of the month |
+
+The time value of a participating policy can be negative, so `U` takes its size, `| TV_p |`, in place of
+`max( TV_p, 0 )`. The amount that runs off keeps its sign.
 
 A policy with `A_p(0) = 0` is left out, and without any time value the ratio is 0 after today. A policy without a
 guarantee so has next to no influence. For one maturity guarantee at the money the ratio falls a little more slowly
@@ -333,8 +367,7 @@ balance sheet has no line for the time value, because the gross best estimate co
 steps of the best estimate are on the central path, and one more step, `time_value_of_guarantees`, is the fall
 of the net time value from the earlier date to this one.
 
-**What it leaves out.** Participating business has no paths and keeps its remark. Lapses do not answer to the
-level of interest rates. One volatility holds for every maturity of the interest rate and one for each asset class
+**What it leaves out.** Lapses do not answer to the level of interest rates or of bonuses. One volatility holds for every maturity of the interest rate and one for each asset class
 at all times, so prices of guarantees that are far in or out of the money can differ from the market's.
 
 To switch it on, add this block under `Solvency_II`. These figures are invented.
@@ -377,11 +410,18 @@ with the volatility of the short rate, and a row for each asset class of the fun
 because funds without volatility would leave out most of the time value. The parameter `mc_fund_return_source` must
 be 0.
 
+With participating policies the run also needs `Assets` and `Correlations`, and the name of the asset class that the
+shares of the fund follow:
+
+```yaml
+    Participating_Shares: ret_eq_large
+```
+
 To use your own paths, keep `Paths` and give `File: paths.parquet` in place of the seed, volatility and mean
 reversion. The file has the [supplied format](scenarios.md#supplied-parquet-format) with equal weights and one
-monthly rate, made for the best-estimate curve of this run. For unit-linked policies it also has the monthly returns
-of the asset classes, in columns named as above. The two members of a pair have consecutive scenario
-numbers.
+monthly rate, made for the best-estimate curve of this run. For unit-linked policies it also has the monthly
+returns of the asset classes, in columns named as above, and for participating policies the column of
+`Participating_Shares`. The two members of a pair have consecutive scenario numbers.
 
 `time_value_of_guarantees` is before reinsurance, like the gross best estimate. The changes in
 `solvency_ii_paths` are after reinsurance, for the products on paths alone, and before a gain is set to zero. A
@@ -389,8 +429,8 @@ movement between two dates needs `Guarantees` at both dates or at neither.
 
 ### What the best estimate leaves out
 
-- **The time value of options and guarantees**, for universal life and unit-linked business without a `Guarantees`
-  block, and for participating business always. AVK projects one path for them, so guarantees count only as far as
+- **The time value of options and guarantees**, for universal life, unit-linked and participating business without
+  a `Guarantees` block. AVK projects one path for them, so guarantees count only as far as
   they bite on that path. Dir 77(7), from 2027, asks the method to reflect the other paths as well.
 - **Contract boundaries** (DR 18). The policy file is taken as it is: premiums beyond a boundary must
   be left out of the inputs.
@@ -534,7 +574,7 @@ them first, so the capital of the run is never more than the sum of the products
   a policy's extra mortality factor, the support factor of credit life and a rider's share of mortality.
   The stresses of other run types enter the table rate before these factors. They are unchanged.
 - **Participating business.** Its bonuses on this basis do not answer to experience, which is what DR 83
-  asks for here. Its lapse rates after a rise stop at 99%, and after a fall they halve without the limit
+  asks for here. On the paths of a `Guarantees` block they answer to investment returns alone (section 1). Its lapse rates after a rise stop at 99%, and after a fall they halve without the limit
   of 20 points.
 - **Riders.** Accidental death, critical illness and disability riders are treated as part of the life
   contract they belong to: accidental death under mortality, the other two under disability. A rider
@@ -688,7 +728,9 @@ FDB(s) = sum over t > s of [ deaths(t) x ( bonus paid on death(t) - B(s) )
 
 `B(s)` is the bonus declared up to `s`. The deaths and maturities here are those of policies that still
 pay premiums. For a policy that has become paid-up only the terminal bonus is added, so the bonuses it was
-given between `s` and that date are left out. Bonuses inside surrender values are left out too. `FDB` is
+given between `s` and that date are left out. Bonuses inside surrender values are left out too. With a
+`Guarantees` block `FDB(0)` is the weighted mean over the paths, each with its own bonuses and discount rates. In
+later years its difference from the central path runs off with `U(y) / U(0)` of section 1, and `FDB` stays at least 0. `FDB` is
 therefore a little low and gives less relief.
 
 ### Relief from deferred tax

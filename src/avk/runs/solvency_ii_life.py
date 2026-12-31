@@ -216,15 +216,21 @@ def run_off(
             if revision:
                 direct["revision"] = (REVISION * _payments(child, grid, rates, lo),) * 2
             if flows.expenses is not None:
-                at_start, at_end = (outgo(grid, dict.fromkeys(some, 1)) for some in flows.expenses)
-                direct["expense"] = (_expense_rise(at_start, at_end, rates, inflation),) * 2
+                direct["expense"] = (_participating_expenses(grid, rates, inflation),) * 2
             begun = started[lo : lo + len(base.gross)]
             net = base.net
             if paths is not None:
-                assert flows.guaranteed is not None
-                served = pv(np.maximum(grid[flows.guaranteed], 0), rates)
                 block = slice(lo, lo + len(net))
-                tv = np.maximum(paths.means["gross"][block] - base.gross[:, 0], 0)
+                tv = paths.means["gross"][block] - base.gross[:, 0]
+                if product == "PARTICIPATING":
+                    amount = grid["active_end"] * grid["guaranteed_benefit"]
+                    amount += grid["paid_up_end"] * grid["pup_death_payable"]
+                    tv = np.abs(tv)
+                else:
+                    assert flows.guaranteed is not None
+                    amount = np.maximum(grid[flows.guaranteed], 0)
+                    tv = np.maximum(tv, 0)
+                served = pv(amount, rates)
                 scale = np.divide(tv, served[:, 0], out=np.zeros_like(tv), where=served[:, 0] > 0)
                 for year in range(years):
                     driver[year] = _add_blocks(driver[year], scale * served[:, 12 * year])
@@ -279,9 +285,14 @@ def run_off(
                 (losses.gross[name], mean_gross),
             ):
                 central += (mean - central[0]) * ratio
-        for key, source in (("best_estimate", "gross"), ("recoverable", "recoverable")):
+        for source in ("gross", "recoverable", "bonuses"):
+            if source not in paths.means:
+                continue
+            key = "best_estimate" if source == "gross" else source
             values = losses.exposures[key]
             values += (_add_blocks(0.0, paths.means[source]) - values[0]) * ratio
+            if key == "bonuses":
+                np.maximum(values, 0, out=values)
     return losses
 
 
@@ -532,6 +543,14 @@ def _payments(child: CheckReport, grid: Mapping[str, Array], rates: Array, first
 def _growth(inflation: float) -> float:
     """How much faster prices grow each month after the change."""
     return float(((1 + inflation + EXPENSE_INFLATION) / (1 + inflation)) ** (1 / 12))
+
+
+def _participating_expenses(grid: Mapping[str, Array], rates: Array, inflation: float) -> Array:
+    """The expense change applies to the cashflows directly on this basis."""
+    expenses = CASHFLOWS["PARTICIPATING"].expenses
+    assert expenses is not None
+    at_start, at_end = (outgo(grid, dict.fromkeys(some, 1)) for some in expenses)
+    return _expense_rise(at_start, at_end, rates, inflation)
 
 
 def _expense_rise(at_start: Array, at_end: Array, rates: Array, inflation: float) -> Array:

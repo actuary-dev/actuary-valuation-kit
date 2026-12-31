@@ -1,4 +1,4 @@
-"""Universal life and unit-linked business on the paths of section 1 of docs/solvency-ii.md."""
+"""The time value of guarantees on the paths of section 1 of docs/solvency-ii.md."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
@@ -15,14 +15,17 @@ from avk.esg.supplied import KEYS, WEIGHT, SuppliedScenarios
 from avk.model.emit.common import BLOCK
 from avk.model.kernel import Kernel
 from avk.model.measures.stress import Array
+from avk.products.participating.bindings import CODE as PARTICIPATING
 from avk.products.registry import ProductFactory
 from avk.products.unit_linked.bindings import SCENARIO_ASSETS
 from avk.runs.blocks import parts
 from avk.runs.cases import case_parameters
 from avk.runs.check import CheckReport
-from avk.runs.solvency_ii_cashflows import CASHFLOWS, RETURNS, treaty_duration, values_at
+from avk.runs.solvency_ii_cashflows import CASHFLOWS, RETURNS, on_rates, treaty_duration, values_at
 from avk.runs.solvency_ii_life import (
     EVERY_POLICY,
+    _future_bonuses,
+    _participating_expenses,
     _surrender,
     _with_parameters,
     _with_the_treaty,
@@ -34,7 +37,7 @@ from avk.runs.stress_capital import CHUNK_BYTES, _blocks_per_call, _grids, _lowe
 from avk.runs.valuation import kernel_label
 from avk.runtime.errors import InputError
 
-ON_PATHS = {"UNIVERSAL_LIFE", "UNIT_LINKED"}
+ON_PATHS = {"UNIVERSAL_LIFE", "UNIT_LINKED", PARTICIPATING}
 SOURCE = "mc_fund_return_source"
 ROUNDING = 1e-9  # paths without volatility have no sampling error, and miss the curve by rounding
 
@@ -55,6 +58,7 @@ class Paths:
 
     rates: Array
     assets: Mapping[str, Array] = field(default_factory=dict)
+    participating_shares: str | None = None
     _fits: dict[int, tuple[Array, Array]] = field(default_factory=dict, init=False, repr=False)
 
     @cached_property
@@ -184,7 +188,7 @@ def factors(settings: Guarantees, rates: Array, folder: Path) -> Paths:
         assets = {n: (1 + paths.variables[n]) / (1 + paths.variables[name]) for n in returns}
         for values in assets.values():
             values[:, 0] = 1
-        return Paths(result, assets)
+        return Paths(result, assets, settings.participating_shares)
     a, sigma = settings.mean_reversion, settings.interest_volatility
     assets = {}
     if settings.assets:
@@ -212,7 +216,7 @@ def factors(settings: Guarantees, rates: Array, folder: Path) -> Paths:
         raise InputError(
             "Guarantees: check the volatility of interest rates and Mean_Reversion for this term"
         ) from exc
-    return Paths(result, assets)
+    return Paths(result, assets, settings.participating_shares)
 
 
 @dataclass
@@ -265,8 +269,9 @@ def project_paths(
 ) -> PathValues:
     """Every policy on every path, and on the first `capital` paths with each change as well. An
     article chooses policies by their mean rise, so the rises are kept until all paths are done."""
-    assert child.points is not None
-    count, months, size = child.points.frame.height, len(rates), child.config.batch_size
+    points = child.points
+    assert points is not None
+    count, months, size = points.frame.height, len(rates), child.config.batch_size
     flows = CASHFLOWS[factory.made_from]
     cases = life_cases(factory.made_from, 1, months) if capital else {}
     lapse = child.config.dynamic_lapse
@@ -274,24 +279,37 @@ def project_paths(
         name: {**parameters, **case_parameters(case, months, dynamic_lapse=lapse)}
         for name, case in cases.items()
     }
-    if flows.units:
+    participating = factory.made_from == PARTICIPATING
+    if participating:
+        assert paths.participating_shares is not None
+        w = points.frame["F_equity_weight"][0] if count else 0.0
+        child = on_rates(child, rates)
+        parameters = {**parameters, "mc_bonus_rule": 1.0}
+        for shock in shocks.values():
+            shock["mc_bonus_rule"] = 1.0
+        shares = paths.assets[paths.participating_shares]
+    elif flows.units:
         mc = child.contexts["mc"]
         context = mc.model_copy(update={"params": {**mc.params, SOURCE: 1.0}})
-        frame = child.points.frame.with_columns(
-            pl.lit(0.0).alias(n) for n in child.points.frame.columns if n.endswith("_Alpha")
+        frame = points.frame.with_columns(
+            pl.lit(0.0).alias(n) for n in points.frame.columns if n.endswith("_Alpha")
         )
         child = replace(
             child,
             contexts={**child.contexts, "mc": context},
-            points=replace(child.points, frame=frame),
+            points=replace(points, frame=frame),
         )
     weights = paths.weights(limit or len(paths.rates))
     for_capital = paths.weights(capital)
     sources = {**flows.sources(), **(flows.extra_sources() if capital else {})}
     names = {name: kernel_label(kernel, *key) for name, key in sources.items()}
     changes = (*cases, "lapse_mass") if capital else ()
+    averages = {name: np.zeros(count) for name in ("gross", "recoverable", "duration")}
+    if capital and participating:
+        changes = (*changes, "expense")
+        averages["bonuses"] = np.zeros(count)
     result = PathValues(
-        {name: np.zeros(count) for name in ("gross", "recoverable", "duration")},
+        averages,
         np.zeros(len(weights)),
         np.zeros(len(weights)),
         paths,
@@ -316,11 +334,17 @@ def project_paths(
             for n, x in paths.assets.items():
                 if n in scenarios:
                     scenarios[n] = ((1 + moved) * x[k] - 1)[None, :]
+            if participating:
+                fund = (1 + moved) * (w * shares[k] + 1 - w) - 1
+                scenarios["par_fund_return"] = fund[None, :]
             inputs = replace(base, scenarios=scenarios)
             grid = _grids(kernel, inputs, names, batch_size=size)
             gross, net, duration = _today(factory, grid, moved)
-            for name, amounts in zip(result.means, (gross, gross - net, duration), strict=True):
-                result.means[name][lo:hi] += weight * amounts
+            averages["gross"][lo:hi] += weight * gross
+            averages["recoverable"][lo:hi] += weight * (gross - net)
+            averages["duration"][lo:hi] += weight * duration
+            if capital and participating:
+                averages["bonuses"][lo:hi] += weight * _future_bonuses(grid, moved)[:, 0]
             for block in blocks:
                 result.gross[k] += gross[block].sum()
                 result.net[k] += net[block].sum()
@@ -329,6 +353,11 @@ def project_paths(
             lives, paid = _surrender(factory, {n: v[:, :1] for n, v in grid.items()}, moved)
             lives, paid = lives[:, 0], paid[:, 0]
             changed = {"lapse_mass": [np.where(lives > 0, paid, value) for value in (gross, net)]}
+            if flows.expenses:
+                inflation = child.contexts[flows.basis].params[flows.inflation]
+                rise = _participating_expenses(grid, moved, inflation)[:, 0]
+                means["expense"] += for_capital[k] * rise
+                rises["expense"][k] = rise
             for name, values in shocks.items():
                 moved_inputs = _with_parameters(inputs, kernel, values, name)
                 shocked = _grids(kernel, moved_inputs, names, batch_size=size)

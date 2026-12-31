@@ -21,6 +21,8 @@ from avk.model.lang import Product
 from avk.model.measures.stress import Array
 from avk.outputs.names import SOLVENCY_BALANCE, SOLVENCY_MOVEMENT, with_column_names
 from avk.outputs.sinks import CsvSink
+from avk.products.participating.bindings import BONUS_RATES_TABLE
+from avk.products.participating.validation import keyed_frame
 from avk.products.registry import ProductFactory, made_from
 from avk.runs.cases import Case, Shock, case_parameters
 from avk.runs.check import CheckReport, check, run_factory
@@ -225,27 +227,36 @@ def basis(config: RunConfig, root: Path) -> Basis:
         notes.append(ONE_PATH)
     else:
         products = {made_from(code) for code in config.products_to_run}
+        shares = settings.guarantees.participating_shares
+        if shares and PARTICIPATING not in products:
+            raise ConfigError("Guarantees.Participating_Shares needs PARTICIPATING in the run")
         if not products & ON_PATHS:
             raise ConfigError(
-                "Guarantees needs UNIVERSAL_LIFE, UNIT_LINKED or a product made from either"
+                "Guarantees needs UNIVERSAL_LIFE, UNIT_LINKED, PARTICIPATING "
+                "or a product made from one of them"
             )
         paths = factors(
             settings.guarantees,
             monthly_forwards(curve.best_estimate, config.projection_term * 12),
             folder,
         )
-        if LINKED in products and not paths.assets:
+        if products & {LINKED, PARTICIPATING} and not paths.assets:
+            product = PARTICIPATING if PARTICIPATING in products else LINKED
             raise ConfigError(
-                "UNIT_LINKED needs Guarantees.Assets and Correlations or a File with ret_* columns"
+                f"{product} needs Guarantees.Assets and Correlations or a File with ret_* columns"
+            )
+        if PARTICIPATING in products and not shares:
+            raise ConfigError(
+                "For PARTICIPATING set Guarantees.Participating_Shares to a ret_* class"
+            )
+        if shares and shares not in paths.assets:
+            raise ConfigError(
+                f"Guarantees.Participating_Shares: give {shares} a volatility in Assets "
+                "or a column in File"
             )
         notes.append(OWN_PATHS)
         count = settings.guarantees.paths_for_capital or settings.guarantees.paths
         notes.extend(paths.notes(count if settings.capital else 0))
-        if PARTICIPATING in products:
-            notes.append(
-                "Solvency II: the time value of options and guarantees is not included for "
-                f"{PARTICIPATING}."
-            )
     if published.as_of is not None and published.as_of != config.valuation_date:
         notes.append(
             f"Solvency II: the curve is of {published.as_of.isoformat()} and the valuation date is "
@@ -344,6 +355,28 @@ def check_inputs(
         assert child.scenarios is not None
         if len(child.scenarios.ids) > 1:
             raise ConfigError(f"{code}: {NAME} requires a single scenario path")
+        if found.paths and made_from(code) == PARTICIPATING:
+            assert child.points is not None
+            held = set(child.points.frame["Product Variant"])
+            fixed = []
+            for row in keyed_frame(child.tables[BONUS_RATES_TABLE]).iter_rows(named=True):
+                variant = row["key"]
+                if variant not in held:
+                    continue
+                if not row["dynamic_bonus"]:
+                    fixed.append(variant)
+                    continue
+                rate, low, high = row["rate_mc"], row["rule_rate_floor"], row["rule_rate_cap"]
+                if not low <= rate <= high:
+                    raise ConfigError(
+                        f"{code} variant {variant}: rate_mc {rate} must be between "
+                        f"rule_rate_floor {low} and rule_rate_cap {high} for Guarantees"
+                    )
+            if fixed:
+                report.notes.append(
+                    f"{code}: dynamic_bonus = 0 for {', '.join(sorted(fixed))}. "
+                    "These variants keep rate_mc. Only surrender values respond to fund returns."
+                )
         if found.paths and made_from(code) == LINKED:
             if child.contexts["mc"].params[SOURCE] != 0:
                 raise ConfigError(f"{code}: set {SOURCE} to 0 for Guarantees")

@@ -98,6 +98,9 @@ class Guarantees(FrozenSpec):
     interest_volatility: NonNegative | None = Field(None, alias="Interest_Volatility")
     assets: str | None = Field(None, alias="Assets", min_length=1)
     correlations: str | None = Field(None, alias="Correlations", min_length=1)
+    participating_shares: str | None = Field(
+        None, alias="Participating_Shares", pattern=r"^ret_\w+$", exclude_if=lambda v: v is None
+    )
     mean_reversion: NonNegative | None = Field(None, alias="Mean_Reversion")
 
     @model_validator(mode="after")

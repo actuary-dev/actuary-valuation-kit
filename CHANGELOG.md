@@ -50,9 +50,9 @@
   tool. The [method](docs/solvency-ii.md) names the article behind each step. No existing result changes.
   A `Balance_Sheet` block adds the balance sheet, the own funds that count and the two coverage ratios.
   With `Opening_Run`, the run also shows how own funds moved since the run of an earlier date.
-  A `Guarantees` block values universal life and unit-linked policies on many paths of interest rates and
-  fund returns, so that the time value of their guarantees enters the provisions, the capital and the
-  movement in own funds.
+  A `Guarantees` block values universal life, unit-linked and participating policies on many paths of
+  interest rates and fund returns, so that the time value of their guarantees enters the provisions, the
+  capital and the movement in own funds. On each path the participating bonus rule answers to the fund.
 - **Figures change: three faults that the second calculation found are mended.** The
   [validation report](docs/validation-report.md) has the smallest case of each. The amounts are for
   the invented demo of 10,000 policies.
