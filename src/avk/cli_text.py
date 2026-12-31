@@ -28,6 +28,7 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         (
             "outputs",
             "compare",
+            "compare-excel",
             "trace",
             "contributions",
             "movement",
