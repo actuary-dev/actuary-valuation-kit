@@ -7,9 +7,10 @@ from zipfile import ZipFile
 
 import pytest
 import xlsxwriter
+from pytest import approx
 
 from avk.cli import main
-from avk.onboarding.excel_map import Rates, Reader, Results, parse_map, read_model
+from avk.onboarding.excel_map import Item, Rates, Reader, Results, parse_map, read_model
 from avk.onboarding.excel_suggest import suggest_map
 from avk.onboarding.xlsx import Number, model_cells
 from avk.runtime.errors import InputError
@@ -466,9 +467,9 @@ def test_a_result_without_a_policy_number_stops(tmp_path):
         reader.results((part,), date(2025, 12, 31))
 
 
-@pytest.mark.parametrize(("second", "stops"), [(0.003, True), (0.002, False)])
+@pytest.mark.parametrize(("second", "stops"), [(1.5, True), (1.4, False)])
 def test_two_values_for_one_rate_stop(tmp_path, second, stops):
-    reader = small(tmp_path, [["x"]], [["Age", "Male", "Men"], [45, 0.002, second]])
+    reader = small(tmp_path, [["x"]], [["Age", "Male", "Men"], [45, 0.014, second]])
     example = {0: {"age": "45", "field": "male", "value": "0.1"}}
     parts = [
         Rates.model_validate(
@@ -476,16 +477,26 @@ def test_two_values_for_one_rate_stop(tmp_path, second, stops):
                 "table": "mortality",
                 "place": {"sheet": "Rates", "first_cell": "A2", "headings": "1"},
                 "axis": "age",
-                "values": [{"source": title, "keys": {"field": "male"}}],
+                "values": [{"source": title, "unit": unit, "keys": {"field": "male"}}],
             }
         )
-        for title in ("Male", "Men")
+        for title, unit in (("Male", "fraction"), ("Men", "percent"))
     ]
     if stops:
         with pytest.raises(InputError, match="Rates!B2 and Rates!C2 give mortality two values"):
             reader.rates("mortality", parts, example)
     else:
-        assert reader.rates("mortality", parts, example)[0][0]["value"] == "0.002"
+        assert float(reader.rates("mortality", parts, example)[0][0]["value"]) == approx(0.014)
+
+
+def test_a_zero_shown_in_per_cent_is_zero_in_any_unit():
+    zero, one = Number("0"), Number("0.01")
+    for value in (zero, one):
+        value.at, value.code = "Flow!B2", "0%"
+    item = Item(source="Monthly mortality %", unit="percent")
+    assert Reader({}).number(item, zero) == 0
+    with pytest.raises(InputError, match="shown with a percent sign"):
+        Reader({}).number(item, one)
 
 
 def test_a_policy_rate_with_a_percent_sign_is_a_fraction(tmp_path):

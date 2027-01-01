@@ -55,6 +55,7 @@ _PLAIN = set(  # words of a mortality title that leave one reading
     "male males man men female females woman women age ages rate rates qx mortality death deaths "
     "annual yearly year per mille percent of the lives table".split()
 )
+_SOME_LIVES = re.compile(r"smok|select|ultimate|reinsur|disab|critical|accident", re.I)
 _MIXED = " Only some of its cells have a percent sign."
 _TERM = "No title names it. AVK takes the policy term."
 _BLOCKS = 300  # on one sheet: each is compared with all others
@@ -214,7 +215,9 @@ def _runs_on(
         if len(chain) >= 3:
             first = chain[0][0]
             title = next((texts[r] for r in range(first - 1, first - 7, -1) if r in texts), "")
-            dated = not isinstance(view[first][line], Number)
+            dated = bool(_DATE.fullmatch(view[first][line]))
+            if not title and not dated:
+                title = texts.get(first, "").rstrip("0123456789+ ")  # as in `Month 1`
             steps = [step for _, step in chain]
             yield Run(sheet, across, line, first, chain[-1][0], steps, title, dated, view)
 
@@ -700,7 +703,8 @@ class Proposal:
                 assert isinstance(value, Stored)
                 start, _, last = value.rpartition(" ")
                 cell = value.at.rpartition("!")[2]
-                titled = normalise(title) in self.numbered or not isinstance(value, Number)
+                alone = not title and not value.isdecimal()  # as in `T-001` above a table
+                titled = normalise(title) in self.numbered or alone
                 if value in known:
                     why = f"It holds {value}, a policy number."
                     sure = why if titled else why + " No title beside it says so."
@@ -785,10 +789,12 @@ class Proposal:
                 elif title == sheet and "mortality" not in name:
                     check = "Only the name of the sheet says so."
                 rest = set(re.findall(r"[a-z]{2,}", _hint(text)[1].casefold())) - _PLAIN
-                if "month" in text.casefold():
+                if "month" in f"{text} {sheet}".casefold():
                     check = "AVK needs rates of a whole year."
                 elif "mortality" in name and rest:
                     check = f"Check what {' '.join(sorted(rest))} means for these rates."
+                elif "mortality" in name and _SOME_LIVES.search(sheet):
+                    check = f"Check which lives the sheet {sheet} is for."
                 return name, dict(word.keys), check
         return "", {}, ""
 

@@ -3,6 +3,7 @@ waits for a person. AVK checks a proposed map as it checks any other. No AI is c
 
 import json
 import re
+from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -33,7 +34,10 @@ _HIDDEN = (
     "AVK found no policy data, so it shows the texts of the first row of each block only: the "
     "others may be names or amounts. Ask the person for the titles that you miss."
 )
-_LONG = re.compile(r"[0-9](?:[0-9]|[,. ](?=[0-9])){3,}")  # may be an amount or a policy number
+# Four digits or more may be an amount or a policy number, except in an address such as Flow!B1200.
+_LONG = re.compile(
+    r"(?<![0-9])(?<![!:][A-Z])(?<![!:][A-Z]{2})(?<![!:][A-Z]{3})[0-9](?:[0-9]|[,. ](?=[0-9])){3,}"
+)
 
 
 def _policy_cells(cells: Cells, place: dict[str, Any]) -> set[str]:
@@ -55,7 +59,7 @@ def _masked(text: str) -> str:
     def hide(found: re.Match[str]) -> str:
         return found[0] if re.sub(r"[^0-9]", "", found[0]) == "1000" else "#"
 
-    return _LONG.sub(hide, text[:60])
+    return _LONG.sub(hide, text)
 
 
 def outline(cells: Cells, policies: set[str] | None) -> dict[str, list[str]]:
@@ -73,7 +77,7 @@ def outline(cells: Cells, policies: set[str] | None) -> dict[str, list[str]]:
                     else isinstance(value, Stored) and value.at in policies
                 )
                 kind = _kind(value)
-                text = kind if kind != "text" or hidden else f'"{_masked(value)}"'
+                text = kind if kind != "text" or hidden else f'"{_masked(value[:60])}"'
                 if parts and parts[-1][2] == text and parts[-1][1] == i - 1:
                     parts[-1] = (parts[-1][0], i, text)
                 else:
@@ -108,6 +112,9 @@ def first_look(cells: Cells, product: str | None, room: int) -> dict[str, Any]:
         for _, item in guesses(own):
             if item["confirmed"]:
                 del item["confirmed"], item["reason"]
+            else:
+                item["reason"] = _masked(item["reason"])
+        own["not_placed"] = [_masked(line) for line in own["not_placed"]]
         answer["avk_map"] = own
         answer["figures"] = " ".join(sorted(figure_names(code)))
         answer["tables"] = {
@@ -119,7 +126,7 @@ def first_look(cells: Cells, product: str | None, room: int) -> dict[str, Any]:
             for name, rows in tables.items()
         }
     except AvkError as error:
-        answer["avk_map"] = f"AVK could not suggest one. {error}"
+        answer["avk_map"] = f"AVK could not suggest one. {_masked(str(error))}"
     if policies is None:
         answer["hidden"] = _HIDDEN
     found = outline(cells, policies)
@@ -138,13 +145,16 @@ def judge(cells: Cells, proposal: dict[str, Any]) -> dict[str, Any]:
     """A proposed map after the same checks as any map, or an error that says what is wrong.
     Only an entry that AVK is sure of itself keeps its mark. A person confirms all others."""
     data: dict[str, Any] = {**json.loads(json.dumps(proposal)), "schema": SCHEMA}
+    data.setdefault("fiscal_start_month", {"constant": 1})  # what AVK takes when a map is silent
     chosen = parse_map(data)
     code = str(chosen.product.constant or "") or Reader(cells).setting(chosen.product)
     ProductRegistry.default().for_code(code)
-    try:
+    own = {}
+    with suppress(AvkError):
         own = _stated(suggest_map(cells, code))
-    except AvkError:
-        own = {}
+        # The proposal named the product here, so that AVK's own choice has to be asked for.
+        own = {key: item for key, item in own.items() if key[0] != "product"}
+        own |= {k: v for k, v in _stated(suggest_map(cells)).items() if k[0] == "product"}
     others = {key[0]: describe({**item, "reason": ""}) for key, item in reversed(own.items())}
     for key, item in _stated(data).items():
         twin = own.get(key)

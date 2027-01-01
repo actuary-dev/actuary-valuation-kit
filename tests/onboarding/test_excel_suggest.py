@@ -174,6 +174,7 @@ def months(*titles, first=1, rows=None):
         (["Policy 2"], {"constant": "2"}, True),
         (["Policy no", 2], {"cell": "B1"}, True),
         (["Version", 2], {"cell": "B1"}, False),
+        (["Version", "2"], {"cell": "B1"}, False),
         (["Notes"], {"source": "Opening lives"}, False),
     ],
 )
@@ -198,8 +199,12 @@ def test_a_sheet_name_that_contradicts_its_policy_number_is_unsure(tmp_path):
 
 
 @pytest.mark.parametrize("first", [0, 1])
-def test_only_month_one_is_sure_to_be_the_first_month(tmp_path, first):
-    found, _ = suggestion(tmp_path, Policies=POLICIES, Flow=months("Premium", first=first))
+@pytest.mark.parametrize("text", ["", "Month "])
+def test_only_month_one_is_sure_to_be_the_first_month(tmp_path, first, text):
+    flows = months("Premium", first=first)
+    if text:
+        flows = [[None, "Premium"], *([f"Month {m}", v] for m, v in flows[1:])]
+    found, _ = suggestion(tmp_path, Policies=POLICIES, Flow=flows)
     assert found["results block"]["confirmed"] is (first == 1)
 
 
@@ -226,6 +231,21 @@ def test_rates_that_could_mean_two_things_are_unsure(tmp_path):
     assert "Only some of its cells have a percent sign" in reasons["lapse_rates_term"]
     assert "Check what smoker means" in reasons["mortality male"]
     assert "rates of a whole year" in reasons["mortality female"]
+
+
+@pytest.mark.parametrize(
+    ("sheet", "check"),
+    [
+        ("Monthly mortality", "rates of a whole year"),
+        ("Smoker qx", "which lives"),
+        ("Mortality", ""),
+    ],
+)
+def test_the_name_of_a_sheet_can_limit_its_rates(tmp_path, sheet, check):
+    rates = [["Age", "Male"], *([age, 0.001] for age in range(30, 50))]
+    found, _ = suggestion(tmp_path, Policies=POLICIES, **{sheet: rates})
+    item = found["mortality male"]
+    assert item["confirmed"] is not bool(check) and check in item["reason"]
 
 
 def test_stated_settings_are_read_and_others_are_asked(tmp_path):

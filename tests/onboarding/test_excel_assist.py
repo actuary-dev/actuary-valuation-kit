@@ -5,13 +5,13 @@ import json
 
 import pytest
 
-from avk.onboarding.excel_assist import first_look, judge
+from avk.onboarding.excel_assist import _masked, first_look, judge
 from avk.onboarding.excel_map import guesses, unsure
 from avk.onboarding.excel_suggest import suggest_map
 from avk.onboarding.xlsx import model_cells
 from avk.runtime.errors import AvkError
 from scripts.messy_excel_models import generate
-from tests.onboarding.test_excel_suggest import workbook
+from tests.onboarding.test_excel_suggest import POLICIES, workbook
 
 
 @pytest.fixture(scope="module")
@@ -106,3 +106,24 @@ def test_what_an_ai_leaves_out_is_said(cells):
 def test_a_wrong_proposal_says_what_to_correct(cells, change, message):
     with pytest.raises(AvkError, match=message):
         judge(cells, suggest_map(cells) | change)
+
+
+def test_a_product_that_an_ai_names_is_not_named_by_the_person(tmp_path):
+    flow = [["Month", "Premium"], *([m, 41.67] for m in range(1, 13))]
+    basis = [["Fiscal start month", 4], ["Sum assured 120,000", 7]]
+    cells = workbook(tmp_path, Policies=POLICIES, Flow=flow, Basis=basis)
+    look = first_look(cells, None, 11_000)
+    assert "120,000" not in json.dumps(look)
+    assert "Basis!B2 Sum assured #" in look["avk_map"]["not_placed"]
+    proposal = suggest_map(cells, "TERM")
+    assert proposal["product"]["confirmed"], "a person may name it"
+    del proposal["fiscal_start_month"]
+    data = judge(cells, proposal)
+    waiting = {name: item for _, name, item in unsure(data)}
+    assert "product" in waiting and waiting["fiscal start month"]["constant"] == 1
+    assert "AVK's own guess was cell Basis!B1" in waiting["fiscal start month"]["reason"]
+
+
+def test_addresses_stay_when_long_numbers_are_hidden():
+    text = "Flow!B1200 and Flow!AB12000:AC13000 hold 120,000, USD120000 and 1,000"
+    assert _masked(text) == "Flow!B1200 and Flow!AB12000:AC13000 hold #, USD# and 1,000"

@@ -7,6 +7,7 @@ titles are read over their whole width, and titles on two lines are joined with 
 
 import csv
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -337,7 +338,7 @@ class Reader:
 
     def fraction(self, value: Number, unit: str) -> None:
         """Excel stores 2% as 0.02, so a cell with a percent sign holds a fraction."""
-        if value.percent and unit not in ("1", "fraction"):
+        if value.percent and float(value) and unit not in ("1", "fraction"):
             raise InputError(
                 f"{value.at} is shown with a percent sign, so Excel stores a fraction. "
                 "Use the unit fraction."
@@ -490,7 +491,8 @@ class Reader:
                 found = list(range(len(rows), len(rows) + len(new)))
                 rows.update(zip(found, map(dict, sorted(new)), strict=True))
             for i in found:
-                if i in source and rows[i]["value"] != repr(value):
+                old = float(rows[i]["value"]) if i in source else value
+                if not math.isclose(old, value, rel_tol=1e-12):  # 1.4% and 0.014 are one rate
                     raise InputError(
                         f"{source[i]} and {where} give {name} two values for one row. Keep one."
                     )
