@@ -54,6 +54,7 @@ class Policy:
     guarantee_account: float = 0.0
     guarantee_monthly_charge: float = 0.0
     mortality_rating: float = 1.0
+    tax_factor: Rate = _one
 
     def __post_init__(self) -> None:
         if not 1 <= self.guarantee_term <= self.policy_term:
@@ -70,15 +71,21 @@ class Policy:
     def age(self, month: int) -> int:
         return self.issue_age + (month - 1) // 12
 
-    def risk(self, account: float) -> float:
-        if self.death_benefit_option == "Increasing":
+    def risk(self, account: float, age: int) -> float:
+        account = max(account, 0.0)
+        benefit = self.death_benefit(account, age)
+        # Avoid subtracting the account back out of an unchanged increasing benefit.
+        if self.death_benefit_option == "Increasing" and benefit == self.face_amount + account:
             return self.face_amount
-        return max(self.face_amount - max(account, 0.0), 0.0)
+        return benefit - account
 
-    def death_benefit(self, account: float) -> float:
+    def base(self, account: float) -> float:
         if self.death_benefit_option == "Increasing":
             return self.face_amount + account
         return max(self.face_amount, account)
+
+    def death_benefit(self, account: float, age: int) -> float:
+        return max(self.base(account), self.tax_factor(age) * account)
 
 
 @dataclass(frozen=True)
@@ -193,7 +200,11 @@ class _AccountTerms:
             if m % 12 == 0 and m < 12 * payment_years:
                 balance += premium * (1 - self.load)
             balance -= self.fee
-            balance -= policy.risk(balance) * self.coi(policy.age(m + 1)) / 12
+            age = policy.age(m + 1)
+            rate = self.coi(age)
+            if rate / 12 * (policy.tax_factor(age) - 1) >= 1:
+                raise ValueError("The insurance charge needs a positive funding denominator")
+            balance -= policy.risk(balance, age) * rate / 12
             if require_funding and balance < 0:
                 return None
             if waive_shortfall:
@@ -346,10 +357,11 @@ def net_premium_reserve(
     future_accounts = contract.run(p, d, end, max(p.account_value, need), g2, term)
     assert issue_accounts is not None and future_accounts is not None
     issue_benefits2 = issue2.benefits(
-        [p.death_benefit(balance) for balance in issue_accounts], max(0.0, issue_accounts[-1])
+        [p.death_benefit(b, p.age(m)) for m, b in enumerate(issue_accounts, 1)],
+        max(0.0, issue_accounts[-1]),
     )
     benefits2 = future2.benefits(
-        [p.death_benefit(balance) for balance in future_accounts],
+        [p.death_benefit(b, p.age(m)) for m, b in enumerate(future_accounts, d + 1)],
         max(0.0, future_accounts[-1]) if future_accounts else 0.0,
     )
     ratio2 = issue_benefits2 / (g2 * annuity2) if g2 and annuity2 else 0.0
@@ -384,8 +396,22 @@ def net_premium_reserve(
     future = _values(q, d, guarantee_end, a.guarantee_valuation_rate, lapse)
     expense = _values(q, d, guarantee_end, a.guarantee_valuation_rate, 0.01)
     annuity = _annuity(issue, 0, guarantee_pay)
-    ratio = p.face_amount * math.fsum(issue.deaths) / (g * annuity) if g and annuity else 0.0
-    benefits = p.face_amount * math.fsum(future.deaths)
+
+    def guarantee_benefits(weights: _Values, start: int, opening: float) -> float:
+        face_value = p.face_amount * math.fsum(weights.deaths)
+        if p.tax_factor is _one:
+            return face_value
+        balances = contract.run(
+            p, start, guarantee_end, opening, g, guarantee_pay, waive_shortfall=True
+        )
+        assert balances is not None
+        extra = [
+            p.death_benefit(b, p.age(m)) - p.base(b) for m, b in enumerate(balances, start + 1)
+        ]
+        return face_value + weights.benefits(extra)
+
+    ratio = guarantee_benefits(issue, 0, 0.0) / (g * annuity) if g and annuity else 0.0
+    benefits = guarantee_benefits(future, d, p.account_value)
     allowance = _allowance(
         q,
         d,
@@ -401,7 +427,7 @@ def net_premium_reserve(
     )
     with_guarantee = funded * benefits - allowance
 
-    insurance_floor = q[d // 12] * p.risk(p.account_value) / 12 if d < end else 0.0
+    insurance_floor = q[d // 12] * p.risk(p.account_value, p.age(d + 1)) / 12 if d < end else 0.0
     cash_value = p.account_value * (1 - a.surrender_charges(max(1, (d + 11) // 12)))
     before_floors = max(with_guarantee, without) if d < guarantee_end else without
     return NetPremiumReserve(
@@ -552,7 +578,7 @@ def _contract_month(
         )
     load = premium * settings.premium_load
     fee = settings.monthly_policy_fee
-    risk = p.risk(account + premium - load - fee)
+    risk = p.risk(account + premium - load - fee, age)
     coi_rate = a.coi_rates(age)
     coi = risk * coi_rate / 12
     due = load + fee + coi
@@ -566,7 +592,7 @@ def _contract_month(
     guarantee_load = premium * settings.guarantee_premium_load
     guarantee_fee = p.guarantee_monthly_charge
     after_fee = guarantee + premium - guarantee_load - guarantee_fee
-    guarantee_risk = p.risk(after_fee)
+    guarantee_risk = p.risk(after_fee, age)
     guarantee_coi_rate = a.guarantee_coi_rates(age)
     guarantee_coi = guarantee_risk * guarantee_coi_rate / 12
     guarantee_before_credit = after_fee - guarantee_coi
@@ -607,7 +633,7 @@ def _contract_month(
         guarantee_before_credit + guarantee_interest,
         holds,
         grace,
-        p.death_benefit(closing),
+        p.death_benefit(closing, age),
         surrender_charge,
         closing - surrender_charge,
     )

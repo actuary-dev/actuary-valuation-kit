@@ -87,16 +87,18 @@ def test_named_table_and_endowment(book):
     path = book / "valuation.json"
     inputs = json.loads(path.read_text())["Inputs"]
     table = book / "mortality.csv"
-    pl.read_csv(book / f"basis/{b.COI}.csv").filter(pl.col("age") <= 43).with_columns(
-        pl.lit(0.2).alias("value")
-    ).write_csv(table)
+    flat = pl.read_csv(book / f"basis/{b.COI}.csv").with_columns(pl.lit(0.2).alias("value"))
     inputs["Replace"]["short"] = {"Path": str(table), "Format": "avk_mortality_v1"}
     update(path, Inputs=inputs, US_7702={**CASH, "Mortality_Table": "short"})
+    flat.filter(pl.col("age") <= 93).write_csv(table)
+    with pytest.raises(ConfigError, match="ends at age 93"):
+        check(path)
+    flat.filter(pl.col("age") <= 94).write_csv(table)
     report = check(path)
     values = report.tables[b.FACTORS].values[:, 0]
-    assert "approximation" in " ".join(report.notes)
-    # At age 42 pay at year one on death and year two on every other path.
-    assert values[42:] == pytest.approx([1 / (0.2 / 1.05 + 0.8 / 1.05**2), 1.05, 1])
+    assert "meet the law" in " ".join(report.notes)
+    # At age 93 pay at year one on death and year two on every other path.
+    assert values[93:] == pytest.approx([1 / (0.2 / 1.05 + 0.8 / 1.05**2), 1.05, 1])
     update(path, US_7702=CASH)
     report = check(path)
     assert report.tables[b.FACTORS].values[99:, 0] == pytest.approx([1.05, 1])
@@ -290,7 +292,7 @@ def test_threads_and_batches(book, method, count, small_batch, large_batch):
         summary = (book / "small/us_reserves.csv").read_text()
         assert "seven-pay test" in summary
         if method == CASH:
-            assert "approximation" in summary
+            assert "meet the law" in summary
         numba.set_num_threads(3)
         update(path, Batch_Size=large_batch)
         assert files(path, book / "large") == small
