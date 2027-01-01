@@ -16,6 +16,7 @@ from avk.api import run
 from avk.demo.generate import generate
 from tests.us import second_ulsg as second
 from tests.us.engine import CLASS, Tables
+from tests.us.second_us_tax import second_tax
 from tests.us.test_us_reserves import lower_yields, scenarios
 
 CODE = "US_UNIVERSAL_LIFE"
@@ -97,6 +98,9 @@ CASES: dict[str, dict[str, Any]] = {
     "guarantee ended a month ago": row(73, **SMOKER, **{"Guarantee Term (Years)": 6}),
     "account above the face amount": row(48, **{"Account Value": 140000.0}),
     "rich account, increasing": row(48, **UP, **{"Account Value": 140000.0}),
+    "account near the face amount": row(48, **{"Account Value": 60000.0}),
+    "guarantee account near the face amount": row(40, **SMOKER, **{"Guarantee Account": 90000.0}),
+    "large premiums, increasing": row(20, **UP, **{"Planned Premium": 30000.0}),
     "last policy year": row(77, 114, **LAST_YEARS, **{"Account Value": 30000.0}),
     "last policy month": row(83, 114, **LAST_YEARS, **SMOKER),
     "rated until the rate is one": row(15, 70, **SMOKER, **{"Mortality Rating": 3.0}),
@@ -110,9 +114,12 @@ NAMED = [{"Policy Number": name} | values for name, values in CASES.items()]
 class Book:
     """A demo folder with chosen policies and parameters, and the same inputs in memory."""
 
-    def __init__(self, folder: Path, own: bool) -> None:
-        self.folder = folder
+    def __init__(self, folder: Path, own: bool, tax: dict[str, Any]) -> None:
+        self.folder, self.tax = folder, tax
         generate(folder, CODE, 12, 209)
+        for name in ("valuation.json", "cases.json", "reserves.json") if tax else ():
+            file = folder / name
+            file.write_text(json.dumps(json.loads(file.read_text()) | {"US_7702": tax}))
         demo = pl.read_csv(folder / "policies.csv").with_columns(
             pl.lit(1.0).alias("Mortality Rating")
         )
@@ -157,6 +164,18 @@ class Book:
         expenses = self.tables.read("expenses_us_universal_life")
         factors = self.tables.read("premium_frequency_factors")
         names = {f.name for f in fields(second.Parameters)} - {"inflation"}
+        first, mortality = row["Age at Policy Start"], by_age("invented_us_valuation_mortality")
+        minimum = second_tax(
+            {
+                "method": self.tax.get("Method", "none"),
+                "i": self.tax.get("Interest_Rate"),
+                "q": [mortality(age) for age in range(first, 121)],
+                "q_start_age": first,
+                "issue_age": first,
+                "net_cash_flow": np.zeros(12 * (121 - first)),
+                **dict.fromkeys(("A", "F", "c", "j"), 0),
+            }
+        )["f"]
         return second.BookPolicy(
             second.Policy(
                 policy_number=row["Policy Number"],
@@ -175,9 +194,10 @@ class Book:
                 guarantee_account=row["Guarantee Account"],
                 guarantee_monthly_charge=row["Guarantee Monthly Charge"],
                 mortality_rating=row["Mortality Rating"],
+                **({"tax_factor": lambda age: minimum[12 * (age - first)]} if self.tax else {}),
             ),
             second.Assumptions(
-                us_valuation_mortality=by_age("invented_us_valuation_mortality"),
+                us_valuation_mortality=mortality,
                 statutory_rate=s,
                 # The nearest quarter of 1%, a tie going up.
                 guarantee_valuation_rate=min(s + 0.015, int(1.25 * s * 400 + 0.5 + 1e-9) / 400),
@@ -213,9 +233,19 @@ class Book:
         }
 
 
-@pytest.fixture(scope="module", params=[False, True], ids=["demo terms", "own terms"])
+CORRIDOR = {"Method": "corridor"}
+CASH = {"Method": "cash_value_test", "Interest_Rate": 0.04}
+BOOKS = {
+    "demo terms": (False, {}),
+    "own terms": (True, {}),
+    "own terms, corridor": (True, CORRIDOR),
+    "demo terms, cash value test": (False, CASH),
+}
+
+
+@pytest.fixture(scope="module", params=BOOKS.values(), ids=BOOKS)
 def book(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Book:
-    return Book(tmp_path_factory.mktemp("ulsg"), request.param)
+    return Book(tmp_path_factory.mktemp("ulsg"), *request.param)
 
 
 @pytest.fixture(scope="module")
@@ -456,6 +486,25 @@ def test_the_cases_reach_what_they_name(book: Book):
         assert steps[paid].npr_guarantee_full == pytest.approx(12600)
         assert steps[f"{paid}, less than half a cent short"].npr_funding_gap == 0
         assert steps[f"{paid}, half a cent short"].npr_funding_gap == 1
+    if book.tax:
+        plain = {
+            i.policy.policy_number: second.net_premium_reserve(
+                replace(i.policy, tax_factor=lambda age: 1.0), i.assumptions, i.parameters
+            )
+            for i in book.items
+        }
+        moved = {
+            field.name
+            for name, mine in steps.items()
+            for field in fields(mine)
+            if getattr(mine, field.name) != pytest.approx(getattr(plain[name], field.name))
+        }
+        assert {
+            "npr_with_guarantee",
+            "npr_without_guarantee",
+            "npr_guarantee_benefits",
+            "npr_insurance_floor",
+        } < moved
     rated = next(i for i in book.items if i.policy.policy_number == "rated until the rate is one")
     lighter = replace(rated.policy, mortality_rating=1.0)
     ages = range(lighter.issue_age, 121)

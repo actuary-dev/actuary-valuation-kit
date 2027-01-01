@@ -279,8 +279,10 @@ def second(inputs: dict) -> dict:
             DAC = available - (available * row[3] / remaining if remaining > 0 else available)
         if not R and not earlier:
             DAC = 0
+        if rows is existing:
+            held = U[0]
         if earlier:
-            projected = np.pad(U, (0, max(0, D - len(U))))
+            projected = np.pad(U, (0, max(0, D + 1 - len(U))))
 
         values.append(
             {
@@ -343,8 +345,15 @@ def second(inputs: dict) -> dict:
                     benefits -= start + end
                 else:
                     release -= start + end
-        if balance == "DAC" and not projected[D:].sum():
-            rolled = 0
+        write_off = 0
+        if balance == "DAC":
+            if not projected[D:].sum():
+                rolled = 0
+            if held < projected[D]:
+                retained = rolled * held / projected[D]
+                write_off = round(100 * (retained - rolled))
+                existing_closing["DAC"] = retained
+                closing["DAC"] = retained + (values[2]["DAC"] if new_indices else 0)
 
         # Round balances and flows first. Experience absorbs the cent remainder.
         Opening, revised_cents, existing_cents, Closing_Locked, Closing_Current, rolled_cents = (
@@ -362,8 +371,18 @@ def second(inputs: dict) -> dict:
             round(100 * value) for value in (net_premiums, benefits, release, interest, deferrable)
         )
         Amortisation = rolled_cents - Opening - Deferrable if balance == "DAC" else 0
-        Experience = existing_cents - (
-            revised_cents + Net_Premiums + Benefits + Release + Interest + Deferrable + Amortisation
+        Experience = (
+            existing_cents
+            - write_off
+            - (
+                revised_cents
+                + Net_Premiums
+                + Benefits
+                + Release
+                + Interest
+                + Deferrable
+                + Amortisation
+            )
         )
         cents = {
             "Opening": Opening,
@@ -376,6 +395,7 @@ def second(inputs: dict) -> dict:
             "Release": Release,
             "Deferrable": Deferrable,
             "Amortisation": Amortisation,
+            "Exit_Write_Off": write_off,
             "Closing_Locked": Closing_Locked,
             "Discount_Rate": Closing_Current - Closing_Locked,
             "Closing_Current": Closing_Current,

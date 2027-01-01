@@ -93,8 +93,7 @@ class Us7702(FrozenSpec):
     @property
     def note(self) -> str:
         warning = (
-            "The cash value test is an approximation. A short table can understate cover. "
-            "Check maturity, interest and mortality. "
+            "Check that the interest rate and mortality of the cash value test meet the law. "
             if self.method == "cash_value_test"
             else ""
         )

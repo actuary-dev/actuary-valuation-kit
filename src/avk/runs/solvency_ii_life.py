@@ -121,7 +121,8 @@ def _windows(*shocks: Shock) -> Shock:
 
 # What the other modules need of a product at each year end: the policies with a cashflow still to
 # come, their best estimate and recoverable, premiums and unit-linked expenses of the year before
-# (of the first year, at the valuation date), the value of future bonuses and the capital at risk.
+# (of the first year, at the valuation date), the value of future bonuses, the capital at risk, and
+# what a rider would pay on an event of the next month, after reinsurance and before it.
 EXPOSURES = (
     "policies",
     "best_estimate",
@@ -130,6 +131,8 @@ EXPOSURES = (
     "linked_expenses",
     "bonuses",
     "at_risk",
+    "insured",
+    "insured_gross",
 )
 
 
@@ -488,6 +491,12 @@ def _exposures(
     # A policy may be worth nothing and still have a benefit to insure.
     left = np.maximum.accumulate(((base.gross != 0) | insured)[:, ::-1], axis=1)[:, ::-1]
     amount[:, 0] *= started  # nothing is payable today on a policy that starts later
+    riders = {}
+    if flows.events == "rider_event":
+        gross = np.zeros(shape)
+        gross[:, :-1] = np.nan_to_num(grid["lives_end"][:, :-1] * grid["reinsured_benefit"][:, 1:])
+        gross[:, 0] *= started
+        riders = {"insured": np.maximum(amount, 0), "insured_gross": gross}
     return {
         "policies": left.astype(np.float64),
         "best_estimate": base.gross,
@@ -496,6 +505,7 @@ def _exposures(
         "linked_expenses": _last_year(expenses),
         "bonuses": _future_bonuses(grid, rates) if "rb_vested" in grid else np.zeros(shape),
         "at_risk": np.where(amount > 0, np.maximum(amount - net, 0.0), 0.0),
+        **riders,
     }
 
 

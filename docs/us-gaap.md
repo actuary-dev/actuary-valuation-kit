@@ -13,12 +13,14 @@ to explain the change since that date.
 
 **What is left out.** Participating contracts, market risk benefits, reinsurance recoverable,
 deferred tax, unearned revenue and the premium deficiency test.
+Costs after the premium period are left out too, apart from claim settlement. The standard names
+them but excludes maintenance (944-40-30-15), so check whether your contracts have any.
 Remove contracts with extra guaranteed living or minimum death benefits beyond the account.
 Keep the ordinary universal life death cover and no-lapse guarantee. Leave out `US_7702`.
 This run cannot project the higher death benefit or its insurance charges.
 Account projections exclude policy loans and partial withdrawals. Remove contracts
-that need either feature. There is no DAC impairment test. Account groups with
-opening snapshots have a separate write-off for excess exits.
+that need either feature. There is no DAC impairment test. Only a run with `Opening_Folder`
+writes off DAC for [more exits than expected](#more-exits-than-expected).
 AVK cannot detect sales missing from both your records and the closing file.
 L0 does not implement transition rules. AVK does not select a market
 curve, decide which costs qualify or produce a complete financial statement.
@@ -45,20 +47,22 @@ adjustment in `Discount_Rate`.
 
 ## Rules and sources
 
-These are **provisional paragraph references** to ASC 944 as amended by ASU 2018-12.
-Check them against your edition before relying on them. The monthly conventions, split of
+The paragraphs are those of ASC 944 as amended by ASU 2018-12, read in January 2027.
+Check them against your edition. The monthly conventions, split of
 movements, file layouts and examples below are AVK choices.
 
-| Rule | Paragraphs to check | How to apply it |
+| Rule | Paragraphs | How to apply it |
 |---|---|---|
 | Grouping | 944-40-30-7 | Keep each product and calendar year of issue separate. Split further for contracts with different risks. |
-| Cash flows | 944-40-30-7 through 30-9 and 944-40-35-5 | Use current best estimates before reinsurance. Include claim settlement costs. Leave maintenance, overhead, commissions and acquisition costs out of LFPB. |
-| Net premiums and losses | 944-40-30-7 and 944-40-35-5 through 35-6 | Combine actual history with revised estimates at the original rate. Update on each run. Cap the net share at 100%. Recognise any shortfall now. |
-| Opening at transition | Check the transition guidance for your adoption date | Reconcile opening balances separately. The L0 shortcut below does not implement the transition requirements. |
-| Rates and floors | 944-40-30-9, 944-40-35-5 through 35-6 and 944-40-45-1 | Use the original rate for income and a current upper-medium-grade fixed income curve for the balance sheet. Apply the group zero floor separately on each basis. Take the difference to other comprehensive income. |
-| Limited payments | 944-605-25-4, 944-605-30-1 and 944-605-35-1 through 35-2 | Defer gross less net premium. Revise the release over the whole life of the group when experience or estimates change. |
-| Acquisition costs | 944-30-25-1A through 25-1B and 944-30-35-3 through 35-3B | Mark only qualifying costs. Spread them at a constant amount per unit of service, without interest. Allow for terminations and revise the remaining schedule prospectively. |
-| Changes in balances | 944-40-50-6 through 50-7, 944-30-50-1 and 944-605-50-1 | Reconcile each opening balance to the closing balance. Review assumption and experience changes separately. |
+| Cash flows | 944-40-30-7, 944-40-30-15 and 944-40-35-5 | Use current best estimates before reinsurance. Include claim settlement costs. Leave maintenance, overhead, commissions and acquisition costs out of LFPB. |
+| Net premiums and losses | 944-40-25-11, 944-40-30-7A, 944-40-35-6A and 944-40-35-7A | Combine actual history with revised estimates at the original rate. Update on each run. Cap the net share at 100%. Recognise any shortfall now. |
+| Opening at transition | 944-40-65-2(d) in ASU 2018-12, since removed from the codification | Reconcile opening balances separately. The L0 shortcut below does not implement the transition requirements. |
+| Rates and floors | 944-40-30-9, 944-40-35-5, 944-40-35-6A and 944-40-35-7B | Use the original rate for income and a current upper-medium-grade fixed income curve for the balance sheet. Apply the group zero floor separately on each basis. Take the difference to other comprehensive income. |
+| Limited payments | 944-605-25-4A, 944-605-30-2A and 944-605-35-1 through 35-1C | Defer gross less net premium. Revise the release over the whole life of the group when experience or estimates change. |
+| Acquisition costs | 944-30-25-1A and 944-30-35-3A through 35-3C | Mark only qualifying costs. Spread them at a constant amount per unit of service, without interest. Reduce the balance for more terminations than expected. Revise the remaining schedule prospectively. |
+| Accounts | 944-40-25-14, 944-40-30-16 and 944-40-30-17 | Hold the full account before surrender charges. |
+| No-lapse protection | 944-40-25-27A, 944-40-30-20 through 30-24, 944-40-35-9 and 944-40-35-10 | Needed where early profits are followed by later losses from the cover. Spread the excess benefits over all assessments and use a range of scenarios. The ratio may exceed 100%. The liability cannot fall below zero. |
+| Changes in balances | 944-40-50-6, 944-40-50-7A and 944-30-50-2B | Reconcile each opening balance to the closing balance. Review assumption and experience changes separately. |
 
 ## Set up the run
 
@@ -90,6 +94,9 @@ policy. An opening table alone cannot verify policy assignments.
 AVK uses one flat locked rate per issue year. Check that this approximation works
 for the timing of your cash flows. Use a separate group for limited-payment whole
 life if it needs its own net premium ratio. A mixed group shares one ratio.
+The average rate of a year that is still selling can move, but AVK refuses a changed
+locked rate. Value such a year in a run of its own until its rate is final. Set `Opening_Date`
+before its first sale and give all its actuals.
 
 * **First valuation.** Supply an opening table at the valuation date with the history
   already accumulated. Alternatively supply it at an earlier month end and give the monthly
@@ -372,11 +379,31 @@ DAC = available − charge
 ```
 
 Write off any remaining DAC if R is zero. If all opening policies exit, none
-of their DAC passes to new issues. An exit removes future units.
+of their DAC passes to new issues.
 Changes affect only the cost left at opening and later additions. Never reopen
 charges from a closed period. Neither DAC nor DPL changes with the current curve.
-AVK pools the remaining costs within each set. It makes no separate write-off for an individual
-exit. Check the group charge against your treatment of actual terminations.
+
+#### More exits than expected
+
+The formula above pools the cost: contracts that stay carry the cost of those that left.
+With `Opening_Folder`, AVK writes that part off instead. This applies to all five products.
+
+Let H be the units U of the first month after valuation for the opening policies still held.
+Let E be the units of that same month in the opening projection: the opening policies
+projected from the opening date with today's best estimates. If H is below E:
+
+```text
+S = DAC from the formula above, with the units of the opening projection
+    for the elapsed months and for R
+DAC = S × H / E
+Exit_Write_Off = −(S − DAC)
+```
+
+For example, 100 of DAC has one of two equal months behind it, so S is 50. If one of ten
+expected contracts remains, keep 5 and write off 45. If H is not below E, keep the pooled
+result and write nothing off. The comparison covers the whole period, so use monthly
+snapshots to recognise exits monthly. Sales and runs without opening snapshots
+use the pooled formula only. Check their exits separately.
 
 ### The files and the movement
 
@@ -432,8 +459,8 @@ or DAC). Positive amounts increase that balance. Read the columns in this order.
    times that month's opening plus additions less start payments or start releases.
    Carry the result after interest and end payments into the next month without a
    monthly floor. For DAC use actual `Deferrable` and negative `Amortisation`, with no interest.
-   For this step alone, use the revised opening projection of units for both elapsed and
-   remaining months in the DAC formula. The difference from actual service goes to Experience.
+   Amortise on the opening projection of units: this gives S above. Add `Exit_Write_Off`
+   if more contracts left than expected. Any other difference goes to Experience.
 4. `Experience` is existing closing less that roll. It includes unexpected exits,
    the retrospective revision for actual cash flows and the effect of floors.
    The sum of Opening and all changes so far equals `Closing_Locked`.
@@ -451,7 +478,7 @@ has the correct sign for addition.
 
 ```text
 Closing_Locked = Opening + Assumptions + Experience + New_Business + Interest
-               + Net_Premiums + Benefits + Release + Deferrable + Amortisation
+               + Net_Premiums + Benefits + Release + Deferrable + Amortisation + Exit_Write_Off
 Closing_Current = Closing_Locked + Discount_Rate
 ```
 
@@ -474,6 +501,8 @@ contract. The only excess benefit valued is death cover when the ordinary
 account is exhausted and no-lapse protection holds. Exclude any contract
 that needs an additional liability for funded cover or another feature.
 The confirmation defaults to false. Omit it for fixed annuities.
+AVK calculates the no-lapse liability for every universal life group. Decide yourself
+whether a contract needs one: the test looks for early profits followed by later losses.
 
 `Earned_Rate` is optional. It is a single annual effective investment yield for
 future universal life margins. Omit it to exclude the margin. Zero means a yield
@@ -659,16 +688,7 @@ DAC calculation above separately to existing policies and sales. For example,
 one contract with 90 opening DAC, 10 added and one month of service used
 out of two equal months leaves 50.
 
-With `Opening_Folder`, compare existing service in force at closing with
-the opening projection for the first month after closing. Use face amount
-for life and contract count for annuities. If actual service is lower,
-first amortise on the projected schedule. Write off the same fraction
-of remaining DAC as the shortfall in service. For example, if one of ten
-expected contracts remains, write off 45 of the 50 and keep 5. Report
-the reduction as negative `Exit_Write_Off` in the movement. Include it
-once when adding the signed steps. This comparison covers the whole period.
-Use monthly snapshots to recognise exits monthly. Sales and runs without
-opening snapshots use pooled service only. Check their exits separately.
+The rule for [more exits than expected](#more-exits-than-expected) applies here too.
 
 In `us_gaap_closing.csv` read the key, Date, Policies, Paths, Account_Balance,
 DAC and Note. Life also gives AccE, AccA, PVE, PVA, Benefit_Ratio and

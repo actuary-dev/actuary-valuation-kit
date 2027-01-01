@@ -39,8 +39,9 @@ The names on the left are common words among users of such systems. Your company
 
 - It does not read Prophet or AXIS models, workspaces or result files.
 - It has no asset portfolio, reinvestment or asset-liability model.
-- It has no US GAAP LDTI, US statutory (VM-20, VM-21) or Solvency II reporting templates.
-- Annuities, savings and universal life have no capital or IFRS 17 runs.
+- It calculates [US GAAP](../us-gaap.md), [US statutory reserves](../united-states.md) and [Solvency II](../solvency-ii.md),
+  but fills in no reporting templates. VM-21 is missing.
+- Annuities, savings and universal life have no IFRS 17 run. Their capital comes from the Solvency II run only.
 - It has no server for a team with roles, no compute grid and no vendor support contract.
 - Nobody has approved it for statutory reporting. The [validation report](../validation-report.md) says
   what was checked, and which faults are open.

@@ -149,23 +149,29 @@ Leave out `US_7702` or set it to `{"Method": "none"}` for the ordinary product.
 "US_7702": {"Method": "cash_value_test", "Interest_Rate": 0.04, "Mortality_Table": "us_valuation_mortality"}
 ```
 
-**The cash value test is an approximation.** AVK does not check whether the maturity age,
-interest rate or mortality basis qualifies. A short table can understate the minimum.
-For example, at age 90 with no deaths and 4% interest, a table ending at 90 gives 1.04.
-Payment at age 95 gives about 1.21665. Check all three assumptions before using the result.
+Under the Internal Revenue Code a contract meets either the cash value accumulation test, or
+the guideline premium limits together with the corridor (26 U.S.C. 7702(a)). Choose the method
+of your contract form.
 
-Enter the annual effective interest rate as a decimal. The example uses
-4%. Use a finite rate above -100%. There is no default. Omit `Mortality_Table` to use the
-product's CSO table. To use another table, give its name in the input table list.
-Use the same age column and four risk classes as for
-`us_valuation_mortality` in `avk_mortality_v1` format.
+**Check the cash value test.** AVK does not check whether the interest rate or the
+mortality basis qualifies.
+
+* **Interest.** Enter the annual effective rate as a decimal above -1. There is no default. The
+  law asks for the rate guaranteed at issue or its minimum rate, whichever is higher
+  (7702(b)(2)). The minimum is 4% for contracts issued before 2021. Later contracts use the
+  lower of 4% and the insurance interest rate of their issue year, which started at 2%
+  (7702(b)(3) and (f)(11)). One rate applies to the whole run, so run each rate separately.
+* **Mortality.** Omit `Mortality_Table` to use the product's CSO table. To use another table,
+  give its name in the input table list. Use the same age column and four risk classes as for
+  `us_valuation_mortality` in `avk_mortality_v1` format. The table must reach age 94,
+  because the law sets the maturity date between ages 95 and 100 (7702(e)(1)).
 
 #### The rule in symbols
 
 Let `x` be age at issue plus the number of whole policy years before this policy month.
 At valuation use completed years at that date. On an anniversary, step 0 and the first
 projected month both use the new age.
-Let `A` be the nonnegative account before surrender charges and `F` the face amount.
+Let `A` be the nonnegative account before surrender charges (7702(f)(2)) and `F` the face amount.
 
 ```text
 B(A) = max(F, A) for level cover, F + A for increasing cover
@@ -173,8 +179,8 @@ D(A) = max(B(A), f(x) A)
 R(A) = D(A) - A
 ```
 
-For `none`, use `f = 1`. For `corridor`, use these points from Internal Revenue Code
-section 7702(d). Check them against the statute before use.
+For `none`, use `f = 1`. For `corridor`, use these points from section 7702(d)(2). The law
+takes the age at the start of the contract year.
 
 | Age | 40 or less | 45 | 50 | 55 | 60 | 65 | 70 | 75 | 90 | 95 or more |
 |---|---|---|---|---|---|---|---|---|---|---|

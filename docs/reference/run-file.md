@@ -282,6 +282,17 @@ Full JSON Schema (including nested definitions):
           "title": "Group Business",
           "type": "array"
         },
+        "Health": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HealthSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "Minimum_Capital_Floor": {
           "anyOf": [
             {
@@ -688,6 +699,32 @@ Full JSON Schema (including nested definitions):
         "Paths"
       ],
       "title": "Guarantees",
+      "type": "object"
+    },
+    "HealthSettings": {
+      "additionalProperties": false,
+      "description": "The riders that are health business, and the accident ratio of the insured persons' country\nin Annex XVI.",
+      "properties": {
+        "Mass_Accident_Ratio": {
+          "exclusiveMinimum": 0,
+          "maximum": 0.1,
+          "title": "Mass Accident Ratio",
+          "type": "number"
+        },
+        "Products": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Products",
+          "type": "array"
+        }
+      },
+      "required": [
+        "Products",
+        "Mass_Accident_Ratio"
+      ],
+      "title": "HealthSettings",
       "type": "object"
     },
     "InputSpec": {

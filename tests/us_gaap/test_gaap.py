@@ -95,7 +95,7 @@ def test_level_mortality(tmp_path):
         assert row["LFPB_" + label] == pytest.approx(b - ratio * p)
     assert row["AOCI"] == row["LFPB_Current"] - row["LFPB_Locked"]
     assert row["DPL"] == 0
-    for limit in ("individual exits", "sales", "L0"):
+    for limit in ("Excess exit", "sales", "L0"):
         assert limit in row["Note"]
 
 
@@ -537,7 +537,7 @@ def test_mixed_sales_and_termination(tmp_path):
     assert result["Policies"] == result["DAC"] == result["LFPB_Locked"] == 0
     rows = reconcile(tmp_path / "jan")
     assert len(rows) == 6
-    assert float(rows[2]["Experience"]) < 0
+    assert float(rows[2]["Exit_Write_Off"]) < 0
     change(file, Opening_Folder="jan", Valuation_Date="2026-02-28")
     pl.DataFrame([jan | {"Date": "2026-02-28", "Issue_Year": 2026}]).write_csv(paid)
     carried = value(file, "feb")
@@ -720,9 +720,9 @@ def test_exit_and_replacement_movements(tmp_path):
     # Closing DPL is 201 * (1212 / 505.01 - 1). Half the expected service elapsed.
     rows = reconcile(tmp_path / "values")
     assert [[float(x) for x in list(r.values())[4:]] for r in rows] == [
-        [201, 0, -101, 201, 1, 0, -101, 0, 0, 0, 201, 1, 202],
-        [201, 0, -101, 281.39, 1, 0, 0, -101, 0, 0, 281.39, 0, 281.39],
-        [100, 0, -60, 60, 0, 0, 0, 0, 20, -60, 60, 0, 60],
+        [201, 0, -101, 201, 1, 0, -101, 0, 0, 0, 0, 201, 1, 202],
+        [201, 0, -101, 281.39, 1, 0, 0, -101, 0, 0, 0, 281.39, 0, 281.39],
+        [100, 0, 0, 60, 0, 0, 0, 0, 20, -60, -60, 60, 0, 60],
     ]
     snapshot = tmp_path / "prior/US_INCOME_ANNUITY_us_gaap_policies.csv"
     saved = pl.read_csv(snapshot)
@@ -740,6 +740,35 @@ def test_exit_and_replacement_movements(tmp_path):
         saved.with_columns(pl.lit(amount).alias(name)).write_csv(snapshot)
         with pytest.raises(InputError, match="terminal|guarantee"):
             check(file)
+
+
+def test_excess_exits(tmp_path):
+    file = term(tmp_path)
+    table = tmp_path / "basis/us_mortality.csv"
+    pl.read_csv(table).with_columns(pl.lit(0.0).alias("value")).write_csv(table)
+    path = tmp_path / "policies.csv"
+    policy = pl.read_csv(path).row(0, named=True)
+    ten = pl.DataFrame([policy | {"Policy Number": f"T{i}"} for i in range(10)])
+    ten.write_csv(path)
+    change(file, Valuation_Date="2025-12-31")
+    value(file, "prior")
+    ten.head(4).write_csv(path)
+    row = dict(Product=TERM, Issue_Year=2024, Group="All", Date="2026-01-31")
+    row.update(Premiums=10000, Advance=0, Benefits=0, Units=1_000_000, Deferrable=21)
+    pl.DataFrame([row]).write_csv(tmp_path / "paid.csv")
+    change(file, Valuation_Date=row["Date"], Actuals="paid.csv")
+    # 13 of 120 months are complete at opening. An opening table alone pools the cost.
+    assert value(file)["DAC"] == pytest.approx(321 * 424 / 434)
+    change(file, Opening_Table=None, Opening_Folder="prior")
+    # On schedule 321 falls by 3 to 318. Four of ten expected policies remain.
+    assert value(file)["DAC"] == pytest.approx(127.2)
+    dac = reconcile(tmp_path / "values")[2]
+    steps = ("Deferrable", "Amortisation", "Exit_Write_Off", "Experience", "Closing_Locked")
+    assert [float(dac[name]) for name in steps] == [21, -3, -190.8, 0, 127.2]
+    # With all ten in force, nothing is written off.
+    ten.write_csv(path)
+    assert value(file)["DAC"] == pytest.approx(318)
+    assert float(reconcile(tmp_path / "values")[2]["Exit_Write_Off"]) == 0
 
 
 def test_opening_folder_checks(tmp_path):
