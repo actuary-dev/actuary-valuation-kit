@@ -69,8 +69,18 @@ def test_the_suggestion_reads_what_a_person_would_map(tmp_path, name, unsure):
             assert model.tables[table][i] == rows[i]
 
 
-def test_nothing_is_compared_until_a_person_confirms(tmp_path, capsys):
-    workbook = str(generate(tmp_path, "annuity-thousands"))
+@pytest.mark.parametrize(
+    ("name", "left", "figure", "cause"),
+    [
+        ("term-across", 3, "Death benefits", "Round the amount to cents"),
+        ("endowment-by-policy", 3, "Renewal expenses", "Charge renewal expenses on closing lives"),
+        ("annuity-thousands", 1, "Annuity payments", "Pay the annuity in advance"),
+    ],
+)
+def test_the_planted_difference_is_named_after_a_person_confirms(
+    tmp_path, capsys, name, left, figure, cause
+):
+    workbook = str(generate(tmp_path, name))
     file, page = tmp_path / "map.json", tmp_path / "check.html"
     assert main(["compare-excel", workbook, "--suggest-map", str(file)]) == 0
     said = capsys.readouterr().out
@@ -78,16 +88,23 @@ def test_nothing_is_compared_until_a_person_confirms(tmp_path, capsys):
         int(re.search(rf"^{word}: (\d+)", said, re.M)[1]) for word in ("Sure", "Unsure")
     )
     assert sure + unsure == len(guesses(json.loads(file.read_text(encoding="utf-8"))))
-    assert "Not placed: 1\n" in said and "--confirm all" in said
+    assert f"Not placed: {left}\n" in said and "--confirm all" in said
     compare = ["compare-excel", workbook, "--map", str(file), "--output", str(page)]
     assert main(compare) == 1 and not page.exists()
     assert main([*compare, "--confirm", "all"]) == 0
     text = page.read_text(encoding="utf-8")
-    assert "0 unexplained" in text
-    assert summary(text)["Annuity payments"][2].startswith("Pay the annuity in advance (")
-    # A second suggestion would lose what the person confirmed.
+    assert "0 unexplained" in text and "No compared figure moved" in text
+    figures = summary(text)
+    assert figures.pop(figure)[2].startswith(f"{cause} (")
+    assert {row[2] for row in figures.values()} == {"Nothing differs"}
+
+
+def test_a_second_suggestion_keeps_the_map_of_a_person(tmp_path, capsys):
+    workbook, file = str(generate(tmp_path, "annuity-thousands")), tmp_path / "map.json"
+    file.write_text("{}", encoding="utf-8")
     assert main(["compare-excel", workbook, "--suggest-map", str(file)]) == 1
     assert "exists. Choose another name" in capsys.readouterr().err
+    assert file.read_text(encoding="utf-8") == "{}"
 
 
 def test_two_titles_for_one_table_are_unsure(tmp_path):
