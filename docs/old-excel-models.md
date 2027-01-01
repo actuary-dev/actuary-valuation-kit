@@ -29,8 +29,10 @@ AVK never changes your workbook.
    numbers and amounts.
 
 AVK guesses from titles, shapes and the size of the numbers. It asks about a unit when the title
-and the size disagree. It takes what your workbook lacks, such as discount rates, from its own
-invented example. The page lists those tables and says which compared figures they move.
+and the size disagree, and about your first month when it is not month 1. It takes what your
+workbook lacks, such as discount rates, from its own invented example. The page lists those tables.
+AVK changes their values and says which compared figures move. It also names the tables with values
+that it does not change, which are zeros and the starts of expense bands.
 
 ## Try it on an example first
 
@@ -86,6 +88,9 @@ To add a figure, copy an entry under `figures` and use AVK's name for it, such a
 date. AVK adds `month_shift`, which stands beside `figures`, to your month number. Use `1` if your
 first month is 0.
 
+Every row of results needs its policy number. Two places may not give different values for the same
+rate. AVK stops and names the cells.
+
 If AVK picks the wrong product, suggest again with `--product`, such as
 `--product DEFERRED_ANNUITY`, and another name for the map.
 
@@ -93,8 +98,9 @@ If AVK picks the wrong product, suggest again with `--product`, such as
 
 This is optional. [Connect your AI](connect.md) and ask: "Use AVK to map the workbook at
 `~/models/term.xlsx`." The AI sees sheet names, titles, the kind of each cell, codes such as
-`Monthly`, and policy numbers in the map or beside results. AVK shows it no amounts. Your AI may
-have tools of its own that read files, so give it only invented or anonymous policies.
+`Monthly`, and policy numbers in the map or beside results. AVK shows it no amounts, and hides long
+numbers inside texts. If AVK finds no policy data, it shows only the first row of each block. Your
+AI may have tools of its own that read files, so give it only invented or anonymous policies.
 
 AVK checks the AI's map like any other and saves it. You confirm each entry that AVK is not sure
 of itself, with the command that the AI shows you.

@@ -24,7 +24,7 @@ rate,surrender_charges_,,surrender charge|surrender penalty
 rate,commissions_,,commission
 rate,mortality,,mortality|death rate|qx|deaths per|rate per mille|male|female
 rate,annuitant_mortality,,mortality|death rate|qx|annuitant|male|female
-rate,interest_rates,field=roi,interest|discount|earned rate|yield|investment return
+rate,interest_rates,field=roi,earned rate|investment return|interest?|discount?|yield?
 cell,product_parameters,parameter=Inflation,inflation
 cell,product_parameters,parameter=Tax Rate,tax rate
 cell,product_parameters,parameter=annual_management_charge,management charge|amc
@@ -39,6 +39,8 @@ cell,expenses_,section=renewal field=claim_expenses,claim expense|claim cost
 cell,expenses_,section=renewal field=of_prem,expense % premium|expense of premium|maintenance % premium|cost % premium
 cell,expenses_,section=renewal field=fixed_expenses,renewal expense|maintenance expense|expense per policy|maintenance cost|renewal cost|servicing cost
 date,valuation_date,,valuation date|date of valuation|valuation as at|projection start
+date,projection_years,,projection years|projection term|years projected|projection period
+date,fiscal_start_month,,fiscal start|fiscal year start|financial year start
 product,TERM,,term
 product,NONPAR_SAVINGS,,endowment|savings
 product,DEFERRED_ANNUITY,,deferred annuity|deferred pension

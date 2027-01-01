@@ -308,6 +308,7 @@ class Reader:
     def __init__(self, cells: Cells) -> None:
         self.cells = cells
         self.used: set[str] = set()
+        self.views: dict[str, dict[int, dict[int, str]]] = {}  # sheets turned on their side
 
     def _use(self, value: Stored) -> Stored:
         if value.fault:
@@ -334,15 +335,20 @@ class Reader:
             raise InputError(f"Give a cell or a constant instead of the heading {item.source}.")
         return str(item.constant) if item.cell is None else self.at(item.cell, sheet)
 
-    def number(self, item: Item, value: str | Value) -> float:
-        """The value in AVK's unit and sign."""
-        if isinstance(value, Stored) and not isinstance(self._use(value), Number):
-            raise InputError(f"Expected a number at {value.at}. Check the map.")
-        if isinstance(value, Number) and value.percent and item.unit not in ("1", "fraction"):
+    def fraction(self, value: Number, unit: str) -> None:
+        """Excel stores 2% as 0.02, so a cell with a percent sign holds a fraction."""
+        if value.percent and unit not in ("1", "fraction"):
             raise InputError(
                 f"{value.at} is shown with a percent sign, so Excel stores a fraction. "
                 "Use the unit fraction."
             )
+
+    def number(self, item: Item, value: str | Value) -> float:
+        """The value in AVK's unit and sign."""
+        if isinstance(value, Stored) and not isinstance(self._use(value), Number):
+            raise InputError(f"Expected a number at {value.at}. Check the map.")
+        if isinstance(value, Number):
+            self.fraction(value, item.unit)
         number = float(value)
         number = number / _PARTS[item.unit] if item.unit in _PARTS else number * SCALE[item.unit]
         return -number if item.negative and number else number
@@ -353,7 +359,8 @@ class Reader:
             raise InputError(f"The workbook has no sheet {sheet}. Check the map.")
         across = place.direction == "across"
         if across:
-            rows = turned(rows)
+            rows = self.views.setdefault(sheet, {}) or turned(rows)
+            self.views[sheet] = rows
         start, line = _corner(place.first_cell, across)
         stop, end = (
             _corner(place.last_cell, across)
@@ -363,9 +370,9 @@ class Reader:
         ends = place.headings.split(":")
         heads = [column_index(e) if across else int(e) for e in (ends[0], ends[-1])]
         records = []
-        for r in sorted(rows):
+        for r in sorted(r for r in rows if start <= r <= stop):
             key = rows[r].get(line)
-            if start <= r <= stop and isinstance(key, Stored):
+            if isinstance(key, Stored):
                 cells = {i: v for i, v in rows[r].items() if i <= end and isinstance(v, Stored)}
                 records.append((key, cells))
         if not records:
@@ -425,8 +432,11 @@ class Reader:
                         i = block.find(rule.source)
                         label = next(name for name, j in block.labels.items() if i == j)
                         for _, record in block.records:
-                            if i in record:
-                                self._use(record[i])
+                            if i not in record:
+                                continue
+                            value = self._use(record[i])
+                            if rule.unit == "percent" and isinstance(value, Number):
+                                self.fraction(value, rule.unit)
                 values["source"] = label
                 texts = source.frame[label].drop_nulls().unique().to_list()
                 if f.kind in ("code", "label") and not rule.codes:
@@ -460,6 +470,7 @@ class Reader:
         """AVK's table with the workbook's values in it, and the rows they do not reach."""
         rows = {i: dict(row) for i, row in example.items()}
         filled = set(rows)
+        source: dict[int, str] = {}  # the place that gave each row its value
 
         def put(keys: dict[str, str], value: float, where: str) -> None:
             for key, wanted in keys.items():
@@ -479,7 +490,11 @@ class Reader:
                 found = list(range(len(rows), len(rows) + len(new)))
                 rows.update(zip(found, map(dict, sorted(new)), strict=True))
             for i in found:
-                rows[i]["value"] = repr(value)
+                if i in source and rows[i]["value"] != repr(value):
+                    raise InputError(
+                        f"{source[i]} and {where} give {name} two values for one row. Keep one."
+                    )
+                rows[i]["value"], source[i] = repr(value), where
             filled.difference_update(found)
 
         for part in chosen:
@@ -509,7 +524,7 @@ class Reader:
                 if part.carry_on or last[2]:
                     for later in {int(float(row[part.axis])) for row in rows.values()}:
                         if later > last[0] >= 0:
-                            put({**keys, part.axis: str(later)}, last[1], "later rates")
+                            put({**keys, part.axis: str(later)}, last[1], f"the last {part.axis}")
         return rows, filled
 
     def results(self, chosen: tuple[Results, ...], when: date) -> dict[Point, Stored]:
@@ -523,7 +538,11 @@ class Reader:
                 column = block.find(owner.source) if owner.source is not None else None
                 policy = self.setting(owner, sheet) if column is None else ""
                 for key, record in block.records:
-                    if column is not None and column in record:
+                    if column is not None:
+                        if column not in record:
+                            raise InputError(
+                                f"{key.at} has no policy number beside it. Fill in {owner.source}."
+                            )
                         policy = self._use(record[column])
                     month = _month(self._use(key), when)
                     if month is None:

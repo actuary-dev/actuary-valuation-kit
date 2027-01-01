@@ -51,7 +51,13 @@ _UNITS = (
 )
 _RATES = ("fraction", "percent", "per_mille")
 _DATE = re.compile(r"([0-9]{4})-([0-9]{2})-[0-9]{2}.*")
+_PLAIN = set(  # words of a mortality title that leave one reading
+    "male males man men female females woman women age ages rate rates qx mortality death deaths "
+    "annual yearly year per mille percent of the lives table".split()
+)
+_MIXED = " Only some of its cells have a percent sign."
 _TERM = "No title names it. AVK takes the policy term."
+_BLOCKS = 300  # on one sheet: each is compared with all others
 _GAP = 4  # records this far apart still belong to one line
 
 
@@ -81,6 +87,11 @@ def _holds(text: str, words: str) -> bool:
     """Every word of `words` begins some word of the text."""
     parts = re.findall(r"[\w%]+|%", text.casefold().replace("%", " % "))
     return all(any(p.startswith(w) for p in parts) for w in words.split())
+
+
+def _said(name: str, label: str) -> bool:
+    """A label names this setting of the run."""
+    return any(_holds(label, w) for x in _words() if x.name == name for w in x.words)
 
 
 def _hint(text: str) -> tuple[str, str]:
@@ -174,6 +185,11 @@ def _find_runs(cells: Cells) -> list[Run]:
                 for line, items in lines.items()
                 for run in _runs_on(sheet, across, line, items, view)
             ]
+            if len(found) > _BLOCKS:
+                raise AvkError(
+                    f"Sheet {sheet} has more than {_BLOCKS} blocks of months, ages or years. "
+                    "Keep a smaller copy."
+                )
             runs.extend(_blocks(found))
     return runs
 
@@ -186,6 +202,7 @@ def _runs_on(
     view: dict[int, dict[int, str]],
 ) -> Iterator[Run]:
     chains: list[list[tuple[int, int]]] = [[]]
+    texts = {record: value for record, value in items if not isinstance(value, Number)}
     for record, value in items:
         step = _step(value)
         chain = chains[-1]
@@ -196,10 +213,9 @@ def _runs_on(
     for chain in chains:
         if len(chain) >= 3:
             first = chain[0][0]
-            above = [v for r, v in items if first - 6 <= r < first and not isinstance(v, Number)]
+            title = next((texts[r] for r in range(first - 1, first - 7, -1) if r in texts), "")
             dated = not isinstance(view[first][line], Number)
             steps = [step for _, step in chain]
-            title = above[-1] if above else ""
             yield Run(sheet, across, line, first, chain[-1][0], steps, title, dated, view)
 
 
@@ -278,6 +294,12 @@ def _kind(run: Run) -> tuple[str, bool]:
     return ("age", False) if run.steps[0] >= 15 else ("month", False)
 
 
+def _percent(run: Run, line: int) -> tuple[bool, bool]:
+    """Whether Excel shows a line in per cent, and whether only in some of its cells."""
+    signs = {value.percent for _, value in run.values(line) if float(value)}
+    return True in signs, len(signs) == 2
+
+
 def _guess(sure: bool, reason: str, **values: Any) -> dict[str, Any]:
     kept = {k: v for k, v in values.items() if v not in (None, "", False) and v != {}}
     return {**kept, "confirmed": sure, "reason": reason}
@@ -295,7 +317,17 @@ class Proposal:
         self.runs = _find_runs(cells)
         self.product, self.policies = self._policies(product)
         self.contract = policy_contract(self.product["constant"])
+        number = next(f for f in self.contract.fields if f.kind == "identifier")
+        self.numbered = {normalise(number.name), *number.aliases}
+        self.sheets: dict[str, str] = {}  # the policy of a sheet that holds one
         self.example = example_tables(self.contract.product, folder)
+        years = max(int(float(r["year"])) for r in self.example["interest_rates"].values()) - 1
+        self.years = _guess(
+            True,
+            "As long as AVK's example rates last. It only says where the run stops.",
+            constant=years,
+        )
+        self.fiscal = _guess(False, "No title names it. AVK takes January.", constant=1)
 
     # Policies ------------------------------------------------------------------------------
 
@@ -419,8 +451,12 @@ class Proposal:
             for name, _, other, _, _ in self.policies:
                 own = other.get(records[0], {}).get(hits.get(number, -1)) or _in_name(name)
                 sheets[name] = str(own)
+            self.sheets = sheets
             place = {"sheets": sheets, **place}
             reason += " Each sheet holds one policy."
+            for name, own in sheets.items():
+                if _in_name(name) != own and _in_name(name) in sheets.values():
+                    hits, reason = {}, f"{reason} Sheet {name} says policy {own}."
         fields = self._fields(place, number)
         return {"place": {**place, "confirmed": len(hits) >= 5, "reason": reason}, "fields": fields}
 
@@ -449,9 +485,16 @@ class Proposal:
             if f.units:
                 unit = asked["unit"].suggested if "unit" in asked else None
                 entry["unit"] = str(unit or f.units[0].value)
-                if f.kind == "rate" and hint == "percent":
-                    shown = any("%" in c for c in source.number_formats.get(rule.source, ()))
-                    sure = sure and entry["unit"] == "percent" and not shown
+                shown = {
+                    value.percent
+                    for block in blocks
+                    for _, record in block.records
+                    if isinstance(value := record.get(block.labels.get(rule.source, -1)), Number)
+                }
+                if f.kind == "rate" and True in shown:
+                    entry["unit"], sure = "fraction", sure and False not in shown
+                elif f.kind == "rate" and hint == "percent":
+                    sure = sure and entry["unit"] == "percent"
                 elif f.units[0].value == "completed":
                     sure, text = False, text + " Is it the age last birthday?"
                 elif f.units[0].value == "annual" and not _holds(rule.source, "annual"):
@@ -536,16 +579,22 @@ class Proposal:
             kind, sure = _kind(run)
             if kind != "month" or self._taken(run):
                 continue
+            first = run.steps[0]
             owner, number = self._owner(run, numbers)
             figures = self._figures(run, names, owner.get("source"))
             self._use_run(run)
             if not figures:
                 continue
             reason = f"The line {run.title or 'of months'} rises by one."
-            if not sure:
-                reason += " Month 1 must be the first month after the valuation date."
+            if not run.dated and (first != 1 or not sure):
+                sure = False
+                reason += (
+                    f" It starts at {first}. Month 1 must be the first month after the valuation "
+                    "date. If it is not, add month_shift beside figures."
+                )
             place = {**run.place(), "confirmed": sure, "reason": reason}
-            shape = repr([run.across, run.line, run.first, place["headings"], list(figures)])
+            stated = [{**figure, "reason": ""} for figure in figures.values()]
+            shape = repr([run.across, run.line, run.first, place["headings"], sure, stated, first])
             if number and shape in seen:
                 twin = seen[shape]
                 twin["place"]["sheets"][run.sheet] = number
@@ -568,7 +617,6 @@ class Proposal:
 
     def _figures(self, run: Run, names: set[str], owner: str | None) -> dict[str, Any]:
         figures: dict[str, Any] = {}
-        rivals: Counter[str] = Counter()
         labels = self._labels(run)
         for line in run.lines:
             if owner and labels.get(line) == owner:
@@ -584,14 +632,15 @@ class Proposal:
                     f"{run.sheet}!{where} {' '.join(titles[::-1]) or 'without a title'}"
                 )
                 continue
-            rivals[name] += 1
             if name in figures:
                 self.left.append(f"{run.sheet}!{where} {title}: {name} is already placed")
                 figures[name]["confirmed"] = False
                 figures[name]["reason"] += " Another line fits as well."
                 continue
             if rate_column(name):
-                shown = any(v.percent for _, v in run.values(line))
+                shown, mixed = _percent(run, line)
+                if mixed:
+                    sure, why = False, why + _MIXED
                 unit = (
                     "fraction" if shown else hint or ("fraction" if max(values) <= 1 else "percent")
                 )
@@ -613,35 +662,59 @@ class Proposal:
         return {i: label for label, i in block.labels.items()}
 
     def _owner(self, run: Run, numbers: list[str]) -> tuple[dict[str, Any], str]:
-        """Who the block belongs to: a line of policy numbers, a cell before it, or its sheet."""
-        known = set(numbers)
-        for line in {i for r in run.records() for i in run.view[r]} - {run.line}:
+        """Who the block belongs to: a titled line of policy numbers, a cell before the block, its
+        sheet, or a line that only looks like policy numbers."""
+        known, labels = set(numbers), self._labels(run)
+        likely = ""
+        for line in sorted({i for r in run.records() for i in run.view[r]} - {run.line}):
             texts = {run.view[r][line] for r in run.records() if line in run.view[r]}
-            if texts and texts <= known and line in self._labels(run):
-                why = "Its values are your policy numbers."
-                return _guess(True, why, source=self._labels(run)[line]), ""
-        near = [
-            (r if not run.across else i, value)
-            for r, row in self.cells[run.sheet].items()
-            for i, value in row.items()
-            if value in known and isinstance(value, Stored)
-        ]
-        if run.across:
-            before = [v for v in near if run.low < _anchor(v[1], False) < run.line]
-        else:
-            before = [v for v in near if v[0] < run.first]
-        others = [s for s in self.cells if s != run.sheet and _in_name(s) in known]
-        if before and not (others and _in_name(run.sheet) in known):
-            value = before[-1][1]
-            assert isinstance(value, Stored)
-            cell = value.at.rpartition("!")[2]
-            return _guess(True, f"It holds {value}, a policy number.", cell=cell), ""
-        if _in_name(run.sheet) in known:
-            return {}, _in_name(run.sheet)
+            if texts and texts <= known and line in labels:
+                if any(normalise(title) in self.numbered for title in run.titles(line)):
+                    why = f"Its title is {labels[line]}, and it holds your policy numbers."
+                    return _guess(True, why, source=labels[line]), ""
+                likely = likely or labels[line]
+        own = self.sheets.get(run.sheet) or (_in_name(run.sheet) if not self.sheets else "")
+        named = self._named_before(run, known)
+        if own in known and (named is None or named[1] in (own, "")):
+            return {}, own
+        if named is not None:
+            return named[0], ""
+        if likely:
+            why = "It holds only policy numbers, but its title does not say so."
+            return _guess(False, why, source=likely), ""
         if len(known) == 1:
             return _guess(True, "The workbook has one policy.", constant=numbers[0]), ""
         why = "AVK found no policy number here. A total of many policies cannot be compared."
         return _guess(False, why, constant=numbers[0] if numbers else "?"), ""
+
+    def _named_before(self, run: Run, known: set[str]) -> tuple[dict[str, Any], str] | None:
+        """The nearest cell before the block that names a policy, as `2` beside a title or as
+        `Policy 2`. Without a title, a number is only a likely one and comes back without it."""
+        found: dict[bool, tuple[dict[str, Any], str]] = {}
+        nearest = True
+        for r, row in sorted(self.cells[run.sheet].items()):
+            if not (run.low < r < run.line if run.across else r < run.first):
+                continue
+            title = ""
+            for _, value in sorted(row.items()):
+                assert isinstance(value, Stored)
+                start, _, last = value.rpartition(" ")
+                cell = value.at.rpartition("!")[2]
+                titled = normalise(title) in self.numbered or not isinstance(value, Number)
+                if value in known:
+                    why = f"It holds {value}, a policy number."
+                    sure = why if titled else why + " No title beside it says so."
+                    item = _guess(titled, sure, cell=cell)
+                    found[titled] = item, str(value) if titled else ""
+                    nearest = titled
+                elif last in known and normalise(start) in self.numbered:
+                    found[True] = _guess(True, f"{cell} says {value}.", constant=last), last
+                    nearest = True
+                title = value
+        if found.get(True) and not nearest:
+            found[True][0]["confirmed"] = False
+            found[True][0]["reason"] += " Another number nearer to the block fits as well."
+        return found.get(True) or found.get(False)
 
     # Rates and settings --------------------------------------------------------------------
 
@@ -657,7 +730,7 @@ class Proposal:
             for line in run.lines:
                 titles = run.titles(line)
                 text = " ".join(titles[::-1])
-                name, keys = self._table(kind, text) or self._table(kind, run.sheet) or ("", {})
+                name, keys, clear = self._table(kind, text, run.sheet)
                 taken = name in {p["table"] for p in parts}
                 if not name or line not in labels or taken:
                     extra = f": {name} is already placed" if taken else ""
@@ -668,6 +741,8 @@ class Proposal:
                     sex = _sex(titles)
                     fits, keys = bool(sex), {"field": sex} if sex else {}
                 unit, known, why = self._unit(name, keys, run, line, text)
+                if clear:
+                    known, why = False, f"{why} {clear}"
                 if not fits:
                     why += " No title says male or female, so the rates serve both."
                 item = _guess(
@@ -687,14 +762,35 @@ class Proposal:
                 parts.append({"table": name, "place": place, "axis": kind, **found})
         return parts
 
-    def _table(self, kind: str, text: str) -> tuple[str, dict[str, str]] | None:
-        for word in _words():
-            if word.use != "rate" or not any(_holds(text, w) for w in word.words):
-                continue
-            for name, rows in self.example.items():
-                if name.startswith(word.name) and kind in rows[0]:
-                    return name, dict(word.keys)
-        return None
+    def _table(self, kind: str, text: str, sheet: str) -> tuple[str, dict[str, str], str]:
+        """AVK's table for a titled line of rates, its keys, and what a person should check."""
+        for title in (text, sheet):
+            for word in _words():
+                hit = next((w for w in word.words if _holds(title, w.rstrip("?"))), "")
+                name = next(
+                    (
+                        n
+                        for n, rows in self.example.items()
+                        if n.startswith(word.name) and kind in rows[0]
+                    ),
+                    "",
+                )
+                if word.use != "rate" or not hit or not name:
+                    continue
+                check = ""
+                if hit.endswith("?"):
+                    check = (
+                        f"AVK takes it for {' '.join(word.keys.values())}. Check what it is for."
+                    )
+                elif title == sheet and "mortality" not in name:
+                    check = "Only the name of the sheet says so."
+                rest = set(re.findall(r"[a-z]{2,}", _hint(text)[1].casefold())) - _PLAIN
+                if "month" in text.casefold():
+                    check = "AVK needs rates of a whole year."
+                elif "mortality" in name and rest:
+                    check = f"Check what {' '.join(sorted(rest))} means for these rates."
+                return name, dict(word.keys), check
+        return "", {}, ""
 
     def _unit(
         self, table: str, keys: dict[str, str], run: Run, line: int, title: str
@@ -708,23 +804,34 @@ class Proposal:
         pairs = [(float(v), median(usual[s])) for s, v in run.values(line) if s in usual]
         ratios = [value / other for value, other in pairs if value > 0 and other > 0]
         hint = _hint(title)[0]
-        if any(v.percent for _, v in run.values(line)):
-            return "fraction", True, "Excel shows it with a percent sign."
+        shown, mixed = _percent(run, line)
+        if shown:
+            return "fraction", not mixed, "Excel shows it with a percent sign." + _MIXED * mixed
         return _by_size(hint if hint in _RATES else "", median(ratios) if ratios else 0)
 
     def settings(self) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         """Single cells: the valuation date, expenses, charges and factors."""
         when: dict[str, Any] | None = None
+        horizon = int(self.years["constant"])
         found: dict[tuple[str, str], tuple[str, dict[str, Any]]] = {}
         for label, value in self._pairs():
             if label.at in self.placed or value.at in self.placed:
                 continue
             if when is None and _DATE.fullmatch(value):
-                if any(_holds(label, w) for x in _words() if x.use == "date" for w in x.words):
+                if _said("valuation_date", label):
                     when = _guess(True, f"Its title is {label}.", cell=value.at)
                     self.placed.update((label.at, value.at))
                 continue
             if not isinstance(value, Number):
+                continue
+            number = whole(value)
+            if _said("projection_years", label) and number and number <= horizon:
+                self.years = _guess(True, f"Its title is {label}.", cell=value.at)
+                self.placed.update((label.at, value.at))
+                continue
+            if _said("fiscal_start_month", label) and number and number <= 12:
+                self.fiscal = _guess(True, f"Its title is {label}.", cell=value.at)
+                self.placed.update((label.at, value.at))
                 continue
             hit = self._cell(label)
             if hit is None:
@@ -919,7 +1026,6 @@ def suggest_map(cells: Cells, product: str | None = None) -> dict[str, Any]:
         made.completed(parts, policies["fields"])
         if not when:
             when = _guess(False, "AVK found no valuation date.", constant="2025-12-31")
-        years = max(int(float(r["year"])) for r in made.example["interest_rates"].values()) - 1
         given = {part["table"] for part in parts}
         lacking = [name for name in made.example if name not in given]
         if lacking:
@@ -928,12 +1034,8 @@ def suggest_map(cells: Cells, product: str | None = None) -> dict[str, Any]:
             "schema": SCHEMA,
             "product": made.product,
             "valuation_date": when,
-            "projection_years": _guess(
-                True, "As long as AVK's example rates last.", constant=years
-            ),
-            "fiscal_start_month": _guess(
-                True, "January, because nothing names another month.", constant=1
-            ),
+            "projection_years": made.years,
+            "fiscal_start_month": made.fiscal,
             "policies": policies,
             "assumptions": parts,
             "results": results,

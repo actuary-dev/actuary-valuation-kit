@@ -345,6 +345,7 @@ def _mapped_results(points: dict[Point, Stored], run: Capture) -> tuple[dict[Poi
 def _filled_in(model: Model, points: dict[Point, str], values: dict[Point, float]) -> str:
     """Name AVK's example values in the run, and prove which compared figures they move."""
     groups: dict[str, dict[str, set[int]]] = {}
+    fixed: dict[str, None] = {}
     for table, rows in model.filled.items():
         for i in rows:
             row = model.tables[table][i]
@@ -352,7 +353,9 @@ def _filled_in(model: Model, points: dict[Point, str], values: dict[Point, float
             # An expense band starts at its own key, so that value cannot move alone.
             if row.get("field") != "sa" and float(row["value"]):
                 groups.setdefault(table, {}).setdefault(" ".join(label), set()).add(i)
-    if not groups:
+            else:
+                fixed[table] = None
+    if not groups and not fixed:
         return ""
 
     def moved(chosen: dict[str, set[int]], share: float = 0.5) -> set[str] | None:
@@ -387,8 +390,11 @@ def _filled_in(model: Model, points: dict[Point, str], values: dict[Point, float
                 found.append(f"{table} {keys}".strip() + f": {', '.join(sorted(names))}")
     text = (
         "<p>Your map does not give every value AVK needs. AVK's invented example fills values in "
-        f"{escape(', '.join(groups))}. AVK changed them and ran again. "
+        f"{escape(', '.join(dict.fromkeys([*groups, *fixed])))}. AVK changed them and ran again"
     )
+    if fixed:
+        text += f", but not the zeros and the starts of expense bands in {escape(', '.join(fixed))}"
+    text += ". "
     if untested:
         text += f"It could not change {escape(', '.join(untested))}. Check that value. "
     if not found:
@@ -415,7 +421,7 @@ def _summary(findings: dict[str, list[tuple[str, list[str], float]]]) -> str:
             text = " or ".join(label for label in best if label.count(" then ") == least)
             text += f" ({max(fits.values())} of {len(rest)})"
         elif rest and all(math.isclose(r, ratios[0], rel_tol=_SAME) for r in ratios):
-            text = f"Excel is {ratios[0]:.9g} times AVK every time. Check the unit and the sign"
+            text = f"Where they differ, Excel is {ratios[0]:.9g} times AVK. Check unit and sign"
         cells = (readable(name), len(rows), len(rows) - len(rest), text)
         lines.append("<tr class=figure><td>" + "<td>".join(escape(str(c)) for c in cells) + "</tr>")
     return "\n".join([*lines, "</table>"])

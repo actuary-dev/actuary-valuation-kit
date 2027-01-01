@@ -10,6 +10,7 @@ from avk.cli import main
 from avk.onboarding.excel_map import Reader, guesses, parse_map, read_model
 from avk.onboarding.excel_suggest import suggest_map
 from avk.onboarding.xlsx import model_cells
+from avk.runtime.errors import AvkError
 from scripts.messy_excel_models import generate
 from tests.onboarding.test_excel_map import MAPS, summary
 
@@ -161,3 +162,83 @@ def test_say_what_to_do_when_a_suggestion_cannot_start(tmp_path, capsys):
         assert message in capsys.readouterr().err
     assert not (tmp_path / "m.json").exists()
     assert main(["compare-excel", str(path)]) == 1 and "--output" in capsys.readouterr().err
+
+
+def months(*titles, first=1, rows=None):
+    return [["Month", *titles], *([m, *(rows or (41.67,))] for m in range(first, first + 12))]
+
+
+@pytest.mark.parametrize(
+    ("above", "owner", "sure"),
+    [
+        (["Policy 2"], {"constant": "2"}, True),
+        (["Policy no", 2], {"cell": "B1"}, True),
+        (["Version", 2], {"cell": "B1"}, False),
+        (["Notes"], {"source": "Opening lives"}, False),
+    ],
+)
+def test_a_block_belongs_to_the_policy_that_a_title_names(tmp_path, above, owner, sure):
+    policies = [POLICIES[0], [1, *POLICIES[1][1:]], [2, *POLICIES[2][1:]]]
+    flows = [above, [], *months("Opening lives", "Premium", rows=(1, 41.67))]
+    found, _ = suggestion(tmp_path, Policies=policies, Flow=flows)
+    item = found["policy of the results"]
+    assert {k: item[k] for k in owner} == owner and item["confirmed"] is sure, item
+
+
+def test_a_sheet_name_that_contradicts_its_policy_number_is_unsure(tmp_path):
+    def page(number):
+        fields = [[title, value] for title, value in zip(*POLICIES[:2], strict=True)]
+        return [["Policy number", number], *fields[1:], [], *months("Premium")]
+
+    sheets = {"Pol 1001": page(1002), "Pol 1002": page(1001)}
+    found, _ = suggestion(tmp_path, **sheets)
+    assert found["results block"]["sheets"] == {"Pol 1001": "1002", "Pol 1002": "1001"}
+    assert not found["policy block"]["confirmed"]
+    assert "Sheet Pol 1001 says policy 1002" in found["policy block"]["reason"]
+
+
+@pytest.mark.parametrize("first", [0, 1])
+def test_only_month_one_is_sure_to_be_the_first_month(tmp_path, first):
+    found, _ = suggestion(tmp_path, Policies=POLICIES, Flow=months("Premium", first=first))
+    assert found["results block"]["confirmed"] is (first == 1)
+
+
+def test_rates_that_could_mean_two_things_are_unsure(tmp_path):
+    path = tmp_path / "rates.xlsx"
+    with xlsxwriter.Workbook(path) as book:
+        percent = book.add_format({"num_format": "0%"})
+        page = book.add_worksheet("Policies")
+        for r, row in enumerate(POLICIES):
+            page.write_row(r, 0, row)
+        page = book.add_worksheet("Rates")
+        page.write_row(0, 0, ["Year", "Discount rate", "Surrender rate"])
+        for year in range(1, 9):
+            page.write(year, 0, year)
+            page.write(year, 1, 0.03, percent)
+            page.write(year, 2, 0.05 if year < 5 else 5, percent if year < 5 else None)
+        page = book.add_worksheet("Ages")
+        page.write_row(0, 0, ["Age", "Male smoker", "Monthly qx female"])
+        for r, age in enumerate(range(30, 50), 1):
+            page.write_row(r, 0, [age, 0.001, 0.0001])
+    found = dict(guesses(suggest_map(model_cells(path, as_is=True))))
+    reasons = {name: item["reason"] for name, item in found.items() if not item["confirmed"]}
+    assert "Check what it is for" in reasons["interest_rates roi"]
+    assert "Only some of its cells have a percent sign" in reasons["lapse_rates_term"]
+    assert "Check what smoker means" in reasons["mortality male"]
+    assert "rates of a whole year" in reasons["mortality female"]
+
+
+def test_stated_settings_are_read_and_others_are_asked(tmp_path):
+    basis = [["Projection years", 10], ["Fiscal start month", 4]]
+    found, _ = suggestion(tmp_path, Policies=POLICIES, Basis=basis)
+    assert found["projection years"]["cell"] == "Basis!B1"
+    assert found["fiscal start month"]["cell"] == "Basis!B2"
+    found, _ = suggestion(tmp_path, Policies=POLICIES)
+    assert found["fiscal start month"]["constant"] == 1
+    assert not found["fiscal start month"]["confirmed"]
+
+
+def test_too_many_blocks_stop_early(tmp_path):
+    rows = [[n % 4 or "x", 5] for n in range(4000)]
+    with pytest.raises(AvkError, match="Keep a smaller copy"):
+        suggestion(tmp_path, Policies=POLICIES, Flow=[["Month", "Premium"], *rows])

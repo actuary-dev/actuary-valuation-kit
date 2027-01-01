@@ -29,7 +29,11 @@ _FORM = (
     "with the policy number of each, first_cell, last_cell, direction (down or across) and "
     "headings (rows such as 4:5, or columns such as A:B when across). Give each change a reason."
 )
-_TITLE_ROWS = 8  # without a known policy block, texts further down may be policy data
+_HIDDEN = (
+    "AVK found no policy data, so it shows the texts of the first row of each block only: the "
+    "others may be names or amounts. Ask the person for the titles that you miss."
+)
+_LONG = re.compile(r"[0-9](?:[0-9]|[,. ](?=[0-9])){3,}")  # may be an amount or a policy number
 
 
 def _policy_cells(cells: Cells, place: dict[str, Any]) -> set[str]:
@@ -45,22 +49,31 @@ def _kind(value: str) -> str:
     return "negative " + kind if value.startswith("-") else kind
 
 
+def _masked(text: str) -> str:
+    """A title with its long numbers hidden, except the thousand of `per 1,000`."""
+
+    def hide(found: re.Match[str]) -> str:
+        return found[0] if re.sub(r"[^0-9]", "", found[0]) == "1000" else "#"
+
+    return _LONG.sub(hide, text[:60])
+
+
 def outline(cells: Cells, policies: set[str] | None) -> dict[str, list[str]]:
     """The titles of each sheet with their cells, and the kind of every other cell. Rows of one
     shape share a line. Policy data shows its kind only, and no amount or rate is shown."""
     found: dict[str, list[str]] = {}
     for sheet, rows in cells.items():
         lines: list[tuple[int, int, list[tuple[int, int, str]]]] = []
-        for count, r in enumerate(sorted(rows)):
+        for r in sorted(rows):
             parts: list[tuple[int, int, str]] = []
             for i, value in sorted(rows[r].items()):
                 hidden = (
-                    count >= _TITLE_ROWS
+                    r - 1 in rows
                     if policies is None
                     else isinstance(value, Stored) and value.at in policies
                 )
                 kind = _kind(value)
-                text = kind if kind != "text" or hidden else f'"{value[:60]}"'
+                text = kind if kind != "text" or hidden else f'"{_masked(value)}"'
                 if parts and parts[-1][2] == text and parts[-1][1] == i - 1:
                     parts[-1] = (parts[-1][0], i, text)
                 else:
@@ -107,6 +120,8 @@ def first_look(cells: Cells, product: str | None, room: int) -> dict[str, Any]:
         }
     except AvkError as error:
         answer["avk_map"] = f"AVK could not suggest one. {error}"
+    if policies is None:
+        answer["hidden"] = _HIDDEN
     found = outline(cells, policies)
     left = room - len(json.dumps(answer, ensure_ascii=False))
     for sheet, lines in found.items():
@@ -139,20 +154,30 @@ def judge(cells: Cells, proposal: dict[str, Any]) -> dict[str, Any]:
         item["reason"] = (
             twin["reason"] if twin else f"An AI proposed this. {reason} {other}".strip()
         )
+    names = {name for name, _ in guesses(data)}
+    gone = [f"The AI left out {n}: {text}" for n, text in others.items() if n not in names]
+    data["not_placed"] = [*(line[:200] for line in chosen.not_placed[:40]), *gone]
     with TemporaryDirectory() as folder:
         read_model(Reader(cells), parse_map(data), None, Path(folder))
     return data
 
 
 def _stated(data: dict[str, Any]) -> dict[tuple[str, str, int], dict[str, Any]]:
-    """Every guess of a map under what it states. A title means nothing without its block."""
+    """Every guess of a map under all that it states. Within a block, that includes the place of
+    the block, its axis and the shift of its months: the same title elsewhere is another claim."""
+
+    def bare(item: dict[str, Any]) -> dict[str, Any]:
+        return {k: v for k, v in item.items() if k not in ("confirmed", "reason")}
+
+    around: dict[int, str] = {}
+    for part in [data["policies"], *data.get("assumptions", []), *data["results"]]:
+        block = {k: part[k] for k in ("axis", "carry_on", "month_shift") if part.get(k)}
+        text = json.dumps([bare(part.get("place", {})), block], sort_keys=True)
+        items = [part.get("place"), part.get("policy"), *part.get("values", [])]
+        items += [*part.get("fields", {}).values(), *part.get("figures", {}).values()]
+        around.update((id(item), text) for item in items if item)
     found: dict[tuple[str, str, int], dict[str, Any]] = {}
-    place = ""
     for name, item in guesses(data):
-        bare = {k: v for k, v in item.items() if k not in ("confirmed", "reason")}
-        text = json.dumps(bare, sort_keys=True)
-        if "first_cell" in item:
-            place = text
-        key = (name, text + (place if "source" in item else ""))
+        key = (name, json.dumps(bare(item), sort_keys=True) + around.get(id(item), ""))
         found[*key, sum(k[:2] == key for k in found)] = item
     return found

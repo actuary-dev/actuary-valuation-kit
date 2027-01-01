@@ -2,14 +2,16 @@
 
 import json
 import re
+from datetime import date
 from zipfile import ZipFile
 
 import pytest
 import xlsxwriter
 
 from avk.cli import main
-from avk.onboarding.excel_map import Reader, parse_map, read_model
-from avk.onboarding.xlsx import model_cells
+from avk.onboarding.excel_map import Rates, Reader, Results, parse_map, read_model
+from avk.onboarding.excel_suggest import suggest_map
+from avk.onboarding.xlsx import Number, model_cells
 from avk.runtime.errors import InputError
 from scripts.messy_excel_models import generate
 
@@ -349,7 +351,7 @@ def test_a_wrong_unit_is_named(tmp_path, term):
     for part in chosen["results"]:
         part["figures"] = {"premiums": {"source": "Premium income", "unit": "thousand"}}
     assert (
-        "Excel is 1000 times AVK every time"
+        "Where they differ, Excel is 1000 times AVK"
         in summary(compare(tmp_path, term, chosen))["Premiums"][2]
     )
 
@@ -438,3 +440,67 @@ def test_only_a_cell_in_use_must_be_sound(tmp_path):
         reader.at("A!B3")
     with pytest.raises(InputError, match="Use short, plain text at A!A1"):
         model_cells(path)
+
+
+def small(tmp_path, results, rates=()):
+    """One term policy on small sheets, for what a reader must refuse."""
+    path = tmp_path / "small.xlsx"
+    with xlsxwriter.Workbook(path) as book:
+        for name, rows in (("Results", results), ("Rates", rates)):
+            page = book.add_worksheet(name)
+            for r, row in enumerate(rows):
+                page.write_row(r, 0, row)
+    return Reader(model_cells(path, as_is=True))
+
+
+def test_a_result_without_a_policy_number_stops(tmp_path):
+    reader = small(tmp_path, [["Policy", "Month", "Premium"], ["P1", 1, 5], [None, 2, 6]])
+    part = Results.model_validate(
+        {
+            "place": {"sheet": "Results", "first_cell": "B2", "headings": "1"},
+            "policy": {"source": "Policy"},
+            "figures": {"premiums": {"source": "Premium"}},
+        }
+    )
+    with pytest.raises(InputError, match="B3 has no policy number beside it. Fill in Policy"):
+        reader.results((part,), date(2025, 12, 31))
+
+
+@pytest.mark.parametrize(("second", "stops"), [(0.003, True), (0.002, False)])
+def test_two_values_for_one_rate_stop(tmp_path, second, stops):
+    reader = small(tmp_path, [["x"]], [["Age", "Male", "Men"], [45, 0.002, second]])
+    example = {0: {"age": "45", "field": "male", "value": "0.1"}}
+    parts = [
+        Rates.model_validate(
+            {
+                "table": "mortality",
+                "place": {"sheet": "Rates", "first_cell": "A2", "headings": "1"},
+                "axis": "age",
+                "values": [{"source": title, "keys": {"field": "male"}}],
+            }
+        )
+        for title in ("Male", "Men")
+    ]
+    if stops:
+        with pytest.raises(InputError, match="Rates!B2 and Rates!C2 give mortality two values"):
+            reader.rates("mortality", parts, example)
+    else:
+        assert reader.rates("mortality", parts, example)[0][0]["value"] == "0.002"
+
+
+def test_a_policy_rate_with_a_percent_sign_is_a_fraction(tmp_path):
+    cells = model_cells(generate(tmp_path, "annuity-thousands"), as_is=True)
+    for row in (5, 6):  # 2 under "Crediting rate %" becomes 2%, which Excel stores as 0.02
+        old = cells["Annuitants"][row][8]
+        new = cells["Annuitants"][row][8] = Number("0.02")
+        new.at, new.code = old.at, "0%"
+    with pytest.raises(InputError, match="Annuitants!I5 is shown with a percent sign"):
+        read_model(Reader(cells), parse_map(annuity_map()), None, tmp_path)
+    rate = suggest_map(cells)["policies"]["fields"]["Guaranteed Crediting Rate"]
+    assert rate["unit"] == "fraction" and rate["confirmed"]
+
+
+def test_what_avk_does_not_change_is_said(tmp_path, term):
+    page = compare(tmp_path, term, term_map())
+    said = re.search(r"but not the zeros and the starts of expense bands in ([^.]*)\.", page)
+    assert said and "expenses_term" in said[1] and "product_parameters" in said[1]

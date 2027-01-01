@@ -33,12 +33,13 @@ def test_the_outline_shows_titles_and_no_policy_data(cells):
     assert look["tables"]["mortality"] == {"field": "male female transgender"}
 
 
-def test_without_policies_the_outline_still_helps(tmp_path):
-    names = [["Name", "Born"], *([f"Person {n}", "1980-01-01"] for n in range(20))]
-    look = first_look(workbook(tmp_path, People=names), None, 11_000)
-    assert "could not suggest one" in look["avk_map"]
-    assert 'A1 "Name", B1 "Born"' in look["outline"]["People"]
-    assert "Person 12" not in str(look) and "A9:A21 text, B9:B21 date" in look["outline"]["People"]
+def test_without_policies_the_outline_shows_first_rows_only(tmp_path):
+    names = [["Name", "Born"], ["Jane Example", "1980-01-01"], ["USD 120,000", "1981-01-01"]]
+    sheets = {"People": names, "Notes": [["Sum 120,000 for P-20011, per 1,000"]]}
+    look = first_look(workbook(tmp_path, **sheets), None, 11_000)
+    assert "could not suggest one" in look["avk_map"] and "Ask the person" in look["hidden"]
+    assert look["outline"]["People"] == ['A1 "Name", B1 "Born"', "A2:A3 text, B2:B3 date"]
+    assert look["outline"]["Notes"] == ['A1 "Sum # for P-#, per 1,000"']
 
 
 def test_a_large_workbook_is_cut_and_says_so(tmp_path):
@@ -71,6 +72,26 @@ def test_a_sure_title_in_another_block_is_a_new_claim(cells):
     proposal["results"][0]["place"]["last_cell"] = "U14"
     waiting = [name for _, name, _ in unsure(judge(cells, proposal))]
     assert {"results block", "premiums", "deaths"} <= set(waiting)
+
+
+@pytest.mark.parametrize("change", ["shift", "axis"])
+def test_what_moves_a_block_makes_all_of_it_a_new_claim(cells, change):
+    proposal = suggest_map(cells)
+    if change == "shift":
+        proposal["results"][0]["month_shift"] = 1
+        part, names = proposal["results"][0], {"results block", "premiums", "deaths"}
+    else:
+        part = next(p for p in proposal["assumptions"] if p["table"] == "mortality")
+        part["carry_on"], names = True, {"mortality block", "mortality male"}
+    assert names <= {name for _, name, _ in unsure(judge(cells, proposal))}
+    assert part["place"]["confirmed"], "the proposal itself is left as it was"
+
+
+def test_what_an_ai_leaves_out_is_said(cells):
+    proposal = suggest_map(cells)
+    for part in proposal["results"]:
+        del part["figures"]["deaths"]
+    assert "The AI left out deaths: heading Deaths." in judge(cells, proposal)["not_placed"]
 
 
 @pytest.mark.parametrize(
