@@ -1,0 +1,41 @@
+name: Publish the website
+
+# Publishes the front page (site/) and the documentation (docs/) on GitHub Pages. It runs only by
+# hand: Actions, "Publish the website", "Run workflow", on main. Before the first time, choose
+# Settings, Pages, Source "GitHub Actions". To look at the website first, on your own computer:
+# python scripts/build_site.py
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.19"
+          python-version: "3.14"
+          enable-cache: false
+      - run: uv run --no-project python scripts/build_site.py
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/pages
+      - id: deploy
+        uses: actions/deploy-pages@v5

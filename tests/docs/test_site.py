@@ -6,9 +6,10 @@ import re
 from xml.etree import ElementTree
 
 import polars as pl
+import yaml
 
 from avk import start
-from scripts import check_links, generate_site
+from scripts import build_site, check_links, generate_site
 
 ROOT = check_links.ROOT
 PAGE = ROOT / "site/index.html"
@@ -34,6 +35,30 @@ def test_site_links_and_local_assets():
     assert len(fonts) == 3
     for font in fonts:
         assert (PAGE.parent / font).is_file()
+
+
+def test_published_page_leads_to_built_pages_or_to_github(tmp_path):
+    page = tmp_path / "index.html"
+    page.write_text(build_site.published(HTML), encoding="utf-8")
+    html = page.read_text(encoding="utf-8")
+    assert "../" not in html
+    assert re.findall(r'"([^"]+\.md[^"]*)"', html) == [f"{build_site.GITHUB}CONTRIBUTING.md"]
+    assert f'href="{build_site.GITHUB}LICENSE"' in html
+    assert 'href="docs/getting-started.html#1-install-uv"' in html
+    css, files = build_site.fonts((PAGE.parent / "site.css").read_text(encoding="utf-8"))
+    assert "../" not in css and len(files) == 3
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/getting-started.html").write_text('<h2 id="2-start-avk">', encoding="utf-8")
+    problems = build_site.broken(page)
+    assert "docs/getting-started.html#1-install-uv (no such heading)" in problems
+    assert "docs/index.html (no such file)" in problems
+
+
+def test_the_website_is_published_only_by_hand():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/pages.yml").read_text("utf-8"))
+    assert workflow[True] == {"workflow_dispatch": None}  # YAML reads the key "on" as true
+    assert "python scripts/build_site.py" in str(workflow["jobs"]["publish"]["steps"])
 
 
 def test_first_reserve_uses_the_documented_commands():
