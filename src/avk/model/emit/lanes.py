@@ -48,10 +48,11 @@ from avk.model.ir import (
     walk,
 )
 
-LANES = 8
+LANES = 4
 # Rows of the buffer for values that no later month and no other stage reads: small enough to
 # stay in the fastest cache.
 BRIEF = 128
+SEEN = 4  # words of one remembered call: at most two arguments and the result
 SUMS = 4  # columns whose totals are added together
 Key = tuple[str, str | None]
 _COMPARE = {"<": "olt", "<=": "ole", ">": "ogt", ">=": "oge", "==": "oeq", "!=": "une"}
@@ -90,6 +91,7 @@ class LanePlan:
     common: tuple[Key, ...]  # columns no policy changes: every month is stored
     common_shared: int  # how many of `common` no path changes (they come first)
     sites: tuple[float, ...]  # each call site's first arguments and result, one per lane
+    seen: int  # call sites that also remember one result for each month of each path
     frame: int  # most rows one varying stage holds for the month beside
     brief: int  # rows of the brief buffer
     words: tuple[str, ...]
@@ -433,10 +435,13 @@ plain:
 """
 
 
-def _lanes_routine(name: str, scalar: str, arguments: int, lanes: int) -> str:
+def _lanes_routine(name: str, scalar: str, arguments: int, lanes: int, seen: bool) -> str:
     """Recompute the lanes whose arguments changed. `%s` holds, one lane vector each: the
-    remembered arguments, the remembered result, then the new arguments."""
-    lines = [f"define internal void @{name}(ptr %s) noinline {{", "br label %head", "head:"]
+    remembered arguments, the remembered result, then the new arguments. With `seen`, `%m`
+    holds the last arguments and result of any policy in this month of this path. Its memory
+    starts as zeros, so arguments of zero are always computed."""
+    row = ", ptr %m" if seen else ""
+    lines = [f"define internal void @{name}(ptr %s{row}) noinline {{", "br label %head", "head:"]
     lines += ["%u = phi i64 [ 0, %0 ], [ %next, %end ]"]
     changed = []
     for k in range(arguments):
@@ -458,8 +463,35 @@ def _lanes_routine(name: str, scalar: str, arguments: int, lanes: int) -> str:
     listed = ", ".join(f"double %v{k}" for k in range(arguments))
     lines += [f"br i1 {test}, label %work, label %end", "work:"]
     lines += [f"store i64 %in{k}, ptr %po{k}, align 8" for k in range(arguments)]
+    if seen:
+        for k in range(arguments):
+            lines += [
+                f"%pk{k} = getelementptr double, ptr %m, i64 {k}",
+                f"%key{k} = load i64, ptr %pk{k}, align 8",
+                f"%equal{k} = icmp eq i64 %key{k}, %in{k}",
+            ]
+        second = arguments == 2
+        lines += [
+            f"%filled = {'or' if second else 'add'} i64 %in0, {'%in1' if second else '0'}",
+            "%some = icmp ne i64 %filled, 0",
+            f"%equal = and i1 %equal0, {'%equal1' if second else 'true'}",
+            "%hit = and i1 %equal, %some",
+            f"%pm = getelementptr double, ptr %m, i64 {arguments}",
+            "br i1 %hit, label %again, label %call",
+            "again:",
+            "%rm = load double, ptr %pm, align 8",
+            "br label %done",
+            "call:",
+            f"%rc = call double @{scalar}({listed})",
+            *(f"store i64 %in{k}, ptr %pk{k}, align 8" for k in range(arguments)),
+            "store double %rc, ptr %pm, align 8",
+            "br label %done",
+            "done:",
+            "%r = phi double [ %rm, %again ], [ %rc, %call ]",
+        ]
+    else:
+        lines.append(f"%r = call double @{scalar}({listed})")
     lines += [
-        f"%r = call double @{scalar}({listed})",
         f"%ro = add i64 %u, {arguments * lanes}",
         "%pr = getelementptr double, ptr %s, i64 %ro",
         "store double %r, ptr %pr, align 8",
@@ -477,9 +509,17 @@ def _lanes_routine(name: str, scalar: str, arguments: int, lanes: int) -> str:
 
 class LaneEmitter:
     """Writes the whole module. With `single`, every column belongs to the one path of the
-    run and the split into path-independent and path-dependent stages disappears."""
+    run and the split into path-independent and path-dependent stages disappears. With
+    `wanted`, only those columns can be requested: what they do not need is left out."""
 
-    def __init__(self, ir: ProductIR, *, single: bool, lanes: int = LANES) -> None:
+    def __init__(
+        self,
+        ir: ProductIR,
+        *,
+        single: bool,
+        wanted: frozenset[Key] | None = None,
+        lanes: int = LANES,
+    ) -> None:
         self.ir = ir
         self.lanes = lanes
         self.layout = Layout.of(ir)
@@ -495,30 +535,36 @@ class LaneEmitter:
             for node in walk(expr)
             if isinstance(node, Col) and node.offset
         }
+        every = frozenset(self.expr_of)
+        needed = every if wanted is None else self._reached(wanted)
+        stored = every if wanted is None else wanted | beside
         stages: list[StagePlan] = []
         for on_policy, on_path in ((False, False), (False, True), (True, False), (True, True)):
             for index, stage in enumerate(ir.passes):
                 members = tuple(
                     key
                     for key in stage.members
-                    if (key in varying) == on_policy and (key in dependent) == on_path
+                    if key in needed
+                    and (key in varying) == on_policy
+                    and (key in dependent) == on_path
                 )
                 if members:
                     name = f"stage_{'pv'[on_policy]}{'id'[on_path]}{index}"
                     backward = stage.direction == "backward"
-                    groups: tuple[tuple[Key, ...], ...] = (members,) if on_policy else ()
-                    if on_policy and len(members) > BRIEF:
-                        rest = [key for key in members if key not in beside]
+                    rows = tuple(key for key in members if key in stored)
+                    groups: tuple[tuple[Key, ...], ...] = (rows,) if on_policy else ()
+                    if on_policy and len(rows) > BRIEF:
+                        rest = [key for key in rows if key not in beside]
                         groups = (
-                            tuple(key for key in members if key in beside),
+                            tuple(key for key in rows if key in beside),
                             *(tuple(rest[k : k + BRIEF]) for k in range(0, len(rest), BRIEF)),
                         )
                     stages.append(StagePlan(name, backward, on_policy, on_path, members, groups))
         self.stage_of = {key: k for k, stage in enumerate(stages) for key in stage.members}
         reads: dict[tuple[Key, int], set[str]] = {}
         crossing: set[Key] = set()
-        for key, expr in self.expr_of.items():
-            for node in walk(expr):
+        for key in self.stage_of:
+            for node in walk(self.expr_of[key]):
                 if isinstance(node, Col):
                     source = (node.name, node.basis)
                     if self.stage_of[source] != self.stage_of[key]:
@@ -545,9 +591,24 @@ class LaneEmitter:
         self.stages = tuple(stages)
         self.words: dict[str, int] = {}
         self.sites: list[float] = []
+        self.seen = 0  # call sites that remember a result for each month of each path
         self.routines: dict[str, str] = {}
         self.shared = sum(len(s.members) for s in stages if not s.varying and not s.dependent)
         self.plan_kept, self.plan_common = kept, common
+
+    def _reached(self, wanted: frozenset[Key]) -> frozenset[Key]:
+        """The wanted columns and every column they read, directly or through others."""
+        found, new = wanted, wanted
+        while new:
+            read = {
+                (node.name, node.basis)
+                for key in new
+                for node in walk(self.expr_of[key])
+                if isinstance(node, Col)
+            }
+            new = frozenset(read) - found
+            found |= new
+        return found
 
     def _varying(self) -> frozenset[Key]:
         """The formulas a policy value reaches, directly or through any dependency."""
@@ -678,9 +739,11 @@ class LaneEmitter:
         undefined = f.op("and", f.compare("oeq", b, ZERO), f.compare("uno", quotient, quotient))
         return f.select(undefined, Val("double", False, NAN), quotient)
 
-    def remembered(self, routine: str, start: tuple[float, ...], *args: Val) -> Val:
+    def remembered(self, scalar: str, start: tuple[float, ...], *args: Val) -> Val:
         """A library function of a lane, recomputed only for policies whose arguments changed
-        since this place last ran. `start` is one valid set of arguments and its result."""
+        since this place last ran. `start` is one valid set of arguments and its result.
+        On a path, a policy also takes the result of the policy before it in the same month
+        when their arguments are the same: a rate of the path's own is converted once."""
         f, n = self.f, self.lanes
         args = tuple(f.splat(a) for a in args)
         site = f.address(self.input("sites", "ptr"), len(self.sites))
@@ -688,6 +751,15 @@ class LaneEmitter:
             self.sites += [number] * n
         slots = [f.address(site, k * n) for k in range(2 * len(args) + 1)]
         early = all(f.constant(a) or a.text in f.known for a in args)
+        seen = not early and self.stages[self.stage_index].dependent
+        row = ""
+        if seen:
+            at = f.integer("add", f.integer("mul", self.input("M"), self.seen), self.t)
+            at = f.integer("mul", at, SEEN)
+            row = f", ptr {f.address(self.input('seen', 'ptr'), at).text}"
+            self.seen += 1
+        routine = f"lanes_{scalar}{'_seen' * seen}"
+        self.routines.setdefault(routine, _lanes_routine(routine, scalar, len(args), n, seen=seen))
         lines = f.lines
         if early:  # no month changes an argument
             f.lines = f.before
@@ -713,7 +785,7 @@ class LaneEmitter:
         for k, arg in enumerate(args):
             f.store(arg, slots[len(args) + 1 + k])
         f.lines += [
-            f"call void @{routine}(ptr {site.text})",
+            f"call void @{routine}(ptr {site.text}{row})",
             f"br label %{block}.known",
             f"{block}.known:",
             f"{result} = load <{n} x double>, ptr {slots[len(args)].text}, align 8",
@@ -722,11 +794,6 @@ class LaneEmitter:
         if early:
             f.known.add(result)
         return Val("double", True, result)
-
-    def routine(self, scalar: str, arguments: int) -> str:
-        name = f"lanes_{scalar}"
-        self.routines.setdefault(name, _lanes_routine(name, scalar, arguments, self.lanes))
-        return name
 
     def power(self, a: Val, b: Val) -> Val:
         f = self.f
@@ -742,8 +809,8 @@ class LaneEmitter:
                 f"define internal double @{wrapper}(double %a) {{\n"
                 f"%r = call double @{name}(double %a, double 0.0)\nret double %r\n}}",
             )
-            return self.remembered(self.routine(wrapper, 1), (1.0, 1.0), a)
-        return self.remembered(self.routine(name, 2), (1.0, 1.0, 1.0), a, b)
+            return self.remembered(wrapper, (1.0, 1.0), a)
+        return self.remembered(name, (1.0, 1.0, 1.0), a, b)
 
     def whole_division(self, op: str, a: Val, b: Val) -> Val:
         """`//` and `%`. For whole numbers below 2**40 and a whole divisor from 1 to 2**31 the
@@ -785,7 +852,7 @@ class LaneEmitter:
         f.lines.append(f"{n}.slow:")
         with f.block():
             start = (1.0, 1.0, 1.0 if op == "//" else 0.0)
-            slow = self.remembered(self.routine(name, 2), start, a, b)
+            slow = self.remembered(name, start, a, b)
         f.lines += [f"br label %{n}.last", f"{n}.last:", f"br label %{n}.done", f"{n}.done:"]
         result = f.fresh()
         f.lines.append(
@@ -834,7 +901,7 @@ class LaneEmitter:
         if not x.vector:
             return f.invoke(name, x)
         start = (0.0, 1.0) if node.fn == "exp" else (1.0, 0.0)
-        return self.remembered(self.routine(name, 1), start, x)
+        return self.remembered(name, start, x)
 
     # Columns and tables.
 
@@ -1026,9 +1093,10 @@ class LaneEmitter:
             val = self.value(self.expr_of[key])
             if stage.varying:
                 val = f.splat(val)
-                group = group_of[key]
-                base = brief if group else self.frames[0]
-                f.store(val, f.address(base, self.row[key] * self.lanes))
+                group = group_of.get(key, 0)
+                if key in self.row:
+                    base = brief if group else self.frames[0]
+                    f.store(val, f.address(base, self.row[key] * self.lanes))
                 if key in self.kept:
                     here, self.stage_index = self.stage_index, -1
                     f.store(val, self.place(key, 0))
@@ -1334,6 +1402,13 @@ class LaneEmitter:
                 "common_path",
                 f.address(common0, f.integer("mul", s, self.input("common_path step"))),
             )
+            self._set(
+                "seen",
+                f.address(
+                    self.input("seen 0", "ptr"),
+                    f.integer("mul", s, f.integer("mul", size, SEEN * self.seen)),
+                ),
+            )
 
         def turn_sums(back: bool) -> None:
             """Copy the partial's rows to the groups' months, or `back`."""
@@ -1457,6 +1532,7 @@ class LaneEmitter:
             self.plan_common,
             self.shared,
             tuple(self.sites),
+            self.seen,
             max((len(s.groups[0]) for s in self.stages if s.varying), default=0),
             BRIEF,
             tuple(self.words),

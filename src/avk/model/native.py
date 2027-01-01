@@ -31,7 +31,7 @@ from numba.core.intrinsics import INTR_MATH
 
 from avk.model.emit import lanes as lanes_module
 from avk.model.emit.common import BLOCK, Layout
-from avk.model.emit.lanes import SUMS, LaneEmitter, LanePlan, StagePlan
+from avk.model.emit.lanes import SEEN, SUMS, Key, LaneEmitter, LanePlan, StagePlan
 from avk.model.ir import ProductIR
 
 PIECE = 128  # policies of a work item that adds nothing up
@@ -166,40 +166,48 @@ class LaneRows:
 
     def __init__(self, ir: ProductIR, layout: Layout, folder: Path) -> None:
         self.ir, self.layout, self.folder = ir, layout, folder
-        self._forms: dict[bool, _Form] = {}
+        self._forms: dict[frozenset[Key] | None, _Form] = {}
         self._lock = threading.Lock()
 
-    def _file(self, single: bool) -> Path:
+    def _file(self, wanted: frozenset[Key] | None) -> Path:
         # A saved plan places the columns by name. The kernel's identity does not hold the names:
         # a product with two of them exchanged has the same source.
-        names = hashlib.sha256(repr(self.layout.keys).encode()).hexdigest()[:8]
-        return self.folder / f"lanes-{'one' if single else 'many'}-{_origin()}-{names}.bin"
+        held = [self.layout.keys]
+        if wanted is not None:
+            held.append(tuple(key for key in self.layout.keys if key in wanted))
+        names = hashlib.sha256(repr(held).encode()).hexdigest()[:8]
+        return self.folder / f"lanes-{'one' if wanted is None else 'many'}-{_origin()}-{names}.bin"
 
-    def saved(self, *, single: bool = True) -> bool:
-        """Whether `build` would load the driver rather than compile it."""
-        return single in self._forms or _read(self._file(single)) is not None
+    def saved(self) -> bool:
+        """Whether `build` would load the driver for one path rather than compile it."""
+        return None in self._forms or _read(self._file(None)) is not None
 
-    def build(self, *, single: bool = True) -> bool:
-        """Load or compile one form; True when it was not compiled now."""
+    def build(self, wanted: frozenset[Key] | None = None) -> bool:
+        """Load or compile the form for one path or, with `wanted`, the form for many paths
+        that gives those columns; True when it was not compiled now."""
         with self._lock:
-            if single in self._forms:
+            if wanted in self._forms:
                 return True
-            path = self._file(single)
+            path = self._file(wanted)
             found = _read(path)
             if found is None:
-                text, plan = LaneEmitter(self.ir, single=single).module()
+                text, plan = LaneEmitter(self.ir, single=wanted is None, wanted=wanted).module()
                 code = compile_object(text)
                 _write(path, plan, code)
-                self._forms[single] = _Form(self.layout, plan, Loaded(code))
+                self._forms[wanted] = _Form(self.layout, plan, Loaded(code))
                 return False
-            self._forms[single] = _Form(self.layout, found[0], Loaded(found[1]))
+            self._forms[wanted] = _Form(self.layout, found[0], Loaded(found[1]))
             return True
 
     def __call__(self, lo: int, hi: int, *arguments: Any) -> None:
-        partial = arguments[5 + len(self.layout.tables) + len(self.layout.curves) + 3]
-        single = partial.shape[0] == 1
-        self.build(single=single)
-        self._forms[single].run(lo, hi, *arguments)
+        first = 5 + len(self.layout.tables) + len(self.layout.curves)
+        out_idx, partial, grid_idx, _, sel_idx = arguments[first + 2 : first + 7]
+        wanted = None
+        if partial.shape[0] > 1:  # many paths repay a kernel that computes only what is asked
+            asked = (int(k) for index in (out_idx, grid_idx, sel_idx) for k in index)
+            wanted = frozenset(self.layout.keys[k] for k in asked)
+        self.build(wanted)
+        self._forms[wanted].run(lo, hi, *arguments)
 
 
 class _Form:
@@ -216,8 +224,9 @@ class _Form:
             path = slot >= plan.common_shared
             place[key] = ("common", int(path), slot - plan.common_shared * path)
         dependent = {key: stage.dependent for stage in plan.stages for key in stage.members}
-        self.place = [place[key] for key in layout.keys]
-        self.dependent = [dependent[key] for key in layout.keys]
+        # A column the form leaves out is never asked for.
+        self.place = [place.get(key, ("", 0, 0)) for key in layout.keys]
+        self.dependent = [dependent.get(key, False) for key in layout.keys]
 
     def _records(
         self, columns: Ints, record: Callable[[int], tuple[int, ...]]
@@ -312,6 +321,7 @@ class _Form:
             "keys": len(layout.keymaps) * lanes,
             "lane mask": lanes,
             "sites": len(plan.sites),
+            "seen 0": min(st, S) * M * SEEN * plan.seen,
         }
         # Totals add one policy after another, so a thread takes a whole block. Without totals
         # any policies may be computed apart, and small pieces keep every thread busy.
@@ -324,6 +334,7 @@ class _Form:
             mine = words.copy()
             scratch = {name: _aligned(size) for name, size in sizes.items()}
             scratch["sites"][: len(plan.sites)] = plan.sites
+            scratch["seen 0"].fill(0.0)
             for name, array in scratch.items():
                 if name in self.word:
                     mine[self.word[name]] = array.ctypes.data
