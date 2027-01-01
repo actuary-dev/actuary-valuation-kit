@@ -26,6 +26,7 @@ from avk.runs.solvency_ii_capital import (
     reinsurer_loss,
 )
 from avk.runs.solvency_ii_curve import Curve
+from avk.runs.solvency_ii_health import health_capital
 from avk.runs.solvency_ii_life import LOSSES, RunOff, life_capital
 from avk.runs.solvency_ii_risk_margin import risk_margin
 from avk.runs.solvency_ii_settings import CapitalSettings, PastYears, RuleVersion
@@ -61,8 +62,10 @@ def requirement(
         for name in first.exposures
     }
     shared = _made_from(PARTICIPATING, parts, years)
-    whole = {risk: _sum([part.net[risk] for part in parts.values()], years) for risk in LOSSES}
-    before = {risk: _sum([part.gross[risk] for part in parts.values()], years) for risk in LOSSES}
+    named = asked.health.products if asked.health else ()
+    lives = [part for code, part in parts.items() if code not in named]
+    whole = {risk: _sum([part.net[risk] for part in lives], years) for risk in LOSSES}
+    before = {risk: _sum([part.gross[risk] for part in lives], years) for risk in LOSSES}
     cut, bonuses = asked.bonus_cut, exposure["bonuses"]
     after = {risk: after_bonuses(whole[risk], shared.net[risk], cut, bonuses) for risk in LOSSES}
     uninsured = {
@@ -70,7 +73,9 @@ def requirement(
     }
 
     life = life_capital(whole, after)
-    items = dict(life)
+    health = health_capital(parts, asked.health)
+    health_risk = health.get("health", nil)
+    items = life | health
     market_risk = market_after = nil
     banks: list[tuple[Array, float]] = []
     if today is not None:
@@ -84,13 +89,18 @@ def requirement(
             for asset in today.assets
             if asset.kind == "cash"
         ]
+    without = health_capital(parts, asked.health, gross=True).get("health", nil)
     lost = reinsurer_loss(
-        exposure["recoverable"], life_capital(before, uninsured)["life"], life["life"]
+        exposure["recoverable"],
+        basic_requirement(nil, nil, life_capital(before, uninsured)["life"], without),
+        basic_requirement(nil, nil, life["life"], health_risk),
     )
     reinsurer = [(lost, probability)] if probability else []  # 0 is a wish for no adjustment
     default_risk = default([*reinsurer, *banks], years)
-    basic = basic_requirement(market_risk, default_risk, life["life"])
-    net_basic = basic_requirement(market_after, default_risk, life_capital(after)["life"])
+    basic = basic_requirement(market_risk, default_risk, life["life"], health_risk)
+    net_basic = basic_requirement(
+        market_after, default_risk, life_capital(after)["life"], health_risk
+    )
     relief = bonus_relief(basic, net_basic, bonuses)
     charge = operational(basic, *_past(parts, exposure, asked.past))
     items |= {

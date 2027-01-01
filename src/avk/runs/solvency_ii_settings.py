@@ -49,6 +49,14 @@ class PastYears(FrozenSpec):
     linked_expenses: Amount = Field(0.0, alias="Unit_Linked_Expenses")
 
 
+class HealthSettings(FrozenSpec):
+    """The riders that are health business, and the accident ratio of the insured persons' country
+    in Annex XVI."""
+
+    products: tuple[str, ...] = Field(alias="Products", min_length=1)
+    mass_accident: float = Field(alias="Mass_Accident_Ratio", gt=0, le=0.1)
+
+
 class CapitalSettings(FrozenSpec):
     """What the standard formula needs to know beyond the policies. An empty block will do."""
 
@@ -56,6 +64,7 @@ class CapitalSettings(FrozenSpec):
     revision: tuple[str, ...] = Field((), alias="Annuities_Open_To_Revision")
     # The products sold to groups of the kind in DR 142(6)(a).
     group_business: tuple[str, ...] = Field((), alias="Group_Business")
+    health: HealthSettings | None = Field(None, alias="Health", exclude_if=lambda v: v is None)
     assets: str | None = Field(None, alias="Assets", min_length=1)
     symmetric_adjustment: Rate | None = Field(None, alias="Symmetric_Adjustment")
     past: PastYears | None = Field(None, alias="Past_Years")

@@ -19,6 +19,65 @@ from tests.us.second_ulsg import (
 )
 
 
+def test_minimum_death_benefit() -> None:
+    p = Policy(
+        "A",
+        500,
+        40,
+        1,
+        1,
+        1,
+        completed_months=11,
+        death_benefit_option="Increasing",
+        account_value=800,
+        guarantee_account=700,
+        tax_factor=lambda age: 2 if age == 40 else 1,
+    )
+    a = Assumptions(
+        lambda age: 0.6,
+        0,
+        0,
+        us_mortality=lambda age: 1 - 0.9**12,
+        coi_rates=lambda age: 0.12,
+        maximum_coi_rates=lambda age: 0.12,
+        guarantee_coi_rates=lambda age: 0.12,
+    )
+    settings = Parameters()
+    (month,) = project(p, a, settings, [0])
+    # Twice the account leaves the account itself at risk. Charge 1% on each.
+    assert month.contract.coi_charge == 8
+    assert month.contract.guarantee_coi_charge == 7
+    assert month.contract.death_benefit == 1584
+    for basis in (month.be, month.reserving):
+        assert basis.death_benefits == pytest.approx(158.4)
+        assert basis.maturity_benefits == pytest.approx(0.9 * 792)
+
+    # Conditional deaths = 0.05 / (1 - 11 x 0.05) = 1/9.
+    # W pays 1584 or 792. U pays 500 + (1584 - 1292) on death only.
+    reserve = net_premium_reserve(p, a, settings)
+    assert reserve.npr_insurance_floor == 40
+    assert reserve.npr_contract_benefits == pytest.approx(880)
+    assert reserve.npr_guarantee_benefits == pytest.approx(88)
+    assert reserve.npr == pytest.approx(880)
+
+
+def test_minimum_never_binds() -> None:
+    # Even with a full year's charges deposited, 350 + 12 x 10 < 1000/2.
+    p = Policy("B", 1000, 40, 1, 1, 1, account_value=350, guarantee_account=300)
+    a = Assumptions(
+        lambda age: 0.1,
+        0,
+        0,
+        coi_rates=lambda age: 0.12,
+        maximum_coi_rates=lambda age: 0.12,
+        guarantee_coi_rates=lambda age: 0.12,
+    )
+    settings = Parameters()
+    other = replace(p, tax_factor=lambda age: 2)
+    assert project(other, a, settings, [0] * 12) == project(p, a, settings, [0] * 12)
+    assert net_premium_reserve(other, a, settings) == net_premium_reserve(p, a, settings)
+
+
 def test_npr_anniversaries() -> None:
     p = Policy(
         "A",

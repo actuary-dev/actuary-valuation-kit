@@ -71,6 +71,8 @@ def second_tax(inputs: dict) -> dict:
         if not isinstance(q_start_age, (int, np.integer)) or q_start_age < 0:
             raise ValueError("q_start_age must be a nonnegative integer")
         w = min(100, q_start_age + q.size)
+        if w < 95:
+            raise ValueError("The mortality table must reach age 94")
         if x[0] < w and x[0] < q_start_age:
             raise ValueError("q must start at or before the first projected age below w")
         P_by_age = np.ones(w + 1)

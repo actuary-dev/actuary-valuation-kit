@@ -49,6 +49,7 @@ from avk.runs.solvency_ii_curve import (
 )
 from avk.runs.solvency_ii_files import read_curve
 from avk.runs.solvency_ii_formulas import ADDED, with_added_deaths
+from avk.runs.solvency_ii_health import ACCIDENT, health_capital
 from avk.runs.solvency_ii_life import (
     MASS_LAPSE,
     MASS_LAPSE_GROUP,
@@ -123,6 +124,11 @@ NOT_COVERED = (
 RIDERS = (
     "Solvency II: the capital of the riders is calculated with the life risks. The health module, "
     "which covers accident, illness and disability, is not calculated."
+)
+HEALTH = (
+    "Solvency II: the capital leaves out property, currency and concentration risk, and non-life "
+    "business. The health module leaves out medical expenses, accident concentration in one "
+    "building and insured persons in a second country, and gives critical illness no catastrophe."
 )
 NO_ASSETS = (
     "Solvency II: no Assets are given, so falls in the value of assets and defaults of banks are "
@@ -283,6 +289,9 @@ def basis(config: RunConfig, root: Path) -> Basis:
         annuities = [code for code in config.products_to_run if made_from(code) in ANNUITIES]
         _named(settings.capital.revision, "Annuities_Open_To_Revision", annuities)
         _named(settings.capital.group_business, "Group_Business", config.products_to_run)
+        if settings.capital.health is not None:
+            riders = [code for code in config.products_to_run if made_from(code) in ACCIDENT]
+            _named(settings.capital.health.products, "Health.Products", riders)
         if settings.capital.assets is not None:
             file = (folder / settings.capital.assets).resolve()
             assets = read_assets(file, config.valuation_date, len(curve.basic))
@@ -311,11 +320,16 @@ def _capital_notes(
             f"Solvency_II.Capital.Minimum_Capital_Floor is at least {MCR_FLOOR_EUR:,.0f} euro for "
             "a life insurer (Directive 2009/138/EC, article 129(1)(d))"
         )
+    health = asked.health.products if asked.health else ()
     shares = held(assets, "equity_type_1") + held(assets, "equity_type_2")
     notes = {
-        NOT_COVERED: True,
+        NOT_COVERED: not health,
         PRESCRIBED_RATE: "CREDIT_LIFE" in products,
-        RIDERS: any(REMARKS.get(code) == AS_LIFE for code in products),
+        RIDERS: any(
+            REMARKS.get(made_from(code)) == AS_LIFE and code not in health
+            for code in config.products_to_run
+        ),
+        HEALTH: bool(health),
         NO_ASSETS: not assets,
         NO_PAST: asked.past is None,
         NO_SYMMETRIC: asked.symmetric_adjustment is None and (shares > 0 or LINKED in products),
@@ -815,6 +829,8 @@ def _run_offs(
     """One product today on the best-estimate curve, and year by year on the basic curve. The
     risk margin has no volatility adjustment, and needs no run-off if its capital is supplied."""
     code = child.config.products_to_run[0]
+    # Health business has one share for every kind of contract (DR 159(6)).
+    group = set(asked.group_business) - set(asked.health.products if asked.health else ())
 
     def on(spots: Array, years: int, paths: PathValues | None) -> RunOff:
         return run_off(
@@ -824,7 +840,7 @@ def _run_offs(
             spots,
             parameters,
             years=years,
-            mass_lapse=MASS_LAPSE_GROUP if code in asked.group_business else MASS_LAPSE,
+            mass_lapse=MASS_LAPSE_GROUP if code in group else MASS_LAPSE,
             revision=code in asked.revision,
             paths=paths,
         )
@@ -945,7 +961,12 @@ def _capital_items(
     insurer with its assets: the products do not add up."""
     items = {
         code: {
-            **{name: float(amount[0]) for name, amount in life_capital(part.net).items()},
+            **{
+                name: float(amount[0])
+                for name, amount in (
+                    health_capital({code: part}, asked.health) or life_capital(part.net)
+                ).items()
+            },
             **{name: max(loss, 0.0) for name, loss in changes[code].items()},
         }
         for code, part in parts.items()

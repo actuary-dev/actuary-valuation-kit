@@ -19,6 +19,7 @@ ALL = "All"
 # What a figure of these products leaves out or counts elsewhere, written beside it.
 TIME_VALUE = "without the time value of options and guarantees"
 AS_LIFE = "health cover, counted with the life risks"
+AS_HEALTH = "health business, in the health module"
 REMARKS = {
     "UNIT_LINKED": TIME_VALUE,
     "UNIVERSAL_LIFE": TIME_VALUE,
@@ -122,8 +123,12 @@ def item_table(
         for code in codes:
             if made_from(code) in ON_PATHS:
                 remarks[code] = ""
+    asked = config.solvency_ii.capital if config.solvency_ii else None
+    for code in asked.health.products if asked and asked.health else ():
+        remarks[code] = AS_HEALTH
     named = {
-        text: [c for c, own in remarks.items() if own == text] for text in (TIME_VALUE, AS_LIFE)
+        text: [c for c, own in remarks.items() if own == text]
+        for text in (TIME_VALUE, AS_LIFE, AS_HEALTH)
     }
     remarks[ALL] = "; ".join(
         f"{', '.join(codes)}: {text}" for text, codes in named.items() if codes
