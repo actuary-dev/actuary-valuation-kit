@@ -169,10 +169,6 @@ def parse_map(data: dict[str, Any]) -> WorkbookMap:
         raise InputError(f"Check {where or 'the map'} in the map. {text}") from None
 
 
-def load_map(path: Path) -> WorkbookMap:
-    return parse_map(read_json(path))
-
-
 def guesses(data: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     """Every statement in a checked map's JSON with a name to show, in a stable order."""
     found = [
@@ -274,11 +270,11 @@ def _corner(cell: str, across: bool) -> tuple[int, int]:
     """The line of the first record and the line of its key."""
     match = _CELL.fullmatch(cell)
     assert match is not None
-    column, row = _index(match[1]), int(match[2])
+    column, row = column_index(match[1]), int(match[2])
     return (column, row) if across else (row, column)
 
 
-def _index(letters: str) -> int:
+def column_index(letters: str) -> int:
     column = 0
     for letter in letters:
         column = column * 26 + ord(letter) - 64
@@ -289,6 +285,15 @@ def whole(key: str) -> int | None:
     """The number in `12`, `Month 12` or `Year 3`."""
     match = _STEP.fullmatch(key.strip())
     return int(match[1]) if match else None
+
+
+def turned(rows: dict[int, dict[int, str]]) -> dict[int, dict[int, str]]:
+    """The same cells by column and then by row."""
+    found: dict[int, dict[int, str]] = {}
+    for r, row in rows.items():
+        for i, value in row.items():
+            found.setdefault(i, {})[r] = value
+    return found
 
 
 class Reader:
@@ -308,7 +313,7 @@ class Reader:
         """One cell. The title to its left counts as read too."""
         name, _, cell = address.rpartition("!")
         match = _CELL.fullmatch(cell.replace("$", ""))
-        place = (int(match[2]), _index(match[1])) if match else (0, 0)
+        place = (int(match[2]), column_index(match[1])) if match else (0, 0)
         row = self.cells.get(name.strip("'") or sheet, {}).get(place[0], {})
         value = row.get(place[1])
         if not isinstance(value, Stored):
@@ -342,11 +347,7 @@ class Reader:
             raise InputError(f"The workbook has no sheet {sheet}. Check the map.")
         across = place.direction == "across"
         if across:
-            turned: dict[int, dict[int, str]] = {}
-            for r, row in rows.items():
-                for i, value in row.items():
-                    turned.setdefault(i, {})[r] = value
-            rows = turned
+            rows = turned(rows)
         start, line = _corner(place.first_cell, across)
         stop, end = (
             _corner(place.last_cell, across)
@@ -354,7 +355,7 @@ class Reader:
             else (max(rows, default=0), max((i for row in rows.values() for i in row), default=0))
         )
         ends = place.headings.split(":")
-        heads = [_index(e) if across else int(e) for e in (ends[0], ends[-1])]
+        heads = [column_index(e) if across else int(e) for e in (ends[0], ends[-1])]
         records = []
         for r in sorted(rows):
             key = rows[r].get(line)
@@ -457,17 +458,17 @@ class Reader:
         def put(keys: dict[str, str], value: float, where: str) -> None:
             for key, wanted in keys.items():
                 known = list(dict.fromkeys(row.get(key, "") for row in rows.values()))
-                if not any(_same(k, wanted) for k in known) and key not in ("age", "year"):
+                if not any(same(k, wanted) for k in known) and key not in ("age", "year"):
                     raise InputError(
                         f"{name} has no {key} {wanted} for {where}. Use {', '.join(known[:12])}."
                     )
-            found = [i for i, row in rows.items() if all(_same(row[k], v) for k, v in keys.items())]
+            found = [i for i, row in rows.items() if all(same(row[k], v) for k, v in keys.items())]
             if not found:
                 fixed = {k: v for k, v in keys.items() if k not in ("age", "year")}
                 new = {
                     tuple((row | keys | {"value": ""}).items())
                     for row in rows.values()
-                    if all(_same(row[k], v) for k, v in fixed.items())
+                    if all(same(row[k], v) for k, v in fixed.items())
                 }
                 found = list(range(len(rows), len(rows) + len(new)))
                 rows.update(zip(found, map(dict, sorted(new)), strict=True))
@@ -538,7 +539,7 @@ class Reader:
         return points
 
 
-def _same(left: str, right: str) -> bool:
+def same(left: str, right: str) -> bool:
     if left.casefold() == right.casefold():
         return True
     try:

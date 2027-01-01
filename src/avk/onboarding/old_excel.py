@@ -10,6 +10,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -23,11 +24,14 @@ from avk.onboarding.excel_map import (
     WorkbookMap,
     confirm,
     describe,
+    guesses,
     parse_map,
     read_json,
     read_model,
     unsure,
+    write_json,
 )
+from avk.onboarding.excel_suggest import suggest_map
 from avk.onboarding.xlsx import Cells, Number, Stored, cell_reference, model_cells
 from avk.outputs.labels import readable
 from avk.products.registry import ProductRegistry
@@ -40,6 +44,7 @@ type Rows = dict[int, dict[int, str]]
 # Two right models that add up in another order differ by about 1e-12 of an amount, rarely more.
 _SAME = 1e-9
 _MATCH = "Numerical match with AVK"
+_LAYOUT = ("Product", "Valuation date", "Projection years", "Table")  # Assumptions, A1 to A4
 _MONEY = {
     "premiums",
     "death_benefits",
@@ -112,7 +117,7 @@ def _write(path: Path, rows: Table) -> None:
 def _fixed(book: Cells, product: str | None) -> Model:
     """The inputs of a workbook that follows AVK's own sheet layout."""
     settings = book.get("Assumptions", {})
-    for r, label in enumerate(("Product", "Valuation date", "Projection years", "Table"), 1):
+    for r, label in enumerate(_LAYOUT, 1):
         if _take(settings, r, 0) != label:
             raise InputError(f"Put {label} in Assumptions!A{r}.")
     code = _take(settings, 1, 1)
@@ -509,18 +514,55 @@ def _checked_map(args: Namespace) -> WorkbookMap | None:
     waiting = unsure(data)
     if not waiting:
         return chosen
-    print(f"{len(waiting)} guesses in {args.map} wait for you. Nothing was compared.")
+    print(f"Nothing was compared. {args.map} has guesses that wait for you.")
+    _ask(waiting, args.workbook, args.map)
+    return None
+
+
+def _ask(waiting: list[tuple[int, str, dict[str, Any]]], workbook: Path, file: Path) -> None:
+    """List the unsure guesses, and the command that confirms them."""
+    print(f"Unsure: {len(waiting)}. Check each one in your workbook.")
     for number, name, item in waiting:
         print(f"  {number}. {name}: {describe(item)}")
-    print("Check each one in your workbook. Correct the file where it is wrong. Then add")
-    print("--confirm with the numbers that are right, or --confirm all.")
-    return None
+    print(
+        f"Correct {file} where a guess is wrong. Then confirm the numbers that are right, or all:"
+    )
+    print(f'  avk compare-excel "{workbook}" --map "{file}" --confirm all --output comparison.html')
+
+
+def _suggest(args: Namespace) -> int:
+    """Write a first map. Show what is sure, what found no place and what waits for a person."""
+    if args.map or args.confirm or args.output:
+        raise InputError("Use --suggest-map first. Compare with --map after you checked the map.")
+    file = args.suggest_map
+    if file.exists():
+        raise InputError(f"{file} exists. Choose another name, so that your map stays.")
+    book = model_cells(args.workbook, as_is=True)
+    settings = book.get("Assumptions", {})
+    if tuple(settings.get(r, {}).get(0) for r in range(1, 5)) == _LAYOUT:
+        raise InputError("This workbook follows AVK's own layout. Compare it without a map.")
+    data = suggest_map(book, args.product)
+    write_json(file, data)
+    sure = [(name, item) for name, item in guesses(data) if item["confirmed"]]
+    print(f"Sure: {len(sure)}")
+    for name, item in sure:
+        print(f"  {name}: {describe({**item, 'reason': ''})}")
+    print(f"Not placed: {len(data['not_placed'])}")
+    for line in data["not_placed"]:
+        print(f"  {line}")
+    _ask(unsure(data), args.workbook, file)
+    print(f"Map written. See {file}")
+    return 0
 
 
 def excel_command(args: Namespace) -> int:
     try:
+        if args.suggest_map:
+            return _suggest(args)
         if args.confirm and not args.map:
             raise InputError("Use --confirm with --map.")
+        if args.output is None:
+            raise InputError("Add --output and a name for the page, such as comparison.html.")
         if args.output.suffix.lower() != ".html" or (
             args.output.exists() and args.output.samefile(args.workbook)
         ):

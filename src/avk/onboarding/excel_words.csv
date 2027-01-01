@@ -1,0 +1,52 @@
+use,name,keys,words
+figure,premiums,,premium|premiums|premium income|premiums received|gross premium|gross premiums|premiums paid?
+figure,deaths,,deaths|expected deaths|number of deaths|death exits
+figure,death_benefits,,death claims|death benefit|death benefits|death outgo|benefits on death|claims?|death claims paid
+figure,lapses,,lapses|lapse exits|withdrawals?|surrenders?|number of lapses|policies lapsed
+figure,surrenders,,surrenders|surrender exits|withdrawals?|lapses
+figure,surrender_benefits,,surrender benefits|surrender values paid|surrender claims|surrender payments|surrender outgo|surrender value?
+figure,maturity_benefits,,maturity benefits|maturity claims|maturity outgo|maturity payments|maturity|maturities?
+figure,lives_begin,,in force at start|in force start of month|opening lives|lives at start|policies at start|lives in force start|opening in force|in force bom
+figure,lives_end,,in force at end|in force end of month|closing lives|lives at end|policies at end|lives in force end|closing in force|in force eom|in force?|survivors?
+figure,alive_begin,,alive at start|annuitants at start|annuitants in force at start
+figure,alive_end,,alive at end|annuitants at end
+figure,vestings,,vestings|policies vesting
+figure,monthly_income,,monthly income|monthly annuity|annuity a month|annuity per month|income a month
+figure,payments,,annuity payments|annuity paid|income paid|annuity outgo|paid?|payments?
+figure,renewal_expenses,,renewal expenses|maintenance expenses|servicing expenses|expenses?|renewal expense|administration expenses?
+figure,expenses,,expenses|annuity expenses
+figure,commissions,,commission|commissions|commission paid
+figure,q,,qx monthly|monthly mortality|monthly mortality rate|monthly death rate|q|mortality rate monthly
+figure,w,,monthly lapse|monthly lapse rate|monthly surrender rate|lapse rate monthly
+rate,lapse_rates_,,surrender rate|lapse|withdrawal
+rate,surrender_rates_,,surrender rate|lapse|withdrawal
+rate,surrender_charges_,,surrender charge|surrender penalty
+rate,commissions_,,commission
+rate,mortality,,mortality|death rate|qx|deaths per|rate per mille|male|female
+rate,annuitant_mortality,,mortality|death rate|qx|annuitant|male|female
+rate,interest_rates,field=roi,interest|discount|earned rate|yield|investment return
+cell,product_parameters,parameter=Inflation,inflation
+cell,product_parameters,parameter=Tax Rate,tax rate
+cell,product_parameters,parameter=annual_management_charge,management charge|amc
+cell,product_parameters,parameter=monthly_policy_fee,policy fee|monthly fee
+cell,annuity_factors_,,annuity factor
+cell,premium_frequency_factors,frequency=12,monthly premium factor|monthly factor|monthly loading|factor monthly
+cell,premium_frequency_factors,frequency=4,quarterly premium factor|quarterly factor|factor quarterly
+cell,premium_frequency_factors,frequency=2,half yearly factor|half-yearly factor|semi annual factor
+cell,expenses_,section=initial field=of_prem,initial expense % premium|initial expense premium|acquisition premium
+cell,expenses_,section=initial field=fixed,initial expense|acquisition expense|initial cost
+cell,expenses_,section=renewal field=claim_expenses,claim expense|claim cost
+cell,expenses_,section=renewal field=of_prem,expense % premium|expense of premium|maintenance % premium|cost % premium
+cell,expenses_,section=renewal field=fixed_expenses,renewal expense|maintenance expense|expense per policy|maintenance cost|renewal cost|servicing cost
+date,valuation_date,,valuation date|date of valuation|valuation as at|projection start
+product,TERM,,term
+product,NONPAR_SAVINGS,,endowment|savings
+product,DEFERRED_ANNUITY,,deferred annuity|deferred pension
+product,IMMEDIATE_ANNUITY,,immediate annuity|annuity in payment
+product,UNIVERSAL_LIFE,,universal life
+product,CREDIT_LIFE,,credit life|loan cover|mortgage
+line,month,,month|mth|period|projection month|time|date|month end|t
+line,age,,age|attained age|x
+line,year,,policy year|year|duration|yr
+line,male,,male|males|m|men
+line,female,,female|females|f|women

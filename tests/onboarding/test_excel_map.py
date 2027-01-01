@@ -331,7 +331,7 @@ def test_a_guess_waits_for_a_person(tmp_path, term, capsys):
     chosen["policies"]["fields"]["Currency"].update(confirmed=False)
     assert compare(tmp_path, term, chosen, status=1) == ""
     said = capsys.readouterr().out
-    assert "2 guesses" in said and "Nothing was compared" in said
+    assert "Unsure: 2" in said and "Nothing was compared" in said
     numbers = re.findall(r"^  (\d+)\. (.*)$", said, re.M)
     assert numbers[1][1] == "premiums: heading Premium income. Income could also mean interest."
     # Confirm one: the other still waits, under the number it had.
