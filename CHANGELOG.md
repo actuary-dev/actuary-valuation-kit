@@ -75,9 +75,10 @@
     projection. They were missing there.
   - Term cedes the share of the cover above the retention that its basis names (`Reinsurance
     Retention Limit proportion`), as credit life and the riders do. In the demo a quarter less is
-    ceded, and the required solvency capital rises: by 6.0% in months 1 and 12 and by 5.6% in month
-    60. A share below 0 or above 1 is refused. A reserving basis that you add to term, after
-    reinsurance or with its own required capital, follows the same share.
+    ceded. The reserve held after reinsurance rises, by 2.4% in month 1, 2.5% in month 12 and 1.8% in
+    month 60. So does the required solvency capital, by 6.0%, 6.0% and 5.6% in those months. A
+    share below 0 or above 1 is refused. A reserving basis that you add to term, after reinsurance
+    or with its own required capital, follows the same share.
 - **Figures change: a policy in force now brings its own reserve.** Term, credit life and the riders
   charged the whole opening reserve to the first month, as if a policy that is years old set it up
   then. The first month showed a loss that nobody made. Now the reserve is there at the valuation
