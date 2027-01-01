@@ -186,6 +186,25 @@ def test_a_block_belongs_to_the_policy_that_a_title_names(tmp_path, above, owner
     assert {k: item[k] for k in owner} == owner and item["confirmed"] is sure, item
 
 
+@pytest.mark.parametrize(("above", "sure"), [("2", False), ("Policy 2", False), ("Policy 1", True)])
+def test_a_number_above_a_block_that_contradicts_the_sheet_name_is_unsure(tmp_path, above, sure):
+    policies = [POLICIES[0], [1, *POLICIES[1][1:]], [2, *POLICIES[2][1:]]]
+    sheets = {"Policies": policies, "Policy 1": [[above], [], *months("Premium")]}
+    found, _ = suggestion(tmp_path, **sheets)
+    if sure:
+        assert found["results block"]["sheets"] == {"Policy 1": "1"}
+    else:
+        item = found["policy of the results"]
+        assert not item["confirmed"] and "the sheet is for policy 1" in item["reason"]
+
+
+def test_short_month_names_are_months(tmp_path):
+    flows = [[None, "Premium"], *([f"M{m}", 41.67] for m in range(15, 27))]
+    found, _ = suggestion(tmp_path, Policies=POLICIES, Flow=flows)
+    assert "It starts at 15" in found["results block"]["reason"]
+    assert not found["results block"]["confirmed"]
+
+
 def test_a_sheet_name_that_contradicts_its_policy_number_is_unsure(tmp_path):
     def page(number):
         fields = [[title, value] for title, value in zip(*POLICIES[:2], strict=True)]
@@ -237,6 +256,7 @@ def test_rates_that_could_mean_two_things_are_unsure(tmp_path):
     ("sheet", "check"),
     [
         ("Monthly mortality", "rates of a whole year"),
+        ("Mthly mortality", "rates of a whole year"),
         ("Smoker qx", "which lives"),
         ("Mortality", ""),
     ],

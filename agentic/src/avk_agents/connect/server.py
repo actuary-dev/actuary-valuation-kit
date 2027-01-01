@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import uvicorn
-from avk.onboarding.excel_assist import first_look, judge
+from avk.onboarding.excel_assist import first_look, judge, masked
 from avk.onboarding.excel_map import compare_command, describe, unsure, write_json
 from avk.onboarding.xlsx import model_cells
 from avk.runtime.errors import AvkError
@@ -332,10 +332,12 @@ class Workbench:
             (self.studio / "maps").mkdir(parents=True, exist_ok=True)
             write_json(self.studio / "maps" / name, data)
         except (AvkError, OSError) as error:
-            return {"error": str(error), "do": "Correct this and call map_workbook again."}
+            return {"error": masked(str(error)), "do": "Correct this and call map_workbook again."}
         return {
             "map_path": str(self.studio / "maps" / name),
-            "unsure": [f"{n}. {title}: {describe(item)}" for n, title, item in unsure(data)],
+            "unsure": [
+                masked(f"{n}. {title}: {describe(item)}") for n, title, item in unsure(data)
+            ],
             "command": compare_command(path, self.studio / "maps" / name),
             "do": "Show the person every unsure line. Only the person confirms them, with this "
             "command in a terminal. Do not run it for them.",

@@ -180,14 +180,14 @@ def guesses(data: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     found.append(("policy block", data["policies"]["place"]))
     found.extend(data["policies"]["fields"].items())
     for part in data.get("assumptions", []):
-        if "place" in part:
+        if part.get("place"):
             found.append((f"{part['table']} block", part["place"]))
         for item in part["values"]:
             keys = " ".join(str(value) for value in item.get("keys", {}).values())
             found.append((f"{part['table']} {keys}".strip(), item))
     for part in data["results"]:
         found.append(("results block", part["place"]))
-        if "policy" in part:
+        if part.get("policy"):
             found.append(("policy of the results", part["policy"]))
         found.extend(part["figures"].items())
     return found

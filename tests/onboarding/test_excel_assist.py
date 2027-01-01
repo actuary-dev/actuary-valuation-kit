@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from avk.onboarding.excel_assist import _masked, first_look, judge
+from avk.onboarding.excel_assist import first_look, judge, masked
 from avk.onboarding.excel_map import guesses, unsure
 from avk.onboarding.excel_suggest import suggest_map
 from avk.onboarding.xlsx import model_cells
@@ -126,4 +126,24 @@ def test_a_product_that_an_ai_names_is_not_named_by_the_person(tmp_path):
 
 def test_addresses_stay_when_long_numbers_are_hidden():
     text = "Flow!B1200 and Flow!AB12000:AC13000 hold 120,000, USD120000 and 1,000"
-    assert _masked(text) == "Flow!B1200 and Flow!AB12000:AC13000 hold #, USD# and 1,000"
+    assert masked(text) == "Flow!B1200 and Flow!AB12000:AC13000 hold #, USD# and 1,000"
+
+
+def test_a_hidden_number_in_a_title_comes_back_in_the_map(tmp_path):
+    rates = [["Age", "Male qx (sum assured 125,750)"], *([a, 0.001] for a in range(30, 50))]
+    flow = [["Month", "Premium"], *([m, 41.67] for m in range(1, 13))]
+    cells = workbook(tmp_path, Policies=POLICIES, Flow=flow, Ages=rates)
+    look = first_look(cells, None, 11_000)
+    assert "125,750" not in json.dumps(look)
+    proposal = look["avk_map"]
+    table = next(p for p in proposal["assumptions"] if p["table"] == "mortality")
+    assert table["values"][0]["source"] == "Male qx (sum assured #)"
+    data = judge(cells, proposal)
+    table = next(p for p in data["assumptions"] if p["table"] == "mortality")
+    assert table["values"][0]["source"] == "Male qx (sum assured 125,750)"
+
+
+def test_an_empty_place_is_no_place(cells):
+    proposal = suggest_map(cells)
+    next(p for p in proposal["assumptions"] if "place" not in p)["place"] = None
+    assert unsure(judge(cells, proposal))

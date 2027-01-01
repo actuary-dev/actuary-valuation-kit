@@ -47,8 +47,8 @@ product,DEFERRED_ANNUITY,,deferred annuity|deferred pension
 product,IMMEDIATE_ANNUITY,,immediate annuity|annuity in payment
 product,UNIVERSAL_LIFE,,universal life
 product,CREDIT_LIFE,,credit life|loan cover|mortgage
-line,month,,month|mth|period|projection month|time|date|month end|t
+line,month,,m|month|mth|period|projection month|time|date|month end|t
 line,age,,age|attained age|x
-line,year,,policy year|year|duration|yr
+line,year,,y|policy year|year|duration|yr
 line,male,,male|males|m|men
 line,female,,female|females|f|women

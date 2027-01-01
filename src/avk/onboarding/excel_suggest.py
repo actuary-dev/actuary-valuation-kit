@@ -55,6 +55,7 @@ _PLAIN = set(  # words of a mortality title that leave one reading
     "male males man men female females woman women age ages rate rates qx mortality death deaths "
     "annual yearly year per mille percent of the lives table".split()
 )
+_PART_YEAR = re.compile(r"m(on)?th|quarter|qtr|\bp\.?m\b|week|dail", re.I)
 _SOME_LIVES = re.compile(r"smok|select|ultimate|reinsur|disab|critical|accident", re.I)
 _MIXED = " Only some of its cells have a percent sign."
 _TERM = "No title names it. AVK takes the policy term."
@@ -677,11 +678,16 @@ class Proposal:
                     return _guess(True, why, source=labels[line]), ""
                 likely = likely or labels[line]
         own = self.sheets.get(run.sheet) or (_in_name(run.sheet) if not self.sheets else "")
-        named = self._named_before(run, known)
-        if own in known and (named is None or named[1] in (own, "")):
+        item, number, titled = self._named_before(run, known)
+        # The number in a sheet's own policy data outweighs one without a title.
+        agrees = number in ("", own) or (run.sheet in self.sheets and not titled)
+        if own in known and agrees:
             return {}, own
-        if named is not None:
-            return named[0], ""
+        if item:
+            if own in known:
+                item["confirmed"] = False
+                item["reason"] += f" But the sheet is for policy {own}."
+            return item, ""
         if likely:
             why = "It holds only policy numbers, but its title does not say so."
             return _guess(False, why, source=likely), ""
@@ -690,9 +696,9 @@ class Proposal:
         why = "AVK found no policy number here. A total of many policies cannot be compared."
         return _guess(False, why, constant=numbers[0] if numbers else "?"), ""
 
-    def _named_before(self, run: Run, known: set[str]) -> tuple[dict[str, Any], str] | None:
+    def _named_before(self, run: Run, known: set[str]) -> tuple[dict[str, Any], str, bool]:
         """The nearest cell before the block that names a policy, as `2` beside a title or as
-        `Policy 2`. Without a title, a number is only a likely one and comes back without it."""
+        `Policy 2`, with its number. Without a title, a number is only a likely one."""
         found: dict[bool, tuple[dict[str, Any], str]] = {}
         nearest = True
         for r, row in sorted(self.cells[run.sheet].items()):
@@ -709,7 +715,7 @@ class Proposal:
                     why = f"It holds {value}, a policy number."
                     sure = why if titled else why + " No title beside it says so."
                     item = _guess(titled, sure, cell=cell)
-                    found[titled] = item, str(value) if titled else ""
+                    found[titled] = item, str(value)
                     nearest = titled
                 elif last in known and normalise(start) in self.numbered:
                     found[True] = _guess(True, f"{cell} says {value}.", constant=last), last
@@ -718,7 +724,8 @@ class Proposal:
         if found.get(True) and not nearest:
             found[True][0]["confirmed"] = False
             found[True][0]["reason"] += " Another number nearer to the block fits as well."
-        return found.get(True) or found.get(False)
+        item, number = found.get(True) or found.get(False) or ({}, "")
+        return item, number, True in found
 
     # Rates and settings --------------------------------------------------------------------
 
@@ -789,7 +796,7 @@ class Proposal:
                 elif title == sheet and "mortality" not in name:
                     check = "Only the name of the sheet says so."
                 rest = set(re.findall(r"[a-z]{2,}", _hint(text)[1].casefold())) - _PLAIN
-                if "month" in f"{text} {sheet}".casefold():
+                if _PART_YEAR.search(f"{text} {sheet}"):
                     check = "AVK needs rates of a whole year."
                 elif "mortality" in name and rest:
                     check = f"Check what {' '.join(sorted(rest))} means for these rates."
@@ -846,7 +853,7 @@ class Proposal:
             table, keys = hit
             self.placed.update((label.at, value.at))
             unit, sure, why = self._cell_unit(table, keys, value, label)
-            if _holds(label, "month") and keys.get("field") == "fixed_expenses":
+            if _PART_YEAR.search(label) and keys.get("field") == "fixed_expenses":
                 sure, why = False, why + " AVK needs the amount of a whole year."
             key = (table, repr(keys))
             if key in found:

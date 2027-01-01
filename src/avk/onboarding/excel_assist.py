@@ -3,6 +3,7 @@ waits for a person. AVK checks a proposed map as it checks any other. No AI is c
 
 import json
 import re
+from collections.abc import Iterator
 from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -53,7 +54,7 @@ def _kind(value: str) -> str:
     return "negative " + kind if value.startswith("-") else kind
 
 
-def _masked(text: str) -> str:
+def masked(text: str) -> str:
     """A title with its long numbers hidden, except the thousand of `per 1,000`."""
 
     def hide(found: re.Match[str]) -> str:
@@ -77,7 +78,7 @@ def outline(cells: Cells, policies: set[str] | None) -> dict[str, list[str]]:
                     else isinstance(value, Stored) and value.at in policies
                 )
                 kind = _kind(value)
-                text = kind if kind != "text" or hidden else f'"{_masked(value[:60])}"'
+                text = kind if kind != "text" or hidden else f'"{masked(value[:60])}"'
                 if parts and parts[-1][2] == text and parts[-1][1] == i - 1:
                     parts[-1] = (parts[-1][0], i, text)
                 else:
@@ -110,11 +111,13 @@ def first_look(cells: Cells, product: str | None, room: int) -> dict[str, Any]:
         with TemporaryDirectory() as folder:
             tables = example_tables(code, Path(folder))
         for _, item in guesses(own):
+            if item.get("source"):
+                item["source"] = masked(item["source"])
             if item["confirmed"]:
                 del item["confirmed"], item["reason"]
             else:
-                item["reason"] = _masked(item["reason"])
-        own["not_placed"] = [_masked(line) for line in own["not_placed"]]
+                item["reason"] = masked(item["reason"])
+        own["not_placed"] = [masked(line) for line in own["not_placed"]]
         answer["avk_map"] = own
         answer["figures"] = " ".join(sorted(figure_names(code)))
         answer["tables"] = {
@@ -126,7 +129,7 @@ def first_look(cells: Cells, product: str | None, room: int) -> dict[str, Any]:
             for name, rows in tables.items()
         }
     except AvkError as error:
-        answer["avk_map"] = f"AVK could not suggest one. {_masked(str(error))}"
+        answer["avk_map"] = f"AVK could not suggest one. {masked(str(error))}"
     if policies is None:
         answer["hidden"] = _HIDDEN
     found = outline(cells, policies)
@@ -147,6 +150,7 @@ def judge(cells: Cells, proposal: dict[str, Any]) -> dict[str, Any]:
     data: dict[str, Any] = {**json.loads(json.dumps(proposal)), "schema": SCHEMA}
     data.setdefault("fiscal_start_month", {"constant": 1})  # what AVK takes when a map is silent
     chosen = parse_map(data)
+    _unmask(cells, data)
     code = str(chosen.product.constant or "") or Reader(cells).setting(chosen.product)
     ProductRegistry.default().for_code(code)
     own = {}
@@ -172,6 +176,26 @@ def judge(cells: Cells, proposal: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _blocks(data: dict[str, Any]) -> Iterator[tuple[dict[str, Any], list[dict[str, Any]]]]:
+    """Each part of a map with the guesses in it, its place among them."""
+    for part in [data["policies"], *data.get("assumptions", []), *data["results"]]:
+        items = [part.get("place"), part.get("policy"), *part.get("values", [])]
+        items += [*part.get("fields", {}).values(), *part.get("figures", {}).values()]
+        yield part, [item for item in items if item]
+
+
+def _unmask(cells: Cells, data: dict[str, Any]) -> None:
+    """Put the workbook's own title where the AI returns one with a hidden number."""
+    for part, items in _blocks(data):
+        hidden = [item for item in items if "#" in str(item.get("source") or "")]
+        if hidden and part.get("place"):
+            place = Place.model_validate(part["place"])
+            labels = Reader(cells).block(place, next(iter(place.sheets), str(place.sheet))).labels
+            for item in hidden:
+                fits = [label for label in labels if masked(label) == item["source"]]
+                item["source"] = fits[0] if len(fits) == 1 else item["source"]
+
+
 def _stated(data: dict[str, Any]) -> dict[tuple[str, str, int], dict[str, Any]]:
     """Every guess of a map under all that it states. Within a block, that includes the place of
     the block, its axis and the shift of its months: the same title elsewhere is another claim."""
@@ -180,12 +204,10 @@ def _stated(data: dict[str, Any]) -> dict[tuple[str, str, int], dict[str, Any]]:
         return {k: v for k, v in item.items() if k not in ("confirmed", "reason")}
 
     around: dict[int, str] = {}
-    for part in [data["policies"], *data.get("assumptions", []), *data["results"]]:
+    for part, items in _blocks(data):
         block = {k: part[k] for k in ("axis", "carry_on", "month_shift") if part.get(k)}
-        text = json.dumps([bare(part.get("place", {})), block], sort_keys=True)
-        items = [part.get("place"), part.get("policy"), *part.get("values", [])]
-        items += [*part.get("fields", {}).values(), *part.get("figures", {}).values()]
-        around.update((id(item), text) for item in items if item)
+        text = json.dumps([bare(part.get("place") or {}), block], sort_keys=True)
+        around.update((id(item), text) for item in items)
     found: dict[tuple[str, str, int], dict[str, Any]] = {}
     for name, item in guesses(data):
         key = (name, json.dumps(bare(item), sort_keys=True) + around.get(id(item), ""))
