@@ -196,6 +196,22 @@ describe("reserve runs", () => {
     expect(settings().Solvency_II).toEqual(basis);
     expect(page()).not.toContain("Prepare the balance sheet");
   });
+  it("takes riders out of the life risks only for riders, and forgets them with the block", async () => {
+    routes["/api/catalog"] = { products: ["TERM", "DISABILITY_RIDER"].map(code => ({ code, made_from: code, policy_table: `policies_${code.toLowerCase()}`, companion_tables: [], optional_companion_tables: [], parameters: [], supported_shocks: [], tables: [], family: "protection", bases: [] })) };
+    await setup("TERM", { Products_to_run: ["TERM", "DISABILITY_RIDER"] });
+    await press("Solvency II");
+    await until(() => expect(page()).toContain("Calculate capital requirements"));
+    toggle("Calculate capital requirements");
+    expect(page()).not.toContain("Mass accident ratio");
+    toggle("Value riders as health business");
+    enter("Mass accident ratio", "0.002");
+    const named = [...host.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].filter(b => /disability/i.test(b.closest("label")?.textContent ?? ""));
+    act(() => named.at(-1)!.click());
+    expect(settings().Solvency_II).toEqual({ Capital: { Health: { Mass_Accident_Ratio: 0.002, Products: ["DISABILITY_RIDER"] } } });
+    expect(settingText("Solvency_II.Capital.Health.Mass_Accident_Ratio: Field required")).toContain("Mass accident ratio");
+    toggle("Value riders as health business");
+    expect(settings().Solvency_II).toEqual({ Capital: {} });
+  });
   it("offers the paths for guarantees to universal life and to a product made from it", async () => {
     routes["/api/catalog"] = { products: [{ code: "MY_LIFE", made_from: "UNIVERSAL_LIFE", policy_table: "policies_my_life", companion_tables: [], optional_companion_tables: [], parameters: [], supported_shocks: [], tables: [], family: "savings", bases: [] }] };
     await setup("MY_LIFE");
