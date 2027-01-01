@@ -40,7 +40,7 @@ Solvency_II:
 
 `avk check` reads the curve and every policy before anything is projected. It refuses a `Projection_Term`
 that ends before the last policy does. The column `Remark` stands beside the figures of the products whose
-guarantees have no time value here, and of the riders, which count with the life risks. The notes of the
+guarantees have no time value here, and of the riders, which count with the life risks or as health business. The notes of the
 run name everything else that is left out. The run writes:
 
 | File | Contents |
@@ -81,6 +81,9 @@ For the capital requirement add a `Capital` block. Every line in it is optional:
   Capital:
     Annuities_Open_To_Revision: [IMMEDIATE_ANNUITY]  # annuities that law or health can raise
     Group_Business: [TERM]                           # mass lapse of 70% instead of 40%
+    Health:                                          # riders that are health business
+      Products: [DISABILITY_RIDER, CRITICAL_ILLNESS_RIDER]
+      Mass_Accident_Ratio: 0.002                     # your country's ratio in Annex XVI
     Assets: assets.csv                               # section 4 has the columns
     Symmetric_Adjustment: 0.02                       # EIOPA's figure for the valuation date
     Past_Years:                                      # gross of reinsurance, for operational risk
@@ -561,6 +564,55 @@ The seven risks are mortality, longevity, disability, expenses, revision, lapse 
 coefficients are those of DR 136(3). With several products in one run, each loss is added up over all of
 them first, so the capital of the run is never more than the sum of the products, and usually less.
 
+### Riders that are health business
+
+**Rule.** Money paid because of illness, an accident or disability is health insurance (DR 1(3)), and it
+belongs to the health module where it can be separated from the life contract (DR 55(7)). That module has a
+part for business calculated like life insurance, a part for business calculated like non-life insurance, and
+a part for catastrophes (DR 144). AVK projects its riders over their whole term with rates by age, as in life
+insurance (DR 55(3)), so they have the first part and the third. The rules are the same in both versions.
+
+Riders count with the life risks unless the run file names them in a `Health` block. The named ones then
+leave the life module altogether.
+
+**Like life insurance.** The six changes of DR 152 to 159 are those of the table above without the
+catastrophe, for the same policies and with the same losses. Two articles differ: the mass lapse is 40% for group
+business too (DR 159(6)), and revision, which would be 4%, touches annuities only (DR 158), so it is nil here. No
+AVK rider has a recovery rate. The coefficients of DR 151(3) are those of the life risks without the catastrophe.
+
+**Catastrophe.** Two events hit the riders in force, without any change of the best estimate:
+
+```text
+mass accident = r x sum over policies of [ w x n x S ]                     (DR 161)
+pandemic      = 0.000075 x sum over disability riders of [ n x S ]         (DR 163)
+catastrophe   = square root of [ mass accident^2 + pandemic^2 ]            (DR 160)
+health        = square root of [ L^2 + catastrophe^2 + 2 x 0.25 x L x catastrophe ]      (DR 144)
+```
+
+`L` is the capital like life insurance. `r` is the share of persons that one accident hits in the country where
+the insured persons live. Annex XVI lists it for each country, and the run file gives it. `n` is the
+number of policies in force and `S` what the rider pays on its event less what the reinsurer then pays. Both amounts
+are those of an event in the next month: the sum assured, for critical illness and disability with the value of
+the premiums waived. They are the amounts of `CAR` in section 4. A policy that has not started counts from
+the first year end after its start. `w` is the share of those hit who suffer the event that the rider covers (Annex XVI):
+
+| Rider | Event | `w` | Pandemic |
+|---|---|---|---|
+| Accidental death | death caused by an accident | 10% | no |
+| Total and permanent disability | permanent disability caused by an accident | 3.5% | yes |
+| Critical illness | a diagnosis: neither event of the rules | 0 | no |
+
+For later years the changes and events happen at the end of year `y`, on the policies expected then.
+
+**With the other risks.** Health is a fourth module beside market, default and life, with a coefficient of
+0.25 to each (Dir Annex IV(1)). Section 4 has the formula. What a reinsurer saves is measured on life and
+health together.
+
+**What this leaves out.** Business calculated like non-life insurance, such as cover repriced every year;
+medical expenses; the concentration of accidents in one building, which DR 160(2)(b) asks for group income
+protection; and insured persons in more than one country. A critical illness rider whose contract also pays
+on disability after an accident has too little catastrophe capital here.
+
 ### Readings that change a figure
 
 - **Expenses.** Commission is fixed by contract and does not change. Prices grow faster from the first
@@ -579,25 +631,26 @@ them first, so the capital of the run is never more than the sum of the products
   of 20 points.
 - **Riders.** Accidental death, critical illness and disability riders are treated as part of the life
   contract they belong to: accidental death under mortality, the other two under disability. A rider
-  sold as health insurance belongs to the health module (DR 151 to 156), which AVK does not have.
+  named as health business moves to the health module, described above.
 - **Lapse.** Surrender is the only way of leaving that is tested. DR 142(6) asks for the worst way.
 - **Revision.** No built-in annuity can be raised by law or by health, so the capital is nil unless the
   run file names the products that can.
 
 ## 4. Market risks, default, operational risk and the total
 
-**Rule.** The Solvency Capital Requirement is the basic requirement for the market, default and life
+**Rule.** The Solvency Capital Requirement is the basic requirement for the market, default, life and health
 modules together, plus operational risk, less what lower bonuses and lower taxes would absorb
 (Dir 103 to 108, DR 87, DR 164 to 207):
 
 ```text
-BSCR = square root of [ market^2 + default^2 + life^2
-                        + 0.5 x ( market x default + market x life + default x life ) ]
+BSCR = square root of [ market^2 + default^2 + life^2 + health^2
+                        + 0.5 x ( market x default + market x life + default x life
+                                  + health x ( market + default + life ) ) ]
 SCR  = BSCR - relief from bonuses + operational risk - relief from deferred tax
 ```
 
-The 0.5 is twice the correlation of 0.25 in Dir Annex IV(1). AVK has no health or non-life module and
-no charge for intangible assets.
+The 0.5 is twice the correlation of 0.25 in Dir Annex IV(1). `health` is 0 unless the run file names health
+business. AVK has no non-life module and no charge for intangible assets.
 
 A loss here is a fall in own funds: the rise in the net best estimate, plus the fall in the assets that
 the person supplies, less any rise in them. Units are backed by assets of the same value, so a fall in
@@ -670,7 +723,8 @@ probability of default `PD`:
 
 ```text
 LGD of the reinsurer = max( 0.5 x ( A(0) + 0.5 x RM ), 0 )        (DR 192(2))
-RM                   = max( life capital without reinsurance - life capital with it, 0 )   (DR 196)
+RM                   = max( U without reinsurance - U with it, 0 )                         (DR 196)
+U                    = square root of [ life^2 + health^2 + 0.5 x life x health ]
 LGD of a bank        = the cash held there                       (DR 192(6))
 
 V_inter = sum over all pairs of different PD values j, k, and j = k, of
@@ -685,7 +739,7 @@ default = 3 sigma  where sigma is at most  7% of the total LGD
 `TLGDj` is the total `LGD` of the counterparties with probability `PDj`. In `V_inter` the pair (j, k) and
 the pair (k, j) both count. A reinsurer whose `PD` is given as 0 is left out altogether. `A(0)` is the
 recoverable before the adjustment of section 1. There is one reinsurer for the whole run, with the
-`PD` of the run file. The life capital without reinsurance uses the loss in `G` instead of `N`, for the
+`PD` of the run file. `U` without reinsurance uses the loss in `G` instead of `N`, for the
 same policies, and chooses its lapse risk after its own relief from bonuses. The `PD` of a bank follows its credit quality step (DR 199(2)), or is 0.5% without one
 (DR 199(7)).
 
@@ -903,5 +957,8 @@ products together. The earlier run file needs its own `Capital` and `Balance_She
   [EIOPA](https://www.eiopa.europa.eu/publications/revised-guidelines-implementation-long-term-guarantee-measures-solvency-ii-review_en)
 - EIOPA, answer to question 2350 on the risk margin and the volatility adjustment.
   [EIOPA](https://www.eiopa.europa.eu/qa-regulation/questions-and-answers-database/2350_en)
+- EIOPA, revised guidelines on the health catastrophe risk sub-module, EIOPA-BoS-14/176-Rev1,
+  5 November 2026, applicable from 30 January 2027.
+  [EIOPA](https://eiopa.europa.eu/document/download/0062edb0-d1d4-4a95-b340-0f65db763302_en?filename=EIOPA-BoS-14-176-Rev1_GL%20on%20Health%20Cat.pdf)
 - EIOPA, risk-free interest rate term structures, published monthly.
   [EIOPA](https://www.eiopa.europa.eu/tools-and-data/risk-free-interest-rate-term-structures_en)

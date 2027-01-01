@@ -18,7 +18,7 @@ The products of the United States are refused.
 | Universal life, unit-linked | Yes | With a `Guarantees` block | Life risks; for unit-linked also the fall of share funds |
 | Participating | Yes | With a `Guarantees` block, bonuses follow each path | Life risks, and the relief from lower bonuses |
 | Immediate and deferred annuity | Yes | Not calculated | Life risks, longevity among them |
-| Accidental death, critical illness and disability riders | Yes | Has none of its own | Life risks, as part of the life contract |
+| Accidental death, critical illness and disability riders | Yes | Has none of its own | Life risks, as part of the life contract, or the health module if you name them |
 
 Interest rate, default and operational risk apply to every product.
 
@@ -31,7 +31,7 @@ Interest rate, default and operational risk apply to every product.
 | Reinsurance (Dir 81, DR 42, DR 61) | Recoverables and the adjustment for default | Collateral of the reinsurer |
 | Risk margin (Dir 77(5), DR 37 to 39) | Recalculates the life capital for every future year | Market risk in it: the effect of share prices on later unit-linked charges is taken as nil |
 | Life module (DR 136 to 143) | All seven risks | The separate mass lapse for group pension business, unless the run file asks for it |
-| Health module (DR 144 to 163) | Nothing | All of it. Riders count with the life risks |
+| Health module (DR 144 to 163) | For the riders you name: the risks calculated like life insurance, mass accident, pandemic | Business calculated like non-life insurance, medical expenses, accident concentration, more than one country |
 | Non-life module, intangible assets | Nothing | All of it |
 | Market module (DR 164 to 188) | Interest rates, shares of type 1 and 2, spreads of bonds | Property, currency and concentration risk; long-term and strategic shares; infrastructure; securitisations; derivatives |
 | Default (DR 189 to 202) | Reinsurers and banks (type 1) | Type 2 exposures such as debts of agents |
@@ -52,7 +52,8 @@ Interest rate, default and operational risk apply to every product.
 | The volatility adjustment and the risk margin stay unchanged in every stress | As the rules ask (DR 83, Dir 77d(6)) |
 | Surrender is the only way of leaving that mass lapse tests | Too low where becoming paid-up costs the insurer more |
 | A reinsurer's premium and ceded amount stay fixed in every stress | Too high or too low, by the terms of the treaty |
-| Riders count with the life risks | Differs from the health module for riders sold as health insurance |
+| Riders count with the life risks unless you name them as health business | The life module adds them to the other life risks. The health module takes them apart, with other catastrophes |
+| A critical illness rider has no health catastrophe | Too low if the contract also pays on disability after an accident |
 | Riders of one insured are not joined with the main contract | A policy that gains and one that loses are chosen separately, so a risk can be higher |
 | Bond funds of unit-linked policies do not fall when rates or spreads rise | The fall in later charges is missing, so market risk is too low |
 
