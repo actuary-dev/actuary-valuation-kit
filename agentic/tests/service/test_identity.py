@@ -64,6 +64,13 @@ def test_a_person_is_forgotten_and_never_shared() -> None:
     assert client.get(ME).json() == {"user": "local-user", "role": "requester"}
 
 
+def test_the_end_of_a_session_forgets_the_person() -> None:
+    client = service(Clock())
+    client.post(ME, json={"user": "Dana", "role": "reviewer"})
+    assert client.delete(ME).json()["user"] == "local-user"
+    assert client.get(ME).json() == {"user": "local-user", "role": "requester"}
+
+
 def test_a_person_needs_a_plain_name_and_a_known_role() -> None:
     client = service(Clock())
     for body in (
@@ -74,5 +81,5 @@ def test_a_person_needs_a_plain_name_and_a_known_role() -> None:
         {"user": "Dana", "role": "viewer", "products": []},
     ):
         assert client.post(ME, json=body).status_code == 422, body
-    assert client.delete(ME).status_code == 405
+    assert client.put(ME).status_code == 405
     assert client.get(ME).json()["user"] == "local-user"

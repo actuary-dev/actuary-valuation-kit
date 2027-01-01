@@ -2,6 +2,7 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import { Check, ChevronsDownUp, ChevronsUpDown, FolderOpen, Menu, MessageSquareText, Moon, Play, RotateCcw, Sun } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { create } from "zustand";
+import { useAssistantStatus } from "@/api/assistant";
 import { useDescription, useHealth, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import { usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
@@ -14,7 +15,7 @@ import { prepareSteps, type PrepareScreen, type Step } from "@/lib/steps";
 import { useAssistant } from "@/store/assistant";
 import { useConnection } from "@/store/connection";
 import { draftChanges, known, useDraft, useSaved, useStudio } from "@/store/studio";
-import { GROUPS, navigate, PLAIN, SCREENS, titleOf, useScreen } from "./router";
+import { GROUPS, isAgentic, navigate, PLAIN, SCREENS, titleOf, useScreen } from "./router";
 import { EndSession, SaveState } from "./SessionBar";
 
 /** The studio's mark: a run-off curve stepping down through projection months, with the
@@ -68,6 +69,8 @@ function Rail({ full, onGo }: { full: boolean; onGo?: () => void }) {
   const screen = useScreen();
   const health = useHealth();
   const runs = useRuns();
+  const agents = !!useAssistantStatus();
+  const shown = SCREENS.filter((s) => agents || !isAgentic(s));
   const running = runs.data?.runs.filter((r) => active(r.status)).length ?? 0;
   const { workspace, runFile, every, setEvery } = useStudio();
   const scope = useRunScope(workspace, runFile);
@@ -86,10 +89,10 @@ function Rail({ full, onGo }: { full: boolean; onGo?: () => void }) {
         )}
       </div>
       <nav className={cn("scroll-thin flex flex-1 flex-col overflow-y-auto py-2", full ? "gap-3 px-3" : "gap-2 px-2")} aria-label="Screens">
-        {(every ? GROUPS : [null]).map((group) => (
+        {(every ? GROUPS.filter((group) => shown.some((s) => s.group === group)) : [null]).map((group) => (
           <div key={group} className="flex flex-col gap-0.5">
             {group && (full ? <div className="type-overline px-3 pb-1 text-rail-muted">{group}</div> : <div className="mx-auto mb-1 h-px w-6 bg-rail-2" />)}
-            {SCREENS.filter((s) => (every ? s.group === group : PLAIN.includes(s.id) || s.id === screen)).map((s) => {
+            {shown.filter((s) => (every ? s.group === group : PLAIN.includes(s.id) || s.id === screen)).map((s) => {
               const current = screen === s.id;
               return (
                 <a

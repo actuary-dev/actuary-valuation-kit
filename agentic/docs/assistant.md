@@ -10,7 +10,8 @@ avk-agents serve
 ```
 
 Open the link it prints. The Studio is at `/`, the Agent Console at `/console`, and the
-assistant is in both the Studio's side panel and its API at `/api/assistant`.
+assistant is in both the Studio's side panel and its API at `/api/assistant`. The Studio also has
+the agents' questions, decisions and reviews: see [Ask with evidence](../../docs/studio.md#ask-with-evidence).
 
 | Option | What it does |
 | --- | --- |

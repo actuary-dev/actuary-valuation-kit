@@ -40,6 +40,9 @@ function detail(body: unknown): string {
         })
         .join("; ");
   }
+  // The agents say it in a message of their own.
+  const { message, detail: inner } = (body ?? {}) as { message?: unknown; detail?: { message?: unknown } };
+  for (const text of [message, inner?.message]) if (typeof text === "string" && text) return text;
   return "The studio gave no reason. Try again. If it fails again, close the studio and start it again: your work is kept.";
 }
 

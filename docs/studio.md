@@ -102,6 +102,25 @@ it was saved for, so a new address needs its key again. For a gateway of your ow
 address**, and paste its key if it needs one. The page states what leaves
 the computer with the model you chose.
 
+## Ask with evidence
+
+These screens show when `avk-agents serve` runs the studio. They are under **All screens**, in the
+group **Agents**.
+
+- **Ask with evidence** answers a question about your valuations in a written answer. Select a figure
+  to see the run, the inputs and the method behind it. **How it was made** lists the steps, and
+  **Checks** says what was verified before the answer was shown. **Past answers** keeps every answer
+  and every figure, to search and to export.
+- **Operations**, **Agent decisions** holds what the agents ask before they go on: which reading of a
+  question you mean, whether to start a run, whether an answer may be released.
+- **Review answers** lets a second person read an answer, score it and sign it off. Nobody reviews an
+  answer to their own question.
+
+The button with your name sets who you act as: a viewer, a requester, a reviewer or an
+administrator. The name goes into the record of each question, decision and review. It is not a
+sign-in: AVK does not check who you are. The studio forgets it after half an hour without use, or when
+you choose **End session**.
+
 ## Build a new product
 
 **New products** takes a description in your own words, for example "a term product whose sum

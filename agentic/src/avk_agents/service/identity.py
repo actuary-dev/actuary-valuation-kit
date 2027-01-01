@@ -54,6 +54,9 @@ class People:
     async def identity(self, request: Request, token: str) -> JSONResponse:
         if request.method == "GET":
             return JSONResponse(self.person(token).model_dump())
+        if request.method == "DELETE":  # the end of a session on a shared computer
+            self.known.pop(token, None)
+            return JSONResponse(self.default.model_dump())
         if request.method != "POST":
             return JSONResponse({"message": "Not allowed."}, status_code=405)
         try:
