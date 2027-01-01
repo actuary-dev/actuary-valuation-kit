@@ -7,6 +7,8 @@
 - **[Minimum death benefit under section 7702](docs/united-states.md#minimum-death-benefit-under-section-7702).**
   Set `US_7702` for United States universal life in valuation, cases or statutory reserves.
   It is off by default. US GAAP cannot use it.
+- **[Compare an old Excel model](docs/old-excel-models.md).** `avk compare-excel` values the policies of a
+  workbook and shows which change of rule gives the workbook's figures. The workbook follows a fixed layout.
 - **Results tables for connected AI tools.** Read the [first steps](docs/getting-started.md) and
   [ten worked requests](docs/ten-wishes.md). Ask for a [table](docs/connect.md#4-make-a-product)
   of nonzero totals for each case and scenario.

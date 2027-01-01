@@ -61,7 +61,7 @@ A saved value can be stale. If AVK flags a calculation, check the named cell and
 ## Read a difference
 
 The difference is Excel less AVK. AVK compares the unrounded numbers to one part in a
-trillion. It shows trial values for each applicable change and their combinations.
+billion. It shows trial values for each applicable change and their combinations.
 AVK changes payment timing first, then the lives charged, then rounds.
 
 - Round a monthly premium, benefit, commission, renewal expense, income or payment to cents.

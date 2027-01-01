@@ -5,9 +5,12 @@ or [connect your own AI](#connect-your-own-ai). Only the last two need the extra
 
 ## 1. Install uv
 
-Follow [uv's installation instructions](https://docs.astral.sh/uv/getting-started/installation/)
-for Windows or Linux. Open a new PowerShell window on Windows or a new terminal on Linux.
+On Windows, run `winget install --id astral-sh.uv -e`. On Linux, use the command on
+[uv's installation page](https://docs.astral.sh/uv/getting-started/installation/). Open a new PowerShell window on Windows or a new terminal on Linux.
 Run `uvx --version` to check it works.
+
+AVK is tested on Windows and Linux. Nobody has tried it on a Mac. It needs an Apple chip (M1 or
+later) and macOS 12 or later.
 
 The first start downloads AVK and its dependencies. It may also download Python.
 
@@ -49,6 +52,10 @@ In **Results**, select **Demo valuation** and press **Ask**. Type *What if death
 and press Enter. Check the proposed change, then press **Run it**. This works without an AI model.
 For longer requests, see [AI settings](studio.md#ask-the-assistant).
 
+On Windows you can download [`Start AVK.cmd`](../packaging/Start%20AVK.cmd) and double-click it
+instead of typing this command. [Ten minutes without programming](tutorials/ten-minutes.md) goes on
+from there.
+
 ### Connect your own AI
 
 Follow [Install both packages](connect.md#1-install-both-packages) to keep AVK installed.
@@ -61,6 +68,9 @@ Your tool may send the conversation and AVK's answers to its model provider.
 | What you see | What to do |
 |---|---|
 | The terminal cannot find `uvx` | Open a new terminal. If that fails, check the uv installation. |
+| The download fails in an office network | Ask your IT team for the proxy setting and set `HTTPS_PROXY`. Uv also needs `UV_SYSTEM_CERTS=true` when the network inspects secure connections. |
+| `numba` or `llvmlite` cannot be installed | This computer has no ready package: an Intel Mac, for example, or Alpine Linux. Use Windows, another Linux or a Mac with an Apple chip. |
+| AVK runs on another computer, over SSH | On your own computer, run `ssh -L 8765:127.0.0.1:8765 USER@COMPUTER`, with the port that AVK names. Then open the address in your own browser. |
 | No browser opens or Studio asks for access | Copy the full address from the terminal, including everything after `#`. Keep it private. |
 | Ask is unavailable | Stop the running Studio and use the [assistant command](#ask-the-assistant). |
 | No demo results | Read the message in the terminal. Open **Books** to generate an invented book. |

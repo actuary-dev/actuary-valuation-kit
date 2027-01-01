@@ -2,7 +2,7 @@
 
 ## Use AVK
 
-- [Getting started](getting-started.md): install, first result, and what to do when a step fails.
+- New here? [Getting started](getting-started.md): install, first result, and what to do when a step fails.
 - [Ten wishes](ten-wishes.md) shows what a connected AI built and what the checks missed.
 - [Your first ten minutes, without programming](tutorials/ten-minutes.md): a value, a change, the reason
   and an Excel file.

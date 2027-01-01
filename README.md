@@ -10,7 +10,8 @@ why, down to the formula and the policy.**
 ## Start
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Open a new PowerShell
-window on Windows or a terminal on Linux. AVK is tested on Windows and Linux.
+window on Windows or a terminal on Linux. AVK is tested on Windows and Linux. Nobody
+has tried it on a Mac yet: [you can be the first](docs/good-first-issues.md#1-try-the-first-five-minutes-on-a-mac).
 
 ```sh
 uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip" avk start
@@ -67,7 +68,7 @@ AVK calculates the run results. A separate AI conversation can calculate figures
 ## What has been checked
 
 - **A second calculation.** A separate calculator that shares no code with the projection covers 112 of
-  the 112 combinations of product, run and basis.
+  the 112 combinations of product, run and basis. Some options inside them are still open.
 - **Published examples.** AVK reproduces an example of the IFRS 17 standard and a Society of
   Actuaries life table.
 - **You can check it yourself.** Any policy becomes an Excel workbook of live formulas, compared with

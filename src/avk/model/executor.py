@@ -91,13 +91,10 @@ class OrderedReduction:
     blocks in this one order keeps a total bitwise equal however the work was scheduled.
     """
 
-    def __init__(
-        self, total: Array, *, first: int = 0, window: int = 1, shared: bool = False
-    ) -> None:
+    def __init__(self, total: Array, *, first: int = 0, window: int = 1) -> None:
         if window < 1:
             raise ValueError("the reduction window holds at least one block")
         self.total = total
-        self._shape = total[:1].shape if shared else total.shape
         self.next = first
         self.window = window
         self._waiting: dict[int, Array] = {}
@@ -115,8 +112,8 @@ class OrderedReduction:
                 f"block {block} completed outside the window of {self.window} blocks "
                 f"starting at block {self.next}"
             )
-        if partial.shape != self._shape:
-            raise ValueError(f"a block partial has shape {partial.shape}, not {self._shape}")
+        if partial.shape != self.total.shape:
+            raise ValueError(f"a block partial has shape {partial.shape}, not {self.total.shape}")
         if block != self.next:
             self._waiting[block] = partial.copy()
             return
@@ -244,13 +241,7 @@ def _rows(kernel: Kernel, labels: tuple[str, ...], what: str) -> npt.NDArray[np.
     return np.array([kernel.columns.index(label) for label in labels], dtype=np.int64)
 
 
-def _pack(
-    kernel: Kernel,
-    inputs: KernelInputs,
-    paths: PathTile | None = None,
-    *,
-    totals_only: bool = False,
-) -> tuple[object, ...]:
+def _pack(kernel: Kernel, inputs: KernelInputs) -> tuple[object, ...]:
     layout, n = kernel.layout, inputs.policies
     missing = [name for name in layout.fields if name not in inputs.fields]
     missing += [name for name, _ in layout.tables if name not in inputs.tables]
@@ -281,19 +272,9 @@ def _pack(
         raise ValueError(f"expected {len(layout.params)} parameters, got {prm.shape[0]}")
     run = np.array([inputs.run_params[name] for name in layout.run_params], dtype=np.float64)
     prm = np.concatenate([prm, run])
-    count = inputs.paths if paths is None else paths.size
-    rows = slice(None) if paths is None else slice(paths.start, paths.stop)
-    variables = [inputs.scenarios[name][rows] for name in layout.scen_vars]
-    # Identical paths can share a block partial. Compare bytes so even the sign of zero counts.
-    if (
-        totals_only
-        and count > 1
-        and all(memoryview(v[1:]).cast("B") == memoryview(v[:-1]).cast("B") for v in variables)
-    ):
-        count = 1
-    scn = np.empty((len(variables), count, inputs.months))
-    for j, values in enumerate(variables):
-        scn[j] = values[:count]
+    scn = np.empty((len(layout.scen_vars), inputs.paths, inputs.months))
+    for j, name in enumerate(layout.scen_vars):
+        scn[j] = inputs.scenarios[name]
     tables = tuple(np.array(inputs.tables[name].values, order="C") for name, _ in layout.tables)
     # Writable copies, like the tables: `KernelInputs` freezes its arrays, and Numba types a
     # read-only array apart from the writable one the kernel was compiled for, so passing
@@ -375,29 +356,22 @@ def project(
         raise ValueError("slice steps must lie inside the projection")
     nout, ngrid, nsel = len(out_idx), len(grid_idx), len(sel_idx)
     _check_aggregate(aggregate, (S, nout, M))
-    totals_only = nout > 0 and not ngrid and not nsel and on_block is None
-    packed = _pack(kernel, inputs, paths, totals_only=totals_only)
+    packed = _pack(kernel, inputs)
     fld, key, scn = (
         cast(Array, packed[0]),
         cast(npt.NDArray[np.int64], packed[1]),
         cast(Array, packed[4]),
     )
     ist, prm, rest = packed[2], packed[3], packed[5:]
-    work_paths = scn.shape[1]
-    st = min(work_paths, scenario_tile or default_scenario_tile(kernel, work_paths, nout, M))
+    if paths is not None and S != inputs.paths:
+        scn = np.ascontiguousarray(scn[:, paths.start : paths.stop])
+    st = min(S, scenario_tile or default_scenario_tile(kernel, S, nout, M))
     nblocks = -(-P // BLOCK)
-    blocks = max(1, min(nblocks, window or PARTIAL_BYTES // max(1, work_paths * nout * M * 8)))
+    blocks = max(1, min(nblocks, window or PARTIAL_BYTES // max(1, S * nout * M * 8)))
     total = aggregate if aggregate is not None else np.zeros((S, nout, M))
-    # Equal openings need just one sum. Different openings need each addition in order,
-    # but even then only one copy of a waiting block is needed.
-    shared = work_paths != S
-    expand = shared and (
-        aggregate is None
-        or all(np.array_equal(row.view(np.uint64), total[0].view(np.uint64)) for row in total[1:])
-    )
-    reduction = OrderedReduction(total[:1] if expand else total, window=blocks, shared=shared)
-    # Each driver call views a contiguous prefix as (work_paths, count, nout, M).
-    buffer = np.zeros(work_paths * blocks * nout * M)
+    reduction = OrderedReduction(total, window=blocks)
+    # One flat buffer: each driver call views a C-contiguous prefix as (S, count, nout, M).
+    buffer = np.zeros(S * blocks * nout * M)
     carry: Array | None = None  # the partial of a block a batch boundary splits
     sel_out = np.full((S, nsel, P), np.nan)
     # Batches bound the grids handed over; without a grid the threads share the whole book.
@@ -413,7 +387,7 @@ def project(
             stop = min(hi, (first + blocks) * BLOCK)
             count = (stop - 1) // BLOCK - first + 1
             base = first * BLOCK
-            part = buffer[: work_paths * count * nout * M].reshape(work_paths, count, nout, M)
+            part = buffer[: S * count * nout * M].reshape(S, count, nout, M)
             part.fill(0.0)
             if carry is not None:
                 part[:, 0] = carry
@@ -462,9 +436,7 @@ def project(
             on_batch(Batch(lo, hi, grid_columns, grid_out, paths))
     if reduction.next != nblocks or carry is not None:
         raise AssertionError("every logical block is reduced exactly once")
-    _one_nan(reduction.total, sel_out)
-    if expand:
-        total[1:] = total[0]
+    _one_nan(total, sel_out)
     return Projection(total, sel_out, grid_columns, whole, paths)
 
 

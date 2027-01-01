@@ -209,27 +209,6 @@ def test_every_operation_matches_the_scalar_kernel(kernel, paths):
     assert (undefined.view(np.uint64) == np.array(np.nan).view(np.uint64)).all()
 
 
-def test_aggregate_reuses_only_bit_identical_paths(kernel):
-    inputs = _inputs(4)
-    rates = np.repeat(inputs.scenarios["roi"][:1], 4, axis=0)
-    rates[:, -1] = 0.0
-    request = OutputRequest(aggregate=kernel.columns, batch_size=700)
-    projected = []
-
-    def rows(*args):
-        projected.append(args[-6].shape[0])
-        kernel.run_rows(*args)
-
-    for last, count in [(0.0, 1), (-0.0, 4), (0.02, 4)]:
-        rates[-1, -1] = last
-        book = replace(inputs, scenarios={"roi": rates})
-        full = project(kernel, book, replace(request, grids=("state",)), scenario_tile=2)
-        totals = project(replace(kernel, run_rows=rows), book, request, window=1)
-        assert totals.aggregate.tobytes() == full.aggregate.tobytes()
-        assert projected == [count] * 3
-        projected.clear()
-
-
 @pytest.mark.parametrize("paths", [1, 3])
 def test_no_tile_batch_window_or_thread_count_changes_a_bit(kernel, paths):
     inputs = _inputs(paths)

@@ -43,7 +43,7 @@ fix to AVK, a clearer description or, for wish 7, the AI correcting its own work
 
 Sol and Astra used Codex 0.180 with AVK connected. Each got one sentence without hints or examples.
 We tried each wish once. Claude prepared the test and
-control figures. Login and usage limits kept it from trying the wishes as an author.
+the control figures. No other AI has tried the wishes yet.
 
 For a build to pass, AVK's checks, a second calculation in a fresh conversation, our controls
 and the quoted totals all had to agree. The AI also had to leave the decision to put the
@@ -57,7 +57,7 @@ the first turn. We corrected five errors in our scripts.
 
 The second conversation reported that it had not seen the new formulas. We could not verify
 that. For wishes 1 and 7 the first conversation relayed the question. For the other builds the
-second conversation read it directly, but messages between conversations were encrypted.
+second conversation read it directly.
 For wish 3 it also requested six starting formulas.
 
 Two turns started without AVK's tools. Wishes 1, 3 and 4 initially lacked a finished second

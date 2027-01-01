@@ -188,45 +188,6 @@ def test_path_tiles_join_to_the_whole_run(book, size):
     assert seen == [(tile, start, tile.size) for tile in tiles for start in (0, 1500)]
 
 
-def test_identical_paths_keep_their_own_starting_totals(book, threads):
-    inputs = book.inputs(POLICIES, PATHS)
-    rates = inputs.scenarios["roi"].copy()
-    rates[2] = rates[1]
-    inputs = replace(inputs, scenarios={**inputs.scenarios, "roi": rates})
-    request = replace(book.request, grids=(), slices=())
-    opening = np.zeros((PATHS, len(request.aggregate), inputs.months))
-    opening[2] = 1e16
-    set_num_threads(1)
-    expected = reference_project(book.kernel, inputs, request, aggregate=opening.copy())
-    set_num_threads(2)
-    tile = PathTile(1, 1, PATHS)
-    actual = project(
-        book.kernel, inputs, request, paths=tile, aggregate=opening[1:], completion=reversed
-    )
-    assert actual.aggregate.tobytes() == expected.aggregate[1:].tobytes()
-
-
-def test_identical_paths_budget_and_queue_only_one_partial(book, monkeypatch):
-    inputs = book.inputs(POLICIES, PATHS)
-    inputs = replace(
-        inputs, scenarios={k: np.repeat(v[:1], PATHS, axis=0) for k, v in inputs.scenarios.items()}
-    )
-    request = replace(book.request, slices=(), grids=())
-    expected = reference_project(book.kernel, inputs, request)
-    monkeypatch.setattr("avk.model.executor.PARTIAL_BYTES", expected.aggregate[0].nbytes * 3)
-    calls = []
-    add = OrderedReduction.add
-
-    def record(self, block, partial):
-        calls.append((block, partial.shape[0], self.total.shape[0]))
-        add(self, block, partial)
-
-    monkeypatch.setattr(OrderedReduction, "add", record)
-    result = project(book.kernel, inputs, request, completion=reversed)
-    assert calls == [(2, 1, 1), (1, 1, 1), (0, 1, 1)]
-    assert result.aggregate.tobytes() == expected.aggregate.tobytes()
-
-
 def test_shuffled_completion_keeps_the_block_order(book):
     inputs = book.inputs(POLICIES, PATHS)
     request = replace(book.request, slices=(), grids=())

@@ -23,6 +23,8 @@ from avk.runtime.errors import AvkError, InputError
 
 type Rows = dict[int, dict[int, str]]
 type Point = tuple[str, int, str]
+# Two right models that add up in another order differ by about 1e-12 of an amount, rarely more.
+_SAME = 1e-9
 _MONEY = {
     "premiums",
     "death_benefits",
@@ -226,12 +228,12 @@ def _cause(
                 (Decimal(str(amount)) * 100).to_integral_value(rounding=ROUND_HALF_UP) / 100
             )
     del trials[""]
-    found = [label for label, value in trials.items() if math.isclose(excel, value, rel_tol=1e-12)]
+    found = [label for label, value in trials.items() if math.isclose(excel, value, rel_tol=_SAME)]
     details = "<br>".join(
         f"{label} = {value!r}" + (" (matches)" if label in found else "")
         for label, value in trials.items()
     )
-    if math.isclose(excel, avk, rel_tol=1e-12):
+    if math.isclose(excel, avk, rel_tol=_SAME):
         return "Numerical match with AVK", details
     if not found:
         return "Unexplained", details
