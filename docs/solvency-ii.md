@@ -517,6 +517,11 @@ The surrender value of credit life falls by one part for each month left in its 
 own figure starts a month after the valuation date. For the mass lapse of today AVK goes back from there:
 with `n` months left, `n / (n - 1)` times next month's value, and nothing in the last month.
 
+In later years some critical illness and disability policies have a claim in payment, the premiums waived.
+A claimant cannot surrender. So a mass lapse leaves everything that existing claimants still cost as it was:
+the premiums waived for them and their part of the maintenance expenses. Both are in the surrender value here,
+when policies are chosen and in the loss.
+
 `StressCapital` differs: it takes the largest lapse risk policy by policy. It is unchanged.
 
 ### The same risks in later years
@@ -593,7 +598,7 @@ health        = square root of [ L^2 + catastrophe^2 + 2 x 0.25 x L x catastroph
 the insured persons live. Annex XVI lists it for each country, and the run file gives it. `n` is the
 number of policies in force and `S` what the rider pays on its event less what the reinsurer then pays. Both amounts
 are those of an event in the next month: the sum assured, for critical illness and disability with the value of
-the premiums waived. They are the amounts of `CAR` in section 4. A policy that has not started counts from
+the premiums waived. They are the amounts `D` of `CAR` in section 4. A policy that has not started counts from
 the first year end after its start. `w` is the share of those hit who suffer the event that the rider covers (Annex XVI):
 
 | Rider | Event | `w` | Pandemic |
@@ -606,7 +611,7 @@ For later years the changes and events happen at the end of year `y`, on the pol
 
 **With the other risks.** Health is a fourth module beside market, default and life, with a coefficient of
 0.25 to each (Dir Annex IV(1)). Section 4 has the formula. What a reinsurer saves is measured on life and
-health together.
+health together. Without the reinsurer, `S` is all that the rider pays.
 
 **What this leaves out.** Business calculated like non-life insurance, such as cover repriced every year;
 medical expenses; the concentration of accidents in one building, which DR 160(2)(b) asks for group income
@@ -755,7 +760,7 @@ provision part = 0.0045 x max( 0, G - Gu )                       (DR 204)
 months for unit-linked business, `G` the gross best estimate. The suffix `u` marks unit-linked business.
 These are facts about the past, so the run file gives them. Without them AVK uses the premiums and
 expenses projected for the next 12 months, takes `Q = P`, and says so in the output. For the later years of
-the risk margin they come from the projection. Once no policy has a cashflow left, the capital is 0.
+the risk margin they come from the projection; for year 1, `Q` is `P` once more. Once no policy has a cashflow left, the capital is 0.
 
 ### Relief from bonuses
 
