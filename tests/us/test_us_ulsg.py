@@ -99,6 +99,7 @@ CASES: dict[str, dict[str, Any]] = {
     "account above the face amount": row(48, **{"Account Value": 140000.0}),
     "rich account, increasing": row(48, **UP, **{"Account Value": 140000.0}),
     "account near the face amount": row(48, **{"Account Value": 60000.0}),
+    "guarantee account near the face amount": row(40, **SMOKER, **{"Guarantee Account": 90000.0}),
     "large premiums, increasing": row(20, **UP, **{"Planned Premium": 30000.0}),
     "last policy year": row(77, 114, **LAST_YEARS, **{"Account Value": 30000.0}),
     "last policy month": row(83, 114, **LAST_YEARS, **SMOKER),

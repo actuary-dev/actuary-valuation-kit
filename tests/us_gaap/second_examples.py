@@ -284,7 +284,7 @@ class SecondExamples(TestCase):
         self.assertEqual(rows[-1]["New_Business"], 142)
         self.assertEqual(rows[-1]["Experience"], 0)
 
-    def test_income_survival_above_expected(self):
+    def test_income_survival_above_and_below_expected(self):
         # November and December pay in advance. Half survive each month in expectation.
         # E = 50, H = 100. S = 60 x 50/150 = 20. Pooled DAC = 60 x 100/200 = 30.
         inputs = {
@@ -340,6 +340,19 @@ class SecondExamples(TestCase):
         self.assertEqual(dac["Exit_Write_Off"], 0)
         self.assertEqual(dac["Amortisation"], -40)
         self.assertEqual(dac["Experience"], 10)
+
+        # Four annuitants at opening and one now. E = 200, H = 100. S = 60 x 200/600 = 20.
+        # Keep half of it.
+        opening = inputs["Opening_Folder"]
+        opening["us_gaap_closing.csv"].update(Policies=4, AccP=4600, AccB=4000, LFPB_Locked=600)
+        opening["US_INCOME_ANNUITY_us_gaap_policies.csv"] *= 4
+        inputs["Actuals"] = [actual("2025-11-30", 0, 400, advance=400)]
+        result = second(inputs)
+        self.check(result, DAC=10)
+        dac = result["us_gaap_movement.csv"][-1]
+        self.assertEqual(dac["Amortisation"], -40)
+        self.assertEqual(dac["Exit_Write_Off"], -10)
+        self.assertEqual(dac["Experience"], 0)
 
     def test_loss_making(self):
         # The group earns only two premiums of 10 against one claim of 100.
