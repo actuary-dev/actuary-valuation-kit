@@ -5,11 +5,22 @@ build-backend = "uv_build"
 [project]
 name = "actuary-valuation-kit"
 version = "0.1.0"
-description = "Actuarial projection models compiled from formulas"
-readme = "README.md"
+description = "Value life insurance books on your own computer, and see what moved and why"
+readme = "packaging/pypi.md"  # README.md has links that work only in the repository
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.txt"]
 requires-python = ">=3.13,<3.15"
+authors = [{ name = "The Actuary Valuation Kit contributors" }]
+keywords = ["actuarial", "life insurance", "valuation", "IFRS 17", "Solvency II", "US GAAP"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Office/Business :: Financial",
+]
 dependencies = [
     "numpy==2.5.3",
     "numba==0.67.0",
@@ -20,6 +31,9 @@ dependencies = [
 ]
 
 [project.urls]
+Documentation = "https://github.com/actuary-dev/actuary-valuation-kit/blob/main/docs/index.md"
+Changes = "https://github.com/actuary-dev/actuary-valuation-kit/blob/main/CHANGELOG.md"
+Issues = "https://github.com/actuary-dev/actuary-valuation-kit/issues"
 Repository = "https://github.com/actuary-dev/actuary-valuation-kit"
 
 [project.scripts]
