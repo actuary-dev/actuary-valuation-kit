@@ -3,6 +3,7 @@
 import math
 import posixpath
 import re
+import string
 from collections import Counter
 from collections.abc import Generator
 from contextlib import closing
@@ -468,7 +469,14 @@ def read_sheet(
 
 # A model is a small, untrusted testbed. Apply these limits to the entire package,
 # including parts that the ordinary single-sheet policy importer never opens.
-class Number(str):
+class Stored(str):
+    """A stored value and the cell it stands in. A `fault` says why the value cannot be used."""
+
+    at: str = ""
+    fault: str = ""
+
+
+class Number(Stored):
     """A stored Excel number with its display format, ready for CSV export."""
 
     code: str
@@ -480,6 +488,8 @@ class Number(str):
 
 type Cells = dict[str, dict[int, dict[int, str]]]
 _MODEL_BYTES = 4 * 1024**2
+# Excel stores a page setup here. AVK never opens it.
+_PAGE_SETUP = re.compile(r"xl/printersettings/printersettings[0-9]+\.bin")
 _EXTERNAL = re.compile(
     r"\[|\||(?:WEBSERVICE|HYPERLINK|RTD|DDE|IMAGE|STOCKHISTORY|CUBEVALUE)\s*\(", re.I
 )
@@ -495,13 +505,15 @@ def _check_model(archive: ZipFile) -> None:
     macros = "Remove macros and embedded objects. Save a clean .xlsx copy."
     links = "Remove external links and data connections. Save a self-contained copy."
     for name in names:
+        if _PAGE_SETUP.fullmatch(name):
+            continue
         if "vba" in name or "macrosheet" in name or name.endswith(".bin"):
             raise InputError(macros)
         if "externallink" in name or "connections.xml" in name or "querytables/" in name:
             raise InputError(links)
     sheets: set[str] = set()
     for part in parts:
-        if part.is_dir():
+        if part.is_dir() or _PAGE_SETUP.fullmatch(part.filename.casefold()):
             continue
         if not part.filename.lower().endswith((".xml", ".rels")):
             raise InputError("Remove images and embedded files. Use a plain .xlsx copy.")
@@ -560,8 +572,32 @@ def _check_model(archive: ZipFile) -> None:
                 ids.add(key)
 
 
-def model_cells(path: Path) -> Cells:
-    """Read stored values once. Sparse coordinates keep distant cells cheap."""
+def _spread(book: _Workbook, sheet: str, rows: dict[int, dict[int, str]]) -> None:
+    """Repeat a merged cell's value over its whole area, as a reader sees it."""
+    if not rows:
+        return
+    bottom, right = max(rows), max(i for row in rows.values() for i in row)
+    filled = 0
+    with closing(book.elements(book.sheets[sheet], "mergeCell")) as areas:
+        for area in areas:
+            first, _, last = area.get("ref", "").partition(":")
+            left, top = _column(first), int(first.lstrip(string.ascii_uppercase))
+            value = rows.get(top, {}).get(left)
+            if value is None or not last:
+                continue
+            for r in range(top, min(bottom, int(last.lstrip(string.ascii_uppercase))) + 1):
+                for i in range(left, min(right, _column(last)) + 1):
+                    filled += 1
+                    if filled > 50_000:
+                        raise InputError("Workbook too large. Merge fewer cells.")
+                    rows.setdefault(r, {})[i] = value
+
+
+def model_cells(path: Path, *, as_is: bool = False) -> Cells:
+    """Read stored values once. Sparse coordinates keep distant cells cheap.
+
+    A workbook read `as_is` may hold notes and broken formulas beside the model: long text is
+    cut, merged cells are filled, and a cell without a reliable value carries its `fault`."""
     if path.suffix.lower() != ".xlsx":
         raise InputError("Use an .xlsx workbook without macros.")
     try:
@@ -594,20 +630,30 @@ def model_cells(path: Path) -> Cells:
                             raise InputError(f"Check the cell order in {sheet}, row {number}.")
                         column = index
                         value, code, issue = _read_cell(cell, book, strings, formats)
+                        fault = ""
                         if issue or (book.recalculate and _child(cell, "f") is not None):
                             action = (
                                 "Store long numbers as text."
                                 if issue == "long"
                                 else "Check the formula, recalculate and save the workbook."
                             )
-                            raise InputError(f"{sheet}!{address} has no reliable value. {action}")
+                            fault = f"{sheet}!{address} has no reliable value. {action}"
+                            if not as_is:
+                                raise InputError(fault)
+                            value, code = value or "?", None
+                        if value is not None and as_is and code is None:
+                            words = " ".join(value.split())[:256]
+                            value = "".join(c for c in words if c.isprintable()) or None
                         if value is not None:
                             if len(value) > 256 or not value.isprintable():
                                 raise InputError(f"Use short, plain text at {sheet}!{address}.")
-                            if code is not None:
-                                value = Number(value)
-                                value.code = code
-                            sheets[sheet].setdefault(number, {})[column] = value
+                            stored = Stored(value) if code is None else Number(value)
+                            if isinstance(stored, Number) and code is not None:
+                                stored.code = code
+                            stored.at, stored.fault = f"{sheet}!{address}", fault
+                            sheets[sheet].setdefault(number, {})[column] = stored
+                if as_is:
+                    _spread(book, sheet, sheets[sheet])
             return sheets
     except (*_WORKBOOK_FAILURES, ZlibError, LookupError) as exc:
         raise InputError("Cannot read this workbook. Save a clean .xlsx copy.") from exc
