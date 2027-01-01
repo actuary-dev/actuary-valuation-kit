@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Check, Copy, Download, FileSpreadsheet, GitCompare, Pencil, RotateCw, Search, Square, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { exportRun, request, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
+import { exportRun, request, useCapabilities, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
 import { rerun, type ScopeBody } from "@/api/scopes";
 import type { OutputFile, RunDetail, RunMeta, TablePage } from "@/api/types";
 import { confirmed } from "@/components/confirm";
@@ -15,6 +15,7 @@ import { currencyText } from "@/features/RunReview";
 import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtDate, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, summaryText, variableHint } from "@/lib/labels";
 import type { Part } from "@/lib/questions";
+import { otherRunTypes } from "@/lib/capabilities";
 import { commonPaths, leadMeasure, projection } from "@/lib/reporting";
 import { active, stageLabel, statusOf } from "@/lib/status";
 import { blocks, changeText, settingText } from "@/lib/reserveSettings";
@@ -308,15 +309,10 @@ function Overview({ detail }: { detail: RunDetail }) {
       {impact && <ImpactCard detail={detail} file={impact} />}
       <CaseMovers detail={detail} />
       <OnePolicy key={detail.run.id} detail={detail} />
+      <NotCovered detail={detail} />
       {ifrs17.map((file) => <Ifrs17Card key={file.path} run={detail.run.id} file={file} />)}
       {detail.run.status === "completed" && !detail.headline.length && !impact && !ifrs17.length && <Notice>This run type has no headline figures. Its results are under Tables.</Notice>}
       {detail.changes.length > 0 && <ChangesCard detail={detail} />}
-      {detail.run.notes.length > 0 && (
-        <details className="type-small text-text-2">
-          <summary>{count(detail.run.notes.length, "note")} from the run</summary>
-          <ul className="mt-1 list-disc pl-5">{detail.run.notes.map((n) => <li key={n}>{settingText(summaryText(n))}</li>)}</ul>
-        </details>
-      )}
     </div>
   );
 }
@@ -326,10 +322,19 @@ function useAsked(part: Part, ready: boolean) {
   const { part: asked, setPart } = useStudio();
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (asked !== part || !ready || !card.current) return;
-    card.current.scrollIntoView({ block: "start", behavior: "smooth" });
-    card.current.focus({ preventScroll: true });
+    const found = card.current;
+    if (asked !== part || !ready || !found) return;
+    const show = () => found.scrollIntoView({ block: "start" });
+    show();
+    found.focus({ preventScroll: true });
     setPart(null);
+    // What loads above it meanwhile would push it out of sight again, until the person moves.
+    if (!("ResizeObserver" in window)) return;
+    const grown = new ResizeObserver(show);
+    grown.observe(found.parentElement!);
+    const stop = () => grown.disconnect();
+    setTimeout(stop, 4000);
+    for (const moved of ["wheel", "pointerdown", "keydown", "touchstart"]) window.addEventListener(moved, stop, { once: true, passive: true });
   }, [asked, part, ready, setPart]);
   return card;
 }
@@ -401,6 +406,29 @@ function OnePolicy({ detail }: { detail: RunDetail }) {
             ))}
           </dl>
         ) : row.data && <p className="mt-3 text-text-2">No policy {policy} in this run. Choose one from the list.</p>}
+      </Card>
+    </div>
+  );
+}
+
+/** The limits of this run: what it does not work out at all, the rules of its products, and its own notes. */
+function NotCovered({ detail: { run } }: { detail: RunDetail }) {
+  const known = useCapabilities();
+  const card = useAsked("cover", known.isFetched);
+  const other = otherRunTypes(known.data?.capabilities ?? [], run.products, run.run_type).map(runTypeLabel);
+  const limits = run.products.flatMap((code) => (known.data?.limits?.[code] ?? []).map((text) => [text, code] as const));
+  const of = (text: string) => limits.filter(([t]) => t === text).map(([, code]) => productLabel(code));
+  const lines = [...new Set(limits.map(([text]) => text))].map((text) => (of(text).length < run.products.length ? `${of(text).join(", ")}: ${text}` : text));
+  return (
+    <div ref={card} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
+      <Card title="What this run does not cover" subtitle={`This is a run of the type ${runTypeLabel(run.run_type)}.`}>
+        {other.length > 0 && <p className="mb-2">Each of these needs a run of its own: {other.join(", ")}. Choose the run type in <button className="font-medium text-accent-text underline" onClick={() => navigate("setup")}>Run setup</button>.</p>}
+        {known.error && <p className="text-text-2">The limits of the products could not be read.</p>}
+        <ul className="list-disc space-y-1 pl-5">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
+        {run.notes.length > 0 && <>
+          <h3 className="type-subhead mt-4 mb-1">{count(run.notes.length, "note")} from the run</h3>
+          <ul className="type-small list-disc space-y-1 pl-5 text-text-2">{run.notes.map((n) => <li key={n}>{settingText(summaryText(n))}</li>)}</ul>
+        </>}
       </Card>
     </div>
   );

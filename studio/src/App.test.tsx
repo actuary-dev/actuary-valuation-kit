@@ -53,6 +53,24 @@ describe("the page behind the assistant", () => {
   });
 });
 
+describe("the list of screens", () => {
+  const names = () => Array.from(document.querySelectorAll('nav[aria-label="Screens"] a')).map((a) => a.textContent);
+  const press = (label: string) => act(async () => Array.from(document.querySelectorAll("nav button")).find((b) => b.textContent === label)!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  it("starts short, keeps the open screen in it, and shows all of them on one press", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    await act(async () => root.render(null));
+    await act(async () => root.render(<QueryClientProvider client={client}><App /></QueryClientProvider>));
+    await until(() => expect(names()).toEqual(["Home", "Assumptions", "Import policies", "Results", "Compare"]));
+    act(() => navigate("operations"));
+    await until(() => expect(names()).toContain("Operations"));
+    await press("All screens");
+    expect(names().length).toBeGreaterThan(12);
+    expect(localStorage.getItem("avk-studio-all-screens")).toBe("1");
+    await press("Fewer screens");
+    expect(names()).toHaveLength(6);
+  });
+});
+
 describe("the first steps", () => {
   it("leave out whoever has worked here before", async () => {
     act(() => root.render(null));

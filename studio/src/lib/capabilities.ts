@@ -35,6 +35,10 @@ export function unsupportedRunTypes(capabilities: Capability[], products: string
   return found;
 }
 
+/** What else the products of a run can be asked for, which this run does not answer. */
+export const otherRunTypes = (capabilities: Capability[], products: string[], runType: string): string[] =>
+  Object.keys(MODES).filter((type) => type !== runType && type !== "Sensitivities" && MODES[type] !== MODES[runType] && products.some((code) => capabilities.some((c) => c.product === code && c.run_mode === MODES[type] && c.supported !== false)));
+
 type Amount = ColumnSummary & { total: number; minimum: number; maximum: number };
 
 /** Up to two amounts that describe a book of any product: what is insured or held, and what is

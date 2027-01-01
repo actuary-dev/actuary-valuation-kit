@@ -1,5 +1,5 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
-import { Check, FolderOpen, Menu, MessageSquareText, Moon, Play, RotateCcw, Sun } from "lucide-react";
+import { Check, ChevronsDownUp, ChevronsUpDown, FolderOpen, Menu, MessageSquareText, Moon, Play, RotateCcw, Sun } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { create } from "zustand";
 import { useDescription, useHealth, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
@@ -14,7 +14,7 @@ import { prepareSteps, type PrepareScreen, type Step } from "@/lib/steps";
 import { useAssistant } from "@/store/assistant";
 import { useConnection } from "@/store/connection";
 import { draftChanges, known, useDraft, useSaved, useStudio } from "@/store/studio";
-import { GROUPS, navigate, SCREENS, titleOf, useScreen } from "./router";
+import { GROUPS, navigate, PLAIN, SCREENS, titleOf, useScreen } from "./router";
 import { EndSession, SaveState } from "./SessionBar";
 
 /** The studio's mark: a run-off curve stepping down through projection months, with the
@@ -69,7 +69,7 @@ function Rail({ full, onGo }: { full: boolean; onGo?: () => void }) {
   const health = useHealth();
   const runs = useRuns();
   const running = runs.data?.runs.filter((r) => active(r.status)).length ?? 0;
-  const { workspace, runFile } = useStudio();
+  const { workspace, runFile, every, setEvery } = useStudio();
   const scope = useRunScope(workspace, runFile);
   const saved = useSaved();
   const connection = useConnection((s) => s.state);
@@ -86,10 +86,10 @@ function Rail({ full, onGo }: { full: boolean; onGo?: () => void }) {
         )}
       </div>
       <nav className={cn("scroll-thin flex flex-1 flex-col overflow-y-auto py-2", full ? "gap-3 px-3" : "gap-2 px-2")} aria-label="Screens">
-        {GROUPS.map((group) => (
+        {(every ? GROUPS : [null]).map((group) => (
           <div key={group} className="flex flex-col gap-0.5">
             {group && (full ? <div className="type-overline px-3 pb-1 text-rail-muted">{group}</div> : <div className="mx-auto mb-1 h-px w-6 bg-rail-2" />)}
-            {SCREENS.filter((s) => s.group === group).map((s) => {
+            {SCREENS.filter((s) => (every ? s.group === group : PLAIN.includes(s.id) || s.id === screen)).map((s) => {
               const current = screen === s.id;
               return (
                 <a
@@ -113,7 +113,7 @@ function Rail({ full, onGo }: { full: boolean; onGo?: () => void }) {
                   {current && <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-signal" />}
                   <s.icon size={18} className={cn("shrink-0", current ? "text-signal" : "text-rail-muted group-hover:text-rail-text")} aria-hidden="true" />
                   <span className={full ? "flex-1 truncate" : "sr-only"}>{s.label}</span>
-                  {s.step > 0 && full && <StepMark number={s.step} step={steps[s.id as PrepareScreen]} current={current} />}
+                  {s.step > 0 && full && every && <StepMark number={s.step} step={steps[s.id as PrepareScreen]} current={current} />}
                   {s.id === "results" && running > 0 && (
                     <span title={`${running} under way`} className={cn("grid place-items-center rounded-full bg-signal px-1 text-[10px] font-bold text-[#0f1f1e]", full ? "h-5 min-w-5" : "absolute top-1.5 right-1.5 min-w-4")}>{running}</span>
                   )}
@@ -122,6 +122,10 @@ function Rail({ full, onGo }: { full: boolean; onGo?: () => void }) {
             })}
           </div>
         ))}
+        <button aria-expanded={every} title={every ? "Show only the screens most people need" : "Show every screen, also those for experts"} onClick={() => setEvery(!every)} className={cn("flex h-9 items-center gap-3 rounded-lg px-3 font-medium text-rail-muted hover:bg-rail-2 hover:text-white", onGo && "h-11", !full && "h-10 justify-center")}>
+          {every ? <ChevronsDownUp size={18} className="shrink-0" aria-hidden="true" /> : <ChevronsUpDown size={18} className="shrink-0" aria-hidden="true" />}
+          <span className={full ? "" : "sr-only"}>{every ? "Fewer screens" : "All screens"}</span>
+        </button>
       </nav>
       {full && (
         <div className="type-caption border-t border-rail-2 px-5 py-3 font-normal text-rail-muted" title={health.data?.home}>
@@ -157,7 +161,7 @@ const PREPARING = new Set<string>(["setup", "product", "assumptions", "policies"
 
 export function TopBar() {
   const screen = useScreen();
-  const { workspace, runFile, openRun, setWorkspace, setOpenRun, setRunFile, theme, setTheme, resetDraft } = useStudio();
+  const { workspace, runFile, openRun, setWorkspace, setOpenRun, setRunFile, theme, setTheme, resetDraft, every } = useStudio();
   const workspaces = useWorkspaces();
   const files = useRunFiles(workspace);
   const draft = useDraft();
@@ -209,6 +213,8 @@ export function TopBar() {
   };
   const { setMenu } = useMenu();
   const assistant = useAssistant();
+  // The run file and its check matter where a run is put together, or once something was changed.
+  const setting = every || PREPARING.has(screen) || changes > 0;
   return (
     <header className="flex min-h-[var(--topbar-height)] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface/90 px-3 py-2.5 backdrop-blur md:px-4 lg:px-6">
       <button className="-ml-1 grid size-10 place-items-center rounded-md text-text-2 hover:bg-surface-2 md:hidden" onClick={() => setMenu(true)} aria-label="Open the list of screens">
@@ -222,15 +228,15 @@ export function TopBar() {
           onChange={(value) => { setWorkspace(value || null); setOpenRun(null); }}
           options={[...(workspace ? [] : [["", workspaces.isPending ? "Loading…" : "No book yet"] as [string, string]]), ...list.map((w): [string, string] => [w.id, w.name])]}
         />
-        <span className="text-text-3" aria-hidden="true">/</span>
-        <Select
+        {setting && <span className="text-text-3" aria-hidden="true">/</span>}
+        {setting && <Select
           className="min-w-0 flex-1"
           value={runFile ?? ""}
           disabled={!workspace}
           onChange={(value) => setRunFile(value || null)}
           label="Run file"
           options={[["", "Choose a run file"], ...listed]}
-        />
+        />}
       </div>
       {(changes > 0 || (loaded && loaded.state !== "saved")) && (
         <div className="flex items-center gap-1.5">
@@ -247,9 +253,9 @@ export function TopBar() {
       )}
       <div className="ml-auto flex items-center gap-2">
         {workspace && runFile && scope.data && <span className="hidden 2xl:inline-flex"><ScopeState scope={scope.data.scope} /></span>}
-        <Button variant={PREPARING.has(screen) ? "primary" : "secondary"} icon={<Play size={15} />} disabled={!ready} onClick={review} title="Check the run and its inputs without projecting, then approve and start it">
+        {setting && <Button variant={PREPARING.has(screen) ? "primary" : "secondary"} icon={<Play size={15} />} disabled={!ready} onClick={review} title="Check the run and its inputs without projecting, then approve and start it">
           Check and run
-        </Button>
+        </Button>}
         {!assistant.open && <Button
           icon={<MessageSquareText size={15} className="text-accent-text" aria-hidden="true" />}
           aria-keyshortcuts="Control+K Meta+K"

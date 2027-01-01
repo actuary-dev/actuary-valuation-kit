@@ -320,6 +320,17 @@ describe("a run", () => {
     expect(page()).not.toContain("amounts read as $");
   });
 
+  it("says what it does not cover", async () => {
+    routes["/api/runs"] = { runs: [run("one")] };
+    routes["/api/runs/one"] = detail(run("one", { notes: ["One path only"] }));
+    routes["/api/capabilities"] = { capabilities: [{ product: "TERM", run_mode: "IFRS17", basis: null, supported: null }, { product: "TERM", run_mode: "SolvencyII", basis: null, supported: false }], limits: { TERM: ["No currency conversion is performed."] } };
+    useStudio.setState({ workspace: "a", openRun: "one", part: "cover" });
+    Element.prototype.scrollIntoView = () => undefined;
+    await show(<ResultsScreen />);
+    await until(() => expect(document.activeElement?.textContent).toContain("No currency conversion is performed."));
+    expect(document.activeElement?.textContent).toMatch(/run of its own: IFRS 17\..*One path only/);
+    expect(document.activeElement?.textContent).not.toContain("Solvency II");
+  });
   it("list is not called empty while it loads", async () => {
     routes["/api/runs"] = () => new Promise(() => undefined);
     await show(<ResultsScreen />);
@@ -642,11 +653,24 @@ describe("the screens under Prepare", () => {
 });
 
 describe("the first page", () => {
+  it("leads to ten tasks, and says what one of them waits for", async () => {
+    routes["/api/workspaces/a/runfiles"] = { workspace: {}, run_files: [{ file: "valuation.json", run_type: "Valuation", products: ["TERM"], valuation_date: "2025-12-31" }] };
+    routes["/api/runs"] = { runs: [run("one")] };
+    useStudio.setState({ workspace: "a", runFile: "valuation.json" });
+    await show(<HomeScreen />);
+    await until(() => expect(page()).toContain("See what a run does not cover"));
+    const rows = Array.from(document.querySelectorAll<HTMLButtonElement>("section[aria-label] li button")).filter((b) => b.closest("section")!.getAttribute("aria-label") !== "Recent runs");
+    expect(rows).toHaveLength(10);
+    expect(rows.filter((b) => b.disabled).map((b) => b.textContent)).toEqual([expect.stringContaining("no case to try"), expect.stringContaining("After you try a case"), expect.stringContaining("After your second run")]);
+    await act(async () => rows.find((b) => b.textContent?.startsWith("See what a run does not cover"))!.click());
+    expect(useStudio.getState()).toMatchObject({ openRun: "one", part: "cover" });
+  });
+
   it("asks about a book as soon as it is added", async () => {
     useStudio.setState({ workspace: "a" });
     await show(<HomeScreen />);
-    await until(() => expect(button("Add another book: my own list, or a demo")).toBeDefined());
-    await press("Add another book: my own list, or a demo");
+    await until(() => expect(button("Add another book")).toBeDefined());
+    await press("Add another book");
     expect(page()).toContain("Try the demo");
     await act(async () => useStudio.setState({ workspace: "b" }));
     await until(() => expect(page()).toContain("About Book b"));

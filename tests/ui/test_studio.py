@@ -129,7 +129,9 @@ def test_compose_writes_an_ordinary_run_file(book: Path, tmp_path: Path) -> None
 
 
 def test_reserve_setup(client: TestClient, book: Path) -> None:
-    rows = client.get("/api/capabilities").json()["capabilities"]
+    answer = client.get("/api/capabilities").json()
+    rows = answer["capabilities"]
+    assert "No currency conversion is performed." in answer["limits"]["TERM"]
 
     def support(product: str, mode: str) -> set[bool | None]:
         return {r["supported"] for r in rows if (r["product"], r["run_mode"]) == (product, mode)}

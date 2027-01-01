@@ -1,14 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ArrowUp, BarChart3, Download, FileInput, FolderOpen, GitCompare, Loader2, Play, Sparkles, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowUp, BarChart3, Download, FileInput, FolderOpen, GitCompare, Loader2, MessageSquareText, Play, Sparkles, type LucideIcon } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useAssistantStatus } from "@/api/assistant";
 import { exportRun, useCatalog, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import type { RunMeta } from "@/api/types";
-import { Button, Notice, RunOff, StatusChip, Unread } from "@/components/ui";
+import { Button, idea, Notice, RunOff, StatusChip, Unread } from "@/components/ui";
 import { useReview } from "@/features/RunReview";
 import { cn, fmtTime, runTypeLabel } from "@/lib/format";
 import { productLabel } from "@/lib/labels";
-import { matching, questionsFor, type Question } from "@/lib/questions";
+import { matching, questionsFor, tasksOf, type Question, type Task } from "@/lib/questions";
 import { late } from "@/shell/late";
 import { navigate } from "@/shell/router";
 import { useAssistant } from "@/store/assistant";
@@ -17,7 +17,7 @@ import { makeDemo, useQuickRun } from "@/store/quickRun";
 import { useStudio } from "@/store/studio";
 
 const LinkDialog = late(() => import("@/features/BookDialogs").then((m) => m.LinkDialog));
-const ICONS: Record<Question["deed"]["is"], LucideIcon> = { excel: Download, run: Play, read: BarChart3, compare: GitCompare, page: ArrowRight };
+const ICONS: Record<Question["deed"]["is"], LucideIcon> = { excel: Download, run: Play, read: BarChart3, compare: GitCompare, page: ArrowRight, ask: MessageSquareText };
 
 /** The first page: one question, answered by a run, a comparison or the assistant. */
 export function HomeScreen() {
@@ -74,6 +74,9 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   // A connected model reads any sentence. Without one, the questions the sentence fits are shown.
   const fits = matching(live ? "" : text, questions);
   const shown = answers && !fits.length ? matching("", questions) : fits;
+  const tasks = tasksOf(questions, runs, workspace);
+  // What the ten tasks do not lead to already: capital, IFRS 17 and the like.
+  const also = matching("", questions).filter((q) => !tasks.some((t) => t.deed === q.deed) && q.id !== "read");
   const lost = !answers && !!text.trim() && settled === text && !shown.length;
 
   const put = (question: string) => {
@@ -83,13 +86,15 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
     void assistant.ask(question);
     setText("");
   };
-  const choose = async (q: Question) => {
+  const choose = async (q: Pick<Question, "id" | "deed">) => {
     // What the book itself can answer needs no assistant: the run or the page is the answer.
     if (q.deed.is === "read") {
       setOpenRun(q.deed.run);
       setPart(q.deed.part ?? null);
       setAuditPolicy(q.deed.policy ?? null);
       navigate("results");
+    } else if (q.deed.is === "ask") {
+      assistant.show();
     } else if (q.deed.is === "page") {
       if (q.deed.run) setOpenRun(q.deed.run);
       setAuditRun(q.deed.run ?? null);
@@ -156,7 +161,8 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
         {lost && <Notice className="mt-3">That was not understood. Try “what if interest falls by 1%”, “show one policy” or “send it to a colleague”.</Notice>}
       </div>
 
-      <ul className="mt-5 grid min-h-[13.5rem] grid-cols-1 content-start gap-2.5 @2xl/main:grid-cols-2" aria-label="Questions this book can answer">
+      {!text.trim() && !files.isPending && <Tasks tasks={tasks} also={also} busy={quick.busy ?? (excel.isPending ? "Export to Excel" : null)} online={online} choose={(q) => void choose(q)} />}
+      {(!!text.trim() || files.isPending || !questions.length) && <ul className="mt-5 grid min-h-[13.5rem] grid-cols-1 content-start gap-2.5 @2xl/main:grid-cols-2" aria-label="Questions this book can answer">
         {files.isPending && !!workspace && [0, 1, 2, 3].map((i) => <li key={i} className="h-[4.25rem] animate-pulse rounded-xl bg-surface/70" />)}
         {shown.map((q) => {
           const Icon = ICONS[q.deed.is];
@@ -187,9 +193,51 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
             </Notice>
           </li>
         )}
-      </ul>
+      </ul>}
       <AssistantLine status={status} />
     </>
+  );
+}
+
+const COLUMNS: Task["group"][][] = [["Value", "Change", "Use"], ["Understand"]];
+
+/** What people come for, in plain words. What waits for a run says so and stays where it is. */
+function Tasks({ tasks, also, busy, online, choose }: { tasks: Task[]; also: Question[]; busy: string | null; online: boolean; choose: (q: Pick<Question, "id" | "deed">) => void }) {
+  return (
+    <div className="mt-5 grid grid-cols-1 items-start gap-x-4 gap-y-5 @2xl/main:grid-cols-2">
+      {COLUMNS.map((column, last) => <div key={last} className="flex min-w-0 flex-col gap-5">
+        {column.map((group) => (
+          <section key={group} aria-label={group}>
+            <h2 className="type-overline mb-1.5 text-text-2">{group}</h2>
+            <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-1)]">
+              {tasks.filter((t) => t.group === group).map((t) => {
+                const Icon = t.deed ? ICONS[t.deed.is] : ArrowRight;
+                const working = busy === t.text;
+                return (
+                  <li key={t.text}>
+                    <button disabled={!t.deed || !online || !!busy} aria-busy={working || undefined} onClick={() => choose({ id: t.text, deed: t.deed! })} className="flex min-h-[3.5rem] w-full items-center gap-3 px-3.5 py-2 text-left enabled:hover:bg-surface-2">
+                      <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", t.deed ? "bg-accent-soft text-accent" : "bg-surface-2 text-text-3")}>{working ? <Loader2 size={15} className="animate-spin" /> : <Icon size={15} aria-hidden="true" />}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className={cn("block font-medium", !t.deed && "text-text-2")}>{t.text}</span>
+                        <span className="type-caption block truncate font-normal text-text-2">{!working ? t.detail : t.deed?.is === "excel" ? "Writing the workbook" : "Checking every input, then it runs"}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+        {!!last && also.length > 0 && (
+          <section aria-label="Also in this book">
+            <h2 className="type-overline mb-1.5 text-text-2">Also in this book</h2>
+            <div className="flex flex-col items-start gap-2">
+              {also.map((q) => <button key={q.id} disabled={!online || !!busy} aria-busy={busy === q.id || undefined} title={q.detail} onClick={() => choose(q)} className={cn(idea, "text-left")}>{busy === q.id ? "Checking and running…" : q.text}</button>)}
+            </div>
+          </section>
+        )}
+      </div>)}
+    </div>
   );
 }
 
@@ -252,7 +300,8 @@ function Newcomer() {
           A list from Excel or CSV. Name the columns as you like: you see how each one is read, then the result.
         </Choice>
       </div>
-      <p className="type-small mt-4 text-text-2">Already have a folder with AVK run files? <button className="text-accent-text underline" disabled={!online} onClick={() => setLinking(true)}>Link it</button>.</p>
+      <p className="type-small mt-4 max-w-4xl text-text-2">After that, each is one press from here: try a case, change a rate, compare two runs, see why a figure moved, look at one policy, export to Excel, ask the assistant.</p>
+      <p className="type-small mt-2 text-text-2">Already have a folder with AVK run files? <button className="text-accent-text underline" disabled={!online} onClick={() => setLinking(true)}>Link it</button>.</p>
       <div aria-live="polite">{making.is === "failed" && <Notice tone="error" className="mt-4 max-w-4xl">{making.why}</Notice>}</div>
       {linking && <Suspense fallback={null}><LinkDialog open onClose={() => setLinking(false)} /></Suspense>}
     </>
@@ -298,7 +347,7 @@ function Recent({ runs, loading, name, another }: { another: () => void; runs: R
         ))}
       </ul>
       {runs.length > 6 && <button className="type-small mt-2 font-medium text-accent-text hover:underline" onClick={() => navigate("results")}>All {runs.length} runs</button>}
-      <Button className="mt-4 w-full" icon={<FolderOpen size={15} aria-hidden="true" />} onClick={another}>Add another book: my own list, or a demo</Button>
+      <Button className="mt-4 w-full" icon={<FolderOpen size={15} aria-hidden="true" />} onClick={another}>Add another book</Button>
     </section>
   );
 }

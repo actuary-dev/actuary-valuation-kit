@@ -231,27 +231,30 @@ function Verdict({ a, b, pairs, blocked, pair }: { a: RunDetail; b: RunDetail; p
     const measure = leadMeasure(Object.keys(base.values));
     return run.headline.filter((h) => h.product === base.product && h !== base && !pairs.some((p) => p.a === h || p.b === h)).flatMap((h) => {
       const [from, to] = [base.values[measure], h.values[measure]];
-      return typeof from === "number" && typeof to === "number" ? [{ label: `${caseLabel(h.case)} (${at ? "B" : "A"})`, value: to - from, why: opens(caseChange(run.run.id, base, h, measure)) }] : [];
+      return typeof from === "number" && typeof to === "number" ? [{ label: `${caseLabel(h.case)} (${at ? "B" : "A"})`, value: to - from, figure: caseChange(run.run.id, base, h, measure) }] : [];
     });
   }) : [];
   const same = lines.length > 0 && lines.every((l) => l.change === 0);
   if (!lines.length) return null;
+  // One what-if beside its base: its own effect is the answer, not that the base stayed.
+  const only = same && own.length === 1 && lines.length === 1 ? own[0] : null;
+  const shown = only ? [{ ...lines[0], where: only.label, vb: lines[0].va + only.value, change: only.value, why: only.figure }] : lines.slice(0, 3);
   return (
     <section className="rounded-2xl border border-border bg-surface p-5 shadow-[var(--shadow-1)] @3xl/main:p-6">
       <div className="grid gap-x-10 gap-y-5 @3xl/main:grid-cols-2">
         <div className="flex flex-col gap-4">
-          {lines.slice(0, 3).map((l) => (
+          {shown.map((l) => (
             <div key={l.key} title={variableHint(l.measure)}>
-              <h2 className="type-subhead text-text-2">{columnLabel(l.measure)}{l.where && ` · ${l.where}`}{same && own.length > 0 && ", before any case"}</h2>
+              <h2 className="type-subhead text-text-2">{columnLabel(l.measure)}{l.where && ` · ${l.where}`}{same && !only && own.length > 0 && ", before any case"}</h2>
               <p className="type-figure text-[36px] leading-[1.15] @3xl/main:text-[44px]" title={String(l.change)}><Reason figure={l.why} label={`change in ${columnLabel(l.measure)}`}>{l.change === 0 ? "No change" : `${l.change > 0 ? "+" : ""}${fmtCompact(l.change)}`}</Reason></p>
-              <p className="type-small text-text-2">{l.change !== 0 && l.va !== 0 && `${fmtPct((l.change / Math.abs(l.va)) * 100, 1)}, `}from {fmtCompact(l.va)} in A to {fmtCompact(l.vb)} in B</p>
+              <p className="type-small text-text-2">{l.change !== 0 && l.va !== 0 && `${fmtPct((l.change / Math.abs(l.va)) * 100, 1)}, `}from {fmtCompact(l.va)} {only ? "without it" : "in A"} to {fmtCompact(l.vb)} {only ? "with it" : "in B"}</p>
             </div>
           ))}
         </div>
         <div>
-          {own.length > 0 && <div className="mb-4">
+          {own.length > 0 && !only && <div className="mb-4">
             <h2 className="type-subhead mb-2">What each case changes</h2>
-            <Effects bars={own.slice(0, 8)} />
+            <Effects bars={own.slice(0, 8).map((c) => ({ ...c, why: opens(c.figure) }))} />
           </div>}
           {lines.length === 1 && lines[0].change !== 0 && <Came a={a} b={b} measure={lines[0].measure} pair={pair} />}
           <h2 className="type-subhead">What is different in B</h2>

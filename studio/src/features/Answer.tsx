@@ -5,7 +5,7 @@ import { useAssistantStatus } from "@/api/assistant";
 import { useCatalog, useOutput, usePair, useRun, useRuns, useWorkspaces } from "@/api/client";
 import type { Change, Headline, OutputFile, RunDetail, RunMeta, Workspace } from "@/api/types";
 import { Effects, Waterfall, type MovementBar } from "@/components/Movement";
-import { Skeleton, Stat } from "@/components/ui";
+import { idea, Skeleton, Stat } from "@/components/ui";
 import { useReview } from "@/features/RunReview";
 import { explain, headlineFigure, opens, Reason, TraceButton, type Figure } from "@/features/Trace";
 import { Present, PresentAnswer } from "@/features/Slide";
@@ -253,7 +253,6 @@ function Next({ first, run }: { first: boolean; run: RunMeta }) {
     </div>
   );
 }
-const idea = "type-small rounded-2xl border border-border bg-surface px-3 py-1.5 font-medium text-accent-text hover:border-accent/60 hover:bg-accent-soft";
 
 /** The answer of an IFRS 17 run: the service margin over every contract group. */
 export function Ifrs17Answer({ detail, file }: { detail: RunDetail; file: OutputFile }) {

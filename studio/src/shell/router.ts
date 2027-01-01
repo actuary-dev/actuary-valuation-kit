@@ -20,6 +20,9 @@ export const SCREENS = [
 
 export const GROUPS = ["", "Prepare", "Review", "Extend"] as const;
 
+/** The screens a newcomer needs. The others are one press away, under "All screens". */
+export const PLAIN: readonly string[] = ["home", "results", "compare", "assumptions", "import"];
+
 export type ScreenId = (typeof SCREENS)[number]["id"];
 export const titleOf = (id: ScreenId) => SCREENS.find((s) => s.id === id)!.label;
 export const isScreen = (id: string): id is ScreenId => SCREENS.some((s) => s.id === id);

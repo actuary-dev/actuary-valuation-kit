@@ -115,7 +115,7 @@ export const useCatalog = () =>
 
 /** What the engine says each product supports, one row per product, run mode and basis. */
 export const useCapabilities = () =>
-  useQuery({ queryKey: ["capabilities"], queryFn: () => request<{ capabilities: Capability[] }>("/api/capabilities"), staleTime: Infinity, select: (data) => data.capabilities });
+  useQuery({ queryKey: ["capabilities"], queryFn: () => request<{ capabilities: Capability[]; limits?: Record<string, string[]> }>("/api/capabilities"), staleTime: Infinity });
 
 export const useWorkspaces = () =>
   useQuery({ queryKey: ["workspaces"], queryFn: () => request<{ workspaces: Workspace[] }>("/api/workspaces") });
