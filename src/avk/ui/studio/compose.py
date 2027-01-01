@@ -359,11 +359,12 @@ def _short(value: Any) -> str:
 
 
 def compose(
-    store: Store, setup: Setup, run_dir: Path
+    store: Store, setup: Setup, run_dir: Path, *, base: Path | None = None
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """Write `run.json`, `setup.json` and `changes.json` into `run_dir`; return the run
-    file's settings under the internal names and the list of changes."""
-    path = base_path(store, setup)
+    file's settings under the internal names and the list of changes. `base` is a run file to
+    start from in place of the workspace's."""
+    path = base or base_path(store, setup)
     content = read_run_file_content(path)
     data: dict[str, Any] = _absolutize(copy.deepcopy(content.settings), path.parent)
     data.pop("Scope_Digest", None)  # a pin of the base file does not cover an edited copy

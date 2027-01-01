@@ -156,7 +156,7 @@ top of every page. The studio remembers the choice in this browser.
 | **Product** | Each product's parameters and keyed feature tables, grouped by subject, with each field's rule; values outside a rule turn red. Also the output dictionary: every output column, the formula and basis it comes from, and its definition. |
 | **Assumptions** | Every table the run reads, grouped as mortality and morbidity, persistency, expenses and commission, interest and economic, factors and scales, reinsurance and analysis. Edit cells, paste or upload a CSV, or scale a selection with **Adjust values**. Keyed tables can be edited as a grid. |
 | **Policies** | Browse, filter and summarise the policy data. Select policies to value a subset, or to take into an audit workbook. |
-| **Results** | The answer of each run first: one headline figure, what changed since the run before and why. Then the measures on that date, what each case or stress does and the policies behind it, one policy by number, what the run does not cover, IFRS 17 balances from opening to closing, charts by month, every output table and the run record with the SHA-256 of every input. **Full screen** shows one answer with its chart for a meeting, and **Copy picture** and **Copy table** take it to a slide or Excel. **Edit and rerun** reloads a run's changes into the setup. |
+| **Results** | The answer of each run first: one headline figure, what changed since the run before and why. Then the measures on that date, what each case or stress does and the policies behind it, sliders to [try a change](#try-a-change), one policy by number, what the run does not cover, IFRS 17 balances from opening to closing, charts by month, every output table and the run record with the SHA-256 of every input. **Full screen** shows one answer with its chart for a meeting, and **Copy picture** and **Copy table** take it to a slide or Excel. **Edit and rerun** reloads a run's changes into the setup. |
 | **Compare** | Two runs side by side, starting with the two latest of one kind: the change in the headline figure, how much of it comes from policies that left, came in or are in both, and what was changed, then headline and column differences, and the policies that moved most. |
 | **Audit workbook** | Writes and lists the formula-driven Excel workbooks of a completed run. |
 | **Review pack** | Writes a self-contained pack of a finished run, or of a run read against an earlier one, to hand to a reviewer: what needs attention, control totals, results, differences and open decisions. It records no approval. See [review packs](review-packs.md). |
@@ -285,6 +285,23 @@ Each run has a folder under `HOME/runs/`:
 | `audit/STAMP/` | Each audit workbook, its request and its result. |
 
 A composed run with no changes gives byte-identical outputs to `avk run` on its base run file.
+
+## Try a change
+
+The answer of a valuation has four sliders: deaths, lapses, interest and expenses. Move one or
+several and the effect on the headline figure shows beside them, marked **Estimate**. Deaths,
+lapses and expenses move as a share of their rates, interest by percentage points.
+
+Each move values the run's own setup again, without and with the change, as one case. To answer
+quickly it does this for at most 1,000 policies, drawn by chance and the same ones each time. The
+screen says how many were used. A book with a few large policies can move differently from its
+sample, so use the estimate to look around and not as a result. A book of 1,000 policies or fewer
+is valued whole.
+
+**Run the whole book** starts an ordinary run with the same change. It uses the setup of the
+result on screen, and leaves the changes you are working on alone. The sliders are not shown for
+products that take no cases, for results over many scenarios, or for other run types. The policies
+of the sample are kept in the folder of the run and are deleted with it.
 
 ## Results in Excel
 

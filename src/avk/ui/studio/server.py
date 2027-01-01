@@ -26,7 +26,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
-from avk.ui.studio import drafts, importer, movers, operations, packs, results, scopes, traces
+from avk.ui.studio import (
+    drafts,
+    estimates,
+    importer,
+    movers,
+    operations,
+    packs,
+    results,
+    scopes,
+    traces,
+)
 from avk.ui.studio.compose import (
     ComposeError,
     Setup,
@@ -181,6 +191,8 @@ def create_app(
                     str(row["Output"]): row for row in rows.iter_rows(named=True)
                 }
             return seriatim_measures[product].get(column)
+
+    app.include_router(estimates.router(store, products))
 
     # Engine and catalogue ---------------------------------------------------------------
 

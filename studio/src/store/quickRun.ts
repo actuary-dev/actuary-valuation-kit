@@ -1,10 +1,10 @@
 import { create } from "zustand";
 import { qs, request } from "@/api/client";
-import type { Job, Workspace } from "@/api/types";
+import type { Job, Setup, Workspace } from "@/api/types";
 import { active } from "@/lib/status";
 import { approveScope, freezeScope, runScope, usable, type RunScope } from "@/api/scopes";
 import { loadDraft, saveAll } from "./drafts";
-import { draftChanges, draftKey, emptyDraft, known, toSetup, useStudio } from "./studio";
+import { draftChanges, draftKey, emptyDraft, fromSetup, known, toSetup, useStudio } from "./studio";
 
 /** One press from a question to a run. The press approves the run file as it stands, so this
  * only starts a run that has no edits, passed its check and is not expected to take long.
@@ -15,7 +15,12 @@ import { draftChanges, draftKey, emptyDraft, known, toSetup, useStudio } from ".
  *   checking -> failed                 no answer, or a refusal */
 export type Outcome = { is: "started"; run: string } | { is: "review" };
 
-export interface Asked { label: string; settings: Record<string, unknown> }
+export interface Asked {
+  label: string;
+  settings: Record<string, unknown>;
+  /** The setup of a finished run that the question is about. Without it, it is about the run file as it stands. */
+  from?: Setup;
+}
 
 interface QuickRun {
   /** The question or run file under way, or null. */
@@ -54,15 +59,19 @@ export const useQuickRun = create<QuickRun>()((set, get) => ({
       if (!known(useStudio.getState().saved[key])) await loadDraft(key);
       if (!known(useStudio.getState().saved[key])) throw new Error(`Your changes to ${file} could not be read. Try again.`);
       const draft = useStudio.getState().drafts[key] ?? emptyDraft();
-      if (draftChanges(draft)) return { is: "review" };
+      const own = change?.from ? fromSetup(change.from) : draft;
+      if (draftChanges(draft) && !change?.from) return { is: "review" };
       await saveAll();
-      const setup = toSetup(workspace, file, { ...draft, ...change });
+      const asked = change ? { ...own, label: change.label, settings: { ...own.settings, ...change.settings } } : draft;
+      const setup = toSetup(workspace, file, asked);
       const seen = await checked(workspace, file, await freezeScope(setup));
       // This view compares with the stored edits, which a question's own change is never among.
       // Approving and starting send the setup itself, and the server compares with that.
       const scope = change ? { ...seen, stale: [] } : seen;
-      if (!clean(scope, change ? Object.keys(change.settings).length : 0)) {
-        if (change) useStudio.getState().loadDraft(workspace, file, { ...draft, ...change });
+      if (!clean(scope, change ? draftChanges(own) + Object.keys(change.settings).length : 0)) {
+        const same = JSON.stringify(toSetup("", "", { ...draft, label: own.label })) === JSON.stringify(toSetup("", "", own));
+        if (change && draftChanges(draft) && !same) throw new Error(`This run needs a look before it starts, and you have changes to ${file} of your own. Run or discard them first.`);
+        if (change) useStudio.getState().loadDraft(workspace, file, asked);
         return { is: "review" };
       }
       const approved = await approveScope(scope.id, scope.digest!, "", setup);

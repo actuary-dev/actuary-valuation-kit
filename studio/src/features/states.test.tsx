@@ -320,6 +320,44 @@ describe("a run", () => {
     expect(page()).not.toContain("amounts read as $");
   });
 
+  it("shows what a moved slider does, and runs the whole book on one press", async () => {
+    const values = (by: number) => ({ statistic: "single", measure: null, reason: null, file: "a.csv", product: "TERM", step: 1, scenarios: 1, values: { MCEV_BEL_BE: by } });
+    const setup = { workspace: "a", run_file: "valuation.json", label: "", settings: { Projection_Term: 20 }, parameters: {}, tables: {}, files: {}, policies: null };
+    const meta = run("one", { run_type: "Valuation", run_file: "valuation.json" });
+    routes["/api/runs"] = { runs: [meta] };
+    routes["/api/runs/one"] = { ...detail(meta), setup, headline: [{ ...values(100), case: "Base" }] };
+    routes["/api/capabilities"] = { capabilities: [{ product: "TERM", run_mode: "Cases", basis: null, supported: true }], limits: {} };
+    routes["/api/catalog"] = { products: [{ code: "TERM", label: "Term", outputs: [], supported_shocks: ["mortality", "interest"] }] };
+    const asked: unknown[] = [];
+    routes["POST /api/runs/one/estimate"] = (init: RequestInit) => {
+      asked.push(JSON.parse(String(init.body)));
+      return { headline: [{ ...values(10), case: "Base" }, { ...values(9), case: "x" }], policies: { TERM: [1000, 20000] } };
+    };
+    useStudio.setState({ workspace: "a", openRun: "one" });
+    await show(<ResultsScreen />);
+    await until(() => expect(document.querySelectorAll("input[type=range]")).toHaveLength(2));
+    const slider = document.querySelector<HTMLInputElement>("input[type=range]")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, "-20");
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(slider.getAttribute("aria-valuetext")).toBe("20% lower");
+    await until(() => expect(page()).toContain("10.0% lowerEstimate"));
+    expect(page()).toContain("from 1,000 of the 20,000 policies");
+    const change = { Name: "Deaths 20 percent lower", Shocks: { mortality: { Multiplicative: 0.8 } } };
+    expect(asked).toEqual([{ case: change }]);
+
+    // The full run starts from the setup of this run, not from what is being edited now.
+    let frozen: unknown;
+    routes["POST /api/scopes"] = (init: RequestInit) => {
+      frozen = JSON.parse(String(init.body));
+      return refuse(422, "stop here");
+    };
+    await press("Run the whole book");
+    await until(() => expect(page()).toContain("stop here"));
+    expect(frozen).toEqual({ setup: { ...setup, label: "Deaths 20% lower", settings: { Projection_Term: 20, Cases: [change] } } });
+  });
+
   it("says what it does not cover", async () => {
     routes["/api/runs"] = { runs: [run("one")] };
     routes["/api/runs/one"] = detail(run("one", { notes: ["One path only"] }));

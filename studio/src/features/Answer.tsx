@@ -1,21 +1,19 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowRight, MessageSquareText, TrendingDown, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { useAssistantStatus } from "@/api/assistant";
 import { useCatalog, useOutput, usePair, useRun, useRuns, useWorkspaces } from "@/api/client";
 import type { Change, Headline, OutputFile, RunDetail, RunMeta, Workspace } from "@/api/types";
 import { Effects, Waterfall, type MovementBar } from "@/components/Movement";
-import { idea, Skeleton, Stat } from "@/components/ui";
-import { useReview } from "@/features/RunReview";
+import { Button, idea, Skeleton, Stat } from "@/components/ui";
 import { explain, headlineFigure, opens, Reason, TraceButton, type Figure } from "@/features/Trace";
 import { Present, PresentAnswer } from "@/features/Slide";
+import { Try, useSliders } from "@/features/Try";
 import { cn, exact, fmtCell, fmtCompact, fmtDate, fmtPct, fmtStep, fmtTime } from "@/lib/format";
 import { caseLabel, columnLabel, productLabel, prose, readable, variableHint } from "@/lib/labels";
-import { monthsOf, whatIf } from "@/lib/questions";
+import { monthsOf } from "@/lib/questions";
 import { leadMeasure, signText, statisticLabel } from "@/lib/reporting";
 import { navigate } from "@/shell/router";
 import { useAssistant } from "@/store/assistant";
-import { useQuickRun } from "@/store/quickRun";
 import { useStudio } from "@/store/studio";
 
 /** The finished run of the same kind before this one: of the same run file where there is one,
@@ -59,7 +57,7 @@ function Shell({ label, value, note, sign, trace, aside, present, children }: { 
           <div className="-ml-1 mt-1 w-fit max-w-full">{trace ? trace(figure) : figure}</div>
           <p className="type-small mt-1.5 text-text-2">{note}</p>
           {sign && <p className="type-small mt-1">{sign}</p>}
-          {present && <div className="mt-4">{present}</div>}
+          {present && <div className="mt-4 flex flex-wrap gap-2">{present}</div>}
         </div>
         {aside && <div className="min-w-0 @3xl/main:border-l @3xl/main:border-border @3xl/main:pl-8">{aside}</div>}
       </div>
@@ -81,6 +79,7 @@ export function Answer({ detail, items: every }: { detail: RunDetail; items: Hea
   const hint = (name: string) => [columnLabel(name), prose(outputs.get(name)?.definition), variableHint(name)].filter(Boolean).join("\n");
   const figureOf = (measure: string) => headlineFigure(run.id, base, measure);
   const books = useWorkspaces();
+  const sliders = useSliders(detail);
   const before = runBefore(run, runs.data?.runs ?? [], books.data?.workspaces);
   if (!lead) return null;
   const who = run.products.length === 1 && run.policies ? `${run.policies.toLocaleString("en-GB")} ${productLabel(base.product)} policies` : productLabel(base.product);
@@ -89,16 +88,20 @@ export function Answer({ detail, items: every }: { detail: RunDetail; items: Hea
   const others = Object.entries(base.values).filter(([name]) => name !== lead && !name.startsWith("CAPITAL_"));
   const statistic = statisticLabel(base);
   const note = [run.currency, `${who} on ${fmtStep(run.valuation_date, base.step, "long")}`, base.case !== "Base" && caseLabel(base.case), statistic !== "Single path" && statistic].filter(Boolean).join(" · ");
+  // With several products, the sliders move all of them and stand below their answers (Results).
+  const tries = run.products.length === 1 && sliders.length > 0 && <Try key={run.id} detail={detail} sliders={sliders} />;
+  const first = !stresses.length && items.length < 2 && !before;
   return (
     <Shell
       label={columnLabel(lead)}
       value={amount}
       sign={signText(lead, amount)}
       note={[amount !== null && Math.abs(amount) >= 1e4 && fmtCell(amount), note].filter(Boolean).join(" · ")}
-      present={<PresentAnswer detail={detail} base={base} items={items} measure={lead} note={note} before={before} />}
+      present={<><PresentAnswer detail={detail} base={base} items={items} measure={lead} note={note} before={before} /><Explain /></>}
       trace={(figure) => <TraceButton title={`${hint(lead)}\nPress to see how it is calculated`} measure={lead} figure={figureOf(lead)}>{figure}</TraceButton>}
-      aside={stresses.length > 0 ? <Stresses values={stresses} why={(measure) => explain(figureOf(measure))} /> : items.length > 1 ? <CaseEffects run={run.id} base={base} items={items} measure={lead} /> : before ? <Since key={before.id} detail={detail} before={before} now={base} measure={lead} /> : <Next first={runs.isSuccess} run={run} />}
+      aside={stresses.length > 0 ? <Stresses values={stresses} why={(measure) => explain(figureOf(measure))} /> : items.length > 1 ? <CaseEffects run={run.id} base={base} items={items} measure={lead} /> : before ? <Since key={before.id} detail={detail} before={before} now={base} measure={lead} /> : !runs.isSuccess ? <Skeleton className="h-20" /> : tries || <Next />}
     >
+      {tries && !first && <div className="border-t border-border px-5 py-4 @3xl/main:px-6">{tries}</div>}
       {others.length > 0 && (
         <div className="border-t border-border px-5 py-4 @3xl/main:px-6">
           <h3 className="type-overline mb-2.5 text-text-2">Also on this date</h3>
@@ -222,36 +225,20 @@ function Since({ detail, before, now, measure }: { detail: RunDetail; before: Ru
   );
 }
 
-/** With nothing to compare yet, the step that makes a comparison. A what-if runs on one press. */
-function Next({ first, run }: { first: boolean; run: RunMeta }) {
+/** With nothing to compare yet and nothing to slide, the step that makes a comparison. */
+const Next = () => (
+  <div>
+    <p className="type-subhead">See what moves it</p>
+    <p className="type-small mt-0.5 text-text-2">Change one thing and the difference is shown in this place.</p>
+    <button className={cn(idea, "mt-3")} onClick={() => navigate("assumptions")}>Change an assumption</button>
+  </div>
+);
+
+/** Puts the question to the assistant, where there is one. */
+function Explain() {
   const status = useAssistantStatus();
   const assistant = useAssistant();
-  const quick = useQuickRun();
-  const setOpenRun = useStudio((s) => s.setOpenRun);
-  const review = useReview((s) => s.show);
-  const client = useQueryClient();
-  const press = async (text: string) => {
-    const change = whatIf(text)!;
-    const outcome = await quick.start(run.workspace, run.run_file, text, { label: change.label, settings: { Cases: [change.case] } });
-    if (outcome?.is === "review") review();
-    if (outcome?.is !== "started") return;
-    void client.invalidateQueries({ queryKey: ["runs"] });
-    setOpenRun(outcome.run);
-  };
-  if (!first) return <Skeleton className="h-20" />;
-  return (
-    <div>
-      <p className="type-subhead">See what moves it</p>
-      <p className="type-small mt-0.5 text-text-2">Change one thing and the difference is shown in this place.</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {run.run_type === "Valuation"
-          ? ["What if deaths are 10% higher?", "What if 10% more policyholders lapse?", "What if interest is 1% lower?"].map((text) => <button key={text} disabled={!!quick.busy} onClick={() => void press(text)} className={idea}>{quick.busy === text ? "Running…" : text}</button>)
-          : <button className={idea} onClick={() => navigate("assumptions")}>Change an assumption</button>}
-        {status?.available && <button className={idea} onClick={() => { assistant.show(); void assistant.ask("Explain this result"); }}>Explain this result</button>}
-      </div>
-      {quick.problem && <p role="alert" className="type-small mt-2 text-neg">{quick.problem}</p>}
-    </div>
-  );
+  return status?.available ? <Button size="sm" icon={<MessageSquareText size={14} />} onClick={() => { assistant.show(); void assistant.ask("Explain this result"); }}>Explain this result</Button> : null;
 }
 
 /** The answer of an IFRS 17 run: the service margin over every contract group. */

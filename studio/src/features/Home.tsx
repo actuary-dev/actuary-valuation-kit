@@ -2,13 +2,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, ArrowUp, BarChart3, Download, FileInput, FolderOpen, GitCompare, Loader2, MessageSquareText, Play, Sparkles, type LucideIcon } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useAssistantStatus } from "@/api/assistant";
-import { exportRun, useCatalog, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
+import { exportRun, useCapabilities, useCatalog, useRunFiles, useRuns, useWorkspaces } from "@/api/client";
 import type { RunMeta } from "@/api/types";
 import { Button, idea, Notice, RunOff, StatusChip, Unread } from "@/components/ui";
 import { useReview } from "@/features/RunReview";
 import { cn, fmtTime, runTypeLabel } from "@/lib/format";
 import { productLabel } from "@/lib/labels";
 import { matching, questionsFor, tasksOf, type Question, type Task } from "@/lib/questions";
+import { takeCases } from "@/lib/capabilities";
 import { late } from "@/shell/late";
 import { navigate } from "@/shell/router";
 import { useAssistant } from "@/store/assistant";
@@ -49,6 +50,7 @@ export function HomeScreen() {
 function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   const { workspace, runFile, openRun, setOpenRun, setCompare, setPart, setAuditRun, setAuditPolicy } = useStudio();
   const catalog = useCatalog();
+  const capabilities = useCapabilities().data?.capabilities ?? [];
   const files = useRunFiles(workspace);
   const books = useWorkspaces();
   const status = useAssistantStatus();
@@ -68,7 +70,7 @@ function Asking({ book, runs }: { book?: string; runs: RunMeta[] }) {
   const answers = !!status?.available;
   // The run file in the header answers first, else the one with the latest valuation date.
   const list = [...(files.data?.run_files ?? [])].sort((a, b) => Number(b.file === runFile) - Number(a.file === runFile) || (b.valuation_date ?? "").localeCompare(a.valuation_date ?? ""));
-  const shocks = [...new Set(list.flatMap((f) => f.products).flatMap((code) => catalog.data?.[code]?.supported_shocks ?? []))];
+  const shocks = [...new Set(list.flatMap((f) => takeCases(capabilities, f.products)).flatMap((code) => catalog.data?.[code]?.supported_shocks ?? []))];
   const live = answers && status.mode !== "offline";
   const questions = questionsFor(list, runs, workspace, shocks, text, openRun, books.data?.workspaces);
   // A connected model reads any sentence. Without one, the questions the sentence fits are shown.

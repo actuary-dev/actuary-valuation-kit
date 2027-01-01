@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from avk import api  # noqa: E402
 from avk.runs.workbench import table_category  # noqa: E402
+from avk.ui.studio import estimates  # noqa: E402
 from avk.ui.studio.compose import ComposeError, Setup, TableEdit, compose, full_paths  # noqa: E402
 from avk.ui.studio.server import create_app  # noqa: E402
 from avk.ui.studio.store import Store  # noqa: E402
@@ -283,3 +284,34 @@ def test_stress_capital_audit_uses_the_valuation_basis(client: TestClient) -> No
     assert job["result"]["reconciled_with"] is None
     assert job["result"]["verification"]["ok"]
     assert "valuation basis" in client.get(f"/api/runs/{run_id}").json()["audits"][0]["note"]
+
+
+def test_estimate_values_a_few_policies_and_keeps_no_run(
+    client: TestClient, book: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case = {"Name": "Deaths 10 percent higher", "Shocks": {"mortality": {"Multiplicative": 1.1}}}
+    setup = {"workspace": "term-demo", "run_file": "valuation.json"}
+    runs = []
+    for settings in ({}, {"Cases": [case]}):
+        started = client.post("/api/runs", json={"setup": {**setup, "settings": settings}}).json()
+        assert _wait(client, started["job"]["id"])["status"] == "completed"
+        runs.append(started["run"]["id"])
+    before = len(client.get("/api/runs").json()["runs"])
+
+    # A book this small is valued whole, so the estimate is what the full run finds.
+    found = client.post(f"/api/runs/{runs[0]}/estimate", json={"case": case})
+    assert found.status_code == 200, found.text
+    assert found.json()["policies"] == {"TERM": [BOOK_SIZE, BOOK_SIZE]}
+    full = client.get(f"/api/runs/{runs[1]}").json()["headline"]
+    values = {item["case"]: item["values"] for item in found.json()["headline"]}
+    assert values == {item["case"]: item["values"] for item in full}
+    assert values["Base"] != values[case["Name"]]
+
+    monkeypatch.setattr(estimates, "MOST_POLICIES", 10)
+    drawn = client.post(f"/api/runs/{runs[1]}/estimate", json={"case": case}).json()
+    assert drawn["policies"] == {"TERM": [10, BOOK_SIZE]}
+    assert len(client.get("/api/runs").json()["runs"]) == before
+
+    wrong = {"Name": "x", "Shocks": {"weather": {"Multiplicative": 2}}}
+    refused = client.post(f"/api/runs/{runs[0]}/estimate", json={"case": wrong})
+    assert refused.status_code == 422 and "unknown shock weather" in refused.json()["detail"]

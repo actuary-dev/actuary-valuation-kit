@@ -66,6 +66,24 @@ export function whatIf(typed: string): { risk: string; label: string; case: Case
   return amount > 0 && !(down && !RATES.has(risk) && amount >= 100) ? { risk, ...shock(risk, name, amount, down) } : null;
 }
 
+/** The sliders on a result, each with how far it goes either way and its step: % of a rate, or points of interest. */
+export const MOVES: [risk: string, most: number, step: number][] = [["mortality", 50, 5], ["lapse", 50, 5], ["interest", 2, 0.25], ["expense", 50, 5]];
+
+/** One slider: its name, and where it stands in words and in figures. */
+export function move(risk: string, by: number) {
+  const name = RISKS.find(([r]) => r === risk)![2];
+  return { name, text: by ? shock(risk, name, Math.abs(by), by < 0).label.slice(name.length + 1) : "No change", figure: by ? `${by > 0 ? "+" : "−"}${Math.abs(by)}${RATES.has(risk) ? " pt" : "%"}` : "0" };
+}
+
+/** Everything that was moved, as one case; null when nothing was. */
+export function together(moves: Record<string, number>): { label: string; case: Case } | null {
+  const each = Object.entries(moves).filter(([, by]) => by).map(([risk, by]) => shock(risk, move(risk, by).name, Math.abs(by), by < 0));
+  if (!each.length) return null;
+  const said = (texts: string[]) => texts.map((text, i) => (i ? text.replace(/^./, (c) => c.toLowerCase()) : text)).join(", ").replace(/, (?=[^,]*$)/, " and ");
+  // The name is part of each output file's, so it stays short.
+  return { label: said(each.map((one) => one.label)), case: { Name: each.length > 2 ? `${each.length} changes together` : said(each.map((one) => one.case.Name)), Shocks: Object.assign({}, ...each.map((one) => one.case.Shocks)) } };
+}
+
 /** A request to value or bring in a list. A question about one ("which of my policies…") is not. */
 const IMPORT = /^\W*((please|can (i|we|you)|could (i|we|you)|how (do|can) (i|we)|(i|we) (want|need|would like) to|i'd like to|let me|let's)\s+)*((value|import|upload|load|bring|add|read|use|open|run|calculate|price)\b.*\b(my|own|our|import|upload|excel|csv|new|this)\b.*(polic|file|list|data|extract|book)|(import|upload)\b)/i;
 

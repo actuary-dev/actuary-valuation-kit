@@ -10,6 +10,7 @@ import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Dialog, Field, Input, NoRun, Notice, Num, PageHeader, Segmented, Select, Spinner, StatusChip, Unread } from "@/components/ui";
 import { Answer, caseChange, Ifrs17Answer } from "@/features/Answer";
 import { explain, headlineFigure, Reason, type Figure } from "@/features/Trace";
+import { Try, useSliders } from "@/features/Try";
 import { MoverTable, policyDate } from "@/features/Compare";
 import { currencyText } from "@/features/RunReview";
 import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtDate, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
@@ -300,12 +301,14 @@ function Progress({ detail }: { detail: RunDetail }) {
 function Overview({ detail }: { detail: RunDetail }) {
   const impact = detail.files.find((f) => f.kind === "impact");
   const ifrs17 = detail.files.filter((f) => !f.path.includes("/") && ["rollforward", "ifrs17_group"].includes(f.kind)).sort((a, b) => b.kind.localeCompare(a.kind)); // a roll-forward first
+  const sliders = useSliders(detail);
   const byProduct = new Map<string, typeof detail.headline>();
   detail.headline.forEach((h) => byProduct.set(h.product, [...(byProduct.get(h.product) ?? []), h]));
   return (
     <div className="flex flex-col gap-4">
       {ifrs17.slice(0, 1).map((file) => <Ifrs17Answer key={file.path} detail={detail} file={file} />)}
       {Array.from(byProduct.entries()).map(([product, items]) => <Answer key={product} detail={detail} items={items} />)}
+      {byProduct.size > 1 && sliders.length > 0 && <Card><Try key={detail.run.id} detail={detail} sliders={sliders} /></Card>}
       {impact && <ImpactCard detail={detail} file={impact} />}
       <CaseMovers detail={detail} />
       <OnePolicy key={detail.run.id} detail={detail} />
