@@ -68,6 +68,7 @@
 - [Projection horizon](projection-horizon.md): when a projection stops before its policies end.
 - [Technical provisions](technical-provisions.md): an illustrative risk margin on the cash flows.
 - [Solvency II](solvency-ii.md): best estimate, risk margin and capital requirement, before and from 2027.
+- [What the Solvency II run covers](solvency-ii-scope.md): products, rules, and simplifications with their effect.
 
 ## Run it regularly
 

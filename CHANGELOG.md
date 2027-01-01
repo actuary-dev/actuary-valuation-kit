@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **[Solvency II health module](docs/solvency-ii.md#riders-that-are-health-business) for riders.** Name the
+  accidental death, critical illness or disability riders that are health business under `Capital.Health`,
+  with your country's accident ratio. Without it riders count with the life risks, as before.
+- **[What the Solvency II run covers](docs/solvency-ii-scope.md)** on one page: products, rules left out, and
+  simplifications with the way each moves the result.
 - **[US GAAP](docs/us-gaap.md) for all five United States products.** Run `USGAAP` to see balances
   by issue year and group. Supply the opening folder and actuals to explain the change.
 - **[Minimum death benefit under section 7702](docs/united-states.md#minimum-death-benefit-under-section-7702).**
