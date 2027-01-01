@@ -5,7 +5,8 @@ where it simplifies. It is written so that a second person can recalculate a res
 and the inputs alone.
 
 **AVK is not an approved regulatory tool.** It follows the standard formula as read here. An insurer
-needs its own review, and its supervisor's approval where the rules ask for it.
+needs its own review, and its supervisor's approval where the rules ask for it. [What the run covers](solvency-ii-scope.md)
+lists the products, the rules left out and the simplifications on one page.
 
 ## Which rules, and from when
 
