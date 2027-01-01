@@ -1,33 +1,124 @@
 # Bring an old Excel model into AVK
 
-Start with two policies you can check by hand. Keep your original workbook. In a copy,
-put the inputs and results on the sheets below. AVK runs the same policies and writes one
-page you can open in a browser. You need neither Excel nor an AI to run the comparison.
+AVK reads your workbook as it is. It values the same policies and shows where the two models
+differ. Set aside 15 minutes for a small model. You need neither Excel nor an AI to run it, and
+AVK never changes your workbook.
 
-## Try the three examples
+## Your first comparison
+
+1. **Make a small copy.** Keep two policies that you can check by hand. Recalculate, save as
+   `.xlsx` and close it. The results must be monthly, with separate months for each policy.
+2. **Let AVK suggest a map.** The map is a file that says where things stand in your workbook.
+
+   ```sh
+   avk compare-excel model.xlsx --suggest-map map.json
+   ```
+
+3. **Check the list.** AVK prints what it is sure of, what it could not place, and what it is
+   unsure of. Look up each unsure line in your workbook. If one is wrong,
+   [correct it in the map](#correct-the-map).
+4. **Confirm and compare.** AVK compares nothing while a guess is unsure.
+
+   ```sh
+   avk compare-excel model.xlsx --map map.json --confirm all --output comparison.html
+   ```
+
+   To confirm only some lines, give their numbers, such as `--confirm 9 13`.
+5. **Open `comparison.html`.** The first table has one row for each figure: how many months
+   match, and what accounts for the rest. Keep the page private. It contains your policy
+   numbers and amounts.
+
+AVK guesses from titles, shapes and the size of the numbers. It asks about a unit when the title
+and the size disagree. It takes what your workbook lacks, such as discount rates, from its own
+invented example. The page lists those tables and says which compared figures they move.
+
+## Try it on an example first
 
 From a checkout with the development tools installed, run
 
 ```sh
 python scripts/old_excel_models.py books
-avk compare-excel books/term.xlsx --output term.html
-avk compare-excel books/endowment.xlsx --output endowment.html
-avk compare-excel books/annuity.xlsx --output annuity.html
+avk compare-excel books/term-across.xlsx --suggest-map map.json
+avk compare-excel books/term-across.xlsx --map map.json --confirm all --output comparison.html
 ```
 
-The script writes invented policies and assumptions. Each workbook calculates its results
-with live Excel formulas. Change a premium or opening account, recalculate and save to try
-another amount. The examples use fixed ages, dates, table rows and payment schedules.
+The script writes six invented workbooks with live formulas. Each one differs from AVK in one
+rule on purpose, and AVK names it.
 
-| Workbook | What to look for | Rule used in the example |
+| Workbook | Layout | Rule that differs |
 |---|---|---|
-| Level term | Two months of cover | Round each month's expected death benefit to cents |
-| Level premium endowment | The last year of premiums, deaths, lapses, expenses and maturity | Charge renewal expenses on the lives left at month end |
-| Deferred annuity | Vesting and the first two income payments | Pay in advance instead of in arrears |
+| `term-across` | Months across the page, rates per mille, outgo below zero | Round each month's expected death benefit to cents |
+| `endowment-by-policy` | One sheet for each policy, titles on two lines | Charge renewal expenses on the lives left at month end |
+| `annuity-thousands` | All policies on one sheet, amounts in thousands | Pay in advance instead of in arrears |
+| `term`, `endowment`, `annuity` | [AVK's own layout](#use-avks-layout-instead), no map needed | The same three rules |
 
-## Set up a copy
+## Correct the map
 
-Use the closest example as a template. Keep the sheet names and headings. Link cells to
+Open the map in a text editor. Every entry says where one thing stands:
+
+```json
+"premiums": {"source": "Premium income", "unit": "thousand", "confirmed": true}
+```
+
+| Word | Meaning |
+|---|---|
+| `source` | The title of the column or row, as your workbook writes it. Two lines of titles are joined with a space |
+| `cell` | One cell, such as `Basis!C5`. Use it for a single value |
+| `constant` | A value that the workbook does not state |
+| `unit` | `fraction`, `percent`, `per_mille`, `thousand`, `lakh`, `million` or `crore`. Amounts of policies use `scale` |
+| `negative` | `true` when your workbook shows outgo below zero |
+| `keys` | The rows of AVK's table that the value fills, such as `{"field": "male"}` |
+| `confirmed` | `true` when you checked it. AVK stops while an entry says `false` |
+
+A block of values also has a `place`:
+
+- `sheet` names the sheet. For one sheet per policy, use `sheets` with each policy number:
+  `{"Pol 2001": "2001", "Pol 2002": "2002"}`.
+- `first_cell` is the cell of the first month, age, year or policy number. `last_cell` is the
+  opposite corner of the block.
+- `direction` is `down` or `across`.
+- `headings` holds the rows of the titles, such as `4:5`. For a block that runs across, it holds
+  their columns, such as `A:B`.
+
+To add a figure, copy an entry under `figures` and use AVK's name for it, such as `deaths`,
+`lapses`, `death_benefits` or `renewal_expenses`. To leave one out, delete its entry. Run
+`avk import fields --product TERM` for the names of the policy fields. Month 0 is the valuation
+date. AVK adds `month_shift`, which stands beside `figures`, to your month number. Use `1` if your
+first month is 0.
+
+If AVK picks the wrong product, suggest again with `--product`, such as
+`--product DEFERRED_ANNUITY`, and another name for the map.
+
+## Ask your AI to help
+
+This is optional. [Connect your AI](connect.md) and ask: "Use AVK to map the workbook at
+`~/models/term.xlsx`." The AI sees sheet names, titles, the kind of each cell, codes such as
+`Monthly`, and policy numbers in the map or beside results. AVK shows it no amounts. Your AI may
+have tools of its own that read files, so give it only invented or anonymous policies.
+
+AVK checks the AI's map like any other and saves it. You confirm each entry that AVK is not sure
+of itself, with the command that the AI shows you.
+
+## Read a difference
+
+The difference is Excel less AVK. AVK compares the unrounded numbers to one part in a
+billion. It shows trial values for each applicable change and their combinations.
+AVK changes payment timing first, then the lives charged, then rounds.
+
+- Round a monthly premium, benefit, commission, renewal expense, income or payment to cents.
+- Apply the expense per opening life to the closing lives.
+- For a deferred annuity, rerun the policy with the other payment timing.
+
+**Numerical match** means the figures agree within that limit. Check every marked
+trial. Rounding can hide a second change even when the original figures agree.
+**Unexplained** means neither AVK nor any trial matches. Check the
+first such month. Compare the opening lives, rates and dates before changing a benefit.
+A match shows what reproduces the number. It cannot establish the author's intent.
+
+## Use AVK's layout instead
+
+Without `--map`, AVK expects its own sheets. This suits a workbook that you build for the
+comparison. Use the closest example as a template. Keep the sheet names and headings. Link cells to
 your own calculations **inside the same workbook**. Recalculate and save a trusted copy
 as `.xlsx`. AVK reads the saved values. It never runs Excel, macros or workbook formulas.
 A saved value can be stale. If AVK flags a calculation, check the named cell and save again.
@@ -58,33 +149,16 @@ A saved value can be stale. If AVK flags a calculation, check the named cell and
    heading or move a figure into Results and run again. Keep the page private. It
    contains your policy numbers and amounts.
 
-## Read a difference
-
-The difference is Excel less AVK. AVK compares the unrounded numbers to one part in a
-billion. It shows trial values for each applicable change and their combinations.
-AVK changes payment timing first, then the lives charged, then rounds.
-
-- Round a monthly premium, benefit, commission, renewal expense, income or payment to cents.
-- Apply the expense per opening life to the closing lives.
-- For a deferred annuity, rerun the policy with the other payment timing.
-
-**Numerical match** means the figures agree within that limit. Check every marked
-trial. Rounding can hide a second change even when the original figures agree.
-**Unexplained** means neither AVK nor any trial matches. Check the
-first such month. Compare the opening lives, rates and dates before changing a benefit.
-A match shows what reproduces the number. It cannot establish the author's intent.
-
 ## What this covers
 
-This checks one product, one policy table, one valuation and the listed best-estimate
-or shared monthly figures. It does not compare other bases, totals, unlisted months or
-every formula. It does not infer a product from an unfamiliar layout.
+This checks one product, one valuation and the best-estimate or shared monthly figures that the
+map lists. It does not compare yearly results, totals of many policies, other bases or the
+formulas themselves. Rates that vary by age and duration together cannot be mapped.
 
-Use `TERM`, `NONPAR_SAVINGS`, `DEFERRED_ANNUITY` or an enabled product with the same
-input layout. To choose a product yourself, add `--product MY_TERM`. If you need new
-rules, [make a product](extending.md) or [connect an AI](connect.md) and ask it to
-use `build_product` with your rules and invented checks. Review and enable the package
-before comparing again. Do not send real policies.
+Use `TERM`, `NONPAR_SAVINGS`, `DEFERRED_ANNUITY` or an enabled product with the same inputs. If
+you need new rules, [make a product](extending.md) or [connect an AI](connect.md) and ask it to
+use `build_product` with your rules and invented checks. Review and enable the package before
+comparing again. Do not send real policies.
 
 Use a small, self-contained workbook. Remove macros, external links, data connections,
 embedded files and images. Unhide very hidden sheets. Keep at most 50 policies,
