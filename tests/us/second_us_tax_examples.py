@@ -17,7 +17,7 @@ def test_level_cover_after_fee(method):
             j=0,
             i=0,
             q_start_age=42,
-            q=[1],
+            q=[1] * (95 - 42),
         )
     )
     assert result["x"].tolist() == [42]
@@ -38,11 +38,13 @@ def test_level_cover_after_fee(method):
 
 
 def test_increasing_cover_crosses_policy_anniversary(method):
+    # Cross the last table age for the cash value test, so P goes from 1/1.04 to 1.
+    age = 45 if method == "corridor" else 94
     result = second_tax(
         dict(
             method=method,
             cover="increasing",
-            issue_age=45,
+            issue_age=age,
             first_month=12,
             F=100,
             A=500,
@@ -51,10 +53,10 @@ def test_increasing_cover_crosses_policy_anniversary(method):
             j=[0, 0.02],
             i=0.04,
             q_start_age=45,
-            q=[0],
+            q=[0] * (95 - 45),
         )
     )
-    assert result["x"].tolist() == [45, 46]
+    assert result["x"].tolist() == [age, age + 1]
     if method == "corridor":
         np.testing.assert_allclose(result["f"], [2.15, 2.09])
         np.testing.assert_allclose(result["insurance_charge"], [5.75, 0])
@@ -62,7 +64,7 @@ def test_increasing_cover_crosses_policy_anniversary(method):
         np.testing.assert_allclose(result["B"], [594.25, 610])
         np.testing.assert_allclose(result["D"], [1062.6375, 1065.90])
     else:
-        assert result["w"] == 46
+        assert result["w"] == 95
         np.testing.assert_allclose(result["f"], [1.04, 1])
         np.testing.assert_allclose(result["insurance_charge"], [1, 0])
         np.testing.assert_allclose(result["A"], [499, 514.845])
@@ -132,7 +134,7 @@ def test_empty_account_and_later_funding(method):
         j=[0.1, 0, 0],
         i=1,
         q_start_age=50,
-        q=[0.5],
+        q=[1] * (95 - 50),  # Certain death in year one gives P = 1/2.
     )
     result = second_tax(dict(inputs, method=method))
     charge_at_funding, closing_balance = (34, 46) if method == "corridor" else (40, 40)

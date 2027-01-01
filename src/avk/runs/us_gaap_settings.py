@@ -20,7 +20,7 @@ BALANCES = ("LFPB_Locked", "DPL", "DAC")
 UL = CODE
 ACCOUNTS = (FIXED, UL)
 ELIGIBLE = (LEVEL_TERM, WHOLE_LIFE, INCOME, *ACCOUNTS)
-ACCOUNT_STEPS = ("Deposits", "Charges", "Account_Exits", "Assessments", "Exit_Write_Off")
+ACCOUNT_STEPS = ("Deposits", "Charges", "Account_Exits", "Assessments")
 STEPS = (
     "Opening",
     "Assumptions",
@@ -32,6 +32,7 @@ STEPS = (
     "Release",
     "Deferrable",
     "Amortisation",
+    "Exit_Write_Off",
     "Closing_Locked",
     "Discount_Rate",
     "Closing_Current",

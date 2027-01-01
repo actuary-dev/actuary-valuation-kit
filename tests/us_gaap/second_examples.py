@@ -1,4 +1,4 @@
-"""Six invented groups with hand calculations. Run this file directly."""
+"""Invented groups with hand calculations. Run this file directly."""
 
 from unittest import TestCase, main
 
@@ -245,6 +245,102 @@ class SecondExamples(TestCase):
         self.assertEqual(tuple(row["New_Business"] for row in (lfpb, dpl, dac)), (200, 200, 60))
         self.assertEqual(tuple(row["Experience"] for row in (lfpb, dpl, dac)), (0, 0, 0))
 
+    def test_term_exit_and_sale(self):
+        inputs = life("US_TERM", term=6, payment_term=6, age=40, premium=100, level=6)
+        old = inputs["Policies"][0]
+        saved = dict(
+            Age_at_Entry=40,
+            Duration_in_Months=1,
+            Risk_Class=0,
+            Sum_Assured=1200,
+            Premium_Amount=100,
+            Premium_Frequency=1,
+            Distribution_Channel=0,
+            Policy_Term=6,
+            Level_Period=6,
+            Policy_Fee=10,
+            Mortality_Rating=1,
+        )
+        inputs.update(
+            Date="2025-02-28",
+            Opening_Folder={
+                "us_gaap_closing.csv": dict(
+                    Date="2025-01-31", Policies=2, AccP=200, AccB=0, DAC=213, LFPB_Locked=0, DPL=0
+                ),
+                "US_TERM_us_gaap_policies.csv": [saved, saved],
+            },
+            Policies=[old, {**old, "Policy Start Date": "2025-02-01"}],
+            Actuals=[
+                actual("2025-02-28", 0, 2400, New=0),
+                actual("2025-02-28", 100, 1200, New=1, deferrable=144),
+            ],
+        )
+        # S = 213 x 70/71 = 210. Keep 1200/2400 of it, plus 144 x 71/72 on the sale.
+        result = second(inputs)
+        self.check(result, DAC=247)
+        rows = result["us_gaap_movement.csv"]
+        self.assertEqual([row["Exit_Write_Off"] for row in rows], [0, 0, -105])
+        self.assertEqual(rows[-1]["Amortisation"], -3)
+        self.assertEqual(rows[-1]["New_Business"], 142)
+        self.assertEqual(rows[-1]["Experience"], 0)
+
+    def test_income_survival_above_expected(self):
+        # November and December pay in advance. Half survive each month in expectation.
+        # E = 50, H = 100. S = 60 x 50/150 = 20. Pooled DAC = 60 x 100/200 = 30.
+        inputs = {
+            "Product": "US_INCOME_ANNUITY",
+            "Issue_Year": 2025,
+            "Group": "All",
+            "Date": "2025-11-30",
+            "Opening_Folder": {
+                "us_gaap_closing.csv": dict(
+                    Date="2025-10-31",
+                    Policies=1,
+                    AccP=1150,
+                    AccB=1000,
+                    DAC=60,
+                    LFPB_Locked=150,
+                    DPL=0,
+                ),
+                "US_INCOME_ANNUITY_us_gaap_policies.csv": [
+                    dict(
+                        Duration_in_Months=10,
+                        Age_at_Entry=70,
+                        Gender_Code=0,
+                        Guarantee_Months=0,
+                        Annuitant_Alive=1,
+                        Payment_Advance=1,
+                        Monthly_Income=100,
+                        Terminal_Age=71,
+                    )
+                ],
+            },
+            "Policies": [
+                {
+                    "Policy Start Date": "2025-01-01",
+                    "Age at Policy Start": 70,
+                    "Gender": 0,
+                    "Guarantee Period (Months)": 0,
+                    "Annuitant Status": "Alive",
+                    "Payment Timing": "Advance",
+                    "Monthly Income": 100,
+                }
+            ],
+            "Actuals": [actual("2025-11-30", 0, 100, advance=100)],
+            "Projection_Term": 1,
+            "Locked_Rates": {"2025": 0},
+            "Current_Curve": [0],
+            "annuity_terminal_age": 71,
+            "annuitant_mortality": {70: [1 - 0.5**12]},
+            "future_mortality_improvement": 0,
+        }
+        result = second(inputs)
+        self.check(result, DAC=30)
+        dac = result["us_gaap_movement.csv"][-1]
+        self.assertEqual(dac["Exit_Write_Off"], 0)
+        self.assertEqual(dac["Amortisation"], -40)
+        self.assertEqual(dac["Experience"], 10)
+
     def test_loss_making(self):
         # The group earns only two premiums of 10 against one claim of 100.
         inputs = life(
@@ -332,7 +428,9 @@ class SecondExamples(TestCase):
         self.assertEqual(lfpb["Experience"], -9.90)
         self.assertEqual(lfpb["Discount_Rate"], 9.90)
         self.assertEqual(dpl["Closing_Locked"], 0)
+        # E = 0, so amortise all 120 as expected. Pooled DAC = 120 x 1000/2000.
         self.assertEqual(dac["Amortisation"], -120)
+        self.assertEqual(dac["Exit_Write_Off"], 0)
         self.assertEqual(dac["Experience"], 60)
         for row in (lfpb, dpl, dac):
             changes = (
@@ -346,6 +444,7 @@ class SecondExamples(TestCase):
                 "Release",
                 "Deferrable",
                 "Amortisation",
+                "Exit_Write_Off",
             )
             locked_cents = sum(round(100 * row[name]) for name in changes)
             self.assertEqual(locked_cents, round(100 * row["Closing_Locked"]))

@@ -120,7 +120,7 @@ def test_demo(tmp_path, code):
     compare(tmp_path / "values", expected)
 
 
-def life_basis(folder, inputs, level):
+def life_basis(folder, inputs, level, extra):
     """Expand the single-class examples into the demo table layouts."""
     code = inputs["Product"]
 
@@ -154,7 +154,7 @@ def life_basis(folder, inputs, level):
             value = inputs[name][1][level]
             path = folder / "basis" / f"{name}.csv"
             pl.read_csv(path).filter(pl.col("key") == 10).with_columns(
-                key=pl.lit(level + 5), value=pl.lit(float(value))
+                key=pl.lit(level + extra), value=pl.lit(float(value))
             ).write_csv(path)
     else:
         write("surrender_rates_us_whole_life", inputs["surrender_rates_us_whole_life"][1][0])
@@ -163,6 +163,21 @@ def life_basis(folder, inputs, level):
         write("invented_us_valuation_rates", 0.0001)
         for parameter in ("cash_value_interest_floor", "lapses_after_payment_term"):
             write("product_parameters", float(inputs[parameter]), pl.col("parameter") == parameter)
+
+
+def income_basis(folder, inputs):
+    """Give every age the example's only mortality rate."""
+    [[rate]] = inputs["annuitant_mortality"].values()
+    path = folder / "basis/annuitant_mortality.csv"
+    pl.read_csv(path).with_columns(value=pl.lit(float(rate))).write_csv(path)
+    path = folder / "basis/product_parameters.csv"
+    frame = pl.read_csv(path)
+    for name in ("annuity_terminal_age", "future_mortality_improvement"):
+        chosen = pl.col("parameter") == name
+        frame = frame.with_columns(
+            value=pl.when(chosen).then(float(inputs[name])).otherwise("value")
+        )
+    frame.write_csv(path)
 
 
 def example(folder, inputs, expected):
@@ -174,13 +189,15 @@ def example(folder, inputs, expected):
     prior = inputs.get("Opening_Folder")
     if code != INCOME:
         row = policies[0]
-        life_basis(folder, inputs, row["Level Period (Years)"])
-        row["Smoking Status"] = "NS"
+        for policy in policies:
+            policy["Smoking Status"] = "NS"
         # Term needs six level years and whole life needs entry age below 120.
         # Prepend completed years, keeping attained age, anniversaries, remaining
         # term and all supplied accumulators. No surrender precedes age 121 in
         # the one-year maturity example, so its adjusted premium is unused.
-        extra = 5 if code == TERM else int(row["Age at Policy Start"] == 120)
+        level = row["Level Period (Years)"]
+        extra = max(0, 6 - level) if code == TERM else int(row["Age at Policy Start"] == 120)
+        life_basis(folder, inputs, level, extra)
         if extra:
             key["Issue_Year"] -= extra
             row["Policy Start Date"] = f"{key['Issue_Year']}-01-01"
@@ -191,7 +208,10 @@ def example(folder, inputs, expected):
                 opening = dict(Date="2024-12-31", AccP=0, AccB=0)
     else:
         for row in policies:
-            row["Annuitant Status"] = "Deceased"
+            if row["Annuitant Status"] == "Alive":
+                income_basis(folder, inputs)
+            else:
+                row["Annuitant Status"] = "Deceased"
             row["Single Premium"] = 300
     year = key["Issue_Year"]
     rates = {str(year): inputs["Locked_Rates"][str(inputs["Issue_Year"])]}
@@ -210,10 +230,10 @@ def example(folder, inputs, expected):
         if code == INCOME:
             for snapshot in saved:
                 snapshot["Terminal_Age"] = Tables(folder).parameter(code, "annuity_terminal_age")
-        if code == TERM:
-            saved[0].update(
+        for snapshot in saved if code == TERM else []:
+            snapshot.update(
                 Age_at_Entry=row["Age at Policy Start"],
-                Duration_in_Months=saved[0]["Duration_in_Months"] + 12 * extra,
+                Duration_in_Months=snapshot["Duration_in_Months"] + 12 * extra,
                 Policy_Term=row["Policy Term (Years)"],
                 Premium_Payment_Term=row["Premium Payment Term"],
                 Level_Period=row["Level Period (Years)"],
@@ -257,7 +277,8 @@ def example(folder, inputs, expected):
             ]
         pl.DataFrame(history).write_csv(folder / HISTORY)
     for i, row in enumerate(policies):
-        row["Policy Number"] = f"EX{i}"
+        sold = prior and row["Policy Start Date"] > prior[CLOSE]["Date"]
+        row["Policy Number"] = f"{'NEW' if sold else 'EX'}{i}"
     pl.DataFrame(policies).write_csv(folder / "policies.csv")
     if actuals:
         for entry in actuals:

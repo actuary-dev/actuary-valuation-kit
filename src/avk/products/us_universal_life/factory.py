@@ -125,6 +125,11 @@ class TaxBenefitFactory(UsUniversalLifeFactory):
             factors = np.repeat(values[:, None], classes.size, axis=1)
             start = 0
         else:
+            if start + ages.size < 95:
+                raise ConfigError(
+                    f"US_7702 Mortality_Table ends at age {start + ages.size - 1}. Give rates "
+                    "up to age 94 or later. Section 7702(e)(1) sets maturity at ages 95 to 100"
+                )
             years = max(0, min(ages.size, 100 - start))
             premiums = np.ones((years + 1, classes.size))
             with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
