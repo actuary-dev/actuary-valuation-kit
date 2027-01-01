@@ -29,14 +29,16 @@ to stop. AVK keeps your work in the `avk-studio` folder in your home folder.
 
 ### Find the reserve
 
-1. In **Results**, choose **Demo valuation** even if the higher mortality run opens first.
-2. Open **Tables** and choose **Totals by month** for the base case.
-3. Press **Ctrl+F** in the browser and find **Reserves (best estimate)**.
-   Read the amount at projection step **1**, the valuation date.
-   This is the reserve held for the whole book after reinsurance.
+1. In **Results**, the large figure is the **Best estimate liability**: what the future cash flows of the
+   whole book are worth. Beside it is the effect of 15% more deaths.
+2. Further down, under **Also on this date**, read **Reserves (best estimate)**: **311,989.29**. This is the
+   reserve held for the whole book after reinsurance, on the valuation date.
+3. Press a figure to see its formula, its inputs and the policies that weigh most.
+4. Open **Home**, type *what if deaths go up by 10%?* and press Enter. AVK values the book again and shows the
+   answer.
 
-The **Best estimate liability** on the overview measures future cash flows.
-[How to read the figures](output-conventions.md#dates-and-opening-reserves) explains the difference.
+[How to read the figures](output-conventions.md#dates-and-opening-reserves) explains the difference between the
+two amounts. For every month, open **Tables** and **Totals by month**.
 This demo is a term valuation. See the separate runs and limits for
 [Solvency II](solvency-ii.md) and the [United States](united-states.md).
 
@@ -48,7 +50,7 @@ Stop the first session with **Ctrl+C**. Start Studio with the assistant included
 uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip" --with "avk-agents @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip#subdirectory=agentic" avk start
 ```
 
-In **Results**, select **Demo valuation** and press **Ask**. Type *What if deaths go up by 10%?*
+Press **Ask** at the top right. Type *What if deaths go up by 10%?*
 and press Enter. Check the proposed change, then press **Run it**. This works without an AI model.
 For longer requests, see [AI settings](studio.md#ask-the-assistant).
 

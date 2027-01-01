@@ -15,7 +15,7 @@ README.md:
   - says: 'No AI model is involved. Waiting times are cut'
     proof: scripts/record_demo.py
     shows: 'No language model is used'
-  - says: 'On a fresh start, AVK creates and values 1,000 invented term policies'
+  - says: 'what 1,000 invented term policies are worth'
     proof: src/avk/start.py
     shows: 'default=1000'
   - says: 'Later starts reuse the existing demo book and completed runs'
@@ -27,9 +27,12 @@ README.md:
   - says: 'tested on Windows and Linux'
     proof: .github/workflows/ci.yml
     shows: '"ubuntu-latest", "windows-latest"'
-  - says: 'AVK holds the formulas back until a second calculation gives the same figures'
+  - says: 'AVK checks the formulas before a run may use them'
     proof: tests/extend/test_packages.py
     shows: 'def test_only_a_tested_package_can_be_enabled'
+  - says: 'a label says whether a second calculation gives the same figures'
+    proof: tests/extend/test_packages.py
+    shows: 'def test_a_second_calculation_is_the_persons_choice'
   - says: 'An IFRS 17 run shows each step from the opening to the closing balance'
     proof: tests/validation/test_general_measurement.py
     shows: 'def test_roll_forward_with_new_business_leavers'

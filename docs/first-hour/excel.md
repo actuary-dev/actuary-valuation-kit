@@ -24,7 +24,7 @@ of each result.
 
 **Results** opens the new run and says what changed since the run before. With 10% more deaths, the
 gross reserve per policy goes from 337.63 to 386.62, and the present value of future profits falls
-from 4,758,967 to 4,706,447. Your change is kept with the run; the original table stays as it was.
+from 4,765,349 to 4,693,121. Your change is kept with the run; the original table stays as it was.
 
 ## 3. Check it in Excel (15 minutes)
 
