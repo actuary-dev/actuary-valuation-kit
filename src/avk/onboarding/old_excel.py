@@ -22,6 +22,7 @@ from avk.onboarding.excel_map import (
     Reader,
     Table,
     WorkbookMap,
+    compare_command,
     confirm,
     describe,
     guesses,
@@ -527,7 +528,7 @@ def _ask(waiting: list[tuple[int, str, dict[str, Any]]], workbook: Path, file: P
     print(
         f"Correct {file} where a guess is wrong. Then confirm the numbers that are right, or all:"
     )
-    print(f'  avk compare-excel "{workbook}" --map "{file}" --confirm all --output comparison.html')
+    print(f"  {compare_command(workbook, file)}")
 
 
 def _suggest(args: Namespace) -> int:

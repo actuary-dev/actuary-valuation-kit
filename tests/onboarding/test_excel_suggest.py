@@ -26,14 +26,18 @@ POLICIES = [
 ]
 
 
-def suggestion(tmp_path, **sheets):
+def workbook(tmp_path, **sheets):
     path = tmp_path / "book.xlsx"
     with xlsxwriter.Workbook(path) as book:
         for name, rows in sheets.items():
             page = book.add_worksheet(name)
             for r, row in enumerate(rows):
                 page.write_row(r, 0, row)
-    found = suggest_map(model_cells(path, as_is=True))
+    return model_cells(path, as_is=True)
+
+
+def suggestion(tmp_path, **sheets):
+    found = suggest_map(workbook(tmp_path, **sheets))
     return dict(guesses(found)), found["not_placed"]
 
 
@@ -80,16 +84,16 @@ def test_the_suggestion_reads_what_a_person_would_map(tmp_path, name, unsure):
 def test_the_planted_difference_is_named_after_a_person_confirms(
     tmp_path, capsys, name, left, figure, cause
 ):
-    workbook = str(generate(tmp_path, name))
+    book = str(generate(tmp_path, name))
     file, page = tmp_path / "map.json", tmp_path / "check.html"
-    assert main(["compare-excel", workbook, "--suggest-map", str(file)]) == 0
+    assert main(["compare-excel", book, "--suggest-map", str(file)]) == 0
     said = capsys.readouterr().out
     sure, unsure = (
         int(re.search(rf"^{word}: (\d+)", said, re.M)[1]) for word in ("Sure", "Unsure")
     )
     assert sure + unsure == len(guesses(json.loads(file.read_text(encoding="utf-8"))))
     assert f"Not placed: {left}\n" in said and "--confirm all" in said
-    compare = ["compare-excel", workbook, "--map", str(file), "--output", str(page)]
+    compare = ["compare-excel", book, "--map", str(file), "--output", str(page)]
     assert main(compare) == 1 and not page.exists()
     assert main([*compare, "--confirm", "all"]) == 0
     text = page.read_text(encoding="utf-8")
@@ -100,9 +104,9 @@ def test_the_planted_difference_is_named_after_a_person_confirms(
 
 
 def test_a_second_suggestion_keeps_the_map_of_a_person(tmp_path, capsys):
-    workbook, file = str(generate(tmp_path, "annuity-thousands")), tmp_path / "map.json"
+    book, file = str(generate(tmp_path, "annuity-thousands")), tmp_path / "map.json"
     file.write_text("{}", encoding="utf-8")
-    assert main(["compare-excel", workbook, "--suggest-map", str(file)]) == 1
+    assert main(["compare-excel", book, "--suggest-map", str(file)]) == 1
     assert "exists. Choose another name" in capsys.readouterr().err
     assert file.read_text(encoding="utf-8") == "{}"
 

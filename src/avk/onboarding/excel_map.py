@@ -201,6 +201,11 @@ def unsure(data: dict[str, Any]) -> list[tuple[int, str, dict[str, Any]]]:
     ]
 
 
+def compare_command(workbook: Path, file: Path) -> str:
+    """What a person runs once every unsure guess is right."""
+    return f'avk compare-excel "{workbook}" --map "{file}" --confirm all --output comparison.html'
+
+
 def describe(item: dict[str, Any]) -> str:
     """A guess in words: where it reads, how it converts and why AVK thinks so."""
     if "first_cell" in item:
@@ -214,7 +219,8 @@ def describe(item: dict[str, Any]) -> str:
         text = "left out" if item.get("absent") else f"the value {item.get('constant')}"
     units = [str(item[key]).replace("_", " ") for key in ("unit", "scale") if item.get(key)]
     units = [unit for unit in units if unit != "1"] + ["sign turned"] * bool(item.get("negative"))
-    return f"{text}{' in ' if units else ''}{', '.join(units)}. {item.get('reason', '')}".strip()
+    text = f"{text}{' in ' if units else ''}{', '.join(units)}. {item.get('reason', '')}".strip()
+    return "".join(c for c in text if c.isprintable())  # shown in a terminal
 
 
 def confirm(path: Path, chosen: list[str]) -> None:

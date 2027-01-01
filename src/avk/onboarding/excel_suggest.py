@@ -529,9 +529,7 @@ class Proposal:
     # Results -------------------------------------------------------------------------------
 
     def results(self, numbers: list[str]) -> list[dict[str, Any]]:
-        factory = ProductRegistry.default().for_code(self.contract.product)
-        columns = replicated_columns(product_ir(factory.definition()), None)
-        names = {name for name, basis in columns if basis in (None, "be")}
+        names = figure_names(self.contract.product)
         parts: list[dict[str, Any]] = []
         seen: dict[str, dict[str, Any]] = {}
         for run in self.runs:
@@ -808,6 +806,13 @@ class Proposal:
                 parts.append({"table": "premium_frequency_factors", "values": items})
 
 
+def figure_names(product: str) -> set[str]:
+    """The monthly figures that a comparison of this product can read."""
+    factory = ProductRegistry.default().for_code(product)
+    columns = replicated_columns(product_ir(factory.definition()), None)
+    return {name for name, basis in columns if basis in (None, "be")}
+
+
 def _in_name(sheet: str) -> str:
     """The policy number in a sheet's name: its last word, as in `Policy 1001`."""
     words = sheet.replace("_", " ").split()
@@ -856,6 +861,9 @@ def _figure(title: str, values: list[float], names: set[str]) -> tuple[str, bool
     text = normalise(title)
     if not text or not values:
         return "", False, ""
+    counts = {"deaths", "lapses", "surrenders", "lives_begin", "lives_end", "vestings"}
+    counts |= {"alive_begin", "alive_end"}
+    small = max(map(abs, values)) <= 1
     figures = [w for w in _words() if w.use == "figure" and w.name in names]
     hits = [(w.name, not t.endswith("?")) for w in figures for t in w.words if text == normalise(t)]
     if not hits:
@@ -863,14 +871,15 @@ def _figure(title: str, values: list[float], names: set[str]) -> tuple[str, bool
         hits = [(name, True) for name in known]
     why = f"The title {title} names it."
     if not hits:
-        close = [(max(_alike(text, normalise(t)) for t in w.words), w.name) for w in figures]
+        close = [
+            (max(_alike(text, normalise(t)) for t in w.words), w.name)
+            for w in figures
+            if (w.name in counts) <= small
+        ]
         score, name = max(close, default=(0.0, ""))
         if score < 0.8:
             return "", False, ""
         hits, why = [(name, False)], f"The title {title} looks like it."
-    counts = {"deaths", "lapses", "surrenders", "lives_begin", "lives_end", "vestings"}
-    counts |= {"alive_begin", "alive_end"}
-    small = max(map(abs, values)) <= 1
     fitting = [hit for hit in hits if (hit[0] in counts) <= small]
     if not fitting:
         return hits[0][0], False, why + " Its values are too large for one policy."

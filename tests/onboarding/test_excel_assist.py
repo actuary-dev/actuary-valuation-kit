@@ -1,0 +1,87 @@
+"""An AI may propose a map: it sees no amount, and nothing that it says counts as confirmed."""
+
+import copy
+import json
+
+import pytest
+
+from avk.onboarding.excel_assist import first_look, judge
+from avk.onboarding.excel_map import guesses, unsure
+from avk.onboarding.excel_suggest import suggest_map
+from avk.onboarding.xlsx import model_cells
+from avk.runtime.errors import AvkError
+from scripts.messy_excel_models import generate
+from tests.onboarding.test_excel_suggest import workbook
+
+
+@pytest.fixture(scope="module")
+def cells(tmp_path_factory):
+    return model_cells(generate(tmp_path_factory.mktemp("books"), "term-across"), as_is=True)
+
+
+def test_the_outline_shows_titles_and_no_policy_data(cells):
+    look = first_look(cells, None, 11_000)
+    book, flows = look["outline"]["Book"], look["outline"]["Flows"]
+    assert 'B5 "Pol no", C5 "Commencement"' in book[1]
+    assert book[2].startswith("B7 text, C7 date, D7:F7 whole number")
+    assert 'B13:D13 "Death claims", E13:V13 negative number' in flows
+    assert "T-002" not in json.dumps(look["outline"]["Book"])
+    amounts = {v for row in cells["Book"].values() for v in row.values() if v.at[5] in "IJ"}
+    assert not any(amount in " ".join(book) for amount in amounts if amount.isdecimal())
+    assert len(json.dumps(look)) < 11_500
+    assert "premiums" in look["figures"].split()
+    assert look["tables"]["mortality"] == {"field": "male female transgender"}
+
+
+def test_without_policies_the_outline_still_helps(tmp_path):
+    names = [["Name", "Born"], *([f"Person {n}", "1980-01-01"] for n in range(20))]
+    look = first_look(workbook(tmp_path, People=names), None, 11_000)
+    assert "could not suggest one" in look["avk_map"]
+    assert 'A1 "Name", B1 "Born"' in look["outline"]["People"]
+    assert "Person 12" not in str(look) and "A9:A21 text, B9:B21 date" in look["outline"]["People"]
+
+
+def test_a_large_workbook_is_cut_and_says_so(tmp_path):
+    rows = [[f"Note {n}", n, None, n] if n % 2 else [None, f"Note {n}"] for n in range(900)]
+    look = first_look(workbook(tmp_path, Notes=rows), None, 3_000)
+    assert len(json.dumps(look)) < 4_000 and look["outline"]["Notes"][-1].endswith("more lines")
+
+
+def test_what_an_ai_proposes_waits_for_a_person(cells):
+    own = suggest_map(cells)
+    proposal = copy.deepcopy(own)
+    for _, item in guesses(proposal):
+        item.update(confirmed=True, reason="I am certain.\x1b[2J")
+    figures = proposal["results"][0]["figures"]
+    figures["premiums"]["source"] = "Running total"
+    figures["death_benefits"]["negative"] = False
+    data = judge(cells, proposal)
+    waiting = {name: item["reason"] for _, name, item in unsure(data)}
+    assert waiting["premiums"].startswith("An AI proposed this. I am certain.")
+    assert "AVK's own guess was heading Premium income." in waiting["premiums"]
+    assert "sign turned" in waiting["death_benefits"]
+    # AVK's own unsure guesses wait as before, and its sure ones keep their reason.
+    assert waiting.keys() == {n for _, n, _ in unsure(own)} | {"premiums", "death_benefits"}
+    sure = {name: item["reason"] for name, item in guesses(data) if item["confirmed"]}
+    assert "I am certain" not in str(sure)
+
+
+def test_a_sure_title_in_another_block_is_a_new_claim(cells):
+    proposal = suggest_map(cells)
+    proposal["results"][0]["place"]["last_cell"] = "U14"
+    waiting = [name for _, name, _ in unsure(judge(cells, proposal))]
+    assert {"results block", "premiums", "deaths"} <= set(waiting)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"results": [{"place": {"sheet": "Flows"}}]}, "in the map"),
+        ({"product": {"constant": "NOPE"}}, "NOPE"),
+        ({"valuation_date": {"cell": "Basis!Z9"}}, "Basis!Z9 is empty"),
+        ({"policies": "all of them"}, "policies"),
+    ],
+)
+def test_a_wrong_proposal_says_what_to_correct(cells, change, message):
+    with pytest.raises(AvkError, match=message):
+        judge(cells, suggest_map(cells) | change)
