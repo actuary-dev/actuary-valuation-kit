@@ -32,6 +32,10 @@ def console() -> FastAPI:
     async def runs() -> str:
         return "console runs"
 
+    @app.get("/api/agents/runs")
+    async def agent_runs() -> str:
+        return "agent runs"
+
     return app
 
 
@@ -42,6 +46,7 @@ def test_each_part_has_its_place(tmp_path: Path) -> None:
     assert client.get("/console").json() == "console page"
     page = {"Referer": "http://127.0.0.1/console/"}
     assert client.get("/api/runs", headers=page).json() == "console runs"
+    assert client.get("/api/agents/runs").json() == "agent runs"
     elsewhere = {"Referer": "http://127.0.0.1/results?from=/console/"}
     assert client.get("/api/runs", headers=elsewhere).json() == {"runs": []}
     assert client.get("/api/assistant/status", headers=page).json()["available"] is True
@@ -56,6 +61,7 @@ def test_every_part_asks_for_the_studio_key(tmp_path: Path) -> None:
     assert client.get("/api/assistant/status").status_code == 401
     assert client.get("/api/runs").status_code == 401
     assert client.get("/api/runs", headers=page).status_code == 401
+    assert client.get("/api/agents/runs").status_code == 401
     assert client.get("/console/api/runs").status_code == 404
     assert client.post("/api/access", json={"key": key}).status_code == 200
     assert client.get("/api/assistant/status").status_code == 200

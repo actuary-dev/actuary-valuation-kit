@@ -576,6 +576,10 @@ date.
 FastAPI app `service.app:create_app(settings, *, transport, worker, static, tools, models, start_threads)`, run with
 `avk-agents serve` on `127.0.0.1:8770`. Development identity comes from headers `X-AVK-User` and
 `X-AVK-Role` (default `Settings.principal`). Models are in `schemas/service.py`.
+The same endpoints answer under `/api/agents/...` (`service/identity.py`) for the pages of the Studio.
+There the headers count for nothing: `POST /api/agents/identity` `{user, role}` names the person of
+this browser, `GET` returns them, and the server acts for that person in every other request. A
+browser that names nobody, or sends nothing for 30 minutes, is `Settings.principal`.
 `scripts/export_openapi.py` writes `docs/openapi.json`, and `--check` fails when the file is stale.
 
 | Method and path | Body / query | Returns |

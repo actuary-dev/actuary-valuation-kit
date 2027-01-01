@@ -21,6 +21,7 @@ from avk_agents.builder.chat import BuildingAssistant
 from avk_agents.builder.loop import Model
 from avk_agents.plugs.ask import Make, model_for
 from avk_agents.plugs.store import Plugs
+from avk_agents.service.identity import PREFIX
 
 from .cards import Json
 from .routes import router
@@ -31,8 +32,8 @@ LOCKED = "Open the Studio from the link it printed when it started."
 
 
 class _Behind:
-    """The Console and the Studio both answer under /api. A request that comes from a Console
-    page goes to the Console; every other one goes to the Studio."""
+    """The agent service answers under /api/agents. Under /api it and the Studio both do: a
+    request that comes from a Console page goes to the service, every other one to the Studio."""
 
     def __init__(self, studio: Any, console: Any) -> None:
         self.studio, self.console = studio, console
@@ -42,7 +43,8 @@ class _Behind:
         if scope["type"] == "http" and scope["path"].startswith("/api/"):
             headers = dict(scope["headers"])
             page = urlsplit(headers.get(b"referer", b"").decode("latin-1")).path
-            if page == CONSOLE or page.startswith(f"{CONSOLE}/"):
+            agents = scope["path"].startswith(f"{PREFIX}/")
+            if agents or page == CONSOLE or page.startswith(f"{CONSOLE}/"):
                 app = self.console
         await app(scope, receive, send)
 

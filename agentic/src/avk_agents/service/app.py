@@ -65,6 +65,7 @@ from avk_agents.schemas.tools import ComparisonResult, Principal, RunDescription
 from avk_agents.schemas.tuning import TuningView
 
 from .explorer import BasesView, Explorer, LaddersView, MovementView, is_valuation
+from .identity import PREFIX, People
 from .online import score_rates
 from .reviews import STATUS_OF_REFUSAL, ReviewDesk, ReviewRefused
 from .storage import EntitledReads
@@ -601,6 +602,9 @@ def create_app(
             product=product,
             k=8,
         )
+
+    # The same endpoints for the Studio's pages, with the person kept by the server.
+    app.mount(PREFIX, People(app, settings.principal))
 
     # The built frontend ------------------------------------------------------------------
 
