@@ -5,10 +5,22 @@ build-backend = "uv_build"
 [project]
 name = "avk-agents"
 version = "0.0.1"
-description = "Agent layer over Actuary Valuation Kit: run store, catalogue, semantic layer, analytics"
-readme = "README.md"
+description = "The assistant for Actuary Valuation Kit, and the connection for your own AI tool"
+readme = "PYPI.md"  # README.md has links that work only in the repository
 license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.txt"]
 requires-python = ">=3.13,<3.15"  # the engine's own range
+authors = [{ name = "The Actuary Valuation Kit contributors" }]
+keywords = ["actuarial", "life insurance", "valuation", "assistant", "MCP"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Office/Business :: Financial",
+]
 dependencies = [
     # Path source in development (below); a pinned wheel in production.
     # The `ui` extra is the Studio, which the assistant works through.
@@ -53,6 +65,12 @@ postgres = [
 objectstore = [
     "obstore>=0.12.1,<0.13",
 ]
+
+[project.urls]
+Documentation = "https://github.com/actuary-dev/actuary-valuation-kit/blob/main/docs/index.md"
+Changes = "https://github.com/actuary-dev/actuary-valuation-kit/blob/main/CHANGELOG.md"
+Issues = "https://github.com/actuary-dev/actuary-valuation-kit/issues"
+Repository = "https://github.com/actuary-dev/actuary-valuation-kit"
 
 [project.scripts]
 avk-agents = "avk_agents.service.cli:main"

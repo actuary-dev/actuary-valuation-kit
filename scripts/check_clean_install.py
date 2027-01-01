@@ -55,8 +55,9 @@ def main() -> None:
         excluded = {"tests", "saved", "notebooks", "research"}
         if any(excluded.intersection(name.split("/")) or name.endswith(".ipynb") for name in names):
             raise SystemExit("Wheel includes files outside the runtime package")
-        if f"{metadata_root}/licenses/LICENSE" not in names:
-            raise SystemExit("Wheel is missing the Apache 2.0 licence")
+        for file in ("LICENSE", "THIRD_PARTY_LICENSES.txt"):
+            if f"{metadata_root}/licenses/{file}" not in names:
+                raise SystemExit(f"Wheel is missing {file}")
         if "avk/ui/studio/static/index.html" not in names:
             raise SystemExit("Wheel is missing the Valuation Studio front end")
 
