@@ -10,6 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from avk import api
 from avk.ui.studio.store import RunMeta, Store
 from fastapi.testclient import TestClient
 
@@ -34,9 +35,7 @@ def reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FinishedRuns:
         return FAKE_BUILD
 
     monkeypatch.setattr(finished, "current_engine_build", build)
-    monkeypatch.setattr(
-        finished.api, "capability_manifest", lambda _: {"build": {"source_sha256": SOURCE}}
-    )
+    monkeypatch.setattr(api, "capability_manifest", lambda _: {"build": {"source_sha256": SOURCE}})
     settings = replace(Settings.from_env(home=tmp_path / "agents"), object_store_url=None)
     return FinishedRuns(settings.ensure(), tmp_path / "studio")
 
