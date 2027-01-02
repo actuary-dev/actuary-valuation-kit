@@ -363,10 +363,11 @@ export function Unread({ what, error, retry, busy, children }: { what: string; e
 /** `hint` is what the whole tile says on hover; without one, the label and note show their full text. */
 export function Stat({ label, value, sub, hint }: { label: ReactNode; value: ReactNode; sub?: ReactNode; hint?: string }) {
   return (
-    <div className="relative min-w-0 overflow-hidden rounded-xl border border-border bg-surface px-4 py-3 shadow-[var(--shadow-1)]">
+    <div className="@container relative min-w-0 overflow-hidden rounded-xl border border-border bg-surface px-4 py-3 shadow-[var(--shadow-1)]">
       <span className="absolute inset-x-0 top-0 h-[3px] bg-accent/70" />
       <div className="type-caption line-clamp-3 text-text-2" title={hint ?? (typeof label === "string" ? label : undefined)}>{label}</div>
-      <div className="type-figure mt-1 truncate text-[24px] leading-8">{value}</div>
+      {/* A long figure gets smaller in a narrow tile. It is never cut. */}
+      <div className="type-figure mt-1 text-[clamp(15px,11cqi,24px)] leading-8 [overflow-wrap:anywhere]">{value}</div>
       {sub && <div className="type-caption line-clamp-2 font-normal text-text-3" title={hint ?? (typeof sub === "string" ? sub : undefined)}>{sub}</div>}
     </div>
   );

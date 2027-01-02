@@ -411,11 +411,11 @@ function MovementSummary({ report: m, sides }: { report: PolicyComparison; sides
   return (
     <div className="border-b border-border">
       {m.additive ? (
-        <dl className="grid grid-cols-3 @3xl/main:grid-cols-6">
+        <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
           {amounts.map(([name, value, signed]) => (
             <div key={name} className={cn("min-w-0 px-4 py-3", name === "Net change" && "bg-accent-soft text-accent-text")}>
               <dt className="type-caption text-text-2">{name}</dt>
-              <dd className="mt-1 truncate text-lg font-semibold tabular-nums" title={String(value ?? "Not available")}>
+              <dd className="mt-1 text-lg font-semibold tabular-nums [overflow-wrap:anywhere]" title={String(value ?? "Not available")}>
                 {signed && value !== null && value > 0 ? "+" : ""}{fmtCell(value)}
               </dd>
             </div>
