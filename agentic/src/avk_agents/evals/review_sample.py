@@ -4,7 +4,7 @@
 service thread with the offline models (`evals.driver.Session`), decides every card as the
 evaluation does (a reviewer releases, the example's policy approves or rejects compute), and
 leaves the threads and released answers in the workspace's ledger. A reviewer then serves the
-workspace and works through `#/review`. Nothing here records a review or a score.
+workspace and works through Review answers. Nothing here records a review or a score.
 
 Targets:
 - `world`: the invented demo world of the agent tests, with no engine and no network;

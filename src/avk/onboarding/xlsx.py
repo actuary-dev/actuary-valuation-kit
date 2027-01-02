@@ -3,16 +3,20 @@
 import math
 import posixpath
 import re
+import string
 from collections import Counter
 from collections.abc import Generator
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, timedelta
+from io import BytesIO
 from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from typing import IO, BinaryIO
+from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
+from zlib import error as ZlibError
 
 from avk.runtime.errors import InputError
 
@@ -232,7 +236,9 @@ class _Workbook:
                 self.date1904 = element.get("date1904") in {"1", "true"}
                 continue
             if _local(element.tag) == "calcPr":
-                self.recalculate = element.get("fullCalcOnLoad") in {"1", "true"}
+                self.recalculate |= element.get("fullCalcOnLoad") in {"1", "true"} or element.get(
+                    "calcCompleted"
+                ) in {"0", "false"}
                 continue
             if element.get("state") == "veryHidden":
                 continue
@@ -459,3 +465,195 @@ def read_sheet(
             f"{name}: this Excel file is damaged or is not a workbook. Open it in Excel and save "
             "it again as .xlsx or CSV."
         ) from exc
+
+
+# A model is a small, untrusted testbed. Apply these limits to the entire package,
+# including parts that the ordinary single-sheet policy importer never opens.
+class Stored(str):
+    """A stored value and the cell it stands in. A `fault` says why the value cannot be used."""
+
+    at: str = ""
+    fault: str = ""
+
+
+class Number(Stored):
+    """A stored Excel number with its display format, ready for CSV export."""
+
+    code: str
+
+    @property
+    def percent(self) -> bool:
+        return "%" in _FORMAT_LITERALS.sub("", self.code)
+
+
+type Cells = dict[str, dict[int, dict[int, str]]]
+_MODEL_BYTES = 4 * 1024**2
+# Excel stores a page setup here. AVK never opens it.
+_PAGE_SETUP = re.compile(r"xl/printersettings/printersettings[0-9]+\.bin")
+_EXTERNAL = re.compile(
+    r"\[|\||(?:WEBSERVICE|HYPERLINK|RTD|DDE|IMAGE|STOCKHISTORY|CUBEVALUE)\s*\(", re.I
+)
+
+
+def _check_model(archive: ZipFile) -> None:
+    parts = archive.infolist()
+    if len(parts) > 128 or sum(p.file_size for p in parts) > 12 * 1024**2:
+        raise InputError("Workbook too large. Keep at most 128 parts and 12 MiB unpacked.")
+    names = {p.filename.casefold() for p in parts}
+    if len(names) != len(parts):
+        raise InputError("Duplicate workbook parts. Save a new copy.")
+    macros = "Remove macros and embedded objects. Save a clean .xlsx copy."
+    links = "Remove external links and data connections. Save a self-contained copy."
+    for name in names:
+        if _PAGE_SETUP.fullmatch(name):
+            continue
+        if "vba" in name or "macrosheet" in name or name.endswith(".bin"):
+            raise InputError(macros)
+        if "externallink" in name or "connections.xml" in name or "querytables/" in name:
+            raise InputError(links)
+    sheets: set[str] = set()
+    for part in parts:
+        if part.is_dir() or _PAGE_SETUP.fullmatch(part.filename.casefold()):
+            continue
+        if not part.filename.lower().endswith((".xml", ".rels")):
+            raise InputError("Remove images and embedded files. Use a plain .xlsx copy.")
+        ids: set[str] = set()
+        tags = (
+            "connections",
+            "Relationship",
+            "Override",
+            "Default",
+            "definedName",
+            "f",
+            "formula",
+            "formula1",
+            "formula2",
+            "externalReference",
+            "externalBook",
+            "ddeLink",
+            "oleLink",
+            "hyperlink",
+            "sheet",
+        )
+        for item in _elements(archive, part.filename, "Workbook", *tags):
+            kind = (item.get("ContentType", "") + item.get("Type", "")).lower()
+            if (
+                "macro" in kind
+                or "vba" in kind
+                or item.get("xlm") in ("1", "true")
+                or re.search(r"\b(?:EXEC|CALL|REGISTER|RUN)\s*\(", item.text or "", re.I)
+            ):
+                raise InputError(macros)
+            target = unquote(item.get("Target", "")).replace("\\", "/").strip()
+            if (
+                item.get("TargetMode", "").lower() == "external"
+                or ":" in target
+                or target.startswith("//")
+                or "externallink" in kind
+                or "connections" in kind
+                or "querytable" in kind
+                or _local(item.tag) == "connections"
+                or _local(item.tag) in {"externalReference", "externalBook", "ddeLink", "oleLink"}
+                or _EXTERNAL.search(item.get("location", ""))
+                or _EXTERNAL.search(item.text or "")
+            ):
+                raise InputError(links)
+            if item.get("state") == "veryHidden":
+                raise InputError("Unhide the very hidden sheets before comparing this workbook.")
+            if _local(item.tag) == "sheet" and part.filename == _WORKBOOK:
+                title = item.get("name", "").casefold()
+                if not title or title in sheets:
+                    raise InputError("Use a unique sheet name for each sheet.")
+                sheets.add(title)
+            if _local(item.tag) == "Relationship":
+                key = item.get("Id", "")
+                if not key or key in ids:
+                    raise InputError("Missing or duplicate relationship ID. Save a clean copy.")
+                ids.add(key)
+
+
+def _spread(book: _Workbook, sheet: str, rows: dict[int, dict[int, str]]) -> None:
+    """Repeat a merged cell's value over its whole area, as a reader sees it."""
+    if not rows:
+        return
+    bottom, right = max(rows), max(i for row in rows.values() for i in row)
+    filled = 0
+    with closing(book.elements(book.sheets[sheet], "mergeCell")) as areas:
+        for area in areas:
+            first, _, last = area.get("ref", "").partition(":")
+            left, top = _column(first), int(first.lstrip(string.ascii_uppercase))
+            value = rows.get(top, {}).get(left)
+            if value is None or not last:
+                continue
+            for r in range(top, min(bottom, int(last.lstrip(string.ascii_uppercase))) + 1):
+                for i in range(left, min(right, _column(last)) + 1):
+                    filled += 1
+                    if filled > 50_000:
+                        raise InputError("Workbook too large. Merge fewer cells.")
+                    rows.setdefault(r, {})[i] = value
+
+
+def model_cells(path: Path, *, as_is: bool = False) -> Cells:
+    """Read stored values once. Sparse coordinates keep distant cells cheap.
+
+    A workbook read `as_is` may hold notes and broken formulas beside the model: long text is
+    cut, merged cells are filled, and a cell without a reliable value carries its `fault`."""
+    if path.suffix.lower() != ".xlsx":
+        raise InputError("Use an .xlsx workbook without macros.")
+    try:
+        with path.open("rb") as source:
+            data = source.read(_MODEL_BYTES + 1)
+        if len(data) > _MODEL_BYTES:
+            raise InputError("Workbook too large. Keep the file under 4 MiB.")
+        with ZipFile(BytesIO(data)) as archive:
+            _check_model(archive)
+            book = _Workbook(archive, "Workbook")
+            if len(set(book.sheets.values())) != len(book.sheets):
+                raise InputError("Two sheets share the same data. Save a clean .xlsx copy.")
+            strings, formats = book.shared_strings(), book.formats()
+            sheets: Cells = {}
+            count = 0
+            for sheet in book.sheets:
+                if len(sheet) > 31 or not sheet:
+                    raise InputError("Use sheet names of 1 to 31 characters.")
+                sheets[sheet] = {}
+                for number, row in _sheet_rows(book, sheet):
+                    column = -1
+                    for cell in row.findall("{*}c"):
+                        count += 1
+                        if count > 50_000:
+                            raise InputError("Workbook too large. Keep at most 50,000 cells.")
+                        ref = cell.get("r")
+                        index = _column(ref) if ref else column + 1
+                        address = cell_reference(index, number)
+                        if index <= column or (ref and ref != address):
+                            raise InputError(f"Check the cell order in {sheet}, row {number}.")
+                        column = index
+                        value, code, issue = _read_cell(cell, book, strings, formats)
+                        fault = ""
+                        if issue or (book.recalculate and _child(cell, "f") is not None):
+                            action = (
+                                "Store long numbers as text."
+                                if issue == "long"
+                                else "Check the formula, recalculate and save the workbook."
+                            )
+                            fault = f"{sheet}!{address} has no reliable value. {action}"
+                            if not as_is:
+                                raise InputError(fault)
+                            value, code = value or "?", None
+                        if value is not None and as_is and code is None:
+                            words = " ".join(value.split())[:256]
+                            value = "".join(c for c in words if c.isprintable()) or None
+                        if value is not None:
+                            if len(value) > 256 or not value.isprintable():
+                                raise InputError(f"Use short, plain text at {sheet}!{address}.")
+                            stored = Stored(value) if code is None else Number(value)
+                            if isinstance(stored, Number) and code is not None:
+                                stored.code = code
+                            stored.at, stored.fault = f"{sheet}!{address}", fault
+                            sheets[sheet].setdefault(number, {})[column] = stored
+                if as_is:
+                    _spread(book, sheet, sheets[sheet])
+            return sheets
+    except (*_WORKBOOK_FAILURES, ZlibError, LookupError) as exc:
+        raise InputError("Cannot read this workbook. Save a clean .xlsx copy.") from exc

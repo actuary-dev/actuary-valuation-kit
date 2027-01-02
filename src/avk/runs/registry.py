@@ -62,6 +62,7 @@ class RunTypeRegistry:
         from avk.runs.stress_capital import StressCapital
         from avk.runs.technical_provisions import TechnicalProvisions
         from avk.runs.us_annuity_reserves import USAnnuityReserves
+        from avk.runs.us_gaap import USGAAP
         from avk.runs.us_reserves import USReserves
         from avk.runs.valuation import Sensitivities, Valuation
 
@@ -74,6 +75,7 @@ class RunTypeRegistry:
         registry.register(USReserves())
         registry.register(SolvencyII())
         registry.register(USAnnuityReserves())
+        registry.register(USGAAP())
         for entry in entry_points(group="avk.run_types"):
             try:
                 loaded = entry.load()

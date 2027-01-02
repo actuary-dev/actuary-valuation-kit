@@ -83,6 +83,13 @@ class SurrenderScales(Component):
         """Best-estimate vested bonus after management actions."""
         return self.rb_vested(t)
 
+    @on("mc", overrides="gsv_vested_bonus")
+    def gsv_vested_bonus_mc(self, t):
+        """Add the change in declarations on the path to the contractual base."""
+        return at_basis("be", self.rb_vested_static)(t) + if_(
+            self.mc_bonus_rule, self.rb_vested(t) - self.rb_vested_static(t), 0.0
+        )
+
     def gsv_pp(self, t):
         """Guaranteed cash surrender value using best-estimate vested bonus."""
         return self.gsv_premium_scale(t) * self.premiums_paid(t) + self.gsv_bonus_scale(

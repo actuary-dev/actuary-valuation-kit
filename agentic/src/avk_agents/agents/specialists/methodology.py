@@ -128,10 +128,13 @@ async def lineage_reserves(work: Work) -> None:
     semantic = work.run.runtime.semantic
     label = semantic.measures[headline].label if headline in semantic.measures else headline
     guide = await search(work, f"{label} components floors")
+    split = semantic.measures["ul.unit_reserve"].applies_to(work.product)
     define(
         work,
-        "The product guide defines the reserve components, the unit and non-unit "
-        "split and the floor rules",
+        "The product guide defines the reserve components"
+        + (
+            ", the unit and non-unit split and the floor rules" if split else " and the floor rules"
+        ),
         guide,
         "reserve-unit",
     )

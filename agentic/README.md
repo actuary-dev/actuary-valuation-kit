@@ -1,13 +1,13 @@
 # AVK agent layer
 
-The agent layer answers actuarial questions over Actuary Valuation Kit runs. The Agent Console
+The agent layer answers actuarial questions over Actuary Valuation Kit runs. The Studio
 shows the question, task plan, decisions, audit checks and evidence behind the answer. The layer
 is a separate uv project that uses the engine through its public API.
 
 - The language model does no actuarial arithmetic. The valuation engine and deterministic
   analytics produce the numbers, and the renderer fills in figures from the evidence ledger.
 - Each figure traces to its source runs, output digests and the query or analytic that produced it.
-  Select an evidence chip in the console to inspect that provenance.
+  Select a figure in the Studio to inspect that provenance.
 - New agent-requested valuations require a signed approval tied to the resolved job. The agent can
   reuse matching stored results. Reviewers decide on heavy jobs and assumption overrides.
 - The audit gate verifies figures, provenance, comparisons and citations before release. It blocks
@@ -24,7 +24,8 @@ uv run avk-agents demo init
 uv run avk-agents serve
 ```
 
-Open the Agent Console at [127.0.0.1:8770](http://127.0.0.1:8770/). The graph defaults to
+Open the link it prints. The screens of the agents are in the Studio under **All screens**, in the
+group **Agents**: see [Ask with evidence](../docs/studio.md#ask-with-evidence). The graph defaults to
 deterministic offline mode when no API key is set. Set `AVK_AGENTS_MODEL_PROVIDER=offline` to force that
 mode when a provider key is present. See the operations guide for workspace, engine cache and
 locking settings. Demo initialisation writes to the workspace and can run the valuation engine.
@@ -46,15 +47,6 @@ Use the suggested questions in a new thread to follow the analysis and audit.
 1. What is the primary driver behind the increased reserves in the Unit-Linked (UL) block?
 2. Why is capital decreasing under IFRS 17 while increasing under Solvency II?
 3. Why are sensitivities less sensitive on a downward shock compared to an upward shock?
-
-## Agent Console development
-
-From `agentic/web/`, install the frontend packages with `npm ci`. Use `npm run dev` for the
-Vite dev server, which proxies API calls to the local service. Set `VITE_MOCK=1` to use the
-recorded demo transport during development. Use `npm run typecheck` and `npm test` for the client
-checks, `npm run build` for the service assets, and `npm run build:showcase` for the single-file
-recorded demo in `dist-showcase/index.html`. Use `npm run test:showcase` with installed Chrome
-after building the showcase. See the [frontend guide](web/README.md).
 
 ## Settings and reference
 

@@ -35,6 +35,7 @@ from avk.onboarding.contracts import UnitChoice as UnitChoice
 from avk.onboarding.contracts import policy_contract as _policy_contract
 from avk.onboarding.converting import Exclusion as Exclusion
 from avk.onboarding.converting import Rejection as Rejection
+from avk.onboarding.excel_assist import map_workbook as map_workbook
 from avk.onboarding.importing import ImportExample as ImportExample
 from avk.onboarding.importing import ImportPreview as ImportPreview
 from avk.onboarding.importing import ImportResult as ImportResult

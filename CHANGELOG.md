@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- **[Solvency II health module](docs/solvency-ii.md#riders-that-are-health-business) for riders.** Name the
+  accidental death, critical illness or disability riders that are health business under `Capital.Health`,
+  with your country's accident ratio. Without it riders count with the life risks, as before.
+- **[What the Solvency II run covers](docs/solvency-ii-scope.md)** on one page: products, rules left out, and
+  simplifications with the way each moves the result.
+- **[US GAAP](docs/us-gaap.md) for all five United States products.** Run `USGAAP` to see balances
+  by issue year and group. Supply the opening folder and actuals to explain the change.
+- **[Minimum death benefit under section 7702](docs/united-states.md#minimum-death-benefit-under-section-7702).**
+  Set `US_7702` for United States universal life in valuation, cases or statutory reserves.
+  It is off by default. US GAAP cannot use it.
+- **[Compare an old Excel model as it is](docs/old-excel-models.md).** `avk compare-excel` values the policies
+  of your workbook and shows which change of rule gives its figures. `--suggest-map` finds where the
+  workbook holds its policies, rates and results, and asks about everything it is not sure of. A connected AI
+  can propose the map with `map_workbook`. It sees titles and no amounts, and you confirm its guesses.
+- **One app.** The questions, decisions, reviews, charts and settings of the agents are in the Studio, under
+  **All screens**. The Agent Console is gone: a saved link to `/console` opens the same thing in the Studio.
+  `avk-agents serve --agents-only` is the new name of `--console-only`, which still works. The recorded
+  showcase is gone: `avk-agents serve --world` shows an invented world live.
+- **The agents answer from your own valuations.** **Ask with evidence** and **Explore** read each finished
+  valuation of the Studio. They keep [a second copy](docs/studio.md#ask-with-evidence) from the first time you use them, and
+  deleting a run deletes its copy. "What is the best estimate liability?" now gives the figure that Results
+  shows. Until now it gave the reserve held. An empty screen says why, and has the one button that helps.
+- **[Move a slider on a result](docs/studio.md#try-a-change)** and see at once what other deaths, lapses, expenses or
+  interest do to it, estimated on at most 1,000 of its policies. **Home** lists ten tasks to start from.
+- **Many scenarios run faster.** With 100 scenarios, 1,000 participating policies take 4.2 seconds instead of
+  7.1, and 1,000 unit-linked policies 5.9 instead of 8.1. The results are the same to the last bit. The first
+  run after the update compiles again, and so does the first run that asks for other result columns.
+- **Results tables for connected AI tools.** Read the [first steps](docs/getting-started.md) and
+  [ten worked requests](docs/ten-wishes.md). Ask for a [table](docs/connect.md#4-make-a-product)
+  of nonzero totals for each case and scenario.
+
 - **Solvency II and the United States reserves run from the Studio.** Choose the run type on Run setup,
   fill in its card, check and run. No run file has to be written by hand, and a product of your own
   gets the fields of the product it is made from. [The Studio](docs/studio.md).
@@ -50,9 +81,9 @@
   tool. The [method](docs/solvency-ii.md) names the article behind each step. No existing result changes.
   A `Balance_Sheet` block adds the balance sheet, the own funds that count and the two coverage ratios.
   With `Opening_Run`, the run also shows how own funds moved since the run of an earlier date.
-  A `Guarantees` block values universal life and unit-linked policies on many paths of interest rates and
-  fund returns, so that the time value of their guarantees enters the provisions, the capital and the
-  movement in own funds.
+  A `Guarantees` block values universal life, unit-linked and participating policies on many paths of
+  interest rates and fund returns, so that the time value of their guarantees enters the provisions, the
+  capital and the movement in own funds. On each path the participating bonus rule answers to the fund.
 - **Figures change: three faults that the second calculation found are mended.** The
   [validation report](docs/validation-report.md) has the smallest case of each. The amounts are for
   the invented demo of 10,000 policies.
@@ -64,9 +95,10 @@
     projection. They were missing there.
   - Term cedes the share of the cover above the retention that its basis names (`Reinsurance
     Retention Limit proportion`), as credit life and the riders do. In the demo a quarter less is
-    ceded, and the required solvency capital rises: by 6.0% in months 1 and 12 and by 5.6% in month
-    60. A share below 0 or above 1 is refused. A reserving basis that you add to term, after
-    reinsurance or with its own required capital, follows the same share.
+    ceded. The reserve held after reinsurance rises, by 2.4% in month 1, 2.5% in month 12 and 1.8% in
+    month 60. So does the required solvency capital, by 6.0%, 6.0% and 5.6% in those months. A
+    share below 0 or above 1 is refused. A reserving basis that you add to term, after reinsurance
+    or with its own required capital, follows the same share.
 - **Figures change: a policy in force now brings its own reserve.** Term, credit life and the riders
   charged the whole opening reserve to the first month, as if a policy that is years old set it up
   then. The first month showed a loss that nobody made. Now the reserve is there at the valuation

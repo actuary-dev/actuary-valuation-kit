@@ -125,6 +125,13 @@ async def movement_size(work: Work) -> None:
             movement += f". This was {relative} of {ph(pct_item, 'pct:abs')} relative to opening"
         else:
             movement += f" (a relative change of {ph(pct_item, 'pct')})"
+    if scalar(b) is not None:
+        movement += f". At the closing valuation it is {ph(b)}"
+        if work.run.runtime.semantic.measures[headline].column == "MCEV_BEL_BE":
+            movement += (
+                ". A positive amount means that the policies are expected to bring in more than "
+                "they pay out"
+            )
     work.finding(movement + ".", items=(a, b, delta), kind="movement", direction=direction(delta))
     if not comparison.comparable:
         work.caveat(
@@ -352,8 +359,8 @@ async def movement_chain(work: Work) -> None:
         pair = await _templates(work)
         if pair is None:
             work.caveat(
-                "No registered opening and closing templates were found, so the chained "
-                "analysis of change could not be requested."
+                "The change was not split by cause. That takes more runs of these "
+                "valuations, and no run template is registered for them."
             )
             return
         request = AocRequest(

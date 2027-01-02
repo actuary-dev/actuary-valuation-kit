@@ -43,10 +43,10 @@ uv run avk-agents demo init
 uv run avk-agents serve
 ```
 
-Open the console at `http://127.0.0.1:8770/`. For a one-shot question in the same workspace,
+Open the link it prints. For a one-shot question in the same workspace,
 stop the service and use `uv run avk-agents ask "<question>"`. Add `--product`, `--opening` and
 `--closing` to compare two particular valuation runs. A pending decision can be reviewed
-in the console after restarting the service. The service starts one engine worker and uses
+in the Studio after restarting the service. The service starts one engine worker and uses
 in-process MCP servers by default. Pass `--transport stdio` to run the three MCP commands as
 child processes.
 
@@ -59,7 +59,8 @@ with `AVK_AGENTS_USER`, `AVK_AGENTS_ROLE` and, where needed, a comma-separated
 ### Run in Compose
 
 From the repository root, use Docker Compose with BuildKit support for service build contexts.
-The worker image installs the locked engine wheel and serves the console. The MCP image shares
+The worker image installs the locked engine wheel and serves the agents with their
+screens at `http://127.0.0.1:8770/`. The MCP image shares
 those layers. Both run as UID 10001. Compose persists the workspace and kernel cache in two
 named volumes and binds the service port to loopback.
 
@@ -164,7 +165,7 @@ avk-engine-mcp --transport http
 avk-docs-mcp --transport http
 ```
 
-Point the agent at them and ask, or run `avk-agents serve` for the console:
+Point the agent at them and ask, or run `avk-agents serve` for the screens:
 
 ```sh
 export AVK_AGENTS_MCP_DATA_URL=http://127.0.0.1:8771/mcp
@@ -283,7 +284,7 @@ and job status before deciding again. Keep the thread ID, run IDs and job ID wit
 ## Reviewing answers
 
 Plan §11 (M1) needs 30 answers signed off by an actuarial reviewer, and plan §14 a mean
-narrative score of at least 4 of 5. The console's **Review** screen (`#/review`) records both.
+narrative score of at least 4 of 5. The Studio's **Review answers** screen records both.
 From `agentic/`:
 
 1. Build a review workspace of 30 released answers with the offline models. The default
@@ -295,7 +296,7 @@ From `agentic/`:
    ```
 
 2. Serve it with `AVK_AGENTS_HOME=PATH uv run avk-agents serve --world` (drop `--world` for a
-   demo workspace) and open `#/review`.
+   demo workspace) and open **Review answers**.
 3. Switch identity to the reviewer role, as a user who did not ask the questions. The sample
    asks as `demo-analyst`. The service refuses any other role and the answer's requester
    (four-eyes rule), and refuses a review of an answer that changed since it was opened.
@@ -330,7 +331,7 @@ ledger. Back them up with the ledger.
 3. Restore to the same absolute workspace path with the original account permissions, or test the
    restore on a separate machine at that path. Keep the prior snapshot until validation passes.
 4. Verify the ledger chain with `DuckDBLedger.verify_chain()` on the restored ledger. Reopen a
-   thread in the console, resolve its evidence, and confirm a pending decision can be recovered
+   question in the Studio, resolve its evidence, and confirm a pending decision can be recovered
    from the restored checkpoint.
 
 Keep backups encrypted and access-controlled. The compiler cache is rebuildable and can be
@@ -592,7 +593,7 @@ uv run pytest -m objectstore           # add AVK_AGENTS_TEST_POSTGRES_URL and -m
 
 ## Inspect traces
 
-Start with the console's thread events, audit checks and evidence drawer. Follow a figure's
+Start with the thread's events, audit checks and evidence drawer. Follow a figure's
 provenance to its run and stored output, then inspect job progress when the engine worker is
 involved. Keep policy rows, signing keys and approval tokens out of incident reports.
 
@@ -723,41 +724,18 @@ a matching approval. The digest treats checkout line endings as LF.
 
 ## Tuning the agent layer
 
-In Agent Console, open **Workspace → Tuning** (`#/tuning`) to inspect the active settings.
-Search by setting, value or source, and use **Copy path** to locate the definition. The same
+In the Studio, open **All screens → Tuning** to inspect the active settings. Search by setting,
+value or source, and use **Copy** to take the place where a setting is defined. The same
 read-only inventory is available at `GET /api/tuning`. It shows which prompts, model settings,
 limits, registries and evaluation thresholds are in effect. Credential rows show presence only.
 
-From `agentic/`, refresh the showcase snapshot with
-`uv run python web/scripts/record_fixtures.py --tuning-only`. This records the offline demo
-world in process without running the engine. Then rebuild the console and showcase.
-
-## Prepare the single-file showcase
-
-From `agentic/web/`, build and test the HTML on the installed Chrome. In PowerShell, set
-`$env:PLAYWRIGHT_CHANNEL = 'chrome'` before running `npm run test:showcase`.
-
-```sh
-npm ci
-npm run build:showcase
-PLAYWRIGHT_CHANNEL=chrome npm run test:showcase
-```
-
-Open `dist-showcase/index.html` from disk or use it as the claude.ai showcase page. Keep the
-HTML as a single build artifact. It bundles the recorded invented demo threads, fonts, styles
-and scripts, and runs fully inside the frame. The host can set `data-theme="light"` or
-`data-theme="dark"` on `<html>`. Otherwise the page follows the visitor's colour preference.
-The JSON controls offer a Copy button and show selectable text when clipboard access is blocked.
-The browser spec checks both themes, zero network requests, and the artifact limits of under
-16 MiB and fewer than 300 distinct `data:` URIs. Leave `dist-showcase/` out of version control.
-
 ## Trying a change
 
-Open **Tuning → Try a change** on the live console as an admin. Select a setting, enter its
-trial value, choose **World (offline)** and start the experiment. Open the completed comparison
-to see the baseline and variant next to each other. Expand **Example comparison** for changes
-to expectation verdicts, audit verdicts, latency and recorded tokens. **Promote** displays
-the exact patch to copy into a normal review.
+Open **Tuning → Try a change** as an administrator. Select a setting, enter its trial value,
+choose the invented world and start the trial. The comparison shows each measure as it is now and
+with the trial value. Expand **Each test question** for changes to expectations, audit checks,
+time and recorded tokens. **Make this change** displays the exact patch to copy into a normal
+review.
 
 From `agentic/`, run the same comparison from a YAML spec:
 

@@ -121,7 +121,8 @@ def _windows(*shocks: Shock) -> Shock:
 
 # What the other modules need of a product at each year end: the policies with a cashflow still to
 # come, their best estimate and recoverable, premiums and unit-linked expenses of the year before
-# (of the first year, at the valuation date), the value of future bonuses and the capital at risk.
+# (of the first year, at the valuation date), the value of future bonuses, the capital at risk, and
+# what a rider would pay on an event of the next month, after reinsurance and before it.
 EXPOSURES = (
     "policies",
     "best_estimate",
@@ -130,6 +131,8 @@ EXPOSURES = (
     "linked_expenses",
     "bonuses",
     "at_risk",
+    "insured",
+    "insured_gross",
 )
 
 
@@ -216,15 +219,21 @@ def run_off(
             if revision:
                 direct["revision"] = (REVISION * _payments(child, grid, rates, lo),) * 2
             if flows.expenses is not None:
-                at_start, at_end = (outgo(grid, dict.fromkeys(some, 1)) for some in flows.expenses)
-                direct["expense"] = (_expense_rise(at_start, at_end, rates, inflation),) * 2
+                direct["expense"] = (_participating_expenses(grid, rates, inflation),) * 2
             begun = started[lo : lo + len(base.gross)]
             net = base.net
             if paths is not None:
-                assert flows.guaranteed is not None
-                served = pv(np.maximum(grid[flows.guaranteed], 0), rates)
                 block = slice(lo, lo + len(net))
-                tv = np.maximum(paths.means["gross"][block] - base.gross[:, 0], 0)
+                tv = paths.means["gross"][block] - base.gross[:, 0]
+                if product == "PARTICIPATING":
+                    amount = grid["active_end"] * grid["guaranteed_benefit"]
+                    amount += grid["paid_up_end"] * grid["pup_death_payable"]
+                    tv = np.abs(tv)
+                else:
+                    assert flows.guaranteed is not None
+                    amount = np.maximum(grid[flows.guaranteed], 0)
+                    tv = np.maximum(tv, 0)
+                served = pv(amount, rates)
                 scale = np.divide(tv, served[:, 0], out=np.zeros_like(tv), where=served[:, 0] > 0)
                 for year in range(years):
                     driver[year] = _add_blocks(driver[year], scale * served[:, 12 * year])
@@ -279,9 +288,14 @@ def run_off(
                 (losses.gross[name], mean_gross),
             ):
                 central += (mean - central[0]) * ratio
-        for key, source in (("best_estimate", "gross"), ("recoverable", "recoverable")):
+        for source in ("gross", "recoverable", "bonuses"):
+            if source not in paths.means:
+                continue
+            key = "best_estimate" if source == "gross" else source
             values = losses.exposures[key]
             values += (_add_blocks(0.0, paths.means[source]) - values[0]) * ratio
+            if key == "bonuses":
+                np.maximum(values, 0, out=values)
     return losses
 
 
@@ -477,6 +491,12 @@ def _exposures(
     # A policy may be worth nothing and still have a benefit to insure.
     left = np.maximum.accumulate(((base.gross != 0) | insured)[:, ::-1], axis=1)[:, ::-1]
     amount[:, 0] *= started  # nothing is payable today on a policy that starts later
+    riders = {}
+    if flows.events == "rider_event":
+        gross = np.zeros(shape)
+        gross[:, :-1] = np.nan_to_num(grid["lives_end"][:, :-1] * grid["reinsured_benefit"][:, 1:])
+        gross[:, 0] *= started
+        riders = {"insured": np.maximum(amount, 0), "insured_gross": gross}
     return {
         "policies": left.astype(np.float64),
         "best_estimate": base.gross,
@@ -485,6 +505,7 @@ def _exposures(
         "linked_expenses": _last_year(expenses),
         "bonuses": _future_bonuses(grid, rates) if "rb_vested" in grid else np.zeros(shape),
         "at_risk": np.where(amount > 0, np.maximum(amount - net, 0.0), 0.0),
+        **riders,
     }
 
 
@@ -512,11 +533,16 @@ def _future_bonuses(grid: Mapping[str, Array], rates: Array) -> Array:
 
 
 def _claims_in_payment(grid: Mapping[str, Array], rates: Array) -> Array:
-    """The value of the premiums waived for claimants, who cannot surrender."""
+    """What the claimants, who cannot surrender, still cost: the premiums waived for them at each
+    month's end and the maintenance expenses of those who outlive it, paid at its start."""
     waived, q, stock = grid["base_premium_due"], grid["q"], grid["claim_stock"]
+    spent, heads = grid["expense_outgo"], grid["lives_begin"] + stock
+    each = np.divide(spent, heads, out=np.zeros_like(spent), where=heads > 0)
     value = np.zeros(stock.shape)
     for t in range(stock.shape[1] - 1, 0, -1):
-        value[:, t - 1] = (waived[:, t] + (1 - q[:, t]) * value[:, t]) / (1 + rates[t])
+        alive = 1 - q[:, t]
+        later = (waived[:, t] + alive * value[:, t]) / (1 + rates[t])
+        value[:, t - 1] = alive * each[:, t] + later
     return stock * value
 
 
@@ -532,6 +558,14 @@ def _payments(child: CheckReport, grid: Mapping[str, Array], rates: Array, first
 def _growth(inflation: float) -> float:
     """How much faster prices grow each month after the change."""
     return float(((1 + inflation + EXPENSE_INFLATION) / (1 + inflation)) ** (1 / 12))
+
+
+def _participating_expenses(grid: Mapping[str, Array], rates: Array, inflation: float) -> Array:
+    """The expense change applies to the cashflows directly on this basis."""
+    expenses = CASHFLOWS["PARTICIPATING"].expenses
+    assert expenses is not None
+    at_start, at_end = (outgo(grid, dict.fromkeys(some, 1)) for some in expenses)
+    return _expense_rise(at_start, at_end, rates, inflation)
 
 
 def _expense_rise(at_start: Array, at_end: Array, rates: Array, inflation: float) -> Array:

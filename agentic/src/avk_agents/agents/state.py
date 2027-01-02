@@ -73,7 +73,7 @@ class IntakeResult(Frozen):
 
     family: Family
     products: tuple[str, ...] = ()
-    measure_family: str | None = None  # reserving, be, ifrs, capital, mc
+    measure_family: str | None = None  # reserving, be, bel, ifrs, capital, mc
     shock_family: str | None = None  # interest, lapse, mortality, expense, equity
     option: str | None = None  # cross-basis reading (plan 9.2): scr, own_funds, provisions
     read_only: bool = False  # the user asked for existing runs only

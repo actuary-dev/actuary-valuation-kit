@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from avk.runs.cases import Case
     from avk.runs.ifrs17_settings import MeasurementSettings
     from avk.runs.stresses import Stress
+    from avk.runs.us_gaap_inputs import Group
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,7 @@ class CheckReport:
     capital_settings: "CapitalSettings | None" = None
     measurement: "MeasurementSettings | None" = None
     rollforward_balances: pl.DataFrame | None = None
+    gaap_groups: list["Group"] = field(default_factory=list)
     streamed_policies: bool = False
     recognition_snapshot: bool = False
     # Companion policy tables, read once per run (`ProductFactory.companion_tables`).
@@ -148,6 +150,10 @@ class CheckReport:
 def run_factory(cfg: RunConfig) -> ProductFactory:
     if len(cfg.products_to_run) != 1:
         raise ConfigError("Preparation currently supports one product per run")
+    if cfg.products_to_run == ("US_UNIVERSAL_LIFE",) and (tax := cfg.us_7702):
+        from avk.products.us_universal_life.factory import TaxBenefitFactory
+
+        return TaxBenefitFactory(tax.interest, tax.mortality)
     # Technical provisions value the IFRS 17 measurement cashflows of the same products.
     return output_factory(cfg.products_to_run[0], cfg.run_type)
 
@@ -510,7 +516,7 @@ def _prepare(
     are folded by the same rules, so the verdict depends on the rows alone."""
     table = factory.policy_table
     validator = factory.recognition_validator() if recognition else factory.validator()
-    if cfg.run_type == "USAnnuityReserves":
+    if cfg.run_type in ("USAnnuityReserves", "USGAAP"):
         from avk.products.us_annuity.validation import (
             FixedAnnuityPolicyValidator,
             IncomeAnnuityPolicyValidator,
@@ -708,6 +714,8 @@ def _prepare_single(
     _check_declarations(factory.code, spec, declared)
     assumptions = load_declared(spec, inputs, cfg)
     report.assumptions = assumptions
+    if cfg.us_7702 and cfg.products_to_run == ("US_UNIVERSAL_LIFE",):
+        report.notes.append(cfg.us_7702.note)
     for name in sorted(declared.params):
         parameters.require(name)
     # The generator reads the interest curves its scenario variables name; schedule curves are
@@ -967,6 +975,10 @@ def _check_analyses(
         from avk.runs.us_annuity_reserves import check_annuity_reserves
 
         check_annuity_reserves(report, base_root)
+    if cfg.run_type == "USGAAP":
+        from avk.runs.us_gaap_inputs import check_gaap
+
+        report.gaap_groups = check_gaap(report, base_root)
     if cfg.run_type == "USReserves":
         from avk.runs.us_reserves import check_reserves
 

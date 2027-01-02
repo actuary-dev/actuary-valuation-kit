@@ -77,7 +77,8 @@ def failure_caveats(state: AnalysisState) -> list[str]:
     for result in current_results(state).values():
         if result.status == "failed":
             words = AGENT_WORDS.get(result.agent, result.agent)
-            caveats.append(f"A {words} task could not complete, so its evidence is missing.")
+            a = "An" if words[0] in "aeiou" else "A"
+            caveats.append(f"{a} {words} task could not complete, so its evidence is missing.")
     return list(dict.fromkeys(caveats))
 
 
@@ -277,8 +278,8 @@ async def audit_gate(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> di
         return run.update(
             audit=report,
             status="insufficient_evidence",
-            reason="the audit gate failed after "
-            + ("two re-plans" if rt.max_audit_replans == 2 else "its re-plans")
+            reason="the answer did not pass its checks, also after "
+            + ("two new attempts" if rt.max_audit_replans == 2 else "new attempts")
             + ": "
             + "; ".join(f"{c.check}: {c.detail}" for c in report.checks if not c.passed),
         )
@@ -647,7 +648,7 @@ async def finalise(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
             state.get("release_refused")
             or "A compared run changed or is unavailable. Select the runs again."
         )
-        text = f"**Insufficient evidence.** {reason}"
+        text = f"**Insufficient evidence.** {reason[:1].upper()}{reason[1:]}"
         state = {**state, "reason": reason}
     else:
         findings = [f for f in attach_citations(kept) if f.kind != "caveat"]
@@ -670,7 +671,7 @@ async def finalise(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict
             known = CITATION.sub("", EVIDENCE.sub("[figure withheld]", known))
         needed = [f"- {c.check}: {c.detail}" for c in failed]
         needed += [f"- {c}" for c in failure_caveats(state)]
-        lines = [f"**Insufficient evidence.** {reason}."]
+        lines = [f"**Insufficient evidence.** {reason[:1].upper()}{reason[1:]}."]
         if interpretation:
             lines += ["", f"**Interpretation.** {interpretation}"]
         if known:

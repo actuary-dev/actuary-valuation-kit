@@ -41,7 +41,7 @@ counts of saved runs are hard-coded, and two tests pin the old engine build.
 | 1 | WP1 Rebaseline, WP4 Docs server, WP5 Governance, WP6 Graph | WP1 fixes the shared catalogue and capabilities. WP4 and WP5 have no dependencies. WP6 is the longest and works against fakes. |
 | 2 | WP2 Data server, WP3 Engine server, WP7 Frontend | They build on WP1's catalogue and capabilities and on WP5's pseudonymiser and ledger. |
 | 3 | WP8 Integration | Needs everything above. |
-| 4 | WP9 Finish | CI, Docker, documentation and the showcase page. |
+| 4 | WP9 Finish | CI, Docker and documentation. |
 
 ## Rules for every package (give these to every session)
 
@@ -297,7 +297,7 @@ Implement exactly the tools in `interfaces.md` §4.3, using the models in `schem
   `git ls-tree`, never from the working tree. It covers:
   - `docs/**/*.md`, including the generated references, `docs/audit-trail.md` and the output
     conventions;
-  - `docs/superpowers/specs/*` and `plans/*`;
+  - `plans/*`;
   - `src/avk/presets/README.md` and `CHANGELOG.md`.
 
   Chunk by H2 or H3, 300 to 800 tokens, with metadata: doc_id, path, GitHub-style anchor, commit,
@@ -461,64 +461,18 @@ service or DuckDB.
 
 **Owns:** `agents/`, `langgraph.json` and `tests/agents/`.
 
-## WP7 Agent Console frontend (wave 2)
+## WP7 Frontend (wave 2)
 
 **Plan sections:** 1, 3, 4, 8.1, 8.5, 8.6, 9. The contract is `interfaces.md` §7 and §8.
 
-- **Stack and look.** Reuse the stack and exact versions of `studio/`: React 18, Vite 7, TypeScript
-  5.9, Tailwind 4, Radix, TanStack Query, zustand, lucide, and the Fraunces, Inter and JetBrains Mono
-  fonts. Reuse its design language too. Don't modify `studio/`.
-- **Build.**
-  - The build goes to `src/avk_agents/service/static/` and is committed.
-  - The development server runs on port 5174 and proxies `/api` to `127.0.0.1:8770`.
-- **Screens.** All of them are responsive, keyboard accessible, and work in light and dark.
-  - **Ask and thread workspace:**
-    - the thread list and a composer with the three walkthrough questions as suggestions;
-    - a live timeline streamed over SSE from `/events`: intake, scope, plan, parallel tasks and tool
-      calls, jobs, audit and rendering;
-    - the plan as a graph of tasks;
-    - the rendered answer, with an evidence chip for every figure. Hovering shows the label, run,
-      measure, basis and step. Clicking opens a drawer with the full provenance: runs, template, date,
-      assumption set, engine build, kernel identity, SQL or function and arguments, and digests;
-    - citations open their passages;
-    - the verdict and caveats.
-  - **Approvals inbox:**
-    - clarify-scope choices;
-    - approve-compute cards with the spec diff, cost, compute class, cold-compile risk and artefact
-      digests, and approve, edit and reject actions;
-    - approve-override, for reviewers only;
-    - release-answer;
-    - a role switcher using the headers `X-AVK-User` and `X-AVK-Role`.
-  - **Audit report:** A1 to A10 plus the critic, with the offending tokens highlighted.
-  - **Evidence and answer records:** a searchable table, and JSON export.
-  - **Runs catalogue:**
-    - filters, and run detail with columns, tolerance class, unit, sign and measures;
-    - a measure browser;
-    - two-run comparison with delta and parity verdict;
-    - the CSM roll-forward waterfall, showing closure and residual;
-    - the AoC waterfall.
-  - **Jobs monitor**, **methodology search**, **capability matrix**, and an **About** page from
-    `/api/info`.
-- **Data layer.**
-  - A typed client for every endpoint, plus SSE with reconnect and an `after` cursor.
-  - A mock backend, used with `VITE_MOCK=1` or automatically when the API is unreachable, and labelled
-    "demo data".
-  - Fixtures in `web/src/mocks/recordings/*.json.gz` follow the schemas exactly and are internally
-    consistent: waterfalls telescope, and deltas equal b − a. They cover:
-    - the three walkthroughs;
-    - one thread awaiting approval;
-    - one qualified answer;
-    - one `insufficient_evidence`.
+This package first built a web page of its own, the Agent Console. Its screens are now part of the
+Studio: asking with evidence, decisions, review, explore and tuning. The Studio's other screens show
+runs, jobs and measures.
 
-    WP8 replaces them with recordings from the real offline graph.
-- **Showcase build.** `npm run build:showcase` writes `web/dist-showcase/index.html`: a single file
-  with everything inlined and the mock data forced (a pinned single-file Vite plugin).
-- **Rules.**
-  - The UI never computes numbers; it only formats stored values in the renderer's formats.
-  - Tests use vitest.
-  - Capture screenshots with Playwright and fix the visual problems they show.
+- The screens never compute numbers. They only format stored values in the renderer's formats.
+- All of them are responsive, keyboard accessible, and work in light and dark.
 
-**Owns:** `agentic/web/` and `src/avk_agents/service/static/`.
+**Owns:** `studio/src/agents/`.
 
 ## WP8 Integration (wave 3)
 
@@ -563,6 +517,5 @@ service or DuckDB.
   No engine-marked tests, and no change to the existing root workflow.
 - **Documentation.** `agentic/README.md`, an operations guide, and an M1 to M3 evidence document
   generated from the evaluation run.
-- **Showcase.** Publish the single-file build as a showcase page with recorded demo data only.
 - **Final pass.** Merge `main` again, which by then includes the studio pull request. Run every check
   and push the branch. No pull request unless asked.

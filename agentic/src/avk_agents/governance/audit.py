@@ -814,7 +814,12 @@ def _check_a10(
         if (method or methodological(statement)) and not visible and not declared:
             errors.append("uncited methodology")
         revisions = {
-            (run.engine_commit if isinstance(run := runs.get(run_id), RunRef) else None)
+            (
+                # Uncommitted changes have no text to cite: the scope notes them (`LOCAL_CHANGES`).
+                (run.engine_commit or "").removesuffix("+dirty") or None
+                if isinstance(run := runs.get(run_id), RunRef)
+                else None
+            )
             or scope.run_document_commits.get(run_id)
             for run_id in run_ids or fallback
         }

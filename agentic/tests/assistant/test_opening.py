@@ -23,7 +23,7 @@ from avk_agents.plugs.store import Plugs
 
 from .conftest import FakeStudio, Json, Talk, of, said
 from .test_conversation import Scripted, proposal
-from .test_site import console
+from .test_site import agents
 
 SHOW = "Show me the mortality table"
 MARK = "INVENTED-1"
@@ -47,7 +47,7 @@ def talk(home: Path, book: Path, model: Scripted | None = None) -> Talk:
     if model is not None:
         plugs.save("groq", "m", None, "invented-key-0123456789")
     options: dict[str, Any] = {"model": lambda connection: model} if model else {}
-    site = create_site(home, console(), access_key="k" * 40, plugs=plugs, **options)
+    site = create_site(home, agents(), access_key="k" * 40, plugs=plugs, **options)
     client = TestClient(site, base_url="http://127.0.0.1:8770")
     client.post("/api/access", json={"key": "k" * 40})
     client.post("/api/workspaces", json={"folder": str(book.parent)})

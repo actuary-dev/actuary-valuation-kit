@@ -1,8 +1,5 @@
 """Read-only explorer views over the invented demo world (plan sections 3, 9 and 12)."""
 
-import importlib.util
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -242,23 +239,3 @@ def test_movement_preserves_order_and_residual(client: TestClient, world: DemoWo
     ]
     assert first["closes"] and first["residual"]["value"] == 0
     assert len(first["residual"]["provenance"]["parents"]) == 3
-
-
-def test_recorder_reads_http_views_without_asking_threads(
-    client: TestClient, world: DemoWorld
-) -> None:
-    path = Path(__file__).resolve().parents[2] / "web/scripts/record_fixtures.py"
-    spec = importlib.util.spec_from_file_location("record_console_fixtures", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    data = module._record_views(client)
-    module._check_views(data)
-    products = {run.ref.products[0] for run in world.runs.values()}
-    for view in ("bases", "movement"):
-        pairs = {(row["product"], row["run_a"], row["run_b"]) for row in data[view]}
-        assert {product for product, _, _ in pairs} == products
-        assert len(pairs) == len(data[view]) == 2 * len(products)
-        assert all((product, b, a) in pairs for product, a, b in pairs)
-    assert {row["product"] for row in data["ladders"]} == products
-    assert client.get("/api/threads").json() == []

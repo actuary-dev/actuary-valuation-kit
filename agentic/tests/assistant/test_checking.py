@@ -19,7 +19,7 @@ from avk_agents.plugs.keys import FileKeys
 from avk_agents.plugs.store import Plugs
 
 from .conftest import BASE, WORSE, FakeStudio, Talk, of, said
-from .test_site import console
+from .test_site import agents
 
 KEY = "k" * 40
 
@@ -238,7 +238,7 @@ def test_what_differs_between_two_scopes() -> None:
 def test_a_month_later_on_the_real_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.undo()
     plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    site = create_site(tmp_path, console(), access_key=KEY, plugs=plugs)
+    site = create_site(tmp_path, agents(), access_key=KEY, plugs=plugs)
     with TestClient(site, base_url="http://127.0.0.1") as client:
         client.post("/api/access", json={"key": KEY})
         talk = Talk(client)

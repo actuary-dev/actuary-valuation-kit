@@ -16,7 +16,6 @@ on:
       - "agentic/src/**"
       - "agentic/pyproject.toml"
       - "agentic/uv.lock"
-      - "agentic/web/**"
       - "studio/**"
       - "tests/contract/**"
       - "pyproject.toml"
@@ -67,17 +66,9 @@ jobs:
       - name: Kernel baseline
         run: uv run python scripts/rebaseline.py --check
 
-  front-ends:
+  front-end:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - app: studio
-            static: src/avk/ui/studio/static
-          - app: agentic/web
-            static: agentic/src/avk_agents/service/static
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,8 +79,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ -z "$BASE" ] || ! git diff --quiet "$BASE"...HEAD -- \
-            "${{ matrix.app }}" "${{ matrix.static }}" .github/workflows/contract.yml \
-            src/avk/outputs/labels.json studio/src/lib/columns.ts tests/outputs/label_cases.json; then
+            studio src/avk/ui/studio/static .github/workflows/contract.yml \
+            src/avk/outputs/labels.json tests/outputs/label_cases.json; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@v4
@@ -97,19 +88,15 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+          cache-dependency-path: studio/package-lock.json
       - name: Check, test and build
         if: steps.changed.outputs.build
-        working-directory: ${{ matrix.app }}
+        working-directory: studio
         run: |
           npm ci --no-audit --no-fund
           npm run typecheck
           npm test
           npm run build
-      - name: The live agent console holds no recorded sample
-        if: steps.changed.outputs.build && matrix.app == 'agentic/web'
-        working-directory: agentic/web
-        run: npm run check:bundle -- ../src/avk_agents/service/static
       - name: The package ships this build
         if: steps.changed.outputs.build
-        run: python3 scripts/check_frontend.py "${{ matrix.static }}"
+        run: python3 scripts/check_frontend.py src/avk/ui/studio/static

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="description" content="Value an invented book of term policies in Actuary Valuation Kit. See how higher mortality changes the reserve and check the figures yourself."/>
+  <title>Actuary Valuation Kit · Life insurance reserves</title>
+  <link rel="stylesheet" href="site.css"/>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <nav aria-label="Main">
+      <strong class="brand">
+        <svg width="38" height="32" viewBox="0 0 38 32" aria-hidden="true">
+          <path d="M2 27V18M10 27V10M18 27V6M26 27V13M34 27V22" stroke="currentColor" stroke-width="5"/>
+          <circle cx="34" cy="10" r="3" fill="#f0a73c"/>
+        </svg>
+        Actuary Valuation Kit
+      </strong>
+      <a href="#start">First reserve</a>
+      <a href="#checks">Checks</a>
+      <a href="#scope">Coverage</a>
+      <a href="../docs/index.md">Docs</a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="intro pair" aria-labelledby="question">
+      <div>
+        <p class="label">Term life · Sensitivity test</p>
+        <h1 id="question">What if mortality rises by <em>15%?</em></h1>
+        <p class="lead">Actuary Valuation Kit (AVK) values life insurance policies on your computer
+          and lets you trace a change in reserves down to a single policy.</p>
+        <a class="action" href="#start">Try this valuation <span aria-hidden="true">↓</span></a>
+      </div>
+      <figure>
+        <figcaption>
+          <span class="label">Saved demo · 10,000 invented policies</span>
+          <h2>Reserve after reinsurance</h2>
+          <!-- impact -->
+          <p>At step 1 the reserve rises by <strong>22.50%</strong>.</p>
+          <!-- /impact -->
+        </figcaption>
+        <svg class="plot" viewBox="0 0 460 208" role="img" aria-labelledby="curve-title" aria-describedby="curve-desc">
+          <title id="curve-title">Reserve in millions of rupees by monthly projection step</title>
+          <desc id="curve-desc">Both curves rise to a peak at step 111 and fall to zero.
+            The dashed curve shows the case with higher mortality. The table gives both peaks.</desc>
+          <path class="grid" d="M40 16H440M40 56H440M40 96H440M40 136H440M40 176H440"/>
+          <path class="guide" d="M159 14V176"/>
+          <g text-anchor="end">
+            <text x="33" y="21">16</text><text x="33" y="61">12</text><text x="33" y="101">8</text>
+            <text x="33" y="141">4</text><text x="33" y="181">0</text>
+          </g>
+          <g text-anchor="middle">
+            <text x="40" y="199">1</text><text x="159" y="199">111</text>
+            <text x="298" y="199">240</text><text x="428" y="199">360</text>
+          </g>
+          <!-- curves -->
+          <polyline class="base" points="40.00,139.41 41.08,138.57 42.16,134.53 43.24,134.69 44.32,134.86 45.41,135.02 46.49,135.18 47.57,135.38 48.65,134.22 49.73,133.50 50.81,133.69 51.89,133.87 52.97,134.14 54.05,132.03 55.14,121.39 56.22,121.62 57.30,121.84 58.38,122.06 59.46,122.28 60.54,122.55 61.62,118.77 62.70,117.33 63.78,117.58 64.86,117.84 65.95,118.17 67.03,112.43 68.11,111.64 69.19,111.92 70.27,112.20 71.35,112.48 72.43,112.76 73.51,113.08 74.59,103.59 75.68,99.57 76.76,99.87 77.84,100.18 78.92,100.56 80.00,85.76 81.08,84.61 82.16,84.96 83.24,85.31 84.32,85.66 85.41,86.01 86.49,86.42 87.57,86.03 88.65,76.21 89.73,76.57 90.81,76.92 91.89,77.37 92.97,66.19 94.05,64.16 95.14,64.54 96.22,64.92 97.30,65.30 98.38,65.68 99.46,66.08 100.54,65.26 101.62,64.72 102.70,65.10 103.78,65.49 104.86,65.96 105.95,64.21 107.03,60.82 108.11,61.25 109.19,61.67 110.27,62.10 111.35,62.52 112.43,62.96 113.51,61.35 114.59,60.32 115.68,60.78 116.76,61.23 117.84,61.71 118.92,58.84 120.00,53.27 121.08,53.78 122.16,54.30 123.24,54.82 124.32,55.33 125.41,55.87 126.49,52.87 127.57,51.29 128.65,51.86 129.73,52.42 130.81,53.02 131.89,48.47 132.97,48.38 134.05,48.98 135.14,49.58 136.22,50.17 137.30,50.77 138.38,51.38 139.46,46.18 140.54,43.46 141.62,44.10 142.70,44.73 143.78,45.42 144.86,38.24 145.95,38.20 147.03,38.90 148.11,39.60 149.19,40.29 150.27,40.99 151.35,41.72 152.43,41.89 153.51,37.28 154.59,38.00 155.68,38.71 156.76,39.49 157.84,34.90 158.92,34.87 160.00,35.62 161.08,36.37 162.16,37.12 163.24,37.87 164.32,38.62 165.41,38.76 166.49,38.98 167.57,39.74 168.65,40.50 169.73,41.29 170.81,40.81 171.89,40.78 172.97,41.57 174.05,42.35 175.14,43.13 176.22,43.91 177.30,44.70 178.38,44.79 179.46,45.04 180.54,45.84 181.62,46.63 182.70,47.44 183.78,46.82 184.86,46.74 185.95,47.57 187.03,48.40 188.11,49.22 189.19,50.04 190.27,50.87 191.35,50.93 192.43,51.15 193.51,51.99 194.59,52.83 195.68,53.69 196.76,52.94 197.84,52.80 198.92,53.68 200.00,54.55 201.08,55.42 202.16,56.29 203.24,57.16 204.32,57.19 205.41,57.36 206.49,58.25 207.57,59.14 208.65,60.04 209.73,59.19 210.81,58.97 211.89,59.90 212.97,60.81 214.05,61.73 215.14,62.64 216.22,63.56 217.30,63.52 218.38,63.64 219.46,64.57 220.54,65.50 221.62,66.44 222.70,65.52 223.78,65.14 224.86,66.11 225.95,67.07 227.03,68.02 228.11,68.97 229.19,69.93 230.27,69.77 231.35,69.79 232.43,70.76 233.51,71.73 234.59,72.71 235.68,71.68 236.76,71.09 237.84,72.10 238.92,73.10 240.00,74.10 241.08,75.10 242.16,76.10 243.24,75.89 244.32,75.80 245.41,76.81 246.49,77.81 247.57,78.83 248.65,77.64 249.73,76.91 250.81,77.93 251.89,78.95 252.97,79.96 254.05,80.98 255.14,82.00 256.22,81.63 257.30,81.40 258.38,82.43 259.46,83.45 260.54,84.49 261.62,82.93 262.70,83.59 263.78,84.63 264.86,85.67 265.95,86.71 267.03,87.75 268.11,88.80 269.19,88.29 270.27,87.89 271.35,88.94 272.43,89.98 273.51,91.05 274.59,89.10 275.68,89.80 276.76,90.85 277.84,91.89 278.92,92.94 280.00,93.98 281.08,95.04 282.16,95.82 283.24,95.25 284.32,96.28 285.41,97.31 286.49,98.36 287.57,97.47 288.65,98.17 289.73,99.19 290.81,100.22 291.89,101.25 292.97,102.28 294.05,103.31 295.14,104.12 296.22,104.86 297.30,105.88 298.38,106.89 299.46,107.93 300.54,108.27 301.62,108.99 302.70,110.00 303.78,111.01 304.86,112.02 305.95,113.03 307.03,114.05 308.11,114.84 309.19,115.58 310.27,116.58 311.35,117.58 312.43,118.59 313.51,118.94 314.59,119.66 315.68,120.64 316.76,121.62 317.84,122.60 318.92,123.58 320.00,124.56 321.08,125.35 322.16,126.05 323.24,127.03 324.32,128.00 325.41,128.98 326.49,129.36 327.57,130.06 328.65,131.00 329.73,131.94 330.81,132.87 331.89,133.81 332.97,134.75 334.05,135.49 335.14,136.14 336.22,137.06 337.30,137.98 338.38,138.91 339.46,139.31 340.54,139.96 341.62,140.84 342.70,141.71 343.78,142.58 344.86,143.46 345.95,144.33 347.03,145.04 348.11,145.64 349.19,146.47 350.27,147.30 351.35,148.14 352.43,148.50 353.51,149.11 354.59,149.87 355.68,150.64 356.76,151.41 357.84,152.18 358.92,152.95 360.00,153.57 361.08,154.10 362.16,154.83 363.24,155.57 364.32,156.30 365.41,156.61 366.49,157.16 367.57,157.82 368.65,158.48 369.73,159.15 370.81,159.81 371.89,160.48 372.97,161.00 374.05,161.46 375.14,162.09 376.22,162.72 377.30,163.34 378.38,163.60 379.46,164.07 380.54,164.60 381.62,165.13 382.70,165.66 383.78,166.19 384.86,166.73 385.95,167.14 387.03,167.50 388.11,167.98 389.19,168.46 390.27,168.94 391.35,169.12 392.43,169.50 393.51,169.88 394.59,170.27 395.68,170.65 396.76,171.04 397.84,171.42 398.92,171.70 400.00,171.93 401.08,172.24 402.16,172.56 403.24,172.87 404.32,172.94 405.41,173.19 406.49,173.44 407.57,173.69 408.65,173.94 409.73,174.18 410.81,174.43 411.89,174.64 412.97,174.75 414.05,174.91 415.14,175.08 416.22,175.24 417.30,175.26 418.38,175.34 419.46,175.42 420.54,175.51 421.62,175.59 422.70,175.67 423.78,175.75 424.86,175.84 425.95,175.88 427.03,175.92 428.11,175.96 429.19,176.00 430.27,176.00 431.35,176.00 432.43,176.00 433.51,176.00 434.59,176.00 435.68,176.00 436.76,176.00 437.84,176.00 438.92,176.00 440.00,176.00"/>
+          <circle class="base" cx="158.92" cy="34.87" r="4"/>
+          <polyline class="higher" points="40.00,131.18 41.08,130.14 42.16,125.17 43.24,125.37 44.32,125.57 45.41,125.77 46.49,125.97 47.57,126.21 48.65,124.48 49.73,123.57 50.81,123.80 51.89,124.03 52.97,124.36 54.05,121.40 55.14,109.98 56.22,110.25 57.30,110.53 58.38,110.80 59.46,111.08 60.54,111.40 61.62,106.85 62.70,104.80 63.78,105.11 64.86,105.43 65.95,105.83 67.03,98.54 68.11,97.42 69.19,97.76 70.27,98.11 71.35,98.45 72.43,98.79 73.51,99.17 74.59,89.13 75.68,84.33 76.76,84.70 77.84,85.07 78.92,85.54 80.00,69.27 81.08,67.71 82.16,68.14 83.24,68.57 84.32,69.00 85.41,69.43 86.49,69.92 87.57,69.27 88.65,58.80 89.73,59.24 90.81,59.67 91.89,60.21 92.97,48.00 94.05,45.46 95.14,45.93 96.22,46.40 97.30,46.87 98.38,47.33 99.46,47.82 100.54,46.66 101.62,45.82 102.70,46.30 103.78,46.78 104.86,47.35 105.95,44.90 107.03,41.00 108.11,41.53 109.19,42.06 110.27,42.59 111.35,43.11 112.43,43.65 113.51,41.61 114.59,40.30 115.68,40.85 116.76,41.41 117.84,42.01 118.92,38.43 120.00,32.56 121.08,33.20 122.16,33.83 123.24,34.46 124.32,35.08 125.41,35.73 126.49,32.24 127.57,30.36 128.65,31.04 129.73,31.71 130.81,32.44 131.89,27.10 132.97,26.90 134.05,27.63 135.14,28.36 136.22,29.07 137.30,29.79 138.38,30.54 139.46,25.12 140.54,22.06 141.62,22.83 142.70,23.59 143.78,24.41 144.86,16.51 145.95,16.41 147.03,17.25 148.11,18.09 149.19,18.93 150.27,19.76 151.35,20.64 152.43,20.69 153.51,15.96 154.59,16.81 155.68,17.66 156.76,18.59 157.84,13.51 158.92,13.41 160.00,14.30 161.08,15.20 162.16,16.09 163.24,16.98 164.32,17.88 165.41,17.94 166.49,18.13 167.57,19.04 168.65,19.95 169.73,20.91 170.81,20.07 171.89,19.94 172.97,20.87 174.05,21.81 175.14,22.74 176.22,23.67 177.30,24.60 178.38,24.60 179.46,24.80 180.54,25.75 181.62,26.70 182.70,27.68 183.78,26.79 184.86,26.64 185.95,27.63 187.03,28.61 188.11,29.59 189.19,30.57 190.27,31.55 191.35,31.51 192.43,31.64 193.51,32.64 194.59,33.63 195.68,34.65 196.76,33.67 197.84,33.48 198.92,34.53 200.00,35.57 201.08,36.60 202.16,37.63 203.24,38.67 204.32,38.64 205.41,38.74 206.49,39.79 207.57,40.84 208.65,41.90 209.73,40.79 210.81,40.52 211.89,41.61 212.97,42.69 214.05,43.77 215.14,44.85 216.22,45.93 217.30,45.87 218.38,45.89 219.46,46.99 220.54,48.08 221.62,49.19 222.70,48.05 223.78,47.64 224.86,48.76 225.95,49.88 227.03,51.00 228.11,52.12 229.19,53.25 230.27,53.13 231.35,53.08 232.43,54.21 233.51,55.35 234.59,56.50 235.68,55.26 236.76,54.70 237.84,55.87 238.92,57.03 240.00,58.20 241.08,59.35 242.16,60.52 243.24,60.34 244.32,60.24 245.41,61.41 246.49,62.57 247.57,63.76 248.65,62.39 249.73,61.74 250.81,62.92 251.89,64.10 252.97,65.27 254.05,66.45 255.14,67.63 256.22,67.33 257.30,67.09 258.38,68.27 259.46,69.45 260.54,70.66 261.62,68.94 262.70,69.70 263.78,70.89 264.86,72.09 265.95,73.28 267.03,74.47 268.11,75.68 269.19,75.30 270.27,74.93 271.35,76.13 272.43,77.33 273.51,78.56 274.59,76.57 275.68,77.36 276.76,78.55 277.84,79.74 278.92,80.93 280.00,82.12 281.08,83.33 282.16,84.24 283.24,83.76 284.32,84.94 285.41,86.12 286.49,87.33 287.57,86.47 288.65,87.27 289.73,88.44 290.81,89.61 291.89,90.78 292.97,91.95 294.05,93.13 295.14,94.05 296.22,94.89 297.30,96.05 298.38,97.22 299.46,98.40 300.54,98.82 301.62,99.64 302.70,100.79 303.78,101.94 304.86,103.09 305.95,104.24 307.03,105.39 308.11,106.30 309.19,107.13 310.27,108.27 311.35,109.42 312.43,110.57 313.51,110.99 314.59,111.82 315.68,112.93 316.76,114.05 317.84,115.17 318.92,116.28 320.00,117.41 321.08,118.29 322.16,119.09 323.24,120.20 324.32,121.31 325.41,122.43 326.49,122.89 327.57,123.69 328.65,124.76 329.73,125.83 330.81,126.90 331.89,127.96 332.97,129.03 334.05,129.87 335.14,130.61 336.22,131.66 337.30,132.71 338.38,133.76 339.46,134.23 340.54,134.99 341.62,135.99 342.70,136.98 343.78,137.97 344.86,138.97 345.95,139.96 347.03,140.76 348.11,141.44 349.19,142.38 350.27,143.33 351.35,144.28 352.43,144.72 353.51,145.41 354.59,146.29 355.68,147.16 356.76,148.03 357.84,148.91 358.92,149.78 360.00,150.48 361.08,151.09 362.16,151.92 363.24,152.75 364.32,153.59 365.41,153.96 366.49,154.59 367.57,155.34 368.65,156.09 369.73,156.85 370.81,157.60 371.89,158.35 372.97,158.95 374.05,159.48 375.14,160.19 376.22,160.90 377.30,161.61 378.38,161.91 379.46,162.45 380.54,163.05 381.62,163.66 382.70,164.26 383.78,164.86 384.86,165.47 385.95,165.94 387.03,166.35 388.11,166.90 389.19,167.44 390.27,167.98 391.35,168.19 392.43,168.63 393.51,169.06 394.59,169.50 395.68,169.93 396.76,170.36 397.84,170.80 398.92,171.12 400.00,171.39 401.08,171.74 402.16,172.10 403.24,172.45 404.32,172.54 405.41,172.82 406.49,173.10 407.57,173.38 408.65,173.66 409.73,173.94 410.81,174.23 411.89,174.46 412.97,174.58 414.05,174.77 415.14,174.96 416.22,175.15 417.30,175.16 418.38,175.26 419.46,175.35 420.54,175.44 421.62,175.54 422.70,175.63 423.78,175.72 424.86,175.82 425.95,175.86 427.03,175.91 428.11,175.95 429.19,176.00 430.27,176.00 431.35,176.00 432.43,176.00 433.51,176.00 434.59,176.00 435.68,176.00 436.76,176.00 437.84,176.00 438.92,176.00 440.00,176.00"/>
+          <circle class="higher" cx="158.92" cy="13.41" r="4"/>
+          <!-- /curves -->
+        </svg>
+        <p class="axis">Monthly projection step · INR millions</p>
+        <table>
+          <caption>Whole book, rounded to the nearest rupee. Both reserves peak at step 111.</caption>
+          <thead>
+            <tr><th scope="col">Mortality</th><th scope="col">Step 1</th><th scope="col">Step 111</th></tr>
+          </thead>
+          <tbody>
+            <!-- amounts -->
+            <tr><th scope="row" class="base">Base</th><td>3,658,739</td><td>14,113,492</td></tr>
+            <tr><th scope="row" class="higher">+15%</th><td>4,482,024</td><td>16,259,405</td></tr>
+            <!-- /amounts -->
+          </tbody>
+        </table>
+      </figure>
+    </section>
+
+    <section id="start" class="pair" aria-labelledby="first">
+      <div>
+        <p class="label">Valuation Studio</p>
+        <h2 id="first">Your first reserve</h2>
+        <p>On a fresh start, the command in step 2 values the same 10,000 invented term policies.
+          Look for this rounded total at step 1.</p>
+        <!-- target -->
+        <output aria-label="Step 1 reserve rounded to the nearest rupee">INR 3,658,739</output>
+        <!-- /target -->
+        <p>Already tried Studio? It reuses your demo book, so your amount may differ.</p>
+        <p>This demo leaves out stress capital and regulatory reporting.</p>
+        <a href="../docs/getting-started.md">Setup and troubleshooting</a>
+      </div>
+      <ol>
+        <li>
+          <h3><label for="check">Check that uv is installed</label></h3>
+          Run this in PowerShell on Windows or a terminal on Linux. Follow the
+          <a href="../docs/getting-started.md#1-install-uv">installation guide</a> if this fails.
+          <textarea id="check" rows="1" readonly="readonly" spellcheck="false">uvx --version</textarea>
+        </li>
+        <li>
+          <h3><label for="launch">Start Studio</label></h3>
+          Click in the box and press <kbd>Ctrl+A</kbd>, then <kbd>Ctrl+C</kbd>.
+          Paste into the terminal and press Enter. The first start downloads AVK
+          and its dependencies. Keep the terminal open while you use Studio in your browser.
+          <textarea id="launch" rows="4" readonly="readonly" spellcheck="false">uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip" avk start --policies 10000</textarea>
+        </li>
+        <li>
+          <h3>Read the reserve at step 1</h3>
+          In <strong>Results</strong>, look under <strong>Also on this date</strong>
+          for <strong>Reserves (best estimate)</strong>. It is the <a href="../docs/output-conventions.md#dates-and-opening-reserves">reserve after reinsurance</a>
+          on the valuation date.
+        </li>
+      </ol>
+    </section>
+
+    <section id="checks" class="pair">
+      <div>
+        <p class="label">Mortality +15% · Term life</p>
+        <h2>Check the difference</h2>
+        <p>Open <strong>Demo valuation with higher mortality</strong>.
+          At each step, subtract the base reserve from the higher mortality reserve.
+          Round the difference to the nearest rupee.</p>
+        <p>Tests compare new runs with saved tables to catch changes.
+          A separate calculator works through the same inputs without using the projection code.
+          See the <a href="../docs/validation-report.md">checks and open faults</a>.</p>
+        <p>To check one policy yourself, follow its monthly formulas in an
+          <a href="../docs/excel-replica.md">Excel workbook</a>.</p>
+      </div>
+      <div>
+        <table class="gaps">
+          <caption>Extra reserve in rupees</caption>
+          <thead><tr><th scope="col">Step</th><th scope="col" colspan="2">Higher mortality less base</th></tr></thead>
+          <tbody>
+            <!-- gaps -->
+            <tr><th scope="row">1</th><td aria-hidden="true"><svg width="40.07%" height="12"><rect width="100%" height="12"/></svg></td><td>823,285</td></tr>
+            <tr><th scope="row">60</th><td aria-hidden="true"><svg width="91.08%" height="12"><rect width="100%" height="12"/></svg></td><td>1,871,423</td></tr>
+            <tr><th scope="row">120</th><td aria-hidden="true"><svg width="100.00%" height="12"><rect width="100%" height="12"/></svg></td><td>2,054,744</td></tr>
+            <tr><th scope="row">180</th><td aria-hidden="true"><svg width="79.72%" height="12"><rect width="100%" height="12"/></svg></td><td>1,637,957</td></tr>
+            <tr><th scope="row">240</th><td aria-hidden="true"><svg width="47.09%" height="12"><rect width="100%" height="12"/></svg></td><td>967,582</td></tr>
+            <tr><th scope="row">300</th><td aria-hidden="true"><svg width="13.69%" height="12"><rect width="100%" height="12"/></svg></td><td>281,294</td></tr>
+            <tr><th scope="row">360</th><td aria-hidden="true"><svg width="0.02%" height="12"><rect width="100%" height="12"/></svg></td><td>499</td></tr>
+            <!-- /gaps -->
+          </tbody>
+        </table>
+        <p class="note"><strong>Known limit.</strong> This example includes reserves from step 1
+          even for policies that start later. Read the
+          <a href="../docs/term-validation-scope.md#open-decisions">term validation notes</a> before using these figures.</p>
+      </div>
+    </section>
+
+    <section id="scope" class="pair">
+      <div>
+        <p class="label">Products and reporting</p>
+        <h2>What AVK covers</h2>
+        <p><strong>AVK is not an approved regulatory tool.</strong> Check the assumptions,
+          methods and exclusions for your book before you rely on any result.</p>
+      </div>
+      <dl>
+        <dt><a href="../docs/index.md#products">Products</a></dt>
+        <dd>Explore term, riders, credit life, endowments, unit-linked policies, universal life and annuities.</dd>
+        <dt><a href="../docs/review-packs.md#the-ifrs-17-section">IFRS 17</a></dt>
+        <dd>Follow the contractual service margin from opening to closing by group.
+          The review pack checks the arithmetic. It cannot establish compliance.</dd>
+        <dt><a href="../docs/solvency-ii.md">Solvency II</a></dt>
+        <dd>Calculate the best estimate, risk margin and capital requirement for products outside the US range.</dd>
+        <dt><a href="../docs/united-states.md">United States</a></dt>
+        <dd>Explore statutory reserves and <a href="../docs/us-gaap.md">US GAAP</a> for life insurance and annuities.
+          The VM-22 run omits the standard projection.</dd>
+      </dl>
+    </section>
+
+    <section class="pair">
+      <div>
+        <p class="label">Optional assistant</p>
+        <h2>Try another assumption</h2>
+        <p>Press <kbd>Ctrl+C</kbd> in the terminal to stop Studio.
+          <a href="../docs/getting-started.md#ask-the-assistant">Restart with the assistant</a>.
+          Choose <strong>Ask</strong> and type “What if deaths go up by 10%?”
+          Review the change before you press <strong>Run it</strong>. This works without an AI model.</p>
+      </div>
+      <div>
+        <h3><a href="../docs/connect.md">Bring your own AI</a></h3>
+        <p>Connect your AI tool to AVK and ask which runs you have.
+          The tool may send your conversation and AVK’s answers to the model provider.
+          Use invented data.</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <p><a href="../CONTRIBUTING.md">Help check a figure</a> · Work through one invented policy by hand and share both answers.</p>
+    <a href="../LICENSE">Apache 2.0 licence</a>
+  </footer>
+</body>
+</html>

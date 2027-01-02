@@ -37,7 +37,7 @@ try {
   await page.goto(`${new URL(link).origin}/#/`);
   await page.reload();
   await page.getByRole("combobox", { name: "Book" }).selectOption({ label: "Decreasing term example" });
-  await main.getByRole("button", { name: /What are the liabilities of this book/ }).click();
+  await main.getByRole("button", { name: /^Value this book/ }).click();
   await expect(main.getByText(/^Decreasing term on /i).first()).toBeVisible(long);
   await expect(main.getByText("Completed").first()).toBeVisible(long);
 

@@ -25,7 +25,7 @@ from avk_agents.plugs.store import Plugs
 
 from .conftest import WORSE, FakeStudio, Json, Talk, of, said
 from .test_conversation import live, proposal
-from .test_site import console
+from .test_site import agents
 
 FIGURE = "987,654"
 KEY = "invented-key-0123456789"
@@ -190,7 +190,7 @@ def test_the_azure_key_goes_to_azure_only(tmp_path: Path) -> None:
 @pytest.fixture
 def site(tmp_path: Path) -> TestClient:
     plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    made = create_site(tmp_path, console(), access_key="k" * 40, plugs=plugs)
+    made = create_site(tmp_path, agents(), access_key="k" * 40, plugs=plugs)
     client = TestClient(made, base_url="http://127.0.0.1:8770")
     client.post("/api/access", json={"key": "k" * 40})
     return client

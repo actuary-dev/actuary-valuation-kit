@@ -9,24 +9,25 @@ why, down to the formula and the policy.**
 
 ## Start
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run one command:
+**1.** Install [uv](https://docs.astral.sh/uv/getting-started/installation/), a small free program that fetches
+Python and AVK for you. On Windows, run `winget install --id astral-sh.uv -e` in PowerShell.
+
+**2.** Open a **new** terminal and paste:
 
 ```sh
 uvx --from "actuary-valuation-kit[ui] @ https://github.com/actuary-dev/actuary-valuation-kit/archive/refs/heads/main.zip" avk start
 ```
 
-It fetches AVK, writes an invented book of 1,000 term policies, values it and opens the result in
-your browser. The first start takes a minute or two. It runs on your computer only: no account, no
-cloud service.
+**3.** Your browser opens on the answer: what 1,000 invented term policies are worth, and what 15% more deaths
+does to that. Press the large figure to see its formula and its largest policies. Then open **Home** and
+type *what if deaths go up by 10%?*
 
-It is tested on Windows and Linux. A Mac needs an Apple chip (M1 or later). AVK, with its new
-faster engine, has never been run on one:
-[tell us how it went](docs/good-first-issues.md#1-try-the-first-five-minutes-on-a-mac). On Windows you can double-click
-[`Start AVK.cmd`](packaging/Start%20AVK.cmd) instead, which adds the assistant.
-[Getting started](docs/getting-started.md) helps if a step fails and shows how to add the assistant.
-Never programmed? [Ten minutes with clicks and plain sentences](docs/tutorials/ten-minutes.md).
-Or spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
-[Python](docs/first-hour/python.md), or [Prophet and AXIS](docs/first-hour/prophet-axis.md).
+Keep the terminal open while you work. It runs on your computer only. Later starts reuse the existing demo
+book and completed runs. AVK is tested on Windows and Linux. With a Mac you can
+[help us test it there](docs/good-first-issues.md#1-try-the-first-five-minutes-on-a-mac).
+
+[First steps and help](docs/getting-started.md) · [Ask the assistant](docs/getting-started.md#ask-the-assistant) ·
+[Connect your own AI](docs/getting-started.md#connect-your-own-ai) · [Ten wishes and their checks](docs/ten-wishes.md)
 
 ## What it does
 
@@ -40,14 +41,21 @@ Or spend an hour on the page for you: [Excel](docs/first-hour/excel.md),
 | United States universal life with a no-lapse guarantee | Valuation, cases, [United States statutory reserves, without policy loans and withdrawals](docs/united-states.md#universal-life-in-this-run) |
 | United States fixed annuity, United States income annuity | Valuation, cases, [reserve before VM-22 and under VM-22, without the standard projection](docs/united-states.md#reserve-under-vm-22) |
 
+[US GAAP](docs/us-gaap.md) covers all five United States products. For universal life, the optional
+[minimum death benefit under section 7702](docs/united-states.md#minimum-death-benefit-under-section-7702)
+is available in valuation, cases and statutory reserves only.
+
 **Solvency II.** Every product except those of the United States also has a
 [Solvency II run](docs/solvency-ii.md), under the rules in force today and those from 30 January 2027:
-best estimate, risk margin, capital requirement and balance sheet.
+best estimate, risk margin, capital requirement and balance sheet. Include the
+[time value of guarantees](docs/solvency-ii.md#the-time-value-of-guarantees) to see how participating
+bonuses change with fund returns.
 
-**A product or basis of your own.** [Describe it](docs/describe-a-product.md), and AVK holds the formulas
-back until a second calculation gives the same figures.
+**A product or basis of your own.** [Describe it](docs/describe-a-product.md). AVK checks the formulas
+before a run may use them, and a label says whether a second calculation gives the same figures. A
+connected AI can show the [results table](docs/connect.md#4-make-a-product) for each case and scenario.
 
-**Fast on a laptop.** AVK computes eight policies at once. A valuation of 100,000 term policies took
+**Run times.** AVK computes eight policies at once. A valuation of 100,000 term policies took
 0.57 seconds, files included, and stress capital 2.15 seconds, on an Intel Core i7-13620H with
 Windows 11 (the best of six runs). [All run times](docs/run-times.md).
 
@@ -58,14 +66,13 @@ An IFRS 17 run shows each step from the opening to the closing balance:
   <img src="docs/images/studio-ifrs17-light.png" alt="The contractual service margin from opening to closing, with new business, interest, experience and release">
 </picture>
 
-It also works from [Python](docs/how-tos.md#python-api), as the `avk` command, and
-[inside Claude, Cursor, VS Code and other AI tools](docs/connect.md). The language model never works
-out a figure itself.
+You can also use [Python](docs/how-tos.md#python-api) or the `avk` command.
+AVK calculates the run results. A separate AI conversation can calculate figures for a product check.
 
-## Why trust it
+## What has been checked
 
-- **A second calculation.** A separate calculator that shares no code with the projection covers 107 of
-  the 107 combinations of product, run and basis. Some options inside them are still open.
+- **A second calculation.** A separate calculator that shares no code with the projection covers 112 of
+  the 112 combinations of product, run and basis. Some options inside them are still open.
 - **Published examples.** AVK reproduces an example of the IFRS 17 standard and a Society of
   Actuaries life table.
 - **You can check it yourself.** Any policy becomes an Excel workbook of live formulas, compared with
@@ -74,7 +81,7 @@ out a figure itself.
   every gap and each open fault.
 
 **It is not a certified valuation.** Nobody has approved AVK for statutory reporting, the demo data
-is invented, and this is version 0.1. [Compare it with other tools](docs/comparison.md).
+is invented, and this is an early version. [Compare it with other tools](docs/comparison.md).
 
 ## More
 

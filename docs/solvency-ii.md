@@ -5,7 +5,8 @@ where it simplifies. It is written so that a second person can recalculate a res
 and the inputs alone.
 
 **AVK is not an approved regulatory tool.** It follows the standard formula as read here. An insurer
-needs its own review, and its supervisor's approval where the rules ask for it.
+needs its own review, and its supervisor's approval where the rules ask for it. [What the run covers](solvency-ii-scope.md)
+lists the products, the rules left out and the simplifications on one page.
 
 ## Which rules, and from when
 
@@ -39,7 +40,7 @@ Solvency_II:
 
 `avk check` reads the curve and every policy before anything is projected. It refuses a `Projection_Term`
 that ends before the last policy does. The column `Remark` stands beside the figures of the products whose
-guarantees have no time value here, and of the riders, which count with the life risks. The notes of the
+guarantees have no time value here, and of the riders, which count with the life risks or as health business. The notes of the
 run name everything else that is left out. The run writes:
 
 | File | Contents |
@@ -80,6 +81,9 @@ For the capital requirement add a `Capital` block. Every line in it is optional:
   Capital:
     Annuities_Open_To_Revision: [IMMEDIATE_ANNUITY]  # annuities that law or health can raise
     Group_Business: [TERM]                           # mass lapse of 70% instead of 40%
+    Health:                                          # riders that are health business
+      Products: [DISABILITY_RIDER, CRITICAL_ILLNESS_RIDER]
+      Mass_Accident_Ratio: 0.002                     # your country's ratio in Annex XVI
     Assets: assets.csv                               # section 4 has the columns
     Symmetric_Adjustment: 0.02                       # EIOPA's figure for the valuation date
     Past_Years:                                      # gross of reinsurance, for operational risk
@@ -262,6 +266,32 @@ earns the interest rate of the path, and the notes name it. A fund's own outperf
 on the paths, just as it does not on the central path. Dynamic lapses answer to the fund of each path if the run
 has them; other lapses do not.
 
+**The bonuses of participating policies.** On the central path every policy keeps the bonus rate `rate_mc` of its
+variant. On the paths the variant's own bonus rule (`dynamic_bonus = 1`) decides at each anniversary, as the
+[product page](products/participating.md#management-actions-and-dynamic-policyholder-behaviour) describes, with
+three differences: it starts from `rate_mc`, the fund earns the return of the path, and the reference balance earns
+the curve. The insurer so cuts bonuses only after a return below the curve, and raises them only after one above
+it:
+
+```text
+1 + f(k, t)    =  ( 1 + i(k, t) ) x ( w X_c(k, t) + 1 - w )           return of the fund on path k
+experience(k)  =  ( asset share at f(k, t) - asset share at i(t) ) / ( sum assured + bonuses declared so far )
+target rate    =  rate_mc + rule_sensitivity x experience(k)          then the rule's limits, step, floor and cap
+```
+
+`w` is the share weight of the fund. All its shares follow the one asset class `c` that the run names, and the
+rest of the fund earns the interest rate of the path. Bonuses paid on death and at maturity and terminal bonuses
+follow the declarations of the path. The bonus inside a guaranteed surrender value, and the one a policy takes
+along when it becomes paid-up, is the one of the central path plus the bonus declared on the path less the bonus
+at `rate_mc`. Surrender values based on the asset share follow the fund of the path. On the central path the
+experience is zero, so `V(central)` stays the value without the block. `rate_mc` must lie between the rule's
+floor and cap.
+
+A variant with `dynamic_bonus = 0` keeps `rate_mc` on every path. Then only its surrender values answer, and the
+notes say so. Lapses do not answer to bonuses. The cost of a new bonus inside the asset share is discounted on
+the curve and not on the path, and the paid-up benefit inside a special surrender value keeps its own fixed
+rate. The time value can be negative: a rule that cuts faster than it raises lowers the mean of the benefits.
+
 **The test of the paths.** For 1, 10 and 30 years, or the last year of the projection if that is earlier, the
 mean of `v(k, t) / v(t)` must be 1 within four standard errors, and so must the mean of the product of the
 `X_c(k, t)` up to that year for each asset class with a volatility, or with a column in the user's file. The means are plain ones, before the weights
@@ -296,7 +326,11 @@ ones alone, and the notes say so. The paths for capital have weights of their ow
 share funds) is valued on the same paths with the same random numbers. A changed curve replaces `i(t)` and keeps
 `Y` and `X_c`. The fall of the share funds comes before the first month of each path. The loss of a policy is
 the rise of its mean value, and the articles' choice of policies looks at that mean. `Paths_For_Capital` can
-limit the number of pairs for this step; both sides of a difference then use the same paths.
+limit the number of pairs for this step; both sides of a difference then use the same paths. The bonus rule of
+participating policies runs again after each change. It looks at investment returns only, so a life change moves
+bonuses just through the size of the asset share, and a changed curve moves the fund and its reference together.
+The fall of shares leaves the value of participating business as it is, like on the central path: what lower
+bonuses absorb is the [relief of section 4](#relief-from-bonuses).
 
 **Later years.** Paths inside every later year would multiply the work by the number of years. For the risk
 margin the part of each loss that comes from the time value therefore runs off with a driver (DR 58(a)):
@@ -320,6 +354,10 @@ the central path, of what the guarantee still has to serve at each later month e
 |---|---|
 | Universal life | The accounts in force |
 | Unit-linked | The unit funds in force |
+| Participating | The sum assured and the bonuses declared so far of the policies in force, and for paid-up policies the death benefit on the averages at the start of the month |
+
+The time value of a participating policy can be negative, so `U` takes its size, `| TV_p |`, in place of
+`max( TV_p, 0 )`. The amount that runs off keeps its sign.
 
 A policy with `A_p(0) = 0` is left out, and without any time value the ratio is 0 after today. A policy without a
 guarantee so has next to no influence. For one maturity guarantee at the money the ratio falls a little more slowly
@@ -333,8 +371,7 @@ balance sheet has no line for the time value, because the gross best estimate co
 steps of the best estimate are on the central path, and one more step, `time_value_of_guarantees`, is the fall
 of the net time value from the earlier date to this one.
 
-**What it leaves out.** Participating business has no paths and keeps its remark. Lapses do not answer to the
-level of interest rates. One volatility holds for every maturity of the interest rate and one for each asset class
+**What it leaves out.** Lapses do not answer to the level of interest rates or of bonuses. One volatility holds for every maturity of the interest rate and one for each asset class
 at all times, so prices of guarantees that are far in or out of the money can differ from the market's.
 
 To switch it on, add this block under `Solvency_II`. These figures are invented.
@@ -377,11 +414,18 @@ with the volatility of the short rate, and a row for each asset class of the fun
 because funds without volatility would leave out most of the time value. The parameter `mc_fund_return_source` must
 be 0.
 
+With participating policies the run also needs `Assets` and `Correlations`, and the name of the asset class that the
+shares of the fund follow:
+
+```yaml
+    Participating_Shares: ret_eq_large
+```
+
 To use your own paths, keep `Paths` and give `File: paths.parquet` in place of the seed, volatility and mean
 reversion. The file has the [supplied format](scenarios.md#supplied-parquet-format) with equal weights and one
-monthly rate, made for the best-estimate curve of this run. For unit-linked policies it also has the monthly returns
-of the asset classes, in columns named as above. The two members of a pair have consecutive scenario
-numbers.
+monthly rate, made for the best-estimate curve of this run. For unit-linked policies it also has the monthly
+returns of the asset classes, in columns named as above, and for participating policies the column of
+`Participating_Shares`. The two members of a pair have consecutive scenario numbers.
 
 `time_value_of_guarantees` is before reinsurance, like the gross best estimate. The changes in
 `solvency_ii_paths` are after reinsurance, for the products on paths alone, and before a gain is set to zero. A
@@ -389,8 +433,8 @@ movement between two dates needs `Guarantees` at both dates or at neither.
 
 ### What the best estimate leaves out
 
-- **The time value of options and guarantees**, for universal life and unit-linked business without a `Guarantees`
-  block, and for participating business always. AVK projects one path for them, so guarantees count only as far as
+- **The time value of options and guarantees**, for universal life, unit-linked and participating business without
+  a `Guarantees` block. AVK projects one path for them, so guarantees count only as far as
   they bite on that path. Dir 77(7), from 2027, asks the method to reflect the other paths as well.
 - **Contract boundaries** (DR 18). The policy file is taken as it is: premiums beyond a boundary must
   be left out of the inputs.
@@ -473,6 +517,11 @@ The surrender value of credit life falls by one part for each month left in its 
 own figure starts a month after the valuation date. For the mass lapse of today AVK goes back from there:
 with `n` months left, `n / (n - 1)` times next month's value, and nothing in the last month.
 
+In later years some critical illness and disability policies have a claim in payment, the premiums waived.
+A claimant cannot surrender. So a mass lapse leaves everything that existing claimants still cost as it was:
+the premiums waived for them and their part of the maintenance expenses. Both are in the surrender value here,
+when policies are chosen and in the loss.
+
 `StressCapital` differs: it takes the largest lapse risk policy by policy. It is unchanged.
 
 ### The same risks in later years
@@ -520,6 +569,55 @@ The seven risks are mortality, longevity, disability, expenses, revision, lapse 
 coefficients are those of DR 136(3). With several products in one run, each loss is added up over all of
 them first, so the capital of the run is never more than the sum of the products, and usually less.
 
+### Riders that are health business
+
+**Rule.** Money paid because of illness, an accident or disability is health insurance (DR 1(3)), and it
+belongs to the health module where it can be separated from the life contract (DR 55(7)). That module has a
+part for business calculated like life insurance, a part for business calculated like non-life insurance, and
+a part for catastrophes (DR 144). AVK projects its riders over their whole term with rates by age, as in life
+insurance (DR 55(3)), so they have the first part and the third. The rules are the same in both versions.
+
+Riders count with the life risks unless the run file names them in a `Health` block. The named ones then
+leave the life module altogether.
+
+**Like life insurance.** The six changes of DR 152 to 159 are those of the table above without the
+catastrophe, for the same policies and with the same losses. Two articles differ: the mass lapse is 40% for group
+business too (DR 159(6)), and revision, which would be 4%, touches annuities only (DR 158), so it is nil here. No
+AVK rider has a recovery rate. The coefficients of DR 151(3) are those of the life risks without the catastrophe.
+
+**Catastrophe.** Two events hit the riders in force, without any change of the best estimate:
+
+```text
+mass accident = r x sum over policies of [ w x n x S ]                     (DR 161)
+pandemic      = 0.000075 x sum over disability riders of [ n x S ]         (DR 163)
+catastrophe   = square root of [ mass accident^2 + pandemic^2 ]            (DR 160)
+health        = square root of [ L^2 + catastrophe^2 + 2 x 0.25 x L x catastrophe ]      (DR 144)
+```
+
+`L` is the capital like life insurance. `r` is the share of persons that one accident hits in the country where
+the insured persons live. Annex XVI lists it for each country, and the run file gives it. `n` is the
+number of policies in force and `S` what the rider pays on its event less what the reinsurer then pays. Both amounts
+are those of an event in the next month: the sum assured, for critical illness and disability with the value of
+the premiums waived. They are the amounts `D` of `CAR` in section 4. A policy that has not started counts from
+the first year end after its start. `w` is the share of those hit who suffer the event that the rider covers (Annex XVI):
+
+| Rider | Event | `w` | Pandemic |
+|---|---|---|---|
+| Accidental death | death caused by an accident | 10% | no |
+| Total and permanent disability | permanent disability caused by an accident | 3.5% | yes |
+| Critical illness | a diagnosis: neither event of the rules | 0 | no |
+
+For later years the changes and events happen at the end of year `y`, on the policies expected then.
+
+**With the other risks.** Health is a fourth module beside market, default and life, with a coefficient of
+0.25 to each (Dir Annex IV(1)). Section 4 has the formula. What a reinsurer saves is measured on life and
+health together. Without the reinsurer, `S` is all that the rider pays.
+
+**What this leaves out.** Business calculated like non-life insurance, such as cover repriced every year;
+medical expenses; the concentration of accidents in one building, which DR 160(2)(b) asks for group income
+protection; and insured persons in more than one country. A critical illness rider whose contract also pays
+on disability after an accident has too little catastrophe capital here.
+
 ### Readings that change a figure
 
 - **Expenses.** Commission is fixed by contract and does not change. Prices grow faster from the first
@@ -534,29 +632,30 @@ them first, so the capital of the run is never more than the sum of the products
   a policy's extra mortality factor, the support factor of credit life and a rider's share of mortality.
   The stresses of other run types enter the table rate before these factors. They are unchanged.
 - **Participating business.** Its bonuses on this basis do not answer to experience, which is what DR 83
-  asks for here. Its lapse rates after a rise stop at 99%, and after a fall they halve without the limit
+  asks for here. On the paths of a `Guarantees` block they answer to investment returns alone (section 1). Its lapse rates after a rise stop at 99%, and after a fall they halve without the limit
   of 20 points.
 - **Riders.** Accidental death, critical illness and disability riders are treated as part of the life
   contract they belong to: accidental death under mortality, the other two under disability. A rider
-  sold as health insurance belongs to the health module (DR 151 to 156), which AVK does not have.
+  named as health business moves to the health module, described above.
 - **Lapse.** Surrender is the only way of leaving that is tested. DR 142(6) asks for the worst way.
 - **Revision.** No built-in annuity can be raised by law or by health, so the capital is nil unless the
   run file names the products that can.
 
 ## 4. Market risks, default, operational risk and the total
 
-**Rule.** The Solvency Capital Requirement is the basic requirement for the market, default and life
+**Rule.** The Solvency Capital Requirement is the basic requirement for the market, default, life and health
 modules together, plus operational risk, less what lower bonuses and lower taxes would absorb
 (Dir 103 to 108, DR 87, DR 164 to 207):
 
 ```text
-BSCR = square root of [ market^2 + default^2 + life^2
-                        + 0.5 x ( market x default + market x life + default x life ) ]
+BSCR = square root of [ market^2 + default^2 + life^2 + health^2
+                        + 0.5 x ( market x default + market x life + default x life
+                                  + health x ( market + default + life ) ) ]
 SCR  = BSCR - relief from bonuses + operational risk - relief from deferred tax
 ```
 
-The 0.5 is twice the correlation of 0.25 in Dir Annex IV(1). AVK has no health or non-life module and
-no charge for intangible assets.
+The 0.5 is twice the correlation of 0.25 in Dir Annex IV(1). `health` is 0 unless the run file names health
+business. AVK has no non-life module and no charge for intangible assets.
 
 A loss here is a fall in own funds: the rise in the net best estimate, plus the fall in the assets that
 the person supplies, less any rise in them. Units are backed by assets of the same value, so a fall in
@@ -629,7 +728,8 @@ probability of default `PD`:
 
 ```text
 LGD of the reinsurer = max( 0.5 x ( A(0) + 0.5 x RM ), 0 )        (DR 192(2))
-RM                   = max( life capital without reinsurance - life capital with it, 0 )   (DR 196)
+RM                   = max( U without reinsurance - U with it, 0 )                         (DR 196)
+U                    = square root of [ life^2 + health^2 + 0.5 x life x health ]
 LGD of a bank        = the cash held there                       (DR 192(6))
 
 V_inter = sum over all pairs of different PD values j, k, and j = k, of
@@ -644,7 +744,7 @@ default = 3 sigma  where sigma is at most  7% of the total LGD
 `TLGDj` is the total `LGD` of the counterparties with probability `PDj`. In `V_inter` the pair (j, k) and
 the pair (k, j) both count. A reinsurer whose `PD` is given as 0 is left out altogether. `A(0)` is the
 recoverable before the adjustment of section 1. There is one reinsurer for the whole run, with the
-`PD` of the run file. The life capital without reinsurance uses the loss in `G` instead of `N`, for the
+`PD` of the run file. `U` without reinsurance uses the loss in `G` instead of `N`, for the
 same policies, and chooses its lapse risk after its own relief from bonuses. The `PD` of a bank follows its credit quality step (DR 199(2)), or is 0.5% without one
 (DR 199(7)).
 
@@ -660,7 +760,7 @@ provision part = 0.0045 x max( 0, G - Gu )                       (DR 204)
 months for unit-linked business, `G` the gross best estimate. The suffix `u` marks unit-linked business.
 These are facts about the past, so the run file gives them. Without them AVK uses the premiums and
 expenses projected for the next 12 months, takes `Q = P`, and says so in the output. For the later years of
-the risk margin they come from the projection. Once no policy has a cashflow left, the capital is 0.
+the risk margin they come from the projection; for year 1, `Q` is `P` once more. Once no policy has a cashflow left, the capital is 0.
 
 ### Relief from bonuses
 
@@ -688,7 +788,9 @@ FDB(s) = sum over t > s of [ deaths(t) x ( bonus paid on death(t) - B(s) )
 
 `B(s)` is the bonus declared up to `s`. The deaths and maturities here are those of policies that still
 pay premiums. For a policy that has become paid-up only the terminal bonus is added, so the bonuses it was
-given between `s` and that date are left out. Bonuses inside surrender values are left out too. `FDB` is
+given between `s` and that date are left out. Bonuses inside surrender values are left out too. With a
+`Guarantees` block `FDB(0)` is the weighted mean over the paths, each with its own bonuses and discount rates. In
+later years its difference from the central path runs off with `U(y) / U(0)` of section 1, and `FDB` stays at least 0. `FDB` is
 therefore a little low and gives less relief.
 
 ### Relief from deferred tax
@@ -860,5 +962,8 @@ products together. The earlier run file needs its own `Capital` and `Balance_She
   [EIOPA](https://www.eiopa.europa.eu/publications/revised-guidelines-implementation-long-term-guarantee-measures-solvency-ii-review_en)
 - EIOPA, answer to question 2350 on the risk margin and the volatility adjustment.
   [EIOPA](https://www.eiopa.europa.eu/qa-regulation/questions-and-answers-database/2350_en)
+- EIOPA, revised guidelines on the health catastrophe risk sub-module, EIOPA-BoS-14/176-Rev1,
+  5 November 2026, applicable from 30 January 2027.
+  [EIOPA](https://eiopa.europa.eu/document/download/0062edb0-d1d4-4a95-b340-0f65db763302_en?filename=EIOPA-BoS-14-176-Rev1_GL%20on%20Health%20Cat.pdf)
 - EIOPA, risk-free interest rate term structures, published monthly.
   [EIOPA](https://www.eiopa.europa.eu/tools-and-data/risk-free-interest-rate-term-structures_en)

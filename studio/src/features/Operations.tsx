@@ -1,6 +1,7 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Ban, CheckCircle2, CircleAlert, Download, FlaskConical, GitCompare, ListChecks, Loader2, Play, RotateCw, ShieldCheck, ShieldX, Sigma, Stamp } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { ArrowRight, Ban, Bot, CheckCircle2, CircleAlert, Download, FlaskConical, GitCompare, ListChecks, Loader2, Play, RotateCw, ShieldCheck, ShieldX, Sigma, Stamp } from "lucide-react";
+import { Suspense, type ReactNode, useEffect, useState } from "react";
+import { useAssistantStatus } from "@/api/assistant";
 import { post, qs, refused, request, useWorkspaces } from "@/api/client";
 import { submitScope, usable, useRunScope } from "@/api/scopes";
 import { confirmed } from "@/components/confirm";
@@ -8,6 +9,8 @@ import { Button, Card, Chip, Empty, Field, Input, Notice, Num, NumberInput, Page
 import { cn, columnFormat, download, fmtAfter, fmtCell, fmtNumber, fmtPct, fmtTime } from "@/lib/format";
 import { BASIS_OPTIONS, caseLabel, columnLabel, inCurrency, productLabel, prose, readable, tableLabel, variableHint } from "@/lib/labels";
 import { active, statusOf, TONE_CLASS } from "@/lib/status";
+import { late } from "@/shell/late";
+import { useOpen } from "@/shell/router";
 import { useConnection } from "@/store/connection";
 import { toSetup, useDraft, useSaved, useStudio } from "@/store/studio";
 import { ScopeFacts, ScopeState, useReview } from "./RunReview";
@@ -68,7 +71,9 @@ interface Trace {
   policies: Rows | null;
 }
 
-type Tab = "run" | "jobs" | "compare" | "trace" | "approvals";
+type Tab = "run" | "jobs" | "compare" | "trace" | "approvals" | "agents";
+
+const AgentDecisions = late(() => import("@/agents/Approvals").then((m) => m.AgentDecisions));
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const list = (text: string) => text.split(",").map((item) => item.trim()).filter(Boolean);
@@ -76,7 +81,10 @@ const list = (text: string) => text.split(",").map((item) => item.trim()).filter
 export function OperationsScreen() {
   const settings = useQuery({ queryKey: ["operator-settings"], queryFn: () => request<Settings>("/api/operator/settings"), staleTime: Infinity });
   const client = useQueryClient();
-  const [tab, setTab] = useState<Tab>("run");
+  const agents = !!useAssistantStatus();
+  const decision = useOpen("decision");
+  const [tab, setTab] = useState<Tab>(decision === null ? "run" : "agents");
+  useEffect(() => { if (decision !== null) setTab("agents"); }, [decision]);
   const [typed, setTyped] = useState<Partial<Places>>({});
   const [jobId, setJobId] = useState<string | null>(null);
   const store = typed.store || settings.data?.store || "";
@@ -127,6 +135,7 @@ export function OperationsScreen() {
           ["compare", <Tab icon={<GitCompare size={14} />} label="Compare" />],
           ["trace", <Tab icon={<Sigma size={14} />} label="Trace" />],
           ["approvals", <Tab icon={<Stamp size={14} />} label="Approvals" />],
+          ...(agents ? [["agents", <Tab icon={<Bot size={14} />} label="Agent decisions" />] as [Tab, ReactNode]] : []),
         ]}
       /></div>
       {tab === "run" && <RunTab places={places} onLaunched={chooseJob} />}
@@ -134,6 +143,7 @@ export function OperationsScreen() {
       {tab === "compare" && <CompareTab places={places} jobId={chosen} jobs={jobs.data?.rows ?? []} />}
       {tab === "trace" && <TraceTab places={places} jobId={chosen} firstMeasure={settings.data.first_measure} />}
       {tab === "approvals" && <ApprovalsTab places={places} />}
+      {tab === "agents" && <Suspense fallback={<Spinner label="Loading the decisions" />}><AgentDecisions /></Suspense>}
     </div>
   );
 }

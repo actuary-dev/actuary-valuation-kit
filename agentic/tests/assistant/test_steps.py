@@ -18,7 +18,7 @@ from avk_agents.plugs.keys import FileKeys
 from avk_agents.plugs.store import Plugs
 
 from .conftest import BASE, BEL, WORSE, FakeStudio, Talk, of, said
-from .test_site import console
+from .test_site import agents
 
 PRODUCT, POLICIES = "UNIT_LINKED", "policies_ul"
 AMOUNT = "Annualised Premium"
@@ -141,7 +141,7 @@ def test_steps_wait_for_approval_and_the_rest_is_shown(
 def test_a_real_walk_ends_at_the_later_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.undo()
     plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    site = create_site(tmp_path, console(), access_key=KEY, plugs=plugs)
+    site = create_site(tmp_path, agents(), access_key=KEY, plugs=plugs)
     with TestClient(site, base_url="http://127.0.0.1") as client:
         client.post("/api/access", json={"key": KEY})
         talk = Talk(client)

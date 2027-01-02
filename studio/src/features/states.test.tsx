@@ -196,6 +196,22 @@ describe("reserve runs", () => {
     expect(settings().Solvency_II).toEqual(basis);
     expect(page()).not.toContain("Prepare the balance sheet");
   });
+  it("takes riders out of the life risks only for riders, and forgets them with the block", async () => {
+    routes["/api/catalog"] = { products: ["TERM", "DISABILITY_RIDER"].map(code => ({ code, made_from: code, policy_table: `policies_${code.toLowerCase()}`, companion_tables: [], optional_companion_tables: [], parameters: [], supported_shocks: [], tables: [], family: "protection", bases: [] })) };
+    await setup("TERM", { Products_to_run: ["TERM", "DISABILITY_RIDER"] });
+    await press("Solvency II");
+    await until(() => expect(page()).toContain("Calculate capital requirements"));
+    toggle("Calculate capital requirements");
+    expect(page()).not.toContain("Mass accident ratio");
+    toggle("Value riders as health business");
+    enter("Mass accident ratio", "0.002");
+    const named = [...host.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].filter(b => /disability/i.test(b.closest("label")?.textContent ?? ""));
+    act(() => named.at(-1)!.click());
+    expect(settings().Solvency_II).toEqual({ Capital: { Health: { Mass_Accident_Ratio: 0.002, Products: ["DISABILITY_RIDER"] } } });
+    expect(settingText("Solvency_II.Capital.Health.Mass_Accident_Ratio: Field required")).toContain("Mass accident ratio");
+    toggle("Value riders as health business");
+    expect(settings().Solvency_II).toEqual({ Capital: {} });
+  });
   it("offers the paths for guarantees to universal life and to a product made from it", async () => {
     routes["/api/catalog"] = { products: [{ code: "MY_LIFE", made_from: "UNIVERSAL_LIFE", policy_table: "policies_my_life", companion_tables: [], optional_companion_tables: [], parameters: [], supported_shocks: [], tables: [], family: "savings", bases: [] }] };
     await setup("MY_LIFE");
@@ -210,14 +226,19 @@ describe("reserve runs", () => {
     expect(page()).not.toContain("Your own paths");
     expect(settings().Solvency_II).toEqual({ Guarantees: { Paths: 100, Interest_Volatility: 0.01, Mean_Reversion: 0.05, Seed: 7 } });
   });
-  it("asks for the volatility of the funds with unit-linked policies", async () => {
-    routes["/api/catalog"] = { products: [{ code: "UNIT_LINKED", made_from: "UNIT_LINKED", policy_table: "policies_unit_linked", companion_tables: [], optional_companion_tables: [], parameters: [], supported_shocks: [], tables: [], family: "savings", bases: [] }] };
-    await setup("UNIT_LINKED");
+  it.each(["UNIT_LINKED", "PARTICIPATING"])("asks for fund volatilities for %s", async code => {
+    routes["/api/catalog"] = { products: [{ code, made_from: code, policy_table: `policies_${code.toLowerCase()}`, companion_tables: [], optional_companion_tables: [], parameters: [], supported_shocks: [], tables: [], family: "savings", bases: [] }] };
+    await setup(code);
     await press("Solvency II");
     await until(() => expect(page()).toContain("Value guarantees on many market paths"));
     toggle("Value guarantees on many market paths");
     expect(page()).toContain("Volatility of interest rates and funds");
     expect(page()).toContain("Correlations");
+    if (code === "PARTICIPATING") {
+      enter("Participating share class", "ret_equity");
+      expect(page()).toContain("Your own paths");
+      expect(settings().Solvency_II).toEqual({ Guarantees: { Participating_Shares: "ret_equity" } });
+    } else expect(page()).not.toContain("Participating share class");
     expect(page()).not.toContain("Annual interest rate volatility");
   });
   it("names each changed setting with its value", () => {
@@ -315,6 +336,55 @@ describe("a run", () => {
     expect(page()).not.toContain("amounts read as $");
   });
 
+  it("shows what a moved slider does, and runs the whole book on one press", async () => {
+    const values = (by: number) => ({ statistic: "single", measure: null, reason: null, file: "a.csv", product: "TERM", step: 1, scenarios: 1, values: { MCEV_BEL_BE: by } });
+    const setup = { workspace: "a", run_file: "valuation.json", label: "", settings: { Projection_Term: 20 }, parameters: {}, tables: {}, files: {}, policies: null };
+    const meta = run("one", { run_type: "Valuation", run_file: "valuation.json" });
+    routes["/api/runs"] = { runs: [meta] };
+    routes["/api/runs/one"] = { ...detail(meta), setup, headline: [{ ...values(100), case: "Base" }] };
+    routes["/api/capabilities"] = { capabilities: [{ product: "TERM", run_mode: "Cases", basis: null, supported: true }], limits: {} };
+    routes["/api/catalog"] = { products: [{ code: "TERM", label: "Term", outputs: [], supported_shocks: ["mortality", "interest"] }] };
+    const asked: unknown[] = [];
+    routes["POST /api/runs/one/estimate"] = (init: RequestInit) => {
+      asked.push(JSON.parse(String(init.body)));
+      return { headline: [{ ...values(10), case: "Base" }, { ...values(9), case: "x" }], policies: { TERM: [1000, 20000] } };
+    };
+    useStudio.setState({ workspace: "a", openRun: "one" });
+    await show(<ResultsScreen />);
+    await until(() => expect(document.querySelectorAll("input[type=range]")).toHaveLength(2));
+    const slider = document.querySelector<HTMLInputElement>("input[type=range]")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, "-20");
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(slider.getAttribute("aria-valuetext")).toBe("20% lower");
+    await until(() => expect(page()).toContain("10.0% lowerEstimate"));
+    expect(page()).toContain("from 1,000 of the 20,000 policies");
+    const change = { Name: "Deaths 20 percent lower", Shocks: { mortality: { Multiplicative: 0.8 } } };
+    expect(asked).toEqual([{ case: change }]);
+
+    // The full run starts from the setup of this run, not from what is being edited now.
+    let frozen: unknown;
+    routes["POST /api/scopes"] = (init: RequestInit) => {
+      frozen = JSON.parse(String(init.body));
+      return refuse(422, "stop here");
+    };
+    await press("Run the whole book");
+    await until(() => expect(page()).toContain("stop here"));
+    expect(frozen).toEqual({ setup: { ...setup, label: "Deaths 20% lower", settings: { Projection_Term: 20, Cases: [change] } } });
+  });
+
+  it("says what it does not cover", async () => {
+    routes["/api/runs"] = { runs: [run("one")] };
+    routes["/api/runs/one"] = detail(run("one", { notes: ["One path only"] }));
+    routes["/api/capabilities"] = { capabilities: [{ product: "TERM", run_mode: "IFRS17", basis: null, supported: null }, { product: "TERM", run_mode: "SolvencyII", basis: null, supported: false }], limits: { TERM: ["No currency conversion is performed."] } };
+    useStudio.setState({ workspace: "a", openRun: "one", part: "cover" });
+    Element.prototype.scrollIntoView = () => undefined;
+    await show(<ResultsScreen />);
+    await until(() => expect(document.activeElement?.textContent).toContain("No currency conversion is performed."));
+    expect(document.activeElement?.textContent).toMatch(/run of its own: IFRS 17\..*One path only/);
+    expect(document.activeElement?.textContent).not.toContain("Solvency II");
+  });
   it("list is not called empty while it loads", async () => {
     routes["/api/runs"] = () => new Promise(() => undefined);
     await show(<ResultsScreen />);
@@ -637,11 +707,24 @@ describe("the screens under Prepare", () => {
 });
 
 describe("the first page", () => {
+  it("leads to ten tasks, and says what one of them waits for", async () => {
+    routes["/api/workspaces/a/runfiles"] = { workspace: {}, run_files: [{ file: "valuation.json", run_type: "Valuation", products: ["TERM"], valuation_date: "2025-12-31" }] };
+    routes["/api/runs"] = { runs: [run("one")] };
+    useStudio.setState({ workspace: "a", runFile: "valuation.json" });
+    await show(<HomeScreen />);
+    await until(() => expect(page()).toContain("See what a run does not cover"));
+    const rows = Array.from(document.querySelectorAll<HTMLButtonElement>("section[aria-label] li button")).filter((b) => b.closest("section")!.getAttribute("aria-label") !== "Recent runs");
+    expect(rows).toHaveLength(10);
+    expect(rows.filter((b) => b.disabled).map((b) => b.textContent)).toEqual([expect.stringContaining("no case to try"), expect.stringContaining("After you try a case"), expect.stringContaining("After your second run")]);
+    await act(async () => rows.find((b) => b.textContent?.startsWith("See what a run does not cover"))!.click());
+    expect(useStudio.getState()).toMatchObject({ openRun: "one", part: "cover" });
+  });
+
   it("asks about a book as soon as it is added", async () => {
     useStudio.setState({ workspace: "a" });
     await show(<HomeScreen />);
-    await until(() => expect(button("Add another book: my own list, or a demo")).toBeDefined());
-    await press("Add another book: my own list, or a demo");
+    await until(() => expect(button("Add another book")).toBeDefined());
+    await press("Add another book");
     expect(page()).toContain("Try the demo");
     await act(async () => useStudio.setState({ workspace: "b" }));
     await until(() => expect(page()).toContain("About Book b"));

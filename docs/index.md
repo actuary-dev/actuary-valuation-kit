@@ -1,17 +1,16 @@
 # Documentation
 
-New here? Start with [getting started](getting-started.md).
-
 ## Use AVK
 
-- [Getting started](getting-started.md): install, first result, and what to do when a step fails.
+- New here? [Getting started](getting-started.md): install, first result, and what to do when a step fails.
+- [Ten wishes](ten-wishes.md) shows what a connected AI built and what the checks missed.
 - [Your first ten minutes, without programming](tutorials/ten-minutes.md): a value, a change, the reason
   and an Excel file.
 - Your first hour, if you [work in Excel](first-hour/excel.md), [write Python](first-hour/python.md) or
   [come from Prophet or AXIS](first-hour/prophet-axis.md).
 - [Valuation Studio](studio.md): set up, run, compare and audit runs in the browser.
 - [How to run analyses](how-tos.md): valuations, cases, capital, IFRS 17 and the Python API.
-- [Use AVK from the tools you already have](connect.md): Claude, Cursor, VS Code, OpenCode, Gemini CLI.
+- [Use AVK from the tools you already have](connect.md): ask a connected AI for a results table.
 - [Ask the assistant](../agentic/docs/assistant.md): runs, comparisons and movements in plain words.
 - [Describe a reserving basis or a product](describe-a-product.md): a worked example, with its limits.
 - [Add a product or a reserving basis](extending.md): by hand, or from a description.
@@ -28,7 +27,8 @@ New here? Start with [getting started](getting-started.md).
 - [Policy contributions](contributions.md): which policies make up a headline figure or its change.
 - [Movement between valuations](movement.md): time, policies, assumptions and economics.
 - [Shock scope](shock-scope.md): how much of the book each case shock reaches.
-- [Solvency II](solvency-ii.md): the method, article by article, under the rules before and from 2027.
+- [Solvency II](solvency-ii.md): the rules before and from 2027, including the
+  [time value of participating guarantees](solvency-ii.md#the-time-value-of-guarantees).
 
 ## Products
 
@@ -41,7 +41,8 @@ New here? Start with [getting started](getting-started.md).
 | Immediate annuity | [Immediate annuity](products/immediate-annuity.md) |
 | Universal life | [Universal life](products/universal-life.md) |
 | United States level term and whole life | [United States](united-states.md) |
-| United States universal life with a no-lapse guarantee | [United States](united-states.md#universal-life-with-a-no-lapse-guarantee) |
+| Financial reporting for United States life and annuity products | [US GAAP](us-gaap.md) |
+| United States universal life with a no-lapse guarantee | [United States](united-states.md#universal-life-with-a-no-lapse-guarantee), [minimum death benefit under section 7702](united-states.md#minimum-death-benefit-under-section-7702) |
 | United States fixed and income annuities | [Annuities](united-states.md#annuities) |
 | Riders, credit life | [Input reference](reference/inputs.md) |
 
@@ -60,12 +61,14 @@ New here? Start with [getting started](getting-started.md).
 ## Check the figures
 
 - [Reference cases](reference-cases.md): what an independent calculation proves, and what is open.
+- [Bring an old Excel model into AVK](old-excel-models.md) and check the differences.
 - [Excel replica workbooks](excel-replica.md): the projection recalculated in live Excel formulas.
 - [Review packs](review-packs.md): a finished run for a reviewer.
 - [Convergence](convergence.md): how precise a multi-path result is.
 - [Projection horizon](projection-horizon.md): when a projection stops before its policies end.
 - [Technical provisions](technical-provisions.md): an illustrative risk margin on the cash flows.
 - [Solvency II](solvency-ii.md): best estimate, risk margin and capital requirement, before and from 2027.
+- [What the Solvency II run covers](solvency-ii-scope.md): products, rules, and simplifications with their effect.
 
 ## Run it regularly
 

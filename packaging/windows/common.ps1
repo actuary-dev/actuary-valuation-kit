@@ -15,6 +15,8 @@ $DefaultRoot = Join-Path $env:LOCALAPPDATA "Programs\$ProductName"
 $RegistryKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$ProductId"
 $RootScripts = @('common.ps1', 'rollback.ps1', 'uninstall.ps1')
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
+# Keep paths with accents readable when a caller captures the script's output.
+if ([Console]::IsOutputRedirected) { [Console]::OutputEncoding = $Utf8 }
 
 function Read-Record([string]$Path) {
     [IO.File]::ReadAllText($Path, $Utf8) | ConvertFrom-Json

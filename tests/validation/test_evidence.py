@@ -50,6 +50,14 @@ def test_every_validation_test_is_in_the_report():
             assert not missing, f"Add to tests/validation/evidence.py: {sorted(missing)}"
 
 
+def test_account_calculators_are_listed():
+    for code in ("US_FIXED_ANNUITY", "US_UNIVERSAL_LIFE"):
+        assert any(
+            kind == "calculator" and "USGAAP" in runs and code in products and "be" in bases
+            for _, kind, runs, products, bases in EVIDENCE
+        )
+
+
 def test_the_page_is_up_to_date():
     if not DOCUMENT.exists():
         pytest.fail("docs/validation-report.md is missing")

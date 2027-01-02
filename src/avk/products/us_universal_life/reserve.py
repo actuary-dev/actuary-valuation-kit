@@ -8,6 +8,8 @@ from numba import njit
 
 from avk.products.us_life.issue import Vector
 
+NO_FACTORS = np.empty(0)
+
 
 class Terms(NamedTuple):
     face: float
@@ -18,13 +20,23 @@ class Terms(NamedTuple):
     load: float
     growth: float
     rates: Vector
+    factors: Vector = NO_FACTORS
+
+
+@njit(cache=True)
+def amount_at_risk(a: Terms, year: int, balance: float) -> float:
+    account = max(balance, 0.0)
+    risk = a.face if a.increasing else max(a.face - account, 0.0)
+    if len(a.factors):
+        risk = max(risk, (a.factors[year] - 1) * account)
+    return float(risk)
 
 
 @njit(cache=True)
 def close(a: Terms, month: int, opening: float, premium: float) -> float:
     deposit = premium if month % 12 == 0 and month < 12 * a.payments else 0.0
     y = opening + deposit * (1 - a.load) - a.fee
-    risk = a.face if a.increasing else max(a.face - max(y, 0.0), 0.0)
+    risk = amount_at_risk(a, month // 12, y)
     return float((y - risk * (a.rates[month // 12] / 12)) * a.growth)
 
 
@@ -36,11 +48,18 @@ def requirement(a: Terms, elapsed: int, premium: float) -> tuple[float, float]:
         c = a.rates[month // 12] / 12
         amount /= a.growth
         slope /= a.growth
+        x, dx = amount, slope
         if a.increasing:
             amount += c * a.face
         elif amount < a.face:
             amount = (amount + c * a.face) / (1 + c)
             slope /= 1 + c
+        if len(a.factors):
+            # The higher charge gives the larger of the two inverse requirements.
+            remaining = 1 - c * (a.factors[month // 12] - 1)
+            if x / remaining > amount:
+                amount = x / remaining
+                slope = dx / remaining
         amount += a.fee
         if month % 12 == 0 and month < 12 * a.payments:
             amount -= premium * (1 - a.load)
@@ -87,6 +106,7 @@ def benefits(
     opening: float,
     premium: float,
     guaranteed: bool,
+    guarantee_years: int = 0,
 ) -> float:
     """U or W. Condition the first year's deaths and survival on being alive at D."""
     force = math.log1p(interest)
@@ -95,14 +115,20 @@ def benefits(
     total = 0.0
     weight = 1.0
     account = opening
-    for year in range(elapsed // 12, a.years):
+    for year in range(elapsed // 12, guarantee_years or a.years):
         first = elapsed % 12 if year == elapsed // 12 else 0
         weight /= 1 - q[year] * first / 12
         for j in range(first, 12):
             benefit = a.face
-            if not guaranteed:
+            if not guaranteed or len(a.factors):
                 account = max(0.0, close(a, year * 12 + j, account, premium))
-                benefit = a.face + account if a.increasing else max(a.face, account)
+                option = a.face + account if a.increasing else max(a.face, account)
+                minimum = a.factors[year] * account if len(a.factors) else 0.0
+                # U covers face plus only the extra claim caused by the minimum.
+                if guaranteed:
+                    benefit += max(0.0, minimum - option)
+                else:
+                    benefit = max(option, minimum)
             total += weight * q[year] * unit * benefit
             weight *= discount
         weight *= (1 - q[year]) * (1 - lapse)
@@ -179,13 +205,15 @@ def reserve(
     )
     lapse = 0.01 * gap + 0.005 * (1 - gap) * r
     funding = min(paid / full, 1.0) if full else 1.0
-    u0 = benefits(g, q, i, 0.01, 0, 0.0, premium, True)
+    # The guarantee balance tests funding. Only the policy account can raise a claim.
+    u0 = benefits(contract, q, i, 0.01, 0, 0.0, premium, True, g.years)
     e, _, ratio = allowance(g, q, i, 0.01, d, premium, u0)
-    u = benefits(g, q, i, lapse, d, 0.0, premium, True)
+    u = benefits(contract, q, i, lapse, d, account, premium, True, g.years)
     with_guarantee = funding * u - e
     before = max(with_guarantee, without) if d < 12 * g.years else without
-    risk = g.face if g.increasing else max(0.0, g.face - account)
-    cost = q[d // 12] / 12 * risk if d < 12 * contract.years else 0.0
+    cost = 0.0
+    if d < 12 * contract.years:
+        cost = q[d // 12] / 12 * amount_at_risk(contract, d // 12, account)
     cash = account * (1 - charge)
     return (
         with_guarantee,

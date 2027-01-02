@@ -21,9 +21,9 @@ instead of step 1.
 
 The browser shows **Results** of the run *Demo valuation with higher mortality*.
 
-- **Best estimate liability 5.73m** is the value of the whole book on 31 December 2025, in INR. Below it
+- **Best estimate liability 5.74m** is the value of the whole book on 31 December 2025, in INR. Below it
   AVK says what the sign means here: the policies are expected to bring in more than they pay out.
-- **With Mortality increase (321.1k)** is what 15% more deaths do to that value. Brackets mean less.
+- **With Mortality increase (320.9k)** is what 15% more deaths do to that value. Brackets mean less.
 
 ## 3. Change an assumption (2 minutes)
 
@@ -32,16 +32,16 @@ The browser shows **Results** of the run *Demo valuation with higher mortality*.
 3. The assistant repeats what it understood and shows the change: *Deaths, multiplied by 1 → 1.1*.
    Nothing has run yet. Press **Run it**.
 
-After some seconds it answers: the best estimate liability fell by INR 214,270 (3.7%), from 5,734,422
-to 5,520,151. The table above the answer has the other figures. The page behind now shows this run too.
+After some seconds it answers: the best estimate liability fell by INR 214,177 (3.7%), from 5,735,408
+to 5,521,231. The table above the answer has the other figures. The page behind now shows this run too.
 
 ## 4. Ask why (2 minutes)
 
 1. Press **Why?** under the answer. The table lists each cash flow before and after. Death benefits rise
    from 3,356,711 to 3,683,075, and that lowers the value. Premiums fall a little, because fewer people
    are left to pay them.
-2. Press **Which policies changed most?** Policy DEMO202 comes first, with 1,501 less.
-3. Close the assistant with the cross. On the page, press the large figure **5.73m**. You see its
+2. Press **Which policies changed most?** Policy DEMO202 comes first, with 1,500 less.
+3. Close the assistant with the cross. On the page, press the large figure **5.74m**. You see its
    formula in words, the policies that weigh most, and the tables that were read.
 
 ## 5. Take it to Excel (3 minutes)

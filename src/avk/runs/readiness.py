@@ -57,6 +57,10 @@ def run_kernels(
     `diagnostics` asks for a run with a diagnostics folder, which may use a wider kernel.
     """
     settings = config if isinstance(config, RunConfig) else load_run_config(config)
+    if settings.run_type == "USGAAP":
+        from avk.runs.capabilities import require_support
+
+        require_support(settings)
     depth: Depth = "build" if build else "list"
     found = []
     outputs: frozenset[tuple[str, str | None]] | None
@@ -68,6 +72,12 @@ def run_kernels(
             # Two for each product. The run record names the second.
             for definition, device, columns in reserve_kernels(factory, settings.device):
                 found.append(kernel_info(definition, device, depth, columns))
+            continue
+        if settings.run_type == "USGAAP":
+            from avk.runs.us_gaap import gaap_kernel
+
+            definition, device, columns = gaap_kernel(factory, settings.device)
+            found.append(kernel_info(definition, device, depth, columns))
             continue
         if settings.solvency_ii is not None:
             from avk.runs.solvency_ii import kernel_spec

@@ -119,6 +119,21 @@ def test_a_reviewer_works_the_queue_under_the_four_eyes_rule(
     assert queue["items"][1]["current"]["verdict"] == "reject"
 
 
+def test_in_the_studio_nobody_reviews_their_own_answer(client: TestClient) -> None:
+    def become(user: str, role: str) -> None:
+        named = client.post("/api/agents/identity", json={"user": user, "role": role})
+        assert named.status_code == 200, named.text
+
+    answered(client, support.Q1)  # asked by demo-analyst
+    item = client.get("/api/agents/reviews/queue").json()["items"][0]
+    become("demo-analyst", "reviewer")
+    own = client.post("/api/agents/reviews", json=body(item), headers=REVIEWER)
+    assert own.status_code == 403, own.text  # the headers of a page count for nothing here
+    become("demo-reviewer", "reviewer")
+    signed = client.post("/api/agents/reviews", json=body(item))
+    assert signed.status_code == 201 and signed.json()["reviewer_id"] == "demo-reviewer"
+
+
 def test_reviews_survive_a_restart_in_the_workspace(home: Path) -> None:
     world = DemoWorld()
     with TestClient(app_for(home, world)) as client:

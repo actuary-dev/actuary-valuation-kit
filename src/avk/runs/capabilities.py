@@ -10,6 +10,8 @@ from avk.products.capabilities import RUN_MODES, require_supported, run_mode
 from avk.products.participating import preparation as participating
 from avk.products.registry import ProductFactory, ProductRegistry
 from avk.products.unit_linked import preparation as unit_linked
+from avk.products.us_universal_life.factory import TaxBenefitFactory
+from avk.runs import us_gaap_settings as gaap
 from avk.runs.build import build_identity
 from avk.runs.check import output_factory
 from avk.runs.compile import DEVICES, product_ir
@@ -70,6 +72,7 @@ def _restrictions(factory: ProductFactory) -> list[str]:
 
 
 def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[str]:
+    code = factory.code
     conditions = ["The projection horizon must pass the product's runoff check."]
     if (
         not factory.capabilities
@@ -90,6 +93,18 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         conditions.append("Supply Stress_Set without Cases.")
     if mode == TP:
         conditions.append("Provide capital settings and valid Technical_Provisions settings.")
+    if mode == "USGAAP":
+        conditions.append(
+            "Supply US_GAAP settings without Cases or market risk benefits."
+            if code in gaap.ACCOUNTS
+            else "Supply US_GAAP settings and one deterministic path, without Cases."
+        )
+        if code == gaap.UL:
+            conditions.append("Leave out US_7702. US GAAP cannot project the higher death benefit.")
+        if output == gaap.MOVEMENT:
+            conditions.append("Supply Opening_Folder and monthly Actuals.")
+    if code == gaap.UL and output in ("TAX_FACTOR", "TAX_BENEFIT_RAISED"):
+        conditions.append("Enable US_7702 for the minimum death benefit. Leave Aggregate_Only off.")
     if mode == US:
         conditions.append("Supply US_Reserves settings and one interest path, without Cases.")
     if mode == US_ANNUITY:
@@ -99,7 +114,11 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         if output in (SOLVENCY_BALANCE, SOLVENCY_MOVEMENT):
             conditions.append("Supply Capital and Balance_Sheet.")
         if output == "solvency_ii_paths":
-            conditions.append("Supply Guarantees with universal life or unit-linked policies.")
+            conditions.append(
+                "Supply Guarantees and name the share class in Participating_Shares."
+                if factory.made_from == "PARTICIPATING"
+                else "Supply Guarantees with universal life, unit-linked or participating policies."
+            )
         if output == SOLVENCY_MOVEMENT:
             conditions.append("Supply Opening_Run with an earlier SolvencyII run file.")
     if output == "LIABILITY_BASE":
@@ -200,6 +219,7 @@ def _measurement_columns(factory: ProductFactory, mode: str) -> list[str]:
 
 
 def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
+    code = factory.code
     if mode == TP:
         # TechnicalProvisions writes item names as rows.
         return [
@@ -226,6 +246,27 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
             "POOLED_RISK_MARGIN",
             "DIVERSIFICATION_BENEFIT",
         ]
+    if mode == "USGAAP":
+        snapshot = f"{code}_us_gaap_policies"
+        if code in gaap.ACCOUNTS:
+            names = [
+                gaap.CLOSING,
+                gaap.MOVEMENT,
+                *gaap.KEY,
+                "Date",
+                "Policies",
+                "Paths",
+                *gaap.account_balances(code),
+                "Note",
+                "Balance",
+                *gaap.STEPS,
+                *gaap.ACCOUNT_STEPS,
+                snapshot,
+            ]
+            if code == gaap.UL:
+                names.extend(("AccE", "AccA", "PVE", "PVA", "Benefit_Ratio", "Margin_Included"))
+            return names
+        return [*gaap.OUTPUTS, snapshot]
     if mode == S2:
         return [*S2_OUTPUTS, SOLVENCY_BALANCE, SOLVENCY_MOVEMENT]
     if mode == "StressCapital":
@@ -241,7 +282,10 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
             names.extend(("policy_capital", "Nonfinancial_Capital", "Nonhedgeable_Capital"))
         return names
     if run_type == "IFRS17":
-        factory = output_factory(factory.code, run_type)
+        factory = output_factory(code, run_type)
+    elif code == gaap.UL:
+        # Include optional columns here. Only a run with US_7702 writes them.
+        factory = TaxBenefitFactory(None, None)
     schema = factory.output_schema(run_type)
     names = ["aggregate", "policy_month"]
     if schema.seriatim or run_type == "IFRS17":
@@ -300,7 +344,15 @@ def _check_mode(factory: ProductFactory, request: SimpleNamespace, mode: str) ->
         raise ConfigError(
             f"{FRAMEWORK} does not measure {code}; eligible products: {', '.join(ELIGIBLE)}"
         )
-    for named, wanted in ((US, "life product"), (US_ANNUITY, "annuity")):
+    if mode == "USGAAP" and code not in gaap.ELIGIBLE:
+        raise ConfigError(
+            f"USGAAP does not value {code}; use a built-in product: {', '.join(gaap.ELIGIBLE)}"
+        )
+    for named, wanted in (
+        (US, "life product"),
+        (US_ANNUITY, "annuity"),
+        ("USGAAP", "level term, whole life, universal life, fixed or income annuity"),
+    ):
         if mode == named and not (factory.capabilities and factory.capabilities.supports(named)):
             raise ConfigError(f"{named} does not value {code}: use a United States {wanted}")
     if factory.made_from in PREPARATION:
@@ -362,8 +414,8 @@ def _answer(
             reasons.append(str(exc))
         if roll_forward and (run_type != "IFRS17" or cases):
             reasons.append("IFRS17 roll-forward requires IFRS17 without additional Cases")
-        if cases and run_type == S2:
-            reasons.append(f"{S2} cannot also supply Cases")
+        if cases and run_type in (S2, "USGAAP"):
+            reasons.append(f"{run_type} cannot also supply Cases")
         if cases and run_type in ("StressCapital", TP):
             reasons.append(f"{run_type} needs Stress_Set and cannot also supply Cases")
         if not reasons and basis is not None:
@@ -395,7 +447,9 @@ def config_support(config: RunConfig) -> tuple[Support, ...]:
     """Report each product in run-file order."""
     registry = ProductRegistry.default()
     output = "seriatim"
-    if config.run_type in (TP, S2) or (
+    if config.run_type == "USGAAP":
+        output = gaap.CLOSING
+    elif config.run_type in (TP, S2) or (
         config.output_request and config.output_request.aggregate_only
     ):
         output = "aggregate"
@@ -431,7 +485,7 @@ def _product(registry: ProductRegistry, code: str) -> dict[str, Any]:
     factory = registry.for_code(code)
     bases = product_ir(factory.definition()).bases
     modes = {}
-    for mode in (*RUN_MODES, TP, US, S2, US_ANNUITY):
+    for mode in (*RUN_MODES, TP, US, S2, US_ANNUITY, "USGAAP"):
         run_type = {"Cases": "Valuation", ROLL: "IFRS17"}.get(mode, mode)
         answer = _answer(registry, code, run_type, cases=mode == "Cases", roll_forward=mode == ROLL)
         modes[mode] = dict(

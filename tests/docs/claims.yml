@@ -15,24 +15,33 @@ README.md:
   - says: 'No AI model is involved. Waiting times are cut'
     proof: scripts/record_demo.py
     shows: 'No language model is used'
-  - says: 'an invented book of 1,000 term policies'
+  - says: 'what 1,000 invented term policies are worth'
     proof: src/avk/start.py
     shows: 'default=1000'
+  - says: 'Later starts reuse the existing demo book and completed runs'
+    proof: tests/ui/test_start.py
+    shows: 'def test_the_demo_is_prepared_once'
   - says: 'It runs on your computer only'
     proof: src/avk/ui/studio/server.py
     shows: 'host="127.0.0.1"'
   - says: 'tested on Windows and Linux'
     proof: .github/workflows/ci.yml
     shows: '"ubuntu-latest", "windows-latest"'
-  - says: 'AVK holds the formulas back until a second calculation gives the same figures'
+  - says: 'AVK checks the formulas before a run may use them'
     proof: tests/extend/test_packages.py
     shows: 'def test_only_a_tested_package_can_be_enabled'
+  - says: 'a label says whether a second calculation gives the same figures'
+    proof: tests/extend/test_packages.py
+    shows: 'def test_a_second_calculation_is_the_persons_choice'
   - says: 'An IFRS 17 run shows each step from the opening to the closing balance'
     proof: tests/validation/test_general_measurement.py
     shows: 'def test_roll_forward_with_new_business_leavers'
-  - says: 'The language model never works out a figure itself'
+  - says: 'AVK calculates the run results'
     proof: agentic/tests/assistant/test_conversation.py
     shows: 'def test_a_model_uses_tools_and_its_invented_figure_is_removed'
+  - says: 'A separate AI conversation can calculate figures for a product check'
+    proof: agentic/tests/connect/test_products.py
+    shows: 'assert "<specification>" in page and "# product" not in page'
   - says: 'shares no code with the projection'
     proof: tests/validation/test_evidence.py
     shows: 'def test_every_claim_names_a_real_test'

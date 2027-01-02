@@ -19,7 +19,7 @@ from avk_agents.plugs.keys import FileKeys
 from avk_agents.plugs.store import Plugs
 
 from .conftest import TERM, FakeStudio, Json, Talk, of, said
-from .test_site import console
+from .test_site import agents
 
 VALUATION, RESERVES = "20260301-100000-aaaa", "20260302-100000-bbbb"
 NET, GROSS = reserves.WRITTEN["NET_PREMIUM_RESERVE"], "CASHFLOWS_GROSS_PREMIUM_VALUE_RESERVING"
@@ -225,7 +225,7 @@ def test_a_us_book_on_the_real_engine(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.undo()
     api.generate_demo(tmp_path / "book", "US_TERM", 40)
     plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    site = create_site(tmp_path / "home", console(), access_key="k" * 40, plugs=plugs)
+    site = create_site(tmp_path / "home", agents(), access_key="k" * 40, plugs=plugs)
     with TestClient(site, base_url="http://127.0.0.1") as client:
         client.post("/api/access", json={"key": "k" * 40})
         client.get("/api/session")

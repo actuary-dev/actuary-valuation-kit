@@ -5,8 +5,8 @@ import type { ScreenId } from "@/shell/router";
 
 /** What choosing a question does. */
 export interface Case { Name: string; Shocks: Record<string, Record<string, number>> }
-export type Part = "policies" | "policy";
-export type Deed = { is: "run"; file: string; label?: string; cases?: Case[] } | { is: "read"; run: string; part?: Part; policy?: string } | { is: "page"; screen: ScreenId; run?: string } | { is: "compare"; a: string; b: string } | { is: "excel"; run: string; name: string };
+export type Part = "policies" | "policy" | "cover";
+export type Deed = { is: "ask" } | { is: "run"; file: string; label?: string; cases?: Case[] } | { is: "read"; run: string; part?: Part; policy?: string } | { is: "page"; screen: ScreenId; run?: string } | { is: "compare"; a: string; b: string } | { is: "excel"; run: string; name: string };
 
 export interface Question {
   id: string;
@@ -64,6 +64,24 @@ export function whatIf(typed: string): { risk: string; label: string; case: Case
   const amount = said ? Number(said[1]) / (/^b/.test(said[2]) ? 100 : 1) : RATES.has(risk) ? 1 : 10;
   const down = DOWN.test(text);
   return amount > 0 && !(down && !RATES.has(risk) && amount >= 100) ? { risk, ...shock(risk, name, amount, down) } : null;
+}
+
+/** The sliders on a result, each with how far it goes either way and its step: % of a rate, or points of interest. */
+export const MOVES: [risk: string, most: number, step: number][] = [["mortality", 50, 5], ["lapse", 50, 5], ["interest", 2, 0.25], ["expense", 50, 5]];
+
+/** One slider: its name, and where it stands in words and in figures. */
+export function move(risk: string, by: number) {
+  const name = RISKS.find(([r]) => r === risk)![2];
+  return { name, text: by ? shock(risk, name, Math.abs(by), by < 0).label.slice(name.length + 1) : "No change", figure: by ? `${by > 0 ? "+" : "−"}${Math.abs(by)}${RATES.has(risk) ? " pt" : "%"}` : "0" };
+}
+
+/** Everything that was moved, as one case; null when nothing was. */
+export function together(moves: Record<string, number>): { label: string; case: Case } | null {
+  const each = Object.entries(moves).filter(([, by]) => by).map(([risk, by]) => shock(risk, move(risk, by).name, Math.abs(by), by < 0));
+  if (!each.length) return null;
+  const said = (texts: string[]) => texts.map((text, i) => (i ? text.replace(/^./, (c) => c.toLowerCase()) : text)).join(", ").replace(/, (?=[^,]*$)/, " and ");
+  // The name is part of each output file's, so it stays short.
+  return { label: said(each.map((one) => one.label)), case: { Name: each.length > 2 ? `${each.length} changes together` : said(each.map((one) => one.case.Name)), Shocks: Object.assign({}, ...each.map((one) => one.case.Shocks)) } };
 }
 
 /** A request to value or bring in a list. A question about one ("which of my policies…") is not. */
@@ -132,13 +150,39 @@ export function questionsFor(files: RunFileInfo[], every: RunMeta[], workspace: 
     more("policy", policy ? `Show policy ${policy} and how it is calculated` : "Show one policy and how it is calculated", open.label, policy ? /./ : /(one|single|a) policy|policy (number|no)\b/i, { is: "read", run: open.id, part: "policy", policy });
     more("excel", "Download the results as an Excel workbook", open.label, /^(?!.*(formula|by hand|check|audit)).*(excel|spreadsheet|xlsx|\bexport\b|\bdownload\b)/i, { is: "excel", run: open.id, name: open.label });
     more("workbook", "Make an Excel workbook I can check by hand", `Live formulas, from ${open.label}`, /formula|audit|workbook|by hand|(check.*(excel|spreadsheet|xlsx))|((excel|spreadsheet|xlsx).*check)/i, { is: "page", screen: "audit", run: open.id });
+    more("cover", "What does this run not cover?", open.label, /\b(not|n.t) (cover|includ|contain|in this run)|\bcovers?\b|limit|left out|leaves? out|missing from/i, { is: "read", run: open.id, part: "cover" });
     more("pack", "Make a file a colleague can open", `A review pack of ${open.label}`, /send|share|colleague|hand over|\bpack\b|e-?mail|print/i, { is: "page", screen: "packs", run: open.id });
   }
+  if (usable.length) more("rate", "Change a rate and see what it does", "Every assumption table of this book", /\b(change|edit|set|replace|adjust|update)\b.*\b(rate|rates|table|tables|assumption|assumptions|curve)\b/i, { is: "page", screen: "assumptions" });
   more("import", "Value my own list of policies", "From Excel or CSV, step by step", IMPORT, { is: "page", screen: "import" });
   const missing = (type: string) => usable.length > 0 && !usable.some((f) => f.run_type === type);
   if (missing("StressCapital")) more("setup-capital", "How much capital do the stresses ask for?", "This book has no stress run yet. Set one up", RUNS.StressCapital.asked!, { is: "page", screen: "setup" });
   if (usable.length && !roll) more("setup-roll", "What moved since the last IFRS 17 closing?", "This book has no opening position yet. Set one up", moved, { is: "page", screen: "setup" });
   return found;
+}
+
+export interface Task { group: "Value" | "Change" | "Understand" | "Use"; text: string; detail: string; deed: Deed | null }
+
+/** The ten things most people come for, in plain words. One that cannot be done yet says what it waits for. */
+export function tasksOf(found: Question[], runs: RunMeta[], workspace: string | null): Task[] {
+  const q = (find: (q: Question) => boolean) => found.find(find);
+  const by = (id: string) => q((one) => one.id === id);
+  const first = q((one) => one.id.startsWith("run-"));
+  const changed = runs.find((r) => r.workspace === workspace && r.status === "completed" && r.changes > 0);
+  const task = (group: Task["group"], text: string, from: Question | undefined, waits: string, detail = from?.detail ?? waits): Task => ({ group, text, detail: from ? detail : waits, deed: from?.deed ?? null });
+  const RUN = "After your first run";
+  return [
+    task("Value", "Value this book", first, "This book has no run file that can be used"),
+    task("Value", "Import my own policies", by("import"), ""),
+    task("Change", "Try a case", by("what-if"), "This book has no case to try", by("what-if")?.text),
+    task("Change", "Change a rate", by("rate"), "This book has no run file that can be used", "Mortality, lapses, expenses, interest and the rest"),
+    { group: "Understand", text: "See why the figure moved", detail: changed?.label ?? "After you try a case or change a rate", deed: changed ? { is: "read", run: changed.id } : null },
+    task("Understand", "Compare two runs", by("compare"), "After your second run"),
+    task("Understand", "Look at one policy", by("policy"), RUN),
+    task("Understand", "See what a run does not cover", by("cover"), RUN),
+    task("Use", "Export to Excel", by("excel"), RUN),
+    { group: "Use", text: "Ask the assistant", detail: "In your own words, on any page", deed: { is: "ask" } },
+  ];
 }
 
 const tokens = (text: string) => text.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [];

@@ -1,0 +1,153 @@
+/* Studio's local Latin faces and colour tokens (studio/src/index.css). */
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  src: url("../src/avk/ui/studio/static/assets/inter-latin-wght-normal-Dx4kXJAl.woff2");
+}
+@font-face {
+  font-family: Fraunces;
+  font-weight: 100 900;
+  src: url("../src/avk/ui/studio/static/assets/fraunces-latin-opsz-normal-DihXLNYH.woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../src/avk/ui/studio/static/assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2");
+}
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f3ee, #0e1514);
+  --surface: light-dark(#fff, #151e1d);
+  --border: light-dark(#e3ded3, #283634);
+  --text: light-dark(#1c1b18, #e9efed);
+  --secondary: light-dark(#55514a, #a9b9b5);
+  --accent: light-dark(#0f6e66, #2cb3a3);
+  --link: light-dark(#0b5a53, #86dccf);
+  --chart: light-dark(#0f766e, #2cb3a3);
+  --shock: light-dark(#9a3412, #f0a73c);
+  --rail: light-dark(#0f1f1e, #091110);
+  --mono: "JetBrains Mono", monospace;
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 1rem/1.6 Inter, sans-serif;
+}
+main, nav, footer { width: min(72rem, 90%); margin: auto }
+a { color: var(--link); text-underline-offset: .22em; font-weight: 600 }
+a:hover { text-decoration-thickness: .16em }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 4px }
+.skip { position: absolute; top: -10rem; padding: .7rem; background: var(--surface) }
+.skip:focus { top: .5rem; left: .5rem }
+header, textarea { background: var(--rail); color: #d5e4e1 }
+nav, footer, .brand { display: flex; align-items: center; gap: 1.6rem; flex-wrap: wrap }
+nav { padding: 1rem 0; font-size: .92rem }
+nav a { color: inherit; text-decoration: none; padding-block: .3rem }
+nav a:hover, .action:hover { text-decoration: underline }
+.brand { gap: .75rem; font: 600 1.25rem Fraunces, Georgia, serif; margin-right: auto }
+.brand svg { color: #2cb3a3 }
+.pair {
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  gap: 7%;
+  padding: clamp(2.5rem, 5vw, 4.75rem) 0;
+  border-bottom: 1px solid var(--border);
+}
+.intro { align-items: center }
+h1, h2 { margin: 0; font: 550 clamp(2rem, 3.4vw, 2.85rem)/1.1 Fraunces, Georgia, serif; letter-spacing: -.035em }
+h1 { font-size: clamp(3rem, 5.7vw, 5rem); line-height: 1.03; text-wrap: balance }
+em { color: var(--accent); font-style: normal }
+h3 { margin: 0 0 .25rem; font-size: 1.08rem }
+p, dl, ol, figure { margin: 0 }
+p { margin-top: 1rem; color: var(--secondary) }
+.lead { font-size: 1.16rem; margin-block: 1.5rem 2rem }
+.label { display: block; margin: 0 0 .8rem; color: var(--link); font: .84rem/1.5 var(--mono); text-transform: uppercase; letter-spacing: .06em }
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 1rem;
+  background: var(--accent);
+  color: light-dark(#fff, #04201d);
+  padding: .85rem 1.3rem;
+  border-radius: .4rem;
+  text-decoration: none;
+}
+.action:focus-visible, textarea:focus-visible { outline-color: var(--link) }
+.action span { font-size: 1.45em; line-height: 1 }
+figure {
+  background: var(--surface);
+  padding: clamp(1rem, 2.4vw, 2rem);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--chart);
+  box-shadow: 0 6px 16px #2820100f;
+}
+figure h2 { font-size: clamp(1.4rem, 2.35vw, 2rem) }
+figcaption p { margin-top: .35rem }
+figcaption strong { color: var(--shock); font-size: 1.22em; font-variant-numeric: tabular-nums }
+.plot { width: 100%; display: block; margin-top: 1rem; font: 15px var(--mono); fill: var(--secondary) }
+.grid { stroke: var(--border) }
+.guide { stroke: var(--secondary); stroke-dasharray: 2 4 }
+.plot circle { fill: var(--line); stroke: var(--surface); stroke-width: 1.5 }
+.base { --line: var(--chart) }
+.higher { --line: var(--shock) }
+polyline { fill: none; stroke: var(--line); stroke-width: 2.6; stroke-linejoin: round }
+polyline.higher { stroke-dasharray: 6 3 }
+.axis, caption, .note { font-size: .9rem; color: var(--secondary) }
+.axis { margin: 0 0 .8rem; text-align: center }
+table { width: 100%; border-collapse: collapse; text-align: right; font-variant-numeric: tabular-nums }
+caption { text-align: left; padding-bottom: .25rem }
+figure caption { caption-side: bottom; padding-top: .6rem }
+th, td { padding: .45rem 0; border-bottom: 1px solid var(--border) }
+th { font-weight: 600 }
+th:first-child { text-align: left }
+thead { font-size: .9em; color: var(--secondary) }
+figure tbody th::before { content: ""; display: inline-block; width: 1.5em; vertical-align: middle; margin-right: .5em; border-top: 3px solid var(--line) }
+th.higher::before { border-top-style: dashed }
+.gaps caption { font: 550 1.5rem Fraunces, Georgia, serif; color: var(--text) }
+.gaps td:first-of-type { text-align: left; width: 60%; padding-inline: 1rem }
+.gaps svg { display: block; fill: var(--chart) }
+.note { padding-left: 1rem; border-left: 3px solid var(--shock) }
+#start p { margin-bottom: 1rem }
+output { color: var(--link); font: 550 clamp(1.9rem, 3vw, 2.6rem) Fraunces, Georgia, serif }
+ol { padding-left: 2rem }
+li { padding-left: .5rem }
+li::marker { color: var(--link); font: bold 1.15rem var(--mono) }
+li + li { margin-top: 1.6rem }
+kbd { font: .93em var(--mono) }
+textarea {
+  display: block;
+  width: 100%;
+  field-sizing: content;
+  resize: vertical;
+  border: 0;
+  margin-top: .7rem;
+  padding: .85rem 1rem;
+  font: 1rem/1.55 var(--mono);
+  overflow-wrap: anywhere;
+  border-radius: .35rem;
+}
+dt { font-size: 1.1rem }
+dd { margin: .25rem 0 0; color: var(--secondary) }
+dd + dt { margin-top: 1.25rem }
+footer { padding: 2rem 0; justify-content: space-between; font-size: .93rem }
+footer p { margin: 0 }
+@media (max-width: 54rem) {
+  .pair { grid-template-columns: 100%; gap: 2rem }
+  main, nav, footer { max-width: 38rem }
+  nav { gap: .5rem 1.1rem }
+  .brand { width: 100% }
+  h1 { font-size: clamp(2.6rem, 9vw, 4rem) }
+}
+@media (max-width: 28rem) {
+  nav, table, .label { font-size: .82rem }
+  nav { justify-content: space-between; column-gap: .4rem }
+  .plot { font-size: 20px }
+  .gaps td:first-of-type { width: 45% }
+  figure tbody th::before { width: 1em }
+}
+@media (forced-colors: active) {
+  polyline, .guide { stroke: CanvasText }
+  .plot text, .plot circle, rect { fill: CanvasText }
+  .action, textarea { border: 1px solid ButtonText }
+}

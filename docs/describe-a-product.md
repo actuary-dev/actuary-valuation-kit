@@ -64,8 +64,8 @@ bases on my book". This is the invented book of 1,000 term policies:
 | Basis | After 1 month | After 5 years | After 10 years |
 |---|---:|---:|---:|
 | Gross premium reserve, new | 394,715 | 1,152,999 | 1,385,115 |
-| Reserve held | 304,876 | 965,679 | 1,202,393 |
-| Best estimate liability | -5,734,422 | -1,337,588 | 199,925 |
+| Reserve held | 311,989 | 983,284 | 1,222,052 |
+| Best estimate liability | -5,735,408 | -1,338,475 | 199,211 |
 
 The new basis is before reinsurance, and the other two are after it. The best estimate is written here
 as a liability: below zero, the policies are expected to bring in more than they pay out. **Results**

@@ -1,7 +1,7 @@
 """An app that is prepared while the site around it already answers.
 
-The Agent Console loads thousands of modules and may have documents to index, and most people open
-the Studio first. A request for the Console waits until it is there.
+The agents load thousands of modules and may have documents to index, and most people open another
+screen of the Studio first. A request for the agents waits until they are there.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 log = logging.getLogger(__name__)
-FAILED = "The Agent Console did not start. The window where AVK runs says why."
+FAILED = "The agents did not start. The window where AVK runs says why."
 
 
 def later(load: Callable[[], object], make: Callable[[], FastAPI]) -> FastAPI:
@@ -34,7 +34,7 @@ def later(load: Callable[[], object], make: Callable[[], FastAPI]) -> FastAPI:
                 ready.set()
                 await leave.wait()
         except Exception:
-            log.exception("The Agent Console did not start")
+            log.exception("The agents did not start")
         finally:
             ready.set()
 

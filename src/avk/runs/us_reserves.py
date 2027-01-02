@@ -353,7 +353,8 @@ class Reserves:
                 f"Average of the worst 30% of {self.by_scenario.height} scenarios",
             )
         yield "MINIMUM_RESERVE", *self.minimum()
-        yield "NOT_COVERED", None, NOT_COVERED
+        tax = group.project.report.config.us_7702 if group.project else None
+        yield "NOT_COVERED", None, NOT_COVERED + (". " + tax.note if tax else "")
 
 
 def _tests(report: CheckReport) -> dict[str, NetPremiumTest]:

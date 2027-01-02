@@ -1,6 +1,6 @@
 """Reduced sums assured and vested bonus held after paid-up conversion."""
 
-from avk.model.lang import Component, at_basis, if_, int_axis, keymap, on, prev, table
+from avk.model.lang import Component, if_, int_axis, keymap, on, prev, table
 
 
 class PaidUp(Component):
@@ -9,6 +9,7 @@ class PaidUp(Component):
     REQUIRES = (
         "completed_years",
         "conversions",
+        "gsv_vested_bonus",
         "in_projection",
         "maturity",
         "paid_up_end",
@@ -17,7 +18,6 @@ class PaidUp(Component):
         "pup_surrender_monthly",
         "q_monthly",
         "rb_vested",
-        "rb_vested_static",
     )
 
     terminal_paid_up = table(
@@ -34,8 +34,8 @@ class PaidUp(Component):
 
     @on("mc", overrides="pup_entry_bonus")
     def pup_entry_bonus_mc(self, t):
-        """Best-estimate bonus carried into market-consistent paid-up cashflows."""
-        return at_basis("be", self.rb_vested_static)(t)
+        """Carry the same declarations into paid-up and surrender benefits."""
+        return self.gsv_vested_bonus(t)
 
     def pup_retention(self, t):
         """Proportion of opening paid-up lives surviving death and surrender."""
