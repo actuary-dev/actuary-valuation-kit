@@ -26,7 +26,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from avk import api
-from avk.ui.studio import drafts, importer, movers, operations, packs, results, scopes, traces
+from avk.ui.studio import (
+    drafts,
+    estimates,
+    importer,
+    movers,
+    operations,
+    packs,
+    results,
+    scopes,
+    traces,
+)
 from avk.ui.studio.compose import (
     ComposeError,
     Setup,
@@ -182,6 +192,8 @@ def create_app(
                 }
             return seriatim_measures[product].get(column)
 
+    app.include_router(estimates.router(store, products))
+
     # Engine and catalogue ---------------------------------------------------------------
 
     @app.get("/api/health")
@@ -201,17 +213,20 @@ def create_app(
 
     @app.get("/api/capabilities")
     def capabilities() -> dict[str, Any]:
-        """What each product declares it supports. A null `supported` is left to the check."""
+        """What each product declares it supports, and the limits of every run of it. A null
+        `supported` is left to the check."""
         rows = api.capabilities().rename(str.lower).to_dicts()
         # The product matrix omits Solvency II and negative answers for extra modes.
         declared = {(row["product"], row["run_mode"]) for row in rows}
+        limits = {}
         for product in api.capability_manifest()["products"]:
             code = product["code"]
+            limits[code] = product["restrictions"]
             for mode in ("SolvencyII", "USReserves", "USAnnuityReserves", "USGAAP"):
                 if (code, mode) not in declared:
                     supported = product["modes"][mode]["supported"]
                     rows.append(dict(product=code, run_mode=mode, basis=None, supported=supported))
-        return {"capabilities": rows}
+        return {"capabilities": rows, "limits": limits}
 
     @app.get("/api/workspaces")
     def workspaces() -> dict[str, Any]:

@@ -1,7 +1,0 @@
-node_modules/
-dist-showcase/
-src/mocks/fixtures/
-screenshots/
-playwright-report/
-test-results/
-*.tsbuildinfo

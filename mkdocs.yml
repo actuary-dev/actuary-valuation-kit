@@ -16,8 +16,6 @@ hooks:
   - scripts/docs_site.py
 plugins:
   - search
-exclude_docs: |
-  superpowers/
 not_in_nav: |
   tutorials/extending/
 use_directory_urls: false

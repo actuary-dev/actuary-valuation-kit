@@ -181,7 +181,7 @@ async def asym_ladder(work: Work) -> None:
         template = await base_template(work)
         if template is None:
             work.caveat(
-                "No registered valuation template was found, so no shock ladder was requested."
+                "No shocks were run, because no run template is registered for this valuation."
             )
             return
         magnitudes, mode = ladder_for(shock)

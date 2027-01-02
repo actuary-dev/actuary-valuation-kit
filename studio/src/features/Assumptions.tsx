@@ -27,11 +27,11 @@ function AssumptionsBody() {
   const inputs = useMemo(() => (s.description.data?.inputs ?? []).filter((i) => i.category !== "Model points"), [s.description.data]);
   const shown = inputs.filter((i) => (!onlyRead || i.products.length > 0) && (!query || `${i.name} ${tableLabel(i.name)}`.toLowerCase().includes(query.trim().toLowerCase())));
   const groups = ORDER.map((category) => [category, shown.filter((i) => i.category === category)] as const).filter(([, items]) => items.length);
-  const active = inputs.find((i) => i.name === selected) ?? shown[0];
+  const active = inputs.find((i) => i.name === selected) ?? groups[0]?.[1][0];
   const info = s.productInfo.flatMap((p) => p.tables).find((t) => t.name === active?.name);
   return (
     <div className="flex h-full flex-col gap-4">
-      <PageHeader title="Assumptions" subtitle="Every table the run reads: mortality, morbidity, lapses, expenses, commission, curves, loadings and factors. A run gets its own copy of what you edit; the stored tables stay as they are." />
+      <PageHeader title="Assumptions" subtitle="Press a figure to change it, or Adjust values for many at once. Then press Check and run: the result says what your change did. A run gets its own copy, and the stored tables stay as they are." />
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @3xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)]">
         <div className="flex max-h-72 min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @3xl/main:max-h-none">
           <div className="flex flex-col gap-2 border-b border-border p-3">

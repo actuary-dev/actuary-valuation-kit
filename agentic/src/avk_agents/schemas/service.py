@@ -55,6 +55,18 @@ class AskRequest(Frozen):
     tags: tuple[str, ...] = ()  # e.g. "external" forces the release interrupt
 
 
+class StudioRun(Frozen):
+    name: str
+    reason: str  # one sentence for the person who made the run
+
+
+class StudioRuns(Frozen):
+    """The finished runs of the Studio around the service that the agents do not read."""
+
+    left_out: tuple[StudioRun, ...] = ()
+    reading: bool = False  # older runs are still being read
+
+
 class ThreadSummary(Frozen):
     thread_id: str
     question: str

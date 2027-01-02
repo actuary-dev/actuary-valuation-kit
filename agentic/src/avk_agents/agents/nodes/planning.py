@@ -169,7 +169,7 @@ async def validate_plan(state: AnalysisState, runtime: Runtime[AgentRuntime]) ->
         # Check disclosure before a headline comparison can enter the ledger.
         scope = state.get("scope", {})
         basis = scope.get("measure_family", "reserving")
-        if scope.get("family") == "movement_driver" and basis in {"reserving", "be", "mc"}:
+        if scope.get("family") == "movement_driver" and basis in {"reserving", "be", "bel", "mc"}:
             ctx = run.tools()
             for product in scope["products"]:
                 opening_id = scope["run_ids"].get(f"{product}:opening_valuation")

@@ -19,8 +19,8 @@ from langgraph.types import interrupt
 from avk_agents.agents.context import NodeRun
 from avk_agents.agents.gateway import ToolCallFailed, ToolContext, ToolGateway, validate
 from avk_agents.agents.interrupts import answer, pending
-from avk_agents.agents.nodes.intake import products_phrase, scope_from
-from avk_agents.agents.offline.planner import MAX_PRODUCTS
+from avk_agents.agents.nodes.intake import BASIS_WORDS, CONTEXT_ONLY, products_phrase, scope_from
+from avk_agents.agents.offline.planner import MAX_PRODUCTS, reserve_measures
 from avk_agents.agents.runtime import AgentRuntime, BudgetExhausted
 from avk_agents.agents.selection import (
     LATEST,
@@ -39,6 +39,7 @@ from avk_agents.schemas.plan import ApprovalRecord
 from avk_agents.schemas.provenance import RunRef, SavedRunRef, canonical_json, sha256_hex
 from avk_agents.schemas.selection import BoundSelection, RunSelection
 from avk_agents.schemas.tools import TemplateRef
+from avk_agents.semantic.registry import SemanticLayer
 
 AnyRun = RunRef | SavedRunRef
 
@@ -46,6 +47,7 @@ ROLE_TYPES: dict[str, tuple[tuple[str, str], ...]] = {
     # family -> (run type, role prefix) pairs it needs
     "movement_driver:reserving": (("Valuation", "valuation"),),
     "movement_driver:be": (("Valuation", "valuation"),),
+    "movement_driver:bel": (("Valuation", "valuation"),),
     "movement_driver:mc": (("Valuation", "valuation"),),
     "movement_driver:ifrs": (("IFRS17", "ifrs_rollforward"),),
     "movement_driver:capital": (("StressCapital", "capital"),),
@@ -191,11 +193,16 @@ def _record_explicit_standing(scope: Scope, name: str, standing: Standing | None
         scope["notes"].append(f"The selected {name} run {STANDING_WORDS[standing]}.")
 
 
+LOCAL_CHANGES = (
+    "This AVK has changes that are not committed. Definitions are quoted from its last commit."
+)
+
+
 def _record_commit(commits: dict[str, str], *runs: AnyRun | None) -> None:
     """The engine commit of each chosen run: methodology is cited at it (A10)."""
     for found in runs:
         if isinstance(found, RunRef) and found.engine_commit:
-            commits[found.run_id] = found.engine_commit
+            commits[found.run_id] = found.engine_commit.removesuffix("+dirty")
 
 
 def _pairs(runs: Sequence[AnyRun]) -> list[tuple[RunRef, RunRef]]:
@@ -423,6 +430,8 @@ def _record(scope: Scope, product: str, role: str, ref: AnyRun) -> None:
     if isinstance(ref, RunRef):
         scope["dates"][key] = ref.valuation_date.isoformat()
         _record_commit(scope["commits"], ref)
+        if (ref.engine_commit or "").endswith("+dirty"):
+            scope["notes"].append(LOCAL_CHANGES)
 
 
 def _record_pair(scope: Scope, product: str, role: str, a: RunRef, b: RunRef) -> None:
@@ -498,10 +507,29 @@ async def _selected_roles(
     return None
 
 
+def _readable_basis(scope: Scope, semantic: SemanticLayer) -> None:
+    """Every product has a best-estimate reserve: it stands in, and the answer says so, where a
+    product has no statutory reserve or best-estimate liability that the agents can read."""
+    asked = scope.get("measure_family", "reserving")
+    if scope.get("family") != "movement_driver" or asked not in ("reserving", "bel"):
+        return
+    if all(reserve_measures(semantic, product, asked) for product in scope.get("products", [])):
+        return
+    scope["measure_family"] = "be"
+    reading = scope["interpretation"].replace(CONTEXT_ONLY, "")
+    scope["interpretation"] = reading.replace(BASIS_WORDS[asked], BASIS_WORDS["be"])
+    name = "statutory reserve" if asked == "reserving" else "best-estimate liability"
+    scope["notes"] = [
+        *scope.get("notes", []),
+        f"The agents have no {name} of this product to read. This is its best-estimate reserve.",
+    ]
+
+
 async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -> dict[str, Any]:
     run = NodeRun(state, runtime, "scope_resolver")
     ctx = run.tools()
     scope = Scope(**state.get("scope", {}))
+    _readable_basis(scope, run.runtime.semantic)
     family = scope.get("family", "")
     key = (
         f"{family}:{scope.get('measure_family', 'reserving')}"
@@ -648,7 +676,7 @@ async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
         elif scope.get("period"):
             scope["interpretation"] = (
                 scope.get("interpretation", "")
-                + " The comparison uses the latest eligible pair of official runs."
+                + " The comparison uses the latest pair of valuations that can be compared."
             )
     except BudgetExhausted:
         return run.update(

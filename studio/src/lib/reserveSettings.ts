@@ -19,6 +19,8 @@ const interestOnly = (c: Context) => generated(c) && (!needsFunds(c) || c.get(dr
 const withFunds = (c: Context) => generated(c) && (needsFunds(c) || funds.some(key => c.get(key) != null));
 const workbook = ({ get }: Context) => /\.xlsx$/i.test(String(get("Curve.Path")));
 const scenarios = ["Exclusion_Scenario_File", "Test scenarios", "csv", "Choose the 16 published exclusion scenarios from the valuation team."] satisfies Row;
+/** The riders whose cover can be health business. */
+export const HEALTH_RIDERS = ["ACCIDENTAL_DEATH_RIDER", "CRITICAL_ILLNESS_RIDER", "DISABILITY_RIDER"];
 const assets: Row[] = [
   ["Starting_Yield", "Starting yield", "number", "Use the annual portfolio yield after default costs and investment expenses from the investment report."],
   ["Asset_Term_Years", "Asset term (years)", "number", "Use the replacement Treasury maturity in the investment plan. Enter 1 to 30 whole years."],
@@ -87,6 +89,9 @@ const fields: Record<string, { first: Row[]; more: Row[] }> = {
       ["Capital.Symmetric_Adjustment", "Symmetric equity adjustment", "number", "Use the supervisor’s equity adjustment at the valuation date. Default 0.", ({ get, made }) => !!get("Capital.Assets") || made.includes("UNIT_LINKED")],
       ["Capital.Annuities_Open_To_Revision", "Annuities open to revision", "products", "Check policy terms for increases due to law or health. None by default."],
       ["Capital.Group_Business", "Group business", "products", "Select group contracts from the policy register for the higher mass lapse stress. None by default."],
+      ["Capital.Health", "Value riders as health business", "group", "Use it where illness, accident or disability cover can be separated from the life contract. Otherwise riders count with the life risks.", ({ made }) => made.some(code => HEALTH_RIDERS.includes(code))],
+      ["Capital.Health.Products", "Riders that are health business", "products", "Select the riders that the health module takes out of the life risks. At least one is required."],
+      ["Capital.Health.Mass_Accident_Ratio", "Mass accident ratio", "number", "Take the ratio of the insured persons’ country from Annex XVI of Delegated Regulation 2015/35. For example, 0.002 is 0.2%."],
       ["Capital.Bonus_Cut", "Reduction in bonuses", "number", "Use the share of losses passed on under the bonus policy. Default 0.", ({ made }) => made.includes("PARTICIPATING")],
       ["Capital.Minimum_Capital_Floor", "Minimum capital floor", "money", "Check the statutory minimum in local currency. The default is 4 million euros for euro runs and no absolute floor otherwise."],
       ["Capital.Tax_Rate", "Tax rate", "number", "Use the rate in the tax calculation for losses under stress. Default 0."],
@@ -144,7 +149,7 @@ for (const [type, block] of Object.entries(blocks)) {
 }
 
 // Settings that switch a part of the calculation on and hold the settings of that part.
-const blockNames = new Set(["Guarantees", "Capital", "Past_Years", "Balance_Sheet", "Volatility_Adjustment"]);
+const blockNames = new Set(["Guarantees", "Capital", "Health", "Past_Years", "Balance_Sheet", "Volatility_Adjustment"]);
 
 /** Two parts of a run can use one name: `Assets` are investments under capital, and volatilities under guarantees. */
 const labelOf = (key: string, part = "") => labels.get(`${part}.${key}`) ?? labels.get(key);
@@ -155,7 +160,7 @@ export function settingText(message: string) {
     .replace(/\s*\[type=[^\n]*\]|^\s*For further information visit https:\/\/errors\.pydantic\.dev.*$/gm, "")
     .replaceAll("Value error, ", "")
     .replaceAll("Inputs.Scenarios", "economic scenarios")
-    .replace(/\b(?:Solvency_II|US_Reserves|US_Annuity_Reserves|Capital|Balance_Sheet|Curve|Past_Years|Volatility_Adjustment|Guarantees)(?:\.\w+)+/g,
+    .replace(/\b(?:Solvency_II|US_Reserves|US_Annuity_Reserves|Capital|Health|Balance_Sheet|Curve|Past_Years|Volatility_Adjustment|Guarantees)(?:\.\w+)+/g,
       path => path.split(".").map((key, i, keys) => labelOf(key, keys[i - 1]) ?? key).join(" · "))
     .replace(/\b\w+\b/g, word => {
       if (/^US_[A-Z_]+$/.test(word)) return productLabel(word);

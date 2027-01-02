@@ -4284,6 +4284,46 @@
         "title": "ShockPoint",
         "type": "object"
       },
+      "StudioRun": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "reason"
+        ],
+        "title": "StudioRun",
+        "type": "object"
+      },
+      "StudioRuns": {
+        "additionalProperties": false,
+        "description": "The finished runs of the Studio around the service that the agents do not read.",
+        "properties": {
+          "left_out": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StudioRun"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "reading": {
+            "default": false,
+            "title": "Reading",
+            "type": "boolean"
+          }
+        },
+        "title": "StudioRuns",
+        "type": "object"
+      },
       "TableInfo": {
         "additionalProperties": false,
         "properties": {
@@ -6612,6 +6652,24 @@
           }
         },
         "summary": "Rollforward"
+      }
+    },
+    "/api/studio-runs": {
+      "get": {
+        "operationId": "studio_runs_api_studio_runs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRuns"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Studio Runs"
       }
     },
     "/api/threads": {

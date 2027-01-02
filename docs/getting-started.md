@@ -9,8 +9,7 @@ On Windows, run `winget install --id astral-sh.uv -e`. On Linux, use the command
 [uv's installation page](https://docs.astral.sh/uv/getting-started/installation/). Open a new PowerShell window on Windows or a new terminal on Linux.
 Run `uvx --version` to check it works.
 
-AVK is tested on Windows and Linux. Nobody has tried it on a Mac. It needs an Apple chip (M1 or
-later) and macOS 12 or later.
+AVK is tested on Windows and Linux. A Mac needs an Apple chip (M1 or later) and macOS 12 or later.
 
 The first start downloads AVK and its dependencies. It may also download Python. On one laptop with a
 fast connection and nothing stored from before, the result was ready 64 seconds after the command on Windows,

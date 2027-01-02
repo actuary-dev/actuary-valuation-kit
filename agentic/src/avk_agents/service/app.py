@@ -1,11 +1,11 @@
-"""The agent service's HTTP API and the built frontend (WP8; interfaces.md section 7).
+"""The agent service's HTTP API and its pages (WP8; interfaces.md section 7).
 
 `create_app(settings)` serves the endpoints of interfaces.md section 7 over the `Wiring` and a
 `ThreadManager`: questions run as background graph tasks, `/events` streams them as
 server-sent events (JSON without `Accept: text/event-stream`), and the read-only data
 endpoints call the MCP servers as the caller, so entitlements and redaction are the servers'
 own. Identity comes from `X-AVK-User` and `X-AVK-Role` (a development identity; the products
-the caller may see are `Settings.principal`'s). `GET /` serves `service/static/`.
+the caller may see are `Settings.principal`'s). `GET /` serves the Studio's pages from `static`.
 
 A tool error keeps its `ToolError` body with an HTTP status from its code; a refused thread
 operation answers `{"message": ...}` with 403, 404, 409 or 422.
@@ -17,10 +17,10 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Protocol
 
 from fastapi import FastAPI, Header, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 
@@ -57,6 +57,7 @@ from avk_agents.schemas.service import (
     ResumeRequest,
     RevokeRequest,
     ServiceInfo,
+    StudioRuns,
     ThreadEvent,
     ThreadSummary,
     ThreadView,
@@ -65,6 +66,7 @@ from avk_agents.schemas.tools import ComparisonResult, Principal, RunDescription
 from avk_agents.schemas.tuning import TuningView
 
 from .explorer import BasesView, Explorer, LaddersView, MovementView, is_valuation
+from .identity import PREFIX, People
 from .online import score_rates
 from .reviews import STATUS_OF_REFUSAL, ReviewDesk, ReviewRefused
 from .storage import EntitledReads
@@ -72,7 +74,6 @@ from .threads import ThreadError, ThreadManager, job_views
 from .tuning import tuning_view
 from .wiring import ServiceGateway, Transport, Wiring, acting_as
 
-STATIC = Path(__file__).parent / "static"
 VERSION = "0.0.1"
 ROLES = frozenset({"viewer", "requester", "reviewer", "admin"})
 STATUS_OF_CODE = {
@@ -110,6 +111,13 @@ class CompareRequest(BaseModel):
     group_by: list[str] = []
 
 
+class Finished(Protocol):
+    """The finished runs of the Studio around the service (`assistant.finished`)."""
+
+    async def watch(self) -> None: ...
+    async def refresh(self) -> StudioRuns: ...
+
+
 class ToolFailure(Exception):
     def __init__(self, error: ToolError) -> None:
         super().__init__(error.message)
@@ -121,15 +129,17 @@ def create_app(
     *,
     transport: Transport = "in_process",
     worker: bool = True,
-    static: Path | None = STATIC,
+    static: Path | None = None,
     tools: ServiceGateway | None = None,
     models: ModelFactory | None = None,
     start_threads: bool = True,
+    finished: Finished | None = None,
 ) -> FastAPI:
     """The service app; its lifespan opens the wiring and resumes interrupted threads.
 
     `tools` replaces the MCP servers (the tests serve the fake world through it); `models`
     replaces the configured model factory (the fixture recorder scripts an advisory critic).
+    `finished` keeps the runs of the Studio around the service readable for the agents.
     """
     wiring = Wiring(settings, transport=transport, worker=worker, tools=tools, models=models)
     threads = ThreadManager(wiring, online_evaluation=True)
@@ -142,8 +152,12 @@ def create_app(
         wiring.ledger.online_scores,
     )
 
+    async def studio() -> StudioRuns:
+        return await finished.refresh() if finished else StudioRuns()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        watching = asyncio.create_task(finished.watch()) if finished else None
         try:
             if start_threads:
                 await threads.start()
@@ -151,6 +165,8 @@ def create_app(
                 await wiring.start()
             yield
         finally:
+            if watching:
+                watching.cancel()
             if experiment_tasks:
                 await asyncio.gather(*experiment_tasks, return_exceptions=True)
             await threads.close()
@@ -285,6 +301,7 @@ def create_app(
 
     @app.post("/api/threads", response_model=ThreadSummary)
     async def ask(body: AskRequest, x_user: User = None, x_role: Role = None) -> ThreadSummary:
+        await studio()
         return await threads.ask(body, caller(x_user, x_role))
 
     @app.get("/api/threads/{thread_id}", response_model=ThreadView)
@@ -448,6 +465,7 @@ def create_app(
         x_user: User = None,
         x_role: Role = None,
     ) -> Any:
+        await studio()
         return await tool(
             caller(x_user, x_role),
             DATA,
@@ -460,6 +478,10 @@ def create_app(
             kind=kind,
             limit=limit,
         )
+
+    @app.get("/api/studio-runs", response_model=StudioRuns)
+    async def studio_runs() -> StudioRuns:
+        return await studio()
 
     @app.get("/api/runs/{run_id}", response_model=RunDescription)
     async def run(run_id: str, x_user: User = None, x_role: Role = None) -> Any:
@@ -602,16 +624,24 @@ def create_app(
             k=8,
         )
 
-    # The built frontend ------------------------------------------------------------------
+    # The same endpoints for the Studio's pages, with the person kept by the server.
+    app.mount(PREFIX, People(app, settings.principal))
+
+    # The Studio's pages, with the screens of the agents alone ------------------------------
 
     if static is not None and (static / "index.html").is_file():
         index = static / "index.html"
         if (static / "assets").is_dir():
             app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
 
+        def page() -> Response:
+            text = index.read_text(encoding="utf-8")
+            marked = text.replace("<html", '<html data-only="agents"', 1)
+            return HTMLResponse(marked, headers={"Cache-Control": "no-store"})
+
         @app.get("/", include_in_schema=False)
-        async def home() -> FileResponse:
-            return FileResponse(index, headers={"Cache-Control": "no-store"})
+        async def home() -> Response:
+            return page()
 
         @app.get("/{path:path}", include_in_schema=False)
         async def spa(path: str) -> Response:
@@ -620,7 +650,7 @@ def create_app(
             target = (static / path).resolve()
             if target.is_file() and static.resolve() in target.parents:
                 return FileResponse(target)
-            return FileResponse(index, headers={"Cache-Control": "no-store"})
+            return page()
 
     return app
 

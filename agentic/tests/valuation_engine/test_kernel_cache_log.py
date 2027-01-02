@@ -24,13 +24,28 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     )  # fmt: skip
 
 
-def test_the_cache_state_is_read_from_the_kernel_folder(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch
+def saved(settings: Settings, file: str) -> None:
+    assert settings.kernel_cache is not None
+    path = settings.kernel_cache / file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"")
+
+
+@pytest.mark.parametrize(
+    "machine_code",
+    (
+        "kernels/UNIT_LINKED-0123456789abcdef/lanes-one-aa-bb.bin",
+        "numba/UNIT_LINKED-0123456789abcdef_77/kernel.run_rows-1.py314.1.nbc",
+    ),
+)
+def test_the_cache_state_is_read_from_the_saved_machine_code(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, machine_code: str
 ) -> None:
     assert warmup.kernel_cache_state(settings, "UNIT_LINKED") == "miss"
-    # The engine keeps a kernel under <cache>/kernels/<code>-<first 16 of the identity>.
-    assert settings.kernel_cache is not None
-    (settings.kernel_cache / "kernels" / "UNIT_LINKED-0123456789abcdef").mkdir(parents=True)
+    # The source is written before the compile, so an interrupted compile leaves it alone.
+    saved(settings, "kernels/UNIT_LINKED-0123456789abcdef/kernel.py")
+    assert warmup.kernel_cache_state(settings, "UNIT_LINKED") == "miss"
+    saved(settings, machine_code)
     assert warmup.kernel_cache_state(settings, "UNIT_LINKED") == "hit"
     assert warmup.kernel_cache_state(settings, "TERM") == "miss"  # its folder names its code
     monkeypatch.delenv("AVK_CACHE_DIR", raising=False)
@@ -46,8 +61,7 @@ def test_each_run_start_appends_one_line(settings: Settings) -> None:
     first = warmup.log_kernel_cache(
         settings, job_id="job_1", position=0, run_id="run_a", product="UNIT_LINKED", now=at
     )
-    assert settings.kernel_cache is not None
-    (settings.kernel_cache / "kernels" / "UNIT_LINKED-0123456789abcdef").mkdir(parents=True)
+    saved(settings, "kernels/UNIT_LINKED-0123456789abcdef/lanes-one-aa-bb.bin")
     warmup.log_kernel_cache(
         settings, job_id="job_1", position=1, run_id="run_b", product="UNIT_LINKED", now=at
     )

@@ -426,7 +426,14 @@ def _parser() -> AvkParser:
     )
     excel.add_argument("workbook", type=Path, help="model workbook (.xlsx)")
     excel.add_argument("--product", help="use this enabled product instead of the workbook code")
-    excel.add_argument("--output", type=Path, required=True, help="comparison page (.html)")
+    excel.add_argument("--output", type=Path, help="comparison page (.html)")
+    excel.add_argument(
+        "--suggest-map", type=Path, metavar="FILE", help="write a first map of your workbook here"
+    )
+    excel.add_argument("--map", type=Path, help="file that says where your workbook holds what")
+    excel.add_argument(
+        "--confirm", nargs="+", metavar="N", help="guesses in the map that you checked, or all"
+    )
     add_pack_arguments(commands)
     add_snapshot_arguments(commands)
     add_journey_arguments(commands)

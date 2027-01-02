@@ -122,7 +122,7 @@ def test_scope_product_and_commit_are_enforced(doc_repo: Settings) -> None:
             term: "## Reserve\nInvented TERM reserve\n",
             ul: "## Reserve\nInvented UL reserve\n",
             "docs/operator.md": "## Reserve\nShared reserve\n",
-            "docs/superpowers/plans/demo.md": "## Reserve\nPlan reserve\n",
+            "plans/demo.md": "## Reserve\nPlan reserve\n",
         },
     )
     new = snapshot(doc_repo, {ul: "## Current\nCurrent UL reserve\n"})

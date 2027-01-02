@@ -247,9 +247,32 @@ def test_values_no_later_month_reads_can_share_a_small_buffer(kernel, monkeypatc
     monkeypatch.setattr(lanes, "BRIEF", 3)
     rows = LaneRows(kernel.run_rows.ir, kernel.layout, tmp_path)
     shared = project(replace(kernel, run_rows=rows), inputs, request)
-    assert len(rows._forms[paths == 1].groups) > len(rows._forms[paths == 1].plan.stages)
+    (form,) = rows._forms.values()
+    assert len(form.groups) > len(form.plan.stages)
     for name in ("aggregate", "slices", "grids"):
         assert_same_bits(getattr(shared, name), getattr(whole, name), name)
+
+
+@pytest.mark.parametrize("name", ["release", "lagged", "shared_path", "month"])
+def test_many_paths_compute_only_what_a_request_needs(kernel, name):
+    inputs = _inputs(3, 419)
+    whole = project(kernel, inputs, OutputRequest(kernel.columns, diagnostics=True))
+    row = kernel.columns.index(name)
+    for request in (
+        OutputRequest((name,)),
+        OutputRequest(("reserve",), grids=(name,)),
+        OutputRequest((), slices=((name, 4),)),
+    ):
+        part = project(kernel, inputs, request)
+        if name in request.aggregate:
+            assert_same_bits(part.aggregate[:, 0], whole.aggregate[:, row], name)
+        elif request.grids:
+            assert_same_bits(part.grids[:, 0], whole.grids[:, row], name)
+        else:
+            assert_same_bits(part.slices[:, 0], whole.grids[:, row, :, 4], name)
+    form = kernel.run_rows._forms[frozenset({(name, None)})]
+    computed = {key for stage in form.plan.stages for key in stage.members}
+    assert (name, None) in computed and len(computed) < len(kernel.columns) / 2
 
 
 def test_powers_come_from_the_scalar_kernels_library(kernel):

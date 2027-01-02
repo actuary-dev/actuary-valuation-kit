@@ -57,7 +57,7 @@ def test_audit_failure_replans_twice_then_insufficient_evidence(tmp_path: Path) 
     # Attempt one fails, then two re-plans fail: three audits, then the ending.
     assert len(auditor.scopes) == 3 and outcome.state["attempts"] == 3
     assert outcome.status == "insufficient_evidence"
-    assert "the audit gate failed after two re-plans" in outcome.state["reason"]
+    assert "did not pass its checks, also after two new attempts" in outcome.state["reason"]
     assert "### What would be needed" in outcome.state["markdown"]
     assert "A3: refetch mismatch" in outcome.state["markdown"]
     # An A3 failure means the figures are unverified: none is shown.

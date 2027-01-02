@@ -108,7 +108,7 @@ def test_change_the_workbook_rate_without_changing_the_saved_results(tmp_path):
 
 def test_two_matching_changes_leave_the_cause_open():
     point = ("A01", 3, "payments")
-    finding, trials = _cause(point, 1.23, {point: 1.231}, {point: 1.23}, {"A01": "Advance"})
+    finding, trials, _ = _cause(point, 1.23, {point: 1.231}, {point: 1.23}, {"A01": "Advance"})
     assert finding == "Numerical match with several trials"
     assert trials.count("(matches)") == 3
 
@@ -181,7 +181,7 @@ def test_report_links(tmp_path):
 def test_closing_and_rounding_can_hide_each_other(amount):
     point = ("A01", 1, "renewal_expenses")
     values = {point: amount, ("A01", 1, "lives_begin"): 1, ("A01", 1, "lives_end"): 0.9999}
-    finding, trials = _cause(point, 10, values, {}, {})
+    finding, trials, _ = _cause(point, 10, values, {}, {})
     assert "Numerical match" in finding
     assert "closing lives then Round the amount to cents = 10" in trials
 

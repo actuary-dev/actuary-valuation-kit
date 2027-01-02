@@ -41,7 +41,6 @@ _PRODUCT_CODES = (
     "US_FIXED_ANNUITY",
     "US_INCOME_ANNUITY",
 )
-_DESIGN_ROOTS = ("docs/superpowers/specs/", "docs/superpowers/plans/", "plans/")
 _ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*)|$)")
 _SETEXT = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
 _FENCE = re.compile(r"^ {0,3}(\x60{3,}|~{3,})(.*)")
@@ -177,7 +176,7 @@ def _metadata(path: str, heading: str, parent: str) -> tuple[Scope, Regime | Non
             )
             if product:
                 break
-    if path.startswith(("docs/superpowers/", "plans/")) or path == "CHANGELOG.md":
+    if path.startswith("plans/") or path == "CHANGELOG.md":
         scope: Scope = "design_log"
         if re.search(r"(?:^|[-_])(?:ul|unit-linked)(?:[-_]|$)", stem):
             product = "UNIT_LINKED"
@@ -343,7 +342,7 @@ def build_index(settings: Settings, commit: str | None = None) -> str:
             meta, name = entry.split("\t", 1)
             if not meta.startswith(("100644 blob ", "100755 blob ")):
                 continue
-            if not name.endswith(".md") and not name.startswith(_DESIGN_ROOTS):
+            if not name.endswith(".md") and not name.startswith("plans/"):
                 continue
             text = _git(settings.repo_root, "show", f"{snapshot}:{name}")
             records.extend(

@@ -1,4 +1,6 @@
-"""Write three invented Excel models. Only the input tables come from AVK's examples."""
+"""Write three invented Excel models in AVK's layout, and three in layouts of their own.
+
+Only the input tables of the first three come from AVK's examples."""
 
 import argparse
 import json
@@ -202,5 +204,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
+    from messy_excel_models import MODELS
+    from messy_excel_models import generate as messy
+
     for code in PRODUCTS:
         print(generate(args.folder, code))
+    for name in MODELS:
+        print(messy(args.folder, name))

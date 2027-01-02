@@ -179,4 +179,4 @@ def test_scope_requires_templates_for_both_runs(tmp_path: Path, missing_role: st
     assert asyncio.run(_templates(work)) is None
     asyncio.run(movement_chain(work))
     assert not work.requests
-    assert any("No registered opening and closing templates" in f.statement for f in work.findings)
+    assert any("The change was not split by cause" in f.statement for f in work.findings)

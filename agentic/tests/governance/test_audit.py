@@ -9,7 +9,7 @@ from avk_agents.governance.audit import Critique, ReproductionProof, audit
 from avk_agents.governance.planted import AuditCase, clean_case, clean_cases, planted_cases
 from avk_agents.governance.render import format_compatible, render
 from avk_agents.schemas.plan import Draft
-from avk_agents.schemas.provenance import EvidenceItem, result_sha256, seal, sha256_hex
+from avk_agents.schemas.provenance import EvidenceItem, RunRef, result_sha256, seal, sha256_hex
 
 
 @pytest.mark.parametrize("case", planted_cases(), ids=lambda case: case.name)
@@ -217,6 +217,28 @@ def test_unbacked_movement_fails_without_a_free_number() -> None:
         audit(Draft(markdown="Reserves decreased."), (), {}, {}, case.verifier, case.scope)
     )
     assert any(check.check == "A5" and not check.passed for check in report.checks)
+
+
+def test_methodology_is_cited_at_the_last_commit_when_avk_has_local_changes() -> None:
+    case = clean_case()
+    runs = {
+        key: run.model_copy(update={"engine_commit": f"{run.engine_commit}+dirty"})
+        if isinstance(run, RunRef)
+        else run
+        for key, run in case.verifier.runs.items()
+    }
+
+    def passed(commit: str) -> bool:
+        passages = {k: p.model_copy(update={"commit": commit}) for k, p in case.passages.items()}
+        verifier = replace(case.verifier, runs=runs, passages=passages)
+        draft = Draft(markdown=case.draft.markdown)
+        report = asyncio.run(
+            audit(draft, case.findings, case.evidence, passages, verifier, case.scope)
+        )
+        return next(check.passed for check in report.checks if check.check == "A10")
+
+    (commit,) = {p.commit for p in case.passages.values() if p.commit}
+    assert passed(commit) and not passed("f" * 40)
 
 
 def test_trailing_citation_cannot_support_the_next_sentence() -> None:

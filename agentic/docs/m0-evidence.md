@@ -114,10 +114,10 @@ line endings) gives other ids.
 
 | Item | Value |
 |---|---|
-| Source commit (last change to `src/`) | `c95ea38bae7d07c458db0725b320af002f1f3ff3` |
-| Source tree (`git rev-parse HEAD:src`) | `0ce29b36356ac5edf8aacf57718d643f6328e841` |
+| Source commit (last change to `src/`) | `91c31a7546b0be8cececd2be547f8816c310140a` |
+| Source tree (`git rev-parse HEAD:src`) | `d714515fdbe9c7cfc0a0614c74d9659f56e675e3` |
 | Engine version | `0.1.0` |
-| Wheel SHA-256 (windows, crlf sources) | `c07c5c32f151eb6e840fa61e885614e4795831a8339a55a252b7251c5dd16073` |
+| Wheel SHA-256 (windows, crlf sources) | `9771adc0172462859f26e14e1ffae8c8f1d34acb94c60729e38e6691b6b23549` |
 | Saved-demo manifest SHA-256 | `2a0b8b0436831035dab29bbe92c5ea790b2d3e103d13f377ab4effa876eca8ce` |
 | Saved tables SHA-256 (every manifest file) | `a0048eacba0b6e035d64591c37919dd028782103f4c6067d1a40f5426b9fd81f` |
 | `src/avk/testing/parity.py` SHA-256 (LF) | `05fe35028ccd1525e4385ffac14595e8955b11c5a3dabb620759fdd984c957b7` |
@@ -126,72 +126,72 @@ Valuation kernel identities on `AMD64`:
 
 | Product | Kernel identity |
 |---|---|
-| ACCIDENTAL_DEATH_RIDER | `54afcaa33a2200e06320353d17b51e23d25ee13215284f83e49fee6600ba2d32` |
-| CREDIT_LIFE | `75f65105805cf5b10dc52968181fa21c6e2211493f71895dc53ac053014929df` |
-| CRITICAL_ILLNESS_RIDER | `4a93e2a48326b058736e9bfbadcc00b394db29f4587fcba568f8ad7f0fbb2312` |
-| DEFERRED_ANNUITY | `961c48bac286f3d4e53e35b3e2b2ba0f9b48960380d4e531acc5970102b182c8` |
-| DISABILITY_RIDER | `89088c8009397fe91d8b59b8e9627ea00cc57d89bc8e2c4b90f8563784b3e543` |
-| IMMEDIATE_ANNUITY | `bb694ceaf75c215e4ba00b4d213d65095920200875c53eb8179585960da5aa4d` |
-| NONPAR_SAVINGS | `cb8c85f938e12b34462be181038072f765fe968dc568d173b66d18effbbbbc80` |
-| PARTICIPATING | `62098f4e9c2a3522c0c425dbd9577aa78901f20e9f74a453291ea1df88d767a2` |
-| TERM | `94213e6d3c3c59d323452dd45a5bf8c8ccfce82d0ecfbbaeb7e0765f09f41aaa` |
-| UNIT_LINKED | `48a8acf54bee491ea28898d34324d9d58d89e01e72e97e866dd24a6adb47b6a2` |
-| UNIVERSAL_LIFE | `7e9516ef5cdea53f7b768f73d844d590951454bdbcd983d96edc7d5035abcd6a` |
-| US_FIXED_ANNUITY | `bd07ba2293d1884443e7558dc11e4f2fc0eaf25d44cb39c812a971546e2ff22a` |
-| US_INCOME_ANNUITY | `9f1118742f8ae4a0e6c6f8d3b6452da54650bb0266f51c44f411cab83027acc3` |
-| US_TERM | `93eb02ae90dbfe27998eb6a6bb5872a0dd392fcdc1ee6283380c07ca54e16dd0` |
-| US_UNIVERSAL_LIFE | `21dd53203822d62f860ebbf8fe8d4a527ffd46ed299f8a3a0483bac462a00457` |
-| US_WHOLE_LIFE | `b2c78671a74c5f96e4155c4561b7b62860143c39083ea874300122b21217d430` |
+| ACCIDENTAL_DEATH_RIDER | `b8143e68109f48936a96db9ceb59d7a7f64da25a44272e91cac33358984fd66f` |
+| CREDIT_LIFE | `910e62b4b1bbcf99f6c43b20cd9f732eb625b976558c4910b2edc12c27988bf5` |
+| CRITICAL_ILLNESS_RIDER | `e00beba08b217935507d9bc2beda16b89ed02bfa329a846882c677399fbc02b1` |
+| DEFERRED_ANNUITY | `77785b40ceee42e702a2f8dccf328e157305d1303a2000df602dbc6356b7674d` |
+| DISABILITY_RIDER | `74e00b6c5de6910d828e01878855f3335caf228ec9fff494cf423519fc743bb2` |
+| IMMEDIATE_ANNUITY | `250fd171491d510fff9e7a9fd237c5f59e81daa33b09478b9afddb21f8a6989c` |
+| NONPAR_SAVINGS | `75bc7fd0a2cdba9c7d82b9a0267833288a813e1004da0525fbb30279d21122b6` |
+| PARTICIPATING | `7107f03d360524819f0015f78b07c95adad1d324f592a0f5d5f5ceb1282890f5` |
+| TERM | `ef1afebc0a8709f273a84594dec96aae5612b11615a8e130f0cb774a078a4d6b` |
+| UNIT_LINKED | `654ce27dbc0816bfa2ab1488bbbe67fe368d2037cc1e2343872db74eb3f38279` |
+| UNIVERSAL_LIFE | `dd9849ced982a851e2b3e83a46a9852d80d8cfa04ea2c4a4d5547f127e40f264` |
+| US_FIXED_ANNUITY | `14b803f0078c752e32983ba250233f5baf193a75fc78ce38d15212dce79c5ff0` |
+| US_INCOME_ANNUITY | `9b2f4d9ba894265ff937aadf75d9c5bdeb6c49c0c126f74b25a235d5164c0d08` |
+| US_TERM | `1f03ed8b3a4e527c3cfe75b5a84dd85a204b874abbcf69f2b4c5098e2fe7499c` |
+| US_UNIVERSAL_LIFE | `6fe79562af50f3d3db62df789bd4f1ae5e0a6afff3b5d63c74c9c7302895bcd2` |
+| US_WHOLE_LIFE | `e453ac4f7ecb83f41ec89fb685ef8369a7f38849e83ba521390ce0c0be86c75f` |
 
 ### Reproduction of the saved demo
 
-Engine build: version `0.1.0`, wheel SHA-256 `c07c5c32f151eb6e840fa61e885614e4795831a8339a55a252b7251c5dd16073`, commit `a521239ee720e945a4e0acfe1279a0f59601f0cd`. Books: 10,000 invented policies per product, seed 209.
+Engine build: version `0.1.0`, wheel SHA-256 `9771adc0172462859f26e14e1ffae8c8f1d34acb94c60729e38e6691b6b23549`, commit `57de42ccc071694c2dd8e2cc9f1705e4963ad52a`. Books: 10,000 invented policies per product, seed 209.
 
 Across the 40 runs and 129 tables: 80 tables are bitwise equal, 49 are within tolerance and 0 differ.
-The run phase took 73 s of engine time for these runs.
+The run phase took 71 s of engine time for these runs.
 
 | Product | Mode | Run id | Seconds | Tables | Bitwise | Within tolerance | Different |
 |---|---|---|---:|---:|---:|---:|---:|
-| ACCIDENTAL_DEATH_RIDER | capital | `run_4bcde6f629c63da7` | 11.1 | 2 | 1 | 1 | 0 |
-| ACCIDENTAL_DEATH_RIDER | cases | `run_47c1cd303450a599` | 0.7 | 3 | 3 | 0 | 0 |
-| ACCIDENTAL_DEATH_RIDER | measurement | `run_fe0f462daf3481e0` | 1.4 | 3 | 1 | 2 | 0 |
-| ACCIDENTAL_DEATH_RIDER | rollforward | `run_9bf81666ff01a3c2` | 2.4 | 8 | 3 | 5 | 0 |
-| ACCIDENTAL_DEATH_RIDER | valuation | `run_d835fb451ff15561` | 0.4 | 1 | 1 | 0 | 0 |
-| CREDIT_LIFE | capital | `run_b298c959c22cf025` | 1.5 | 2 | 2 | 0 | 0 |
-| CREDIT_LIFE | cases | `run_392e4ec3aeb26fc8` | 0.8 | 3 | 3 | 0 | 0 |
-| CREDIT_LIFE | measurement | `run_4eb48d1ac00994f0` | 1.7 | 3 | 1 | 2 | 0 |
-| CREDIT_LIFE | rollforward | `run_dc4a22bbe7a0cea1` | 2.8 | 8 | 3 | 5 | 0 |
-| CREDIT_LIFE | valuation | `run_483a7d08b1f57da3` | 0.5 | 1 | 1 | 0 | 0 |
-| CRITICAL_ILLNESS_RIDER | capital | `run_5ec85bb8d71a65be` | 1.3 | 2 | 1 | 1 | 0 |
-| CRITICAL_ILLNESS_RIDER | cases | `run_dcaea4625151bcf5` | 0.7 | 3 | 2 | 1 | 0 |
-| CRITICAL_ILLNESS_RIDER | measurement | `run_8b856941ddf53dd2` | 1.4 | 3 | 1 | 2 | 0 |
-| CRITICAL_ILLNESS_RIDER | rollforward | `run_58c6f05096d556d1` | 2.3 | 8 | 3 | 5 | 0 |
-| CRITICAL_ILLNESS_RIDER | valuation | `run_bba46dca80bfe1ac` | 0.4 | 1 | 1 | 0 | 0 |
-| DEFERRED_ANNUITY | cases | `run_47ed3f0e08680faf` | 1.1 | 4 | 4 | 0 | 0 |
-| DEFERRED_ANNUITY | valuation | `run_9fa32af73801efbb` | 0.4 | 1 | 1 | 0 | 0 |
-| DISABILITY_RIDER | capital | `run_f384a841fc385200` | 1.4 | 2 | 1 | 1 | 0 |
-| DISABILITY_RIDER | cases | `run_25d3c4dd75d94d94` | 0.8 | 3 | 2 | 1 | 0 |
-| DISABILITY_RIDER | measurement | `run_e5a68af4708e1a31` | 1.5 | 3 | 1 | 2 | 0 |
-| DISABILITY_RIDER | rollforward | `run_56ea7df5f8c8439b` | 2.5 | 8 | 3 | 5 | 0 |
-| DISABILITY_RIDER | valuation | `run_9f0ae0284c42cea0` | 0.4 | 1 | 1 | 0 | 0 |
-| IMMEDIATE_ANNUITY | cases | `run_78013da863344043` | 0.6 | 4 | 4 | 0 | 0 |
-| IMMEDIATE_ANNUITY | valuation | `run_82da197a7c76d2c2` | 0.3 | 1 | 1 | 0 | 0 |
-| NONPAR_SAVINGS | cases | `run_966951483911b6f9` | 1.0 | 4 | 4 | 0 | 0 |
-| NONPAR_SAVINGS | valuation | `run_0faa2d4f3d6df745` | 0.3 | 1 | 1 | 0 | 0 |
-| PARTICIPATING | capital | `run_9f36b590c28e9237` | 2.5 | 3 | 3 | 0 | 0 |
-| PARTICIPATING | measurement | `run_c784d8c9cc54686a` | 2.1 | 5 | 3 | 2 | 0 |
-| PARTICIPATING | valuation | `run_28c52fd6f2a0a763` | 1.6 | 2 | 2 | 0 | 0 |
-| TERM | capital | `run_ca464b0c5205dd24` | 1.0 | 2 | 2 | 0 | 0 |
-| TERM | cases | `run_dfa2e8bffc866da6` | 0.6 | 3 | 3 | 0 | 0 |
-| TERM | measurement | `run_b641d2a5901252c6` | 1.2 | 3 | 1 | 2 | 0 |
-| TERM | rollforward | `run_c86baecf9174f17d` | 2.0 | 8 | 3 | 5 | 0 |
-| TERM | valuation | `run_538eab57f00d45d1` | 0.4 | 1 | 1 | 0 | 0 |
-| UNIT_LINKED | capital | `run_f1e68b053bb25a98` | 7.4 | 2 | 2 | 0 | 0 |
-| UNIT_LINKED | measurement | `run_e0cc5febc139af76` | 4.3 | 3 | 1 | 2 | 0 |
-| UNIT_LINKED | rollforward | `run_a18e1cf7bb6e8307` | 7.1 | 8 | 3 | 5 | 0 |
-| UNIT_LINKED | valuation | `run_b479dd3073a7e408` | 2.1 | 1 | 1 | 0 | 0 |
-| UNIVERSAL_LIFE | cases | `run_8b9384cc40711b93` | 1.0 | 4 | 4 | 0 | 0 |
-| UNIVERSAL_LIFE | valuation | `run_be023f29ad8a9f88` | 0.4 | 1 | 1 | 0 | 0 |
+| ACCIDENTAL_DEATH_RIDER | capital | `run_e0b5a1735e113104` | 8.7 | 2 | 1 | 1 | 0 |
+| ACCIDENTAL_DEATH_RIDER | cases | `run_a719a2cb49438d27` | 1.1 | 3 | 3 | 0 | 0 |
+| ACCIDENTAL_DEATH_RIDER | measurement | `run_1e9ff516f3932a92` | 1.7 | 3 | 1 | 2 | 0 |
+| ACCIDENTAL_DEATH_RIDER | rollforward | `run_8dfb3fd43a13e7b8` | 2.1 | 8 | 3 | 5 | 0 |
+| ACCIDENTAL_DEATH_RIDER | valuation | `run_7586e87a500fd5d7` | 0.3 | 1 | 1 | 0 | 0 |
+| CREDIT_LIFE | capital | `run_2b1a004a7a593641` | 1.5 | 2 | 2 | 0 | 0 |
+| CREDIT_LIFE | cases | `run_dd4b6644eaebb69f` | 1.0 | 3 | 3 | 0 | 0 |
+| CREDIT_LIFE | measurement | `run_c263df5b9d7069a1` | 2.0 | 3 | 1 | 2 | 0 |
+| CREDIT_LIFE | rollforward | `run_8ef49d9e9d4948b0` | 2.2 | 8 | 3 | 5 | 0 |
+| CREDIT_LIFE | valuation | `run_0463c9f6c93e62a5` | 0.4 | 1 | 1 | 0 | 0 |
+| CRITICAL_ILLNESS_RIDER | capital | `run_8f239336b150e7ad` | 1.4 | 2 | 1 | 1 | 0 |
+| CRITICAL_ILLNESS_RIDER | cases | `run_7b4bc1b382336c45` | 1.0 | 3 | 2 | 1 | 0 |
+| CRITICAL_ILLNESS_RIDER | measurement | `run_2db2276df879e4a9` | 1.6 | 3 | 1 | 2 | 0 |
+| CRITICAL_ILLNESS_RIDER | rollforward | `run_22ea322e87711399` | 2.0 | 8 | 3 | 5 | 0 |
+| CRITICAL_ILLNESS_RIDER | valuation | `run_bef1744f50fc77e7` | 0.4 | 1 | 1 | 0 | 0 |
+| DEFERRED_ANNUITY | cases | `run_5550a6f6748c3fe4` | 1.2 | 4 | 4 | 0 | 0 |
+| DEFERRED_ANNUITY | valuation | `run_184058c9adcd0068` | 0.4 | 1 | 1 | 0 | 0 |
+| DISABILITY_RIDER | capital | `run_df0192f1636e19d6` | 1.5 | 2 | 1 | 1 | 0 |
+| DISABILITY_RIDER | cases | `run_051968d7844217c9` | 1.0 | 3 | 2 | 1 | 0 |
+| DISABILITY_RIDER | measurement | `run_317378cf4e132884` | 1.7 | 3 | 1 | 2 | 0 |
+| DISABILITY_RIDER | rollforward | `run_e1a847c46b6c6a90` | 1.9 | 8 | 3 | 5 | 0 |
+| DISABILITY_RIDER | valuation | `run_002ba9fd1045f0e1` | 0.4 | 1 | 1 | 0 | 0 |
+| IMMEDIATE_ANNUITY | cases | `run_8b1255bed3685fd7` | 0.8 | 4 | 4 | 0 | 0 |
+| IMMEDIATE_ANNUITY | valuation | `run_c949e9b20b270371` | 0.2 | 1 | 1 | 0 | 0 |
+| NONPAR_SAVINGS | cases | `run_0937aea12ae2c9f9` | 1.2 | 4 | 4 | 0 | 0 |
+| NONPAR_SAVINGS | valuation | `run_0ff9c7f22d7ecde4` | 0.3 | 1 | 1 | 0 | 0 |
+| PARTICIPATING | capital | `run_3f4f075bbe4b0f57` | 2.4 | 3 | 3 | 0 | 0 |
+| PARTICIPATING | measurement | `run_87d748736fe091eb` | 2.0 | 5 | 3 | 2 | 0 |
+| PARTICIPATING | valuation | `run_dde5836ff4240d26` | 1.6 | 2 | 2 | 0 | 0 |
+| TERM | capital | `run_309e87e89dc145a9` | 1.2 | 2 | 2 | 0 | 0 |
+| TERM | cases | `run_6c7ca2a4d0e4336d` | 0.5 | 3 | 3 | 0 | 0 |
+| TERM | measurement | `run_f7ad39ccbe8f64c5` | 1.4 | 3 | 1 | 2 | 0 |
+| TERM | rollforward | `run_4545382ba5dc930a` | 2.0 | 8 | 3 | 5 | 0 |
+| TERM | valuation | `run_12a3aa6ed49168b0` | 0.3 | 1 | 1 | 0 | 0 |
+| UNIT_LINKED | capital | `run_69f8825527761862` | 5.8 | 2 | 2 | 0 | 0 |
+| UNIT_LINKED | measurement | `run_ba02c8e3b8ea59ec` | 4.9 | 3 | 1 | 2 | 0 |
+| UNIT_LINKED | rollforward | `run_fbb511a1cc95ac8d` | 5.6 | 8 | 3 | 5 | 0 |
+| UNIT_LINKED | valuation | `run_a640aa18f8b834ed` | 3.6 | 1 | 1 | 0 | 0 |
+| UNIVERSAL_LIFE | cases | `run_81fa23b3b60f4b6b` | 1.3 | 4 | 4 | 0 | 0 |
+| UNIVERSAL_LIFE | valuation | `run_43eb410a2dae4ee0` | 0.3 | 1 | 1 | 0 | 0 |
 
 Largest differences among the tables within tolerance (relative to the saved value, and scaled by the column's largest magnitude):
 

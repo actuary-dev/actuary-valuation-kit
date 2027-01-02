@@ -533,11 +533,16 @@ def _future_bonuses(grid: Mapping[str, Array], rates: Array) -> Array:
 
 
 def _claims_in_payment(grid: Mapping[str, Array], rates: Array) -> Array:
-    """The value of the premiums waived for claimants, who cannot surrender."""
+    """What the claimants, who cannot surrender, still cost: the premiums waived for them at each
+    month's end and the maintenance expenses of those who outlive it, paid at its start."""
     waived, q, stock = grid["base_premium_due"], grid["q"], grid["claim_stock"]
+    spent, heads = grid["expense_outgo"], grid["lives_begin"] + stock
+    each = np.divide(spent, heads, out=np.zeros_like(spent), where=heads > 0)
     value = np.zeros(stock.shape)
     for t in range(stock.shape[1] - 1, 0, -1):
-        value[:, t - 1] = (waived[:, t] + (1 - q[:, t]) * value[:, t]) / (1 + rates[t])
+        alive = 1 - q[:, t]
+        later = (waived[:, t] + alive * value[:, t]) / (1 + rates[t])
+        value[:, t - 1] = alive * each[:, t] + later
     return stock * value
 
 

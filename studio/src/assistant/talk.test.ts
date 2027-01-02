@@ -110,6 +110,8 @@ describe("the questions on the home page", () => {
     ["compare this month with last month", "months"],
     ["what changed since last quarter", "months"],
     ["do the same as last month", "again"],
+    ["what does this run not cover?", "cover"],
+    ["change the mortality rates", "rate"],
     ["run it again like last month", "again"],
     ["show me the reserve of one policy and why", "policy"],
     ["IFRS 17 opening to closing", "run-r.json"],

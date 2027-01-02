@@ -12,8 +12,23 @@
 - **[Minimum death benefit under section 7702](docs/united-states.md#minimum-death-benefit-under-section-7702).**
   Set `US_7702` for United States universal life in valuation, cases or statutory reserves.
   It is off by default. US GAAP cannot use it.
-- **[Compare an old Excel model](docs/old-excel-models.md).** `avk compare-excel` values the policies of a
-  workbook and shows which change of rule gives the workbook's figures. The workbook follows a fixed layout.
+- **[Compare an old Excel model as it is](docs/old-excel-models.md).** `avk compare-excel` values the policies
+  of your workbook and shows which change of rule gives its figures. `--suggest-map` finds where the
+  workbook holds its policies, rates and results, and asks about everything it is not sure of. A connected AI
+  can propose the map with `map_workbook`. It sees titles and no amounts, and you confirm its guesses.
+- **One app.** The questions, decisions, reviews, charts and settings of the agents are in the Studio, under
+  **All screens**. The Agent Console is gone: a saved link to `/console` opens the same thing in the Studio.
+  `avk-agents serve --agents-only` is the new name of `--console-only`, which still works. The recorded
+  showcase is gone: `avk-agents serve --world` shows an invented world live.
+- **The agents answer from your own valuations.** **Ask with evidence** and **Explore** read each finished
+  valuation of the Studio. They keep [a second copy](docs/studio.md#ask-with-evidence) from the first time you use them, and
+  deleting a run deletes its copy. "What is the best estimate liability?" now gives the figure that Results
+  shows. Until now it gave the reserve held. An empty screen says why, and has the one button that helps.
+- **[Move a slider on a result](docs/studio.md#try-a-change)** and see at once what other deaths, lapses, expenses or
+  interest do to it, estimated on at most 1,000 of its policies. **Home** lists ten tasks to start from.
+- **Many scenarios run faster.** With 100 scenarios, 1,000 participating policies take 4.2 seconds instead of
+  7.1, and 1,000 unit-linked policies 5.9 instead of 8.1. The results are the same to the last bit. The first
+  run after the update compiles again, and so does the first run that asks for other result columns.
 - **Results tables for connected AI tools.** Read the [first steps](docs/getting-started.md) and
   [ten worked requests](docs/ten-wishes.md). Ask for a [table](docs/connect.md#4-make-a-product)
   of nonzero totals for each case and scenario.
