@@ -10,6 +10,7 @@ from typing import Any
 import duckdb
 import httpx
 import pytest
+import xlsxwriter  # type: ignore[import-untyped]
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
@@ -21,7 +22,7 @@ from avk_agents.mcp_servers.methodology_docs.indexer import PassageIndex, resolv
 from avk_agents.mcp_servers.scopes import TOOL_ACCESS
 from avk_agents.service.cli import ensure_docs_index
 
-EVERY_TOOL = {tool for tools in TOOL_ACCESS.values() for tool in tools}
+EVERY_TOOL = {tool for tools in TOOL_ACCESS.values() for tool in tools} | {"map_workbook"}
 Build = Callable[..., Any]
 
 
@@ -125,6 +126,50 @@ def test_opening_what_is_not_there_says_what_to_give(build: Build, tmp_path: Pat
     wrong.write_text('{"Run_Type": "Sensitivities"}', encoding="utf-8")
     assert "Run_Type Valuation" in call(server, "open_run_file", path=str(wrong))["do"]
     assert "avk run" in call(server, "open_results", folder=str(tmp_path))["do"]
+
+
+def test_an_ai_helps_to_map_an_excel_model_and_the_person_confirms(
+    build: Build, tmp_path: Path
+) -> None:
+    server, model = build(), tmp_path / "old model.xlsx"
+    with xlsxwriter.Workbook(model) as book:
+        page = book.add_worksheet("Book")
+        for row, values in enumerate(
+            (
+                ["Policy number", "Start date", "Term", "Age", "Sex", "Sum assured", "Yearly"],
+                ["P-77", "2020-01-01", 10, 40, "M", 123456, 500],
+            )
+        ):
+            page.write_row(row, 0, values)
+        page = book.add_worksheet("Flow")
+        page.write_row(0, 0, ["Month", "Premium", "Money for deaths"])
+        for month in range(1, 13):
+            page.write_row(month, 0, [month, 500 / 12, 7.5])
+
+    def map_workbook(**arguments: Any) -> Any:
+        return call(server, "use_tool", name="map_workbook", arguments=arguments)
+
+    look = map_workbook(workbook=str(model))
+    assert 'A1 "Month", B1 "Premium", C1 "Money for deaths"' in look["outline"]["Flow"][0]
+    assert "123456" not in json.dumps(look)
+    assert "Flow!C2 Money for deaths" in look["avk_map"]["not_placed"]
+
+    proposal = look["avk_map"]
+    fields, figures = proposal["policies"]["fields"], proposal["results"][0]["figures"]
+    fields["Premium Amount"] = {"source": "Yearly", "unit": "annual", "confirmed": True}
+    figures["death_benefits"] = {"source": "Money for claims", "confirmed": True}
+    wrong = map_workbook(workbook=str(model), proposal=proposal)
+    assert "no heading Money for claims" in wrong["error"]
+    assert not (tmp_path / "studio" / "maps").exists()
+
+    figures["death_benefits"]["source"] = "Money for deaths"
+    done = map_workbook(workbook=str(model), proposal=proposal)
+    assert any("Money for deaths. An AI proposed this." in line for line in done["unsure"])
+    saved = json.loads(Path(done["map_path"]).read_text(encoding="utf-8"))
+    assert saved["policies"]["fields"]["Premium Amount"]["confirmed"] is False
+    assert "--confirm all" in done["command"] and "Only the person" in done["do"]
+    missing = map_workbook(workbook=str(tmp_path / "none.xlsx"))
+    assert missing["error"] and missing["do"]
 
 
 def test_finished_studio_runs_are_offered(build: Build, tmp_path: Path) -> None:
