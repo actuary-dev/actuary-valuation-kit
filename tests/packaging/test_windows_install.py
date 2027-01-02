@@ -61,7 +61,7 @@ def powershell(script: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), *args],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         timeout=60,
     )
 
@@ -94,6 +94,7 @@ def test_the_life_of_an_installation(build: ModuleType, tmp_path: Path) -> None:
     )
     done = install(first, root)
     assert done.returncode == 0, done.stdout + done.stderr
+    assert f"Installed in {root}" in done.stdout
     assert state(root) == ("one", "")
     assert (root / "versions" / "one" / "python" / "naïve file.txt").is_file()
 

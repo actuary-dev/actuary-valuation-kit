@@ -77,7 +77,15 @@ technical provisions from capital settings and a participating roll-forward with
 a continuing policy. Cases covers Valuation with Cases and Sensitivities with Cases.
 SolvencyII was checked on generated books of 24 policies with seed 7, for both rule versions.
 USReserves is for US_TERM, US_WHOLE_LIFE and US_UNIVERSAL_LIFE. USAnnuityReserves is for
-US_FIXED_ANNUITY and US_INCOME_ANNUITY. The table leaves out these run types.
+US_FIXED_ANNUITY and US_INCOME_ANNUITY. [USGAAP](us-gaap.md) uses the best estimate for
+all five United States products. The table leaves out these run types.
+
+- For the [time value of participating guarantees](solvency-ii.md#the-time-value-of-guarantees),
+  set `Guarantees.Participating_Shares` to the share class in your market paths.
+- The [minimum death benefit under section 7702](united-states.md#minimum-death-benefit-under-section-7702)
+  applies to US_UNIVERSAL_LIFE in valuation, cases and statutory reserves only.
+- A [connected tool's results table](connect.md#4-make-a-product) shows nonzero totals at the
+  reporting step. Open the original tables for individual policies and other months.
 
 | Product | Valuation | Cases | StressCapital | IFRS17 | IFRS17 roll-forward | TechnicalProvisions | SolvencyII |
 |---|---|---|---|---|---|---|---|

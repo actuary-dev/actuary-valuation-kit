@@ -4,13 +4,13 @@ A claim that is reworded fails here until its proof is looked at again. Counts a
 read from the engine."""
 
 import re
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
+from avk import start
 from avk.api import capability_manifest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,10 +64,21 @@ def test_a_claim_is_still_made_and_still_shown(
     assert text in raw(proof), f"{proof} no longer shows it"
 
 
+def test_first_start_commands_match_the_launcher() -> None:
+    agents = f'--with "avk-agents @ {start.SOURCE}#subdirectory=agentic"'
+    assistant = start.INSTALL.replace(" avk start", f" {agents} avk start")
+    assert start.INSTALL in raw("README.md").splitlines()
+    assert re.findall(r"^uvx --from .*", raw("docs/getting-started.md"), re.M) == [
+        start.INSTALL,
+        assistant,
+    ]
+
+
 def test_the_table_of_products_is_what_the_engine_offers() -> None:
     table = re.findall(r"^\| (.+?) \| (Valuation.*?) \|$", raw("README.md"), re.M)
     codes = {name.lower(): code for name, code in PRODUCTS.items()}
     offered, seen = products(), set()
+    assert words("README.md").count("US GAAP covers all five United States products.") == 1
     for names, runs in table:
         # "immediate and deferred annuity" names two products
         for name in names.lower().replace("immediate and", "immediate annuity,").split(", "):
@@ -78,6 +89,8 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
             said |= {"Cases"} if "cases" in runs else set()
             said |= {"StressCapital"} if "stress capital" in runs else set()
             said |= {"IFRS17", "IFRS17 roll-forward"} if "IFRS 17" in runs else set()
+            if product["code"].startswith("US_"):
+                said.add("USGAAP")
             if "statutory reserves" in runs:
                 said.add("USReserves")
             if product["code"] == "US_UNIVERSAL_LIFE":
@@ -124,11 +137,8 @@ def test_counts_are_the_counts() -> None:
         ), page
 
 
-@pytest.mark.skipif(not (ROOT / ".git").exists(), reason="needs the Git repository")
-def test_the_download_stays_as_small_as_the_page_says() -> None:
-    command = ["git", "archive", "--format=zip", "HEAD"]
-    archive = subprocess.run(command, cwd=ROOT, capture_output=True, check=True).stdout
-    said = re.search(
-        r"download of AVK itself, which is under (\d+) MB", words("docs/getting-started.md")
-    )
-    assert said is not None and len(archive) < int(said[1]) * 1_000_000
+def test_first_start_describes_the_download_without_a_fixed_size() -> None:
+    page = words("docs/getting-started.md")
+    assert "downloads AVK and its dependencies" in page
+    assert "may also download Python" in page
+    assert not re.search(r"\d+ MB", page)

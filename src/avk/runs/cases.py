@@ -87,6 +87,7 @@ def case_parameters(
     lapse_cap = np.ones(months)
     parameters: dict[str, float | npt.NDArray[np.float64]] = {
         "case_mass_lapse": case.mass_lapse if case is not None else 0.0,
+        "mc_bonus_rule": 0.0,
         "lapse_maximum_decrease": lapse_cap,
     }
     equity = shocks.get("equity")

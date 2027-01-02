@@ -40,6 +40,7 @@ from avk.extend.commands import add_extend_arguments, extend_command
 from avk.journey.commands import add_journey_arguments, journey_command
 from avk.modeldiff.__main__ import add_comparison_arguments, comparison_command
 from avk.onboarding.commands import add_import_arguments, import_command
+from avk.onboarding.old_excel import excel_command
 from avk.review.commands import add_pack_arguments, pack_command
 from avk.runs.par_scenarios import generate_par_scenarios
 from avk.runs.scenarios import generate_scenarios, scenario_library
@@ -420,6 +421,12 @@ def _parser() -> AvkParser:
     add_operator_arguments(commands)
     add_analysis_arguments(commands)
     add_import_arguments(commands)
+    excel = commands.add_parser(
+        "compare-excel", help="Check saved Excel figures and trial values against AVK"
+    )
+    excel.add_argument("workbook", type=Path, help="model workbook (.xlsx)")
+    excel.add_argument("--product", help="use this enabled product instead of the workbook code")
+    excel.add_argument("--output", type=Path, required=True, help="comparison page (.html)")
     add_pack_arguments(commands)
     add_snapshot_arguments(commands)
     add_journey_arguments(commands)
@@ -654,6 +661,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
         analysis_command,
     ),
     "import": import_command,
+    "compare-excel": excel_command,
     "pack": pack_command,
     "snapshot": snapshot_command,
     "journey": journey_command,

@@ -137,7 +137,8 @@ class Expected:
 
 def lower_yields(path: Path, keep: int, down: float) -> None:
     """Keep the first scenarios and lower every yield."""
-    frame = pl.read_csv(path).filter(pl.col("Scen") <= keep)
+    # Release the file before rewriting it on Windows.
+    frame = pl.read_csv(path.read_bytes()).filter(pl.col("Scen") <= keep)
     frame.with_columns(pl.selectors.starts_with("US Treasury") - down).write_csv(path)
 
 

@@ -269,7 +269,7 @@ def test_capital(guarantee_book):
 
 
 def test_movement_and_order(balance_book, tmp_path):
-    g = dict(assets(tmp_path), Paths_For_Capital=4)
+    g = dict(assets(tmp_path), Paths_For_Capital=4, Participating_Shares=EQ)
     products = ["TERM", LINK, "ACCIDENTAL_DEATH_RIDER", "PARTICIPATING", UL]
     opts = dict(products=products, Capital={}, roll=True)
     first, _ = balance_book("first", Balance_Sheet={}, Guarantees=g, **opts)
@@ -277,11 +277,11 @@ def test_movement_and_order(balance_book, tmp_path):
     last, _ = balance_book("last", when="2026-12-31", **opts)
     notes = run(first).notes
     assert any("ret_gov_long" in note and "no volatility" in note for note in notes)
-    assert any("not included for PARTICIPATING" in note for note in notes)
+    assert not any("not included for PARTICIPATING" in note for note in notes)
     remarks = pl.read_csv(first.parent / "first" / f"{TP}.csv").filter(pl.col("Product") == "All")[
         "Remark"
     ][0]
-    assert LINK not in remarks and "PARTICIPATING" in remarks
+    assert LINK not in remarks and "PARTICIPATING" not in remarks
     previous = numba.get_num_threads()
     try:
         for size, threads in [(7, 1), (8192, 2)]:

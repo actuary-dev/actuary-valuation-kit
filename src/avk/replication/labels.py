@@ -36,6 +36,10 @@ def component_label(owner: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+def rate_column(name: str) -> bool:
+    return "rate" in name.split("_") or name in ("q", "w") or name.startswith("q_")
+
+
 def number_kind(name: str, largest: float, whole: bool) -> NumberKind:
     """How to show a column, from the largest absolute value AVK gives it over the testbed
     and whether every value is a whole number."""
@@ -43,6 +47,5 @@ def number_kind(name: str, largest: float, whole: bool) -> NumberKind:
         # Whole amounts of money still read as money: a sum assured, a level premium.
         return "whole" if largest < 5_000 else "money"
     if largest <= 1.5:
-        rate = "rate" in name.split("_") or name in ("q", "w") or name.startswith("q_")
-        return "rate" if rate and largest <= 1 else "factor"
+        return "rate" if rate_column(name) and largest <= 1 else "factor"
     return "money"

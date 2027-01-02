@@ -55,6 +55,7 @@ RUN_FILES = {
     "IFRS17": "measurement.json",
     "USReserves": "reserves.json",
     "USAnnuityReserves": "reserves.json",
+    "USGAAP": "us_gaap.json",
 }
 PROBED_RUN_TYPES = (
     "Valuation",
@@ -64,6 +65,7 @@ PROBED_RUN_TYPES = (
     "TechnicalProvisions",
     "USReserves",
     "USAnnuityReserves",
+    "USGAAP",
 )
 MATRIX: dict[str, ProductCapabilities] = dict(capabilities().products.items())
 
@@ -190,8 +192,7 @@ def test_matrix_covers_every_registered_product(
 def test_declared_capabilities_match_the_engine_matrix(engine_matrix: pl.DataFrame) -> None:
     """Products that declare their run modes in the engine (`Supported` not null) agree with
     the YAML mode by mode: Valuation, Cases (native Cases and Sensitivities), StressCapital,
-    IFRS17 and any run type registered by name. Each supported mode covers all the product's
-    bases, since the matrix records bases per product."""
+    IFRS17 and any run type registered by name. US reporting runs use one basis each."""
     declared: dict[str, dict[str, set[str]]] = {}
     for row in engine_matrix.iter_rows(named=True):
         if row["Supported"] is None:
@@ -207,10 +208,12 @@ def test_declared_capabilities_match_the_engine_matrix(engine_matrix: pl.DataFra
         caps = MATRIX[product]
         supported = {mode for mode, bases in modes.items() if bases}
         for mode in supported:
-            # The statutory reserves are worked out on the reserving basis only.
-            bases = (
-                {"reserving"} if mode in ("USReserves", "USAnnuityReserves") else set(caps.bases)
-            )
+            if mode == "USGAAP":
+                bases = {"be"}
+            elif mode in ("USReserves", "USAnnuityReserves"):
+                bases = {"reserving"}
+            else:
+                bases = set(caps.bases)
             assert modes[mode] == bases, (product, mode)
         expected: set[str] = {r for r in caps.run_types if r not in ("Valuation", "Sensitivities")}
         expected |= {"Valuation"} if "Valuation" in caps.run_types else set()

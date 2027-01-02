@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from avk.demo import us_scenarios
+from avk.demo import us_gaap, us_scenarios
 from avk.demo.common import (
     VALUATION,
     Locations,
@@ -275,6 +275,7 @@ def save_runs(folder: Path, config: dict[str, Any], horizon: int) -> Path:
     settings = us_scenarios.reserve_settings(
         folder, 12 * horizon, "us_exclusion_scenarios.csv", "us_scenarios.csv"
     )
+    us_gaap.save_gaap(folder, config)
     save(folder, "reserves", config, Run_Type="USReserves", US_Reserves=settings)
     return save_valuation_and_cases(folder, config, CASES)
 

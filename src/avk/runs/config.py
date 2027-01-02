@@ -14,6 +14,7 @@ from avk.runs.run_file import describe_errors, normalize, read_run_file
 from avk.runs.scenario_statistics import Tail
 from avk.runs.solvency_ii_settings import SolvencySettings
 from avk.runs.us_annuity_settings import AnnuitySettings
+from avk.runs.us_gaap_settings import ACCOUNTS, GaapSettings
 from avk.runs.us_settings import UsReserveSettings
 from avk.runtime.errors import ConfigError
 
@@ -28,6 +29,7 @@ RUN_TYPES = (
     "USReserves",
     "SolvencyII",
     "USAnnuityReserves",
+    "USGAAP",
 )
 
 
@@ -81,6 +83,38 @@ class DynamicLapse(FrozenSpec):
     mc: DynamicLapseBasis
 
 
+class Us7702(FrozenSpec):
+    method: Literal["none", "corridor", "cash_value_test"] = Field(alias="Method")
+    interest: float | None = Field(
+        None, alias="Interest_Rate", strict=True, allow_inf_nan=False, gt=-1
+    )
+    mortality: str | None = Field(None, alias="Mortality_Table", min_length=1)
+
+    @property
+    def note(self) -> str:
+        warning = (
+            "Check that the interest rate and mortality of the cash value test meet the law. "
+            if self.method == "cash_value_test"
+            else ""
+        )
+        return (
+            f"Section 7702 ({self.method}). {warning}Filter TAX_BENEFIT_RAISED to 1 in the "
+            "seriatim file. AVK adds only the extra death claim to face for the guarantee. "
+            "This estimate cannot establish tax qualification or VM-20 compliance. "
+            "It excludes guideline premium limits, the seven-pay test, changes after issue "
+            "and older-law reserves for pre-2020 policies."
+        )
+
+    @model_validator(mode="after")
+    def basis(self) -> Self:
+        if self.method == "cash_value_test":
+            if self.interest is None:
+                raise ValueError("Supply Interest_Rate for cash_value_test")
+        elif self.interest is not None or self.mortality is not None:
+            raise ValueError("Use Interest_Rate and Mortality_Table only with cash_value_test")
+        return self
+
+
 class RunConfig(FrozenSpec):
     valuation_date: date = Field(alias="Valuation_Date")
     fiscal_start_month: int = Field(ge=1, le=12, strict=True)
@@ -108,12 +142,14 @@ class RunConfig(FrozenSpec):
     us_reserves: UsReserveSettings | None = Field(
         None, alias="US_Reserves", exclude_if=lambda value: value is None
     )
+    us_7702: Us7702 | None = Field(None, alias="US_7702", exclude_if=lambda value: value is None)
     solvency_ii: SolvencySettings | None = Field(
         None, alias="Solvency_II", exclude_if=lambda value: value is None
     )
     us_annuity_reserves: AnnuitySettings | None = Field(
         None, alias="US_Annuity_Reserves", exclude_if=lambda value: value is None
     )
+    us_gaap: GaapSettings | None = Field(None, alias="US_GAAP", exclude_if=lambda v: v is None)
     scenario_summary: ScenarioSummary | None = Field(None, alias="Scenario_Summary")
     output_request: OutputRequestSpec | None = Field(None, alias="Output_Request")
     dynamic_lapse: DynamicLapse | None = Field(None, alias="Dynamic_Lapse")
@@ -125,6 +161,11 @@ class RunConfig(FrozenSpec):
     def dispatch_version(cls, data: Any) -> Any:
         """Accept a mapping of either run-file version (see `avk.runs.run_file`)."""
         return normalize(data, cls)[0] if isinstance(data, Mapping) else data
+
+    @field_validator("us_7702")
+    @classmethod
+    def tax_choice(cls, value: Us7702 | None) -> Us7702 | None:
+        return None if value and value.method == "none" else value
 
     @field_validator("valuation_date", mode="before")
     @classmethod
@@ -146,10 +187,29 @@ class RunConfig(FrozenSpec):
 
     @model_validator(mode="after")
     def valid_products(self) -> Self:
+        if self.us_7702:
+            if "US_UNIVERSAL_LIFE" not in self.products_to_run:
+                raise ValueError("US_7702 requires US_UNIVERSAL_LIFE")
+            if self.run_type == "USGAAP":
+                raise ValueError(
+                    "USGAAP cannot project the higher death benefit under US_7702. "
+                    "Remove US_7702 or run a Valuation."
+                )
+            if self.output_request and self.output_request.aggregate_only:
+                raise ValueError("Set Aggregate_Only to false to report policies raised by US_7702")
         if len(set(self.products_to_run)) != len(self.products_to_run):
             raise ValueError("Products_to_run must not contain duplicates")
         if (self.technical_provisions is not None) != (self.run_type == "TechnicalProvisions"):
             raise ValueError("Run_Type TechnicalProvisions requires Technical_Provisions settings")
+        if (self.us_gaap is not None) != (self.run_type == "USGAAP"):
+            raise ValueError("Run_Type USGAAP requires US_GAAP settings")
+        if self.us_gaap is not None:
+            if self.cases is not None:
+                raise ValueError("Remove Cases from USGAAP")
+            if (
+                self.us_gaap.current_curve or set(self.products_to_run).difference(ACCOUNTS)
+            ) and len(self.us_gaap.current_curve) != self.projection_term:
+                raise ValueError("Supply one Current_Curve spot rate per projection year")
         if (self.us_annuity_reserves is not None) != (self.run_type == "USAnnuityReserves"):
             raise ValueError("Run_Type USAnnuityReserves requires US_Annuity_Reserves settings")
         if self.us_annuity_reserves is not None:

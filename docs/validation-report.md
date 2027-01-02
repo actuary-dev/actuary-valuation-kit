@@ -103,8 +103,8 @@ A test fails when a table is out of date. To rebuild them, run
 
 <!-- matrix: start -->
 
-AVK offers 107 combinations of product, run and basis. A second calculation
-covers 107 of them. A number is the count of tests or saved books, a dash is a gap.
+AVK offers 112 combinations of product, run and basis. A second calculation
+covers 112 of them. A number is the count of tests or saved books, a dash is a gap.
 
 ### ACCIDENTAL_DEATH_RIDER
 
@@ -205,7 +205,7 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | StressCapital | be | 1 | - | - | - | 1 | 1 |
 | IFRS17 | be | 1 | - | 1 | - | 1 | 1 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | - |
-| SolvencyII | mc | 2 | - | - | - | - | - |
+| SolvencyII | mc | 4 | - | - | - | - | - |
 
 ### TERM
 
@@ -252,6 +252,7 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | Cases | reserving | 1 | - | - | - | - | - |
 | Cases | be | 1 | - | - | - | - | - |
 | USAnnuityReserves | reserving | 1 | - | - | - | - | - |
+| USGAAP | be | 2 | 1 | - | - | 1 | - |
 
 ### US_INCOME_ANNUITY
 
@@ -262,6 +263,7 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | Cases | reserving | 1 | - | - | - | - | - |
 | Cases | be | 1 | - | - | - | - | - |
 | USAnnuityReserves | reserving | 1 | - | - | - | - | - |
+| USGAAP | be | 1 | 2 | 1 | - | 1 | - |
 
 ### US_TERM
 
@@ -272,6 +274,7 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | Cases | reserving | 1 | - | - | - | - | - |
 | Cases | be | 1 | - | - | - | - | - |
 | USReserves | reserving | 1 | - | - | - | - | - |
+| USGAAP | be | 1 | 1 | 1 | 1 | 1 | - |
 
 ### US_UNIVERSAL_LIFE
 
@@ -282,6 +285,7 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | Cases | reserving | 1 | - | - | - | - | - |
 | Cases | be | 1 | - | - | - | - | - |
 | USReserves | reserving | 1 | - | - | - | - | - |
+| USGAAP | be | 2 | 3 | 1 | - | 1 | - |
 
 ### US_WHOLE_LIFE
 
@@ -292,11 +296,28 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | Cases | reserving | 1 | - | - | - | - | - |
 | Cases | be | 1 | - | - | - | - | - |
 | USReserves | reserving | 1 | - | - | - | - | - |
+| USGAAP | be | 1 | 1 | - | - | 1 | - |
 
 ### The tests
 
 | Check | Test |
 | --- | --- |
+| Known answer | `tests/us_gaap/test_accounts.py` `test_last_month` |
+| Known answer | `tests/us_gaap/test_accounts.py` `test_load_and_surrender` |
+| Identity | `tests/us_gaap/test_accounts.py` `test_mean_before_ratio` |
+| Known answer | `tests/us_gaap/test_accounts.py` `test_account_movement` |
+| Order and split | `tests/us_gaap/test_accounts.py` `test_account_batches` |
+| Second calculation | `tests/us_gaap/test_second_us_gaap_accounts.py` `test_demo` |
+| Second calculation | `tests/us_gaap/test_second_us_gaap_accounts.py` `test_examples` |
+| Second calculation | `tests/us_gaap/test_second_us_gaap.py` `test_demo` |
+| Known answer | `tests/us_gaap/test_gaap.py` `test_exit_and_replacement_movements` |
+| Known answer | `tests/us_gaap/test_gaap.py` `test_level_mortality` |
+| Known answer | `tests/us_gaap/test_gaap.py` `test_single_premium` |
+| Known answer | `tests/us_gaap/test_gaap.py` `test_whole_life_limited_service` |
+| Identity | `tests/us_gaap/test_gaap.py` `test_income_movement_and_no_expenses` |
+| Limit case | `tests/us_gaap/test_gaap.py` `test_cap_floor_and_transition` |
+| Identity | `tests/us_gaap/test_gaap.py` `test_split_and_movement` |
+| Order and split | `tests/us_gaap/test_gaap.py` `test_threads_and_batches` |
 | Second calculation | `tests/validation/test_term_valuation.py` `test_monthly_figures_of_each_policy_on_both_bases` |
 | Second calculation | `tests/validation/test_term_valuation.py` `test_monthly_figures_of_a_case` |
 | Second calculation | `tests/credit_life/test_reference_cases.py` `test_every_state_and_shock_on_both_bases` |
@@ -324,6 +345,7 @@ covers 107 of them. A number is the count of tests or saved books, a dash is a g
 | Second calculation | `tests/solvency_ii/test_best_estimate.py` `test_every_product_agrees_with_the_second_calculation` |
 | Second calculation | `tests/solvency_ii/test_requirement.py` `test_every_figure_agrees_with_the_second_calculation` |
 | Second calculation | `tests/solvency_ii/test_second_time_value.py` `test_whole_run` |
+| Second calculation | `tests/solvency_ii/test_second_time_value.py` `test_participating_months` |
 | Known answer | `tests/solvency_ii/test_second_time_value.py` `test_bond` |
 | Second calculation | `tests/validation/test_stress_capital.py` `test_capital_of_each_policy_and_of_the_book` |
 | Second calculation | `tests/unit_linked/test_oracle_capital.py` `test_oracle_stress_capital` |

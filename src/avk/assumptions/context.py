@@ -46,6 +46,7 @@ class AssumptionBinding:
     unknown: Unknown = "error"
     format_name: str | None = None
     optional_columns: tuple[str, ...] = ()
+    transform: Callable[[TabularAssumption], TabularAssumption] | None = None
 
     @property
     def fractional_age(self) -> Literal["floor", "not_applicable"]:
@@ -286,7 +287,9 @@ def _cached(
                 load = partial(
                     _load, spec, binding, inputs, config, inputs.read(binding.logical_name)
                 )
-            spec.cache[name] = load()
+            item = load()
+            transform = spec.tables[name].transform
+            spec.cache[name] = transform(item) if transform else item
         except ValidationError as exc:
             raise ConfigError(f"{spec.product}: invalid assumption {name}: {exc}") from exc
     return spec.cache[name]

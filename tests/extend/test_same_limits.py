@@ -61,6 +61,23 @@ def test_every_limit_of_the_starting_product_holds(base: str, tmp_path: Path, tr
     assert told("MADE") == told(base)
 
 
+def test_us_gaap_refuses_an_extension_before_reading_inputs(tmp_path, trial):
+    folder = new_package(tmp_path, "made", "US_UNIVERSAL_LIFE")
+    trial(folder)
+    path = folder / "example" / "run.json"
+    settings = json.loads(path.read_text(encoding="utf-8"))
+    settings["Run_Type"] = "USGAAP"
+    settings["US_GAAP"] = {"Current_Curve": [0.04] * settings["Projection_Term"]}
+    path.write_text(json.dumps(settings), encoding="utf-8")
+
+    verdict = support("MADE", "USGAAP")
+    assert not verdict.supported
+    with pytest.raises(ConfigError, match=re.escape(verdict.reasons[0])):
+        api.check(path)
+    with pytest.raises(ConfigError, match=re.escape(verdict.reasons[0])):
+        api.run_kernels(path)
+
+
 def test_the_settings_of_a_unit_linked_run_are_open_to_products_made_from_it(tmp_path, trial):
     folders = {base: new_package(tmp_path, base.lower().replace("_", "-") + "-two", base)
                for base in ("UNIT_LINKED", "TERM")}  # fmt: skip

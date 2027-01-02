@@ -26,8 +26,10 @@ both versions. See [run files](../run-files.md) for paths and migration.
 | `IFRS17` | `IFRS17` | no | `{"anyOf": [{"additionalProperties": true, "type": "object"}, {"type": "null"}], "default": null}` |
 | `Technical_Provisions` | `Technical_Provisions` | no | `{"anyOf": [{"additionalProperties": true, "type": "object"}, {"type": "null"}], "default": null}` |
 | `US_Reserves` | `US_Reserves` | no | `{"anyOf": [{"$ref": "#/$defs/UsReserveSettings"}, {"type": "null"}], "default": null}` |
+| `US_7702` | `US_7702` | no | `{"anyOf": [{"$ref": "#/$defs/Us7702"}, {"type": "null"}], "default": null}` |
 | `Solvency_II` | `Solvency_II` | no | `{"anyOf": [{"$ref": "#/$defs/SolvencySettings"}, {"type": "null"}], "default": null}` |
 | `US_Annuity_Reserves` | `US_Annuity_Reserves` | no | `{"anyOf": [{"$ref": "#/$defs/AnnuitySettings"}, {"type": "null"}], "default": null}` |
+| `US_GAAP` | `US_GAAP` | no | `{"anyOf": [{"$ref": "#/$defs/GaapSettings"}, {"type": "null"}], "default": null}` |
 | `Scenario_Summary` | `Scenario_Summary` | no | `{"anyOf": [{"$ref": "#/$defs/ScenarioSummary"}, {"type": "null"}], "default": null}` |
 | `Output_Request` | `Output_Request` | no | `{"anyOf": [{"$ref": "#/$defs/OutputRequestSpec"}, {"type": "null"}], "default": null}` |
 | `Dynamic_Lapse` | `Dynamic_Lapse` | no | `{"anyOf": [{"$ref": "#/$defs/DynamicLapse"}, {"type": "null"}], "default": null}` |
@@ -280,6 +282,17 @@ Full JSON Schema (including nested definitions):
           "title": "Group Business",
           "type": "array"
         },
+        "Health": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HealthSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "Minimum_Capital_Floor": {
           "anyOf": [
             {
@@ -464,6 +477,108 @@ Full JSON Schema (including nested definitions):
       "title": "DynamicLapseBasis",
       "type": "object"
     },
+    "GaapSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "Actuals": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actuals"
+        },
+        "Current_Curve": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Rate"
+          },
+          "title": "Current Curve",
+          "type": "array"
+        },
+        "Earned_Rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "Group_Field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group Field"
+        },
+        "Locked_Rates": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Rate"
+          },
+          "title": "Locked Rates",
+          "type": "object"
+        },
+        "No_Lapse_Only": {
+          "default": false,
+          "title": "No Lapse Only",
+          "type": "boolean"
+        },
+        "Opening_Date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Opening Date"
+        },
+        "Opening_Folder": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Opening Folder"
+        },
+        "Opening_Table": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Opening Table"
+        }
+      },
+      "title": "GaapSettings",
+      "type": "object"
+    },
     "Guarantees": {
       "additionalProperties": false,
       "description": "Paths of rates and fund returns for the time value of guarantees.",
@@ -533,6 +648,19 @@ Full JSON Schema (including nested definitions):
           "default": null,
           "title": "Mean Reversion"
         },
+        "Participating_Shares": {
+          "anyOf": [
+            {
+              "pattern": "^ret_\\w+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Participating Shares"
+        },
         "Paths": {
           "minimum": 4,
           "multipleOf": 2,
@@ -571,6 +699,32 @@ Full JSON Schema (including nested definitions):
         "Paths"
       ],
       "title": "Guarantees",
+      "type": "object"
+    },
+    "HealthSettings": {
+      "additionalProperties": false,
+      "description": "The riders that are health business, and the accident ratio of the insured persons' country\nin Annex XVI.",
+      "properties": {
+        "Mass_Accident_Ratio": {
+          "exclusiveMinimum": 0,
+          "maximum": 0.1,
+          "title": "Mass Accident Ratio",
+          "type": "number"
+        },
+        "Products": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Products",
+          "type": "array"
+        }
+      },
+      "required": [
+        "Products",
+        "Mass_Accident_Ratio"
+      ],
+      "title": "HealthSettings",
       "type": "object"
     },
     "InputSpec": {
@@ -798,6 +952,10 @@ Full JSON Schema (including nested definitions):
       "title": "PastYears",
       "type": "object"
     },
+    "Rate": {
+      "exclusiveMinimum": -1,
+      "type": "number"
+    },
     "RuleVersion": {
       "enum": [
         "before_2027",
@@ -950,6 +1108,51 @@ Full JSON Schema (including nested definitions):
         "lower"
       ],
       "type": "string"
+    },
+    "Us7702": {
+      "additionalProperties": false,
+      "properties": {
+        "Interest_Rate": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interest Rate"
+        },
+        "Method": {
+          "enum": [
+            "none",
+            "corridor",
+            "cash_value_test"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "Mortality_Table": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mortality Table"
+        }
+      },
+      "required": [
+        "Method"
+      ],
+      "title": "Us7702",
+      "type": "object"
     },
     "UsReserveSettings": {
       "additionalProperties": false,
@@ -1343,10 +1546,32 @@ Full JSON Schema (including nested definitions):
       "default": null,
       "title": "Technical Provisions"
     },
+    "US_7702": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Us7702"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "US_Annuity_Reserves": {
       "anyOf": [
         {
           "$ref": "#/$defs/AnnuitySettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "US_GAAP": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GaapSettings"
         },
         {
           "type": "null"

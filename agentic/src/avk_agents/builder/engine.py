@@ -38,15 +38,17 @@ from avk.extend.packages import (
     package_folder,
     read_package,
 )
+from avk.extend.results import comparison_table, totals
 from avk.runtime.errors import AvkError, ConfigError
 
 __all__ = [
-    "COLUMNS", "HEADLINES", "SECOND", "AvkError", "Basis", "Label", "Outcome", "PolicyColumn",
-    "Report", "Second", "check_package", "comparison", "disable", "enable", "enabled_packages",
+    "COLUMNS", "HEADLINES", "SECOND", "AvkError", "Basis", "Label", "Outcome",
+    "PolicyColumn", "Report", "Second", "check_package", "comparison", "comparison_table",
+    "disable", "enable", "enabled_packages",
     "find_packages", "fitted", "formulas", "label_of", "last_report", "module_name",
     "moves_in_other_runs", "new_package", "own_faults", "package_folder", "parse_basis",
     "read_basis", "read_label", "read_package", "results_of", "results_that_move", "run_types",
-    "unchecked", "unsaid", "write_basis_checks",
+    "totals", "unchecked", "unsaid", "write_basis_checks",
 ]  # fmt: skip
 
 

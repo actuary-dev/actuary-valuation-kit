@@ -1,6 +1,7 @@
 """Input names of US universal life."""
 
 CODE = "US_UNIVERSAL_LIFE"
+FACTORS = "us_tax_factors"
 POLICY_TABLE = "policies_us_universal_life"
 COI = "coi_rates_us_universal_life"
 MAXIMUM = "maximum_coi_rates_us_universal_life"

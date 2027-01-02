@@ -25,6 +25,7 @@ RunType = Literal[
     "TechnicalProvisions",
     "USReserves",
     "USAnnuityReserves",
+    "USGAAP",
     "SolvencyII",
 ]
 Unit = Literal[

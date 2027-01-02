@@ -1,6 +1,18 @@
 """Reversionary, interim and terminal bonuses and guaranteed contract benefits."""
 
-from avk.model.lang import Component, clip, floor, if_, int_axis, keymap, on, prev, table
+from avk.model.lang import (
+    Component,
+    by_basis,
+    clip,
+    floor,
+    if_,
+    int_axis,
+    keymap,
+    on,
+    prev,
+    run_param,
+    table,
+)
 
 
 class Bonus(Component):
@@ -18,6 +30,8 @@ class Bonus(Component):
         "premiums_paid",
     )
 
+    mc_bonus_rule = run_param("mc_bonus_rule")
+    bonus_rule = by_basis(reserving=0, be=1, mc=mc_bonus_rule)
     terminal_in_force = table(
         "par_bonus_scales/terminal_in_force",
         axes=(
@@ -129,20 +143,15 @@ class Bonus(Component):
 
     def bonus_experience(self, t):
         """Investment experience before declaration as a share of the opening guarantee."""
-        return (
-            prev(self.as_close, self.policy.Opening_Asset_Share)
-            - prev(self.as_expected, self.policy.Opening_Asset_Share)
-        ) / (self.policy.Sum_Assured + self.rb_open(t))
-
-    @on("reserving", overrides="bonus_experience")
-    def bonus_experience_reserving(self, t):
-        """Reserving uses the prescribed valuation bonus rate."""
-        return 0.0
-
-    @on("mc", overrides="bonus_experience")
-    def bonus_experience_mc(self, t):
-        """The certainty-equivalent basis uses its own base rate."""
-        return 0.0
+        return if_(
+            self.bonus_rule,
+            (
+                prev(self.as_close, self.policy.Opening_Asset_Share)
+                - prev(self.as_expected, self.policy.Opening_Asset_Share)
+            )
+            / (self.policy.Sum_Assured + self.rb_open(t)),
+            0.0,
+        )
 
     def rb_rate_prior(self, t):
         """Rate in force before this month's declaration."""
@@ -175,38 +184,18 @@ class Bonus(Component):
     def rb_rate_held_value(self, t):
         """Apply the rule at an anniversary and carry the rate between anniversaries."""
         return if_(
-            self.policy.B_dynamic_bonus == 1 and self.bonus_vests(t),
-            self.rb_rate_declared(t),
-            self.rb_rate_prior(t),
+            self.bonus_rule and self.policy.B_dynamic_bonus == 1,
+            if_(self.bonus_vests(t), self.rb_rate_declared(t), self.rb_rate_prior(t)),
+            self.rb_rate_basis(t),
         )
-
-    @on("reserving", overrides="rb_rate_held_value")
-    def rb_rate_held_reserving(self, t):
-        """Hold the valuation bonus rate."""
-        return self.rb_rate_basis(t)
-
-    @on("mc", overrides="rb_rate_held_value")
-    def rb_rate_held_mc(self, t):
-        """Hold the market-consistent base rate."""
-        return self.rb_rate_basis(t)
 
     def rb_rate_held(self, t):
         """Closing declaration rate, carried into the next month."""
         return self.rb_rate_held_value(t)
 
     def rb_rate_applied(self, t):
-        """Use the dynamic rate when the best-estimate rule is enabled."""
+        """Use the rate held for the variant between declarations."""
         return if_(self.policy.B_dynamic_bonus == 1, self.rb_rate_held(t), self.rb_rate_basis(t))
-
-    @on("reserving", overrides="rb_rate_applied")
-    def rb_rate_applied_reserving(self, t):
-        """Use the prescribed valuation bonus rate."""
-        return self.rb_rate_basis(t)
-
-    @on("mc", overrides="rb_rate_applied")
-    def rb_rate_applied_mc(self, t):
-        """Use the market-consistent base rate."""
-        return self.rb_rate_basis(t)
 
     def rb_growth_index(self, t):
         """Compound growth index of the successive rates actually vested."""
@@ -215,21 +204,11 @@ class Bonus(Component):
     def rb_closed_form_dynamic(self, t):
         """P18 compound check for variable declarations."""
         return if_(
-            self.policy.B_dynamic_bonus == 1,
+            self.bonus_rule and self.policy.B_dynamic_bonus == 1,
             (self.policy.Sum_Assured + self.policy.Vested_Bonus) * self.rb_growth_index(t)
             - self.policy.Sum_Assured,
             self.rb_closed_form(t),
         )
-
-    @on("reserving", overrides="rb_closed_form_dynamic")
-    def rb_closed_form_dynamic_reserving(self, t):
-        """The reserving compound check uses the prescribed rate."""
-        return self.rb_closed_form(t)
-
-    @on("mc", overrides="rb_closed_form_dynamic")
-    def rb_closed_form_dynamic_mc(self, t):
-        """The market-consistent compound check uses the static rate."""
-        return self.rb_closed_form(t)
 
     def rb_rate_static(self, t):
         """Base rate applicable to an active contract on the static projection."""

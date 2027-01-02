@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **[Solvency II health module](docs/solvency-ii.md#riders-that-are-health-business) for riders.** Name the
+  accidental death, critical illness or disability riders that are health business under `Capital.Health`,
+  with your country's accident ratio. Without it riders count with the life risks, as before.
+- **[What the Solvency II run covers](docs/solvency-ii-scope.md)** on one page: products, rules left out, and
+  simplifications with the way each moves the result.
+- **[US GAAP](docs/us-gaap.md) for all five United States products.** Run `USGAAP` to see balances
+  by issue year and group. Supply the opening folder and actuals to explain the change.
+- **[Minimum death benefit under section 7702](docs/united-states.md#minimum-death-benefit-under-section-7702).**
+  Set `US_7702` for United States universal life in valuation, cases or statutory reserves.
+  It is off by default. US GAAP cannot use it.
+- **[Compare an old Excel model](docs/old-excel-models.md).** `avk compare-excel` values the policies of a
+  workbook and shows which change of rule gives the workbook's figures. The workbook follows a fixed layout.
+- **Results tables for connected AI tools.** Read the [first steps](docs/getting-started.md) and
+  [ten worked requests](docs/ten-wishes.md). Ask for a [table](docs/connect.md#4-make-a-product)
+  of nonzero totals for each case and scenario.
+
 - **Solvency II and the United States reserves run from the Studio.** Choose the run type on Run setup,
   fill in its card, check and run. No run file has to be written by hand, and a product of your own
   gets the fields of the product it is made from. [The Studio](docs/studio.md).
@@ -50,9 +66,9 @@
   tool. The [method](docs/solvency-ii.md) names the article behind each step. No existing result changes.
   A `Balance_Sheet` block adds the balance sheet, the own funds that count and the two coverage ratios.
   With `Opening_Run`, the run also shows how own funds moved since the run of an earlier date.
-  A `Guarantees` block values universal life and unit-linked policies on many paths of interest rates and
-  fund returns, so that the time value of their guarantees enters the provisions, the capital and the
-  movement in own funds.
+  A `Guarantees` block values universal life, unit-linked and participating policies on many paths of
+  interest rates and fund returns, so that the time value of their guarantees enters the provisions, the
+  capital and the movement in own funds. On each path the participating bonus rule answers to the fund.
 - **Figures change: three faults that the second calculation found are mended.** The
   [validation report](docs/validation-report.md) has the smallest case of each. The amounts are for
   the invented demo of 10,000 policies.
