@@ -28,8 +28,7 @@ under `avk.api`.
 
 **It is not a certified valuation.** Nobody has approved AVK for statutory reporting, and the demo data is invented.
 
-It needs Python 3.13 or 3.14, on Windows or Linux. Nobody has tried it on a Mac yet. Intel Macs and Alpine
-Linux cannot install it.
+It needs Python 3.13 or 3.14, on Windows or Linux. Intel Macs and Alpine Linux cannot install it.
 
 [All documentation](https://github.com/actuary-dev/actuary-valuation-kit/blob/main/docs/index.md) ·
 [Changes](https://github.com/actuary-dev/actuary-valuation-kit/blob/main/CHANGELOG.md) ·

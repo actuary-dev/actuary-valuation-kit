@@ -256,7 +256,7 @@ threads. These measurements have five consequences for the agent layer:
 | G9 | `CLAUDE.md` keeps real policy and assumption data out of the repository and issue reports. | Policy-level data never reaches a language model. Tools return aggregates above a minimum cell size, and policy IDs are pseudonymised. Traces are redacted (R9). |
 | G10 | There is no run catalogue, no job queue and no cancellation in the engine. | The agent layer adds a run store, a catalogue and job workers around `avk.api.run`, which needs no engine change. |
 | G11 | **`engine_version` does not identify the engine build.** `run_record.json` takes it from package metadata (`src/avk/runtime/progress.py`). The tag `v0.1.0` (2026-11-23), `main` (157 commits later) and the open PR #5 all report `0.1.0`. PR #5 changes IFRS 17 aggregate output and credit-life results, while `run_record.json` reads the same. | `RunRef` also records an `engine_build`: the SHA-256 of the installed wheel, plus the source commit where known. Comparability (A8) uses the build, not the version string. Engine enabler E10 records a build identifier in the engine itself. |
-| G12 | **Some sums are not order-stable.** The UL demo opening-balance generator joins without a fixed order, so regenerating gives CSM inputs that differ by up to 1.5e-8 on 4.9e7, about 2 ulp (`docs/superpowers/plans/2026-11-30-performance-review.md`). Parallel floating-point aggregation in a query engine such as DuckDB has the same property. AVK's own projection reductions are fixed (1024-policy blocks). | Evidence is identified by the hash of the stored result, and re-checks compare under the parity class, not by hash. Catalogue queries that produce evidence run single-threaded with an explicit `ORDER BY`. Library sums use `math.fsum`. Generated books used for evaluation are stored once with digests, not regenerated. |
+| G12 | **Some sums are not order-stable.** The UL demo opening-balance generator joins without a fixed order, so regenerating gives CSM inputs that differ by up to 1.5e-8 on 4.9e7, about 2 ulp. Parallel floating-point aggregation in a query engine such as DuckDB has the same property. AVK's own projection reductions are fixed (1024-policy blocks). | Evidence is identified by the hash of the stored result, and re-checks compare under the parity class, not by hash. Catalogue queries that produce evidence run single-threaded with an explicit `ORDER BY`. Library sums use `math.fsum`. Generated books used for evaluation are stored once with digests, not regenerated. |
 
 ### 2.6 Unmerged work: open PR #5 (`fix/known-faults`)
 
@@ -843,7 +843,6 @@ user.
 
 - Repository documentation: `docs/**/*.md`, product guides, generated references (`run-file`, `inputs`,
   `output-columns`, `table-formats`) and `docs/audit-trail.md`.
-- Design specifications and decision logs: `docs/superpowers/specs/*`, `docs/superpowers/plans/*`.
 - `src/avk/presets/README.md` and the citations inside the preset files. Formula docstrings.
   `CHANGELOG.md`.
 - Regulation: Directive 2009/138/EC and Delegated Regulation (EU) 2015/35 (EUR-Lex). IFRS 17 text and

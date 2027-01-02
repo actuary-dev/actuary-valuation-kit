@@ -23,8 +23,8 @@ does to that. Press the large figure to see its formula and its largest policies
 type *what if deaths go up by 10%?*
 
 Keep the terminal open while you work. It runs on your computer only. Later starts reuse the existing demo
-book and completed runs. AVK is tested on Windows and Linux. Nobody has tried it on a Mac yet:
-[you can be the first](docs/good-first-issues.md#1-try-the-first-five-minutes-on-a-mac).
+book and completed runs. AVK is tested on Windows and Linux. With a Mac you can
+[help us test it there](docs/good-first-issues.md#1-try-the-first-five-minutes-on-a-mac).
 
 [First steps and help](docs/getting-started.md) · [Ask the assistant](docs/getting-started.md#ask-the-assistant) ·
 [Connect your own AI](docs/getting-started.md#connect-your-own-ai) · [Ten wishes and their checks](docs/ten-wishes.md)

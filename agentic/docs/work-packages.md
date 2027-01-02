@@ -297,7 +297,7 @@ Implement exactly the tools in `interfaces.md` §4.3, using the models in `schem
   `git ls-tree`, never from the working tree. It covers:
   - `docs/**/*.md`, including the generated references, `docs/audit-trail.md` and the output
     conventions;
-  - `docs/superpowers/specs/*` and `plans/*`;
+  - `plans/*`;
   - `src/avk/presets/README.md` and `CHANGELOG.md`.
 
   Chunk by H2 or H3, 300 to 800 tokens, with metadata: doc_id, path, GitHub-style anchor, commit,

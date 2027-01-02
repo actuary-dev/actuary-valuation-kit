@@ -20,6 +20,10 @@
   **All screens**. The Agent Console is gone: a saved link to `/console` opens the same thing in the Studio.
   `avk-agents serve --agents-only` is the new name of `--console-only`, which still works. The recorded
   showcase is gone: `avk-agents serve --world` shows an invented world live.
+- **The agents answer from your own valuations.** **Ask with evidence** and **Explore** read each finished
+  valuation of the Studio. They keep [a second copy](docs/studio.md#ask-with-evidence) from the first time you use them, and
+  deleting a run deletes its copy. "What is the best estimate liability?" now gives the figure that Results
+  shows. Until now it gave the reserve held. An empty screen says why, and has the one button that helps.
 - **[Move a slider on a result](docs/studio.md#try-a-change)** and see at once what other deaths, lapses, expenses or
   interest do to it, estimated on at most 1,000 of its policies. **Home** lists ten tasks to start from.
 - **Many scenarios run faster.** With 100 scenarios, 1,000 participating policies take 4.2 seconds instead of

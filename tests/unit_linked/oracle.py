@@ -1,7 +1,6 @@
 """An independent scalar model of UNIT_LINKED, one policy and one month at a time.
 
-Written from the product design (`docs/superpowers/specs/2026-11-26-unit-linked-product-design.md`)
-and the P2a, P2b and P6b plans. It reads the raw policy and holding
+Written from the product design, not from the code. It reads the raw policy and holding
 rows and the basis CSV files itself (polars only), builds its own monthly scenarios, and
 returns, per basis, every quantity the valuation output reports under the product's column
 names. It uses no `avk` code.
