@@ -5,8 +5,9 @@ identity is listed without compiling by `avk.api.compile([code], listing=True)`.
 warm when this workspace has seen it in a completed run (`warm-kernels.json`, written by the
 worker from each run record) or when the engine's kernel cache holds its machine code: the file
 `lanes-one-*.bin` in `<AVK_CACHE_DIR>/kernels/<code>-<identity16>/`, or what Numba saved for it in
-`<AVK_CACHE_DIR>/numba`. The folder itself is made before the compile. StressCapital, IFRS 17 and TechnicalProvisions use other kernel
-identities that `compile` does not warm; this server does not materialise those run types.
+`<AVK_CACHE_DIR>/numba`. The folder itself is made before the compile. StressCapital, IFRS 17 and
+TechnicalProvisions use other kernel identities that `compile` does not warm; this server does not
+materialise those run types.
 
 A cold UNIT_LINKED kernel costs minutes (plan section 2.4), so during business hours
 (`Settings.business_hours`, Monday to Friday) a job that would compile one is refused unless
