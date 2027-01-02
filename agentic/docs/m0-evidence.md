@@ -114,10 +114,10 @@ line endings) gives other ids.
 
 | Item | Value |
 |---|---|
-| Source commit (last change to `src/`) | `91c31a7546b0be8cececd2be547f8816c310140a` |
-| Source tree (`git rev-parse HEAD:src`) | `d714515fdbe9c7cfc0a0614c74d9659f56e675e3` |
+| Source commit (last change to `src/`) | `fbede37efebd222da9f03110062d5d065e0aa2f1` |
+| Source tree (`git rev-parse HEAD:src`) | `28adf821f0fe1bbe8c8c9c4494676b1c5df662ef` |
 | Engine version | `0.1.0` |
-| Wheel SHA-256 (windows, crlf sources) | `9771adc0172462859f26e14e1ffae8c8f1d34acb94c60729e38e6691b6b23549` |
+| Wheel SHA-256 (windows, crlf sources) | `31a79a1176f1c924771b09d70365942cd2a935f81da55f7b6bb95023152b549a` |
 | Saved-demo manifest SHA-256 | `2a0b8b0436831035dab29bbe92c5ea790b2d3e103d13f377ab4effa876eca8ce` |
 | Saved tables SHA-256 (every manifest file) | `a0048eacba0b6e035d64591c37919dd028782103f4c6067d1a40f5426b9fd81f` |
 | `src/avk/testing/parity.py` SHA-256 (LF) | `05fe35028ccd1525e4385ffac14595e8955b11c5a3dabb620759fdd984c957b7` |
@@ -145,53 +145,53 @@ Valuation kernel identities on `AMD64`:
 
 ### Reproduction of the saved demo
 
-Engine build: version `0.1.0`, wheel SHA-256 `9771adc0172462859f26e14e1ffae8c8f1d34acb94c60729e38e6691b6b23549`, commit `57de42ccc071694c2dd8e2cc9f1705e4963ad52a`. Books: 10,000 invented policies per product, seed 209.
+Engine build: version `0.1.0`, wheel SHA-256 `31a79a1176f1c924771b09d70365942cd2a935f81da55f7b6bb95023152b549a`, commit `288adef7c558eac66240f3679d6234f333c4aa76`. Books: 10,000 invented policies per product, seed 209.
 
 Across the 40 runs and 129 tables: 80 tables are bitwise equal, 49 are within tolerance and 0 differ.
-The run phase took 71 s of engine time for these runs.
+The run phase took 79 s of engine time for these runs.
 
 | Product | Mode | Run id | Seconds | Tables | Bitwise | Within tolerance | Different |
 |---|---|---|---:|---:|---:|---:|---:|
-| ACCIDENTAL_DEATH_RIDER | capital | `run_e0b5a1735e113104` | 8.7 | 2 | 1 | 1 | 0 |
-| ACCIDENTAL_DEATH_RIDER | cases | `run_a719a2cb49438d27` | 1.1 | 3 | 3 | 0 | 0 |
-| ACCIDENTAL_DEATH_RIDER | measurement | `run_1e9ff516f3932a92` | 1.7 | 3 | 1 | 2 | 0 |
-| ACCIDENTAL_DEATH_RIDER | rollforward | `run_8dfb3fd43a13e7b8` | 2.1 | 8 | 3 | 5 | 0 |
-| ACCIDENTAL_DEATH_RIDER | valuation | `run_7586e87a500fd5d7` | 0.3 | 1 | 1 | 0 | 0 |
-| CREDIT_LIFE | capital | `run_2b1a004a7a593641` | 1.5 | 2 | 2 | 0 | 0 |
-| CREDIT_LIFE | cases | `run_dd4b6644eaebb69f` | 1.0 | 3 | 3 | 0 | 0 |
-| CREDIT_LIFE | measurement | `run_c263df5b9d7069a1` | 2.0 | 3 | 1 | 2 | 0 |
-| CREDIT_LIFE | rollforward | `run_8ef49d9e9d4948b0` | 2.2 | 8 | 3 | 5 | 0 |
-| CREDIT_LIFE | valuation | `run_0463c9f6c93e62a5` | 0.4 | 1 | 1 | 0 | 0 |
-| CRITICAL_ILLNESS_RIDER | capital | `run_8f239336b150e7ad` | 1.4 | 2 | 1 | 1 | 0 |
-| CRITICAL_ILLNESS_RIDER | cases | `run_7b4bc1b382336c45` | 1.0 | 3 | 2 | 1 | 0 |
-| CRITICAL_ILLNESS_RIDER | measurement | `run_2db2276df879e4a9` | 1.6 | 3 | 1 | 2 | 0 |
-| CRITICAL_ILLNESS_RIDER | rollforward | `run_22ea322e87711399` | 2.0 | 8 | 3 | 5 | 0 |
-| CRITICAL_ILLNESS_RIDER | valuation | `run_bef1744f50fc77e7` | 0.4 | 1 | 1 | 0 | 0 |
-| DEFERRED_ANNUITY | cases | `run_5550a6f6748c3fe4` | 1.2 | 4 | 4 | 0 | 0 |
-| DEFERRED_ANNUITY | valuation | `run_184058c9adcd0068` | 0.4 | 1 | 1 | 0 | 0 |
-| DISABILITY_RIDER | capital | `run_df0192f1636e19d6` | 1.5 | 2 | 1 | 1 | 0 |
-| DISABILITY_RIDER | cases | `run_051968d7844217c9` | 1.0 | 3 | 2 | 1 | 0 |
-| DISABILITY_RIDER | measurement | `run_317378cf4e132884` | 1.7 | 3 | 1 | 2 | 0 |
-| DISABILITY_RIDER | rollforward | `run_e1a847c46b6c6a90` | 1.9 | 8 | 3 | 5 | 0 |
-| DISABILITY_RIDER | valuation | `run_002ba9fd1045f0e1` | 0.4 | 1 | 1 | 0 | 0 |
-| IMMEDIATE_ANNUITY | cases | `run_8b1255bed3685fd7` | 0.8 | 4 | 4 | 0 | 0 |
-| IMMEDIATE_ANNUITY | valuation | `run_c949e9b20b270371` | 0.2 | 1 | 1 | 0 | 0 |
-| NONPAR_SAVINGS | cases | `run_0937aea12ae2c9f9` | 1.2 | 4 | 4 | 0 | 0 |
-| NONPAR_SAVINGS | valuation | `run_0ff9c7f22d7ecde4` | 0.3 | 1 | 1 | 0 | 0 |
-| PARTICIPATING | capital | `run_3f4f075bbe4b0f57` | 2.4 | 3 | 3 | 0 | 0 |
-| PARTICIPATING | measurement | `run_87d748736fe091eb` | 2.0 | 5 | 3 | 2 | 0 |
-| PARTICIPATING | valuation | `run_dde5836ff4240d26` | 1.6 | 2 | 2 | 0 | 0 |
-| TERM | capital | `run_309e87e89dc145a9` | 1.2 | 2 | 2 | 0 | 0 |
-| TERM | cases | `run_6c7ca2a4d0e4336d` | 0.5 | 3 | 3 | 0 | 0 |
-| TERM | measurement | `run_f7ad39ccbe8f64c5` | 1.4 | 3 | 1 | 2 | 0 |
-| TERM | rollforward | `run_4545382ba5dc930a` | 2.0 | 8 | 3 | 5 | 0 |
-| TERM | valuation | `run_12a3aa6ed49168b0` | 0.3 | 1 | 1 | 0 | 0 |
-| UNIT_LINKED | capital | `run_69f8825527761862` | 5.8 | 2 | 2 | 0 | 0 |
-| UNIT_LINKED | measurement | `run_ba02c8e3b8ea59ec` | 4.9 | 3 | 1 | 2 | 0 |
-| UNIT_LINKED | rollforward | `run_fbb511a1cc95ac8d` | 5.6 | 8 | 3 | 5 | 0 |
-| UNIT_LINKED | valuation | `run_a640aa18f8b834ed` | 3.6 | 1 | 1 | 0 | 0 |
-| UNIVERSAL_LIFE | cases | `run_81fa23b3b60f4b6b` | 1.3 | 4 | 4 | 0 | 0 |
-| UNIVERSAL_LIFE | valuation | `run_43eb410a2dae4ee0` | 0.3 | 1 | 1 | 0 | 0 |
+| ACCIDENTAL_DEATH_RIDER | capital | `run_a0e321876e6dff2d` | 7.9 | 2 | 1 | 1 | 0 |
+| ACCIDENTAL_DEATH_RIDER | cases | `run_efbfd80f08cfff92` | 0.8 | 3 | 3 | 0 | 0 |
+| ACCIDENTAL_DEATH_RIDER | measurement | `run_dbd889c52a3b7ff1` | 1.7 | 3 | 1 | 2 | 0 |
+| ACCIDENTAL_DEATH_RIDER | rollforward | `run_6f68f78194a98f32` | 3.5 | 8 | 3 | 5 | 0 |
+| ACCIDENTAL_DEATH_RIDER | valuation | `run_1f23c5564a78607a` | 0.5 | 1 | 1 | 0 | 0 |
+| CREDIT_LIFE | capital | `run_6e36beb44959ba27` | 1.5 | 2 | 2 | 0 | 0 |
+| CREDIT_LIFE | cases | `run_954696588a14bd8c` | 0.7 | 3 | 3 | 0 | 0 |
+| CREDIT_LIFE | measurement | `run_497d2660bd380e5a` | 1.4 | 3 | 1 | 2 | 0 |
+| CREDIT_LIFE | rollforward | `run_a96310bc70132892` | 3.1 | 8 | 3 | 5 | 0 |
+| CREDIT_LIFE | valuation | `run_82d32a5156578b25` | 0.4 | 1 | 1 | 0 | 0 |
+| CRITICAL_ILLNESS_RIDER | capital | `run_998dc19ab4fd703b` | 1.4 | 2 | 1 | 1 | 0 |
+| CRITICAL_ILLNESS_RIDER | cases | `run_9e1662c4813ea94f` | 0.8 | 3 | 2 | 1 | 0 |
+| CRITICAL_ILLNESS_RIDER | measurement | `run_96e71a2da957a8ea` | 1.8 | 3 | 1 | 2 | 0 |
+| CRITICAL_ILLNESS_RIDER | rollforward | `run_992f127ce27d3cf8` | 2.8 | 8 | 3 | 5 | 0 |
+| CRITICAL_ILLNESS_RIDER | valuation | `run_66814b64d0672877` | 0.5 | 1 | 1 | 0 | 0 |
+| DEFERRED_ANNUITY | cases | `run_99b8f6ffba91f5ee` | 1.0 | 4 | 4 | 0 | 0 |
+| DEFERRED_ANNUITY | valuation | `run_f965e92e6b76ba39` | 0.3 | 1 | 1 | 0 | 0 |
+| DISABILITY_RIDER | capital | `run_e5e00ee8fe3e39ae` | 1.6 | 2 | 1 | 1 | 0 |
+| DISABILITY_RIDER | cases | `run_f5efc673318421e2` | 0.9 | 3 | 2 | 1 | 0 |
+| DISABILITY_RIDER | measurement | `run_a7689ed9fae9403f` | 1.6 | 3 | 1 | 2 | 0 |
+| DISABILITY_RIDER | rollforward | `run_e4e74e1ff29dd876` | 2.6 | 8 | 3 | 5 | 0 |
+| DISABILITY_RIDER | valuation | `run_749a5c7a12204813` | 0.4 | 1 | 1 | 0 | 0 |
+| IMMEDIATE_ANNUITY | cases | `run_f2e17dd7aaa4a85e` | 0.7 | 4 | 4 | 0 | 0 |
+| IMMEDIATE_ANNUITY | valuation | `run_626f52344fc60589` | 0.3 | 1 | 1 | 0 | 0 |
+| NONPAR_SAVINGS | cases | `run_adf0d354654b89a4` | 0.9 | 4 | 4 | 0 | 0 |
+| NONPAR_SAVINGS | valuation | `run_7a9bd7f4518dfca3` | 0.5 | 1 | 1 | 0 | 0 |
+| PARTICIPATING | capital | `run_fc461147dc468b07` | 3.4 | 3 | 3 | 0 | 0 |
+| PARTICIPATING | measurement | `run_8e0629fba02bf2a1` | 1.7 | 5 | 3 | 2 | 0 |
+| PARTICIPATING | valuation | `run_d741bbe7f4b72d36` | 0.9 | 2 | 2 | 0 | 0 |
+| TERM | capital | `run_a188679b728a7211` | 1.4 | 2 | 2 | 0 | 0 |
+| TERM | cases | `run_e0550b915a0287fa` | 0.6 | 3 | 3 | 0 | 0 |
+| TERM | measurement | `run_0ac3774503fa64a4` | 1.2 | 3 | 1 | 2 | 0 |
+| TERM | rollforward | `run_e5d156e02140ce95` | 2.6 | 8 | 3 | 5 | 0 |
+| TERM | valuation | `run_ba62df0ba03b9c60` | 0.3 | 1 | 1 | 0 | 0 |
+| UNIT_LINKED | capital | `run_9c93a88cf95be86a` | 8.2 | 2 | 2 | 0 | 0 |
+| UNIT_LINKED | measurement | `run_d05ed9a2a2e07feb` | 6.0 | 3 | 1 | 2 | 0 |
+| UNIT_LINKED | rollforward | `run_7dc4e3b3167246cb` | 8.6 | 8 | 3 | 5 | 0 |
+| UNIT_LINKED | valuation | `run_e233d8fa4f43885c` | 2.4 | 1 | 1 | 0 | 0 |
+| UNIVERSAL_LIFE | cases | `run_bb394b8abfe53a8e` | 1.3 | 4 | 4 | 0 | 0 |
+| UNIVERSAL_LIFE | valuation | `run_a146d898bedc0a2f` | 0.4 | 1 | 1 | 0 | 0 |
 
 Largest differences among the tables within tolerance (relative to the saved value, and scaled by the column's largest magnitude):
 
