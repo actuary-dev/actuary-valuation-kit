@@ -1,6 +1,7 @@
 """Let an AI help to map a workbook. It sees titles and shapes, and every entry that it proposes
 waits for a person. AVK checks a proposed map as it checks any other. No AI is called here."""
 
+import hashlib
 import json
 import re
 from collections.abc import Iterator
@@ -13,14 +14,17 @@ from avk.onboarding.excel_map import (
     SCHEMA,
     Place,
     Reader,
+    compare_command,
     describe,
     example_tables,
     guesses,
     parse_map,
     read_model,
+    unsure,
+    write_json,
 )
 from avk.onboarding.excel_suggest import figure_names, suggest_map
-from avk.onboarding.xlsx import Cells, Number, Stored, cell_reference
+from avk.onboarding.xlsx import Cells, Number, Stored, cell_reference, model_cells
 from avk.products.registry import ProductRegistry
 from avk.runtime.errors import AvkError
 
@@ -97,6 +101,32 @@ def outline(cells: Cells, policies: set[str] | None) -> dict[str, list[str]]:
             for top, end, parts in lines
         ]
     return found
+
+
+def map_workbook(
+    workbook: Path, proposal: dict[str, Any] | None, product: str | None, folder: Path, room: int
+) -> dict[str, Any]:
+    """Without a proposal, what an AI needs to make one, in about `room` characters. With one, the
+    map after AVK's checks, saved in `folder`, and what the person has to confirm."""
+    try:
+        cells = model_cells(workbook, as_is=True)
+        if proposal is None:
+            look = first_look(cells, product, room)
+            return {**look, "do": "Correct avk_map and send the whole map as proposal."}
+        data = judge(cells, proposal)
+        digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:8]
+        folder.mkdir(parents=True, exist_ok=True)
+        saved = folder / f"{workbook.stem}-{digest}.json"
+        write_json(saved, data)
+    except (AvkError, OSError) as error:
+        return {"error": masked(str(error)), "do": "Correct this and call map_workbook again."}
+    return {
+        "map_path": str(saved),
+        "unsure": [masked(f"{n}. {title}: {describe(item)}") for n, title, item in unsure(data)],
+        "command": compare_command(workbook, saved),
+        "do": "Show the person every unsure line. Only the person confirms them, with this "
+        "command in a terminal. Do not run it for them.",
+    }
 
 
 def first_look(cells: Cells, product: str | None, room: int) -> dict[str, Any]:
