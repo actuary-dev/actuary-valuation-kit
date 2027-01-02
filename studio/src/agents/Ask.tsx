@@ -6,7 +6,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { useActivity } from "@/agents/activity";
 import { AuditReportView } from "@/agents/Audit";
 import { AnswerText } from "@/agents/Evidence";
-import { AnswerCharts, exploring } from "@/agents/Explore";
+import { AnswerCharts, exploring, LeftOut } from "@/agents/Explore";
 import { isValuation } from "@/agents/lib/explorer";
 import { dateTime, eventTime } from "@/agents/lib/format";
 import { activityRows, decisionTitle, stepName } from "@/agents/lib/names";
@@ -16,10 +16,10 @@ import { useAsk } from "@/agents/lib/useAsk";
 import { useDraft } from "@/agents/lib/useDraft";
 import { useHeld } from "@/agents/lib/useHeld";
 import { item, QUESTION } from "@/agents/lists";
-import { Go, go } from "@/agents/places";
+import { alone, Go, go } from "@/agents/places";
 import { Agentic, useApi, useApiQuery, useValuations } from "@/agents/provider";
 import { Records } from "@/agents/Records";
-import { AnswerRuns, Selection } from "@/agents/Selection";
+import { AnswerRuns, NoPair, Selection } from "@/agents/Selection";
 import type { EventKind, Plan, TaskResult, ThreadSummary, ThreadView } from "@/agents/types";
 import { area, Button, Chip, Empty, ErrorMessage, FieldBlock, input, link, Notice, PageHeader, Panel, Status, Waiting, Working } from "@/agents/ui";
 import { Who } from "@/agents/Who";
@@ -96,12 +96,13 @@ export function QuestionForm({ view, slot }: { view?: ThreadView; slot?: string 
   const id = useId();
   const viewer = identity.role === "viewer";
   const runs = useValuations(fresh || !!draft.choice);
+  const valuations = (runs.data ?? []).filter(isValuation);
   const suggestions = fresh ? questionsAbout(runs.data ?? []) : [];
   // The two valuations the question is about: chosen in a chart or in Explore, else the last two of the
   // only product there is, until the reader removes them.
   const one = new Set(suggestions.map(({ choice: { product } }) => product)).size === 1;
   const choice = draft.choice === undefined && one ? suggestions[0].choice : draft.choice;
-  const pair = choice && runs.data ? resolvePair(choice.product, runs.data.filter(isValuation), choice) : undefined;
+  const pair = choice && runs.data ? resolvePair(choice.product, valuations, choice) : undefined;
   const selection = pair && selectionPayload(pair, workspace);
   const ready = canSend && !viewer && !ask.pending && draft.text.trim().length >= 3 && (!choice || !!selection);
   function submit(event: FormEvent) {
@@ -113,6 +114,7 @@ export function QuestionForm({ view, slot }: { view?: ThreadView; slot?: string 
       <label className="type-subhead" htmlFor={id}>{fresh ? "Ask a question about your valuations" : "Ask a follow-up"}</label>
       {view && <button type="button" className={link} onClick={() => setFresh(!fresh)}>{fresh ? "Follow up instead" : "Ask something new"}</button>}
     </div>
+    {fresh && !viewer && !alone() && runs.data && !suggestions.length && <><LeftOut /><div className="inset"><NoPair product={valuations[0]?.products[0] ?? ""} valuations={valuations} /></div></>}
     {suggestions.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label="Suggested questions">{suggestions.map(({ text, choice }) =>
       <button type="button" key={text} className={cn(idea, "text-left")} disabled={viewer} onClick={() => { edit({ text, choice }); field.current?.focus(); }}>{text}</button>)}</div>}
     <textarea id={id} ref={field} className={area} rows={3} maxLength={2000} readOnly={viewer} placeholder="For example: why did the reserve go up since last year?"
@@ -123,7 +125,7 @@ export function QuestionForm({ view, slot }: { view?: ThreadView; slot?: string 
       <div className="flex gap-4"><Go className={link} page="explore" id={exploring(choice.product, choice.opening, choice.closing)}>Choose others</Go>
         <button type="button" className={link} onClick={() => edit({ text: draft.text, choice: null })}>Remove them</button></div>
     </div>}
-    {fresh && !choice && !viewer && <p className="muted">About two valuations of your own choice? <Go className={link} page="explore">Choose them in Explore</Go></p>}
+    {fresh && !choice && !viewer && suggestions.length > 0 && <p className="muted">About two valuations of your own choice? <Go className={link} page="explore">Choose them in Explore</Go></p>}
     {viewer && <p className="muted">A viewer cannot ask. Change who you act as, at the top of the page.</p>}
     <div className="flex flex-wrap items-center justify-between gap-3">
       <label className="type-small flex items-center gap-2 text-text-2"><input type="checkbox" checked={external} disabled={viewer} onChange={(event) => setExternal(event.target.checked)} />A reviewer must release the answer</label>

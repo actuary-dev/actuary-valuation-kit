@@ -41,7 +41,7 @@ export function Settings() {
       <input className={`${input} max-w-72`} type="search" aria-label="Find a setting" placeholder="Find a setting" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
     <ErrorMessage error={inventory.error} retry={() => void inventory.refetch()} />
     {inventory.isPending && !inventory.error && <Waiting>Loading the settings</Waiting>}
-    {inventory.isSuccess && !groups.length && <Empty title="No setting matches" />}
+    {inventory.isSuccess && !groups.length && <Empty title="No setting matches" action={<Button variant="primary" onClick={() => setQuery("")}>Show all settings</Button>}>Nothing in them has “{query.trim()}”.</Empty>}
     {groups.map((group) => <details key={`${group.name} ${searching}`} className="inset" open={searching}>
       <summary><span className="font-medium">{group.name}</span> <span className="muted">{group.items.length}</span></summary>
       <Table label={group.name}>

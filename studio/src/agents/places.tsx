@@ -1,5 +1,6 @@
 /** Where the agent screens stand in the studio, and the links between them. */
 import { type AnchorHTMLAttributes } from "react";
+import { Button } from "@/components/ui";
 import { addressOf, navigate, type ScreenId } from "@/shell/router";
 
 export type Page = "ask" | "records" | "approvals" | "review" | "explore" | "tuning";
@@ -29,6 +30,15 @@ export function fromConsole({ pathname, hash }: { pathname: string; hash: string
   const [, page = "ask", id = ""] = old ?? [];
   return CONSOLE[page] ?? addressOf(...at(page in PLACES ? page as Page : "ask", plain(id)));
 }
+
+/** Whether the agents run without the rest of the studio, as on a shared server. */
+export const alone = () => document.documentElement.dataset.only === "agents";
+
+/** The one button that helps where nothing can be shown: a screen of the studio, or a question where the agents run alone. */
+export function ToStudio({ screen, children }: { screen: ScreenId; children: string }) {
+  return alone() ? <AskFirst /> : <Button variant="primary" onClick={() => navigate(screen)}>{children}</Button>;
+}
+export const AskFirst = () => <Button variant="primary" onClick={() => go("ask", "new")}>Ask a question</Button>;
 
 export function Go({ page, id = "", ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { page: Page; id?: string }) {
   return <a {...rest} href={addressOf(...at(page, id))} onClick={(event) => {

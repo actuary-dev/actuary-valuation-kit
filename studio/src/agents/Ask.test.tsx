@@ -207,6 +207,15 @@ it("suggests questions about what each product holds, and leaves the product to 
   expect(screen.host.querySelector('[aria-label="What the question is about"]')!.textContent).toContain("Term");
 });
 
+it("says what is missing before a question is asked about nothing", async () => {
+  const left_out = [{ name: "Old run", reason: "Another version of AVK made it. Run it again to use it here." }];
+  screen = await mount(<AskPage id="new" />, service({ threads: async () => [], runs: async () => [run("1")], studioRuns: async () => ({ reading: false, left_out }) }));
+  expect(screen.text()).toContain("There is one valuation of Term, “Run 1”.");
+  expect(screen.text()).toContain("“Old run” is not listed. Another version of AVK made it.");
+  await screen.click("Set up a run");
+  expect(window.location.pathname).toBe("/setup");
+});
+
 it("lets a viewer read but not ask", async () => {
   screen = await mount(<AskPage id="new" />, service({ threads: async () => [] }), { user: "vic", role: "viewer" });
   expect(screen.text()).toContain("A viewer cannot ask");

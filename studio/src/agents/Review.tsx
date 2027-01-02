@@ -20,7 +20,7 @@ import {
 import { statusOf } from "@/lib/status";
 import { useOpen } from "@/shell/router";
 import { useHeld } from "@/agents/lib/useHeld";
-import { Go, go } from "@/agents/places";
+import { AskFirst, Go, go } from "@/agents/places";
 import { OnlineAnnotation, OnlineQuality } from "@/agents/OnlineQuality";
 
 function QueuePanel({ items, selected, online }: {
@@ -254,7 +254,7 @@ export function Review({ id }: { id?: string }) {
     <ErrorMessage error={queue.error ?? annotations.error} />
     {queue.isPending && !queue.error && <Waiting>Loading the answers</Waiting>}
     {data && !data.items.length && !online?.length && !canReadOnline &&
-      <Panel><Empty title="No answer to review yet">An answer the agents release shows here.</Empty></Panel>}
+      <Panel><Empty title="No answer to review yet" action={<AskFirst />}>An answer the agents release shows here.</Empty></Panel>}
     {(online !== undefined || Boolean(data?.items.length)) && <div className="grid items-start gap-4 @3xl/main:grid-cols-[15rem_minmax(0,1fr)] @6xl/main:grid-cols-[16rem_minmax(0,1fr)_21rem]">
       <QueuePanel items={groups} selected={selectedId} online={online} />
       {item ? <AnswerPanel item={item} answer={answer.data} evidence={thread.data?.evidence}

@@ -13,8 +13,8 @@ export const Button = (props: ComponentProps<typeof StudioButton>) => <StudioBut
 export const Status = ({ value }: { value: string }) => <StatusChip status={value} />;
 export const Panel = ({ children, className }: { children: ReactNode; className?: string }) =>
   <section className={cn("min-w-0 rounded-xl border border-border bg-surface shadow-[var(--shadow-1)]", className)}>{children}</section>;
-export const Empty = ({ title, children, icon: Icon = Inbox }: { title: string; children?: ReactNode; icon?: LucideIcon }) =>
-  <StudioEmpty title={title} icon={<Icon size={28} aria-hidden="true" />}>{children}</StudioEmpty>;
+export const Empty = ({ title, children, icon: Icon = Inbox, action }: { title: string; children?: ReactNode; icon?: LucideIcon; action?: ReactNode }) =>
+  <StudioEmpty title={title} icon={<Icon size={28} aria-hidden="true" />} action={action}>{children}</StudioEmpty>;
 export const input = inputClass;
 export const area = cn(inputClass, "h-auto resize-y py-2");
 export const link = "type-small inline-flex items-center gap-1 font-medium text-accent-text underline-offset-2 hover:underline";

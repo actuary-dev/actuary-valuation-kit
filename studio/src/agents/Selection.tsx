@@ -2,10 +2,11 @@ import { useState } from "react";
 import { currencyOf } from "@/agents/lib/currency";
 import { dateTime, number, productName } from "@/agents/lib/format";
 import { purposeName, runTypeName, shortRun, tableName } from "@/agents/lib/names";
-import { answerPairs } from "@/agents/lib/selection";
+import { answerPairs, datedRuns } from "@/agents/lib/selection";
+import { ToStudio } from "@/agents/places";
 import { useApiQuery, useValuations } from "@/agents/provider";
 import type { AnswerSelection, EngineRun } from "@/agents/types";
-import { Details, Drawer, ErrorMessage, FieldBlock, Status, Waiting } from "@/agents/ui";
+import { Details, Drawer, Empty, ErrorMessage, FieldBlock, Status, Waiting } from "@/agents/ui";
 import { WaterfallView } from "@/agents/Waterfall";
 
 /** What an agent's run valued and with what, and how its service margin moved if it has one. */
@@ -54,6 +55,15 @@ export function Selection({ product, opening, closing, missing }: { product: str
       {missing?.(run.run_id) && <span className="muted">{run.run_id} is not in the current list</span>}
     </span>)}
   </div>;
+}
+
+/** Why a product has no two valuations to look at, and the way to the next one. */
+export function NoPair({ product, valuations }: { product: string; valuations: EngineRun[] }) {
+  const [only] = datedRuns(product, valuations), name = productName(product);
+  return <Empty title={only ? "One more valuation is needed" : product ? `No valuation of ${name}` : "No valuation yet"} 
+    action={only ? <ToStudio screen="setup">Set up a run</ToStudio> : <ToStudio screen="home">Start on Home</ToStudio>}>
+    {only ? `There is one valuation of ${name}${only.purpose ? `, “${purposeName(only.purpose)}”` : ""}. Run it again for another date or with other assumptions to see and ask what changed.`
+      : "Once a run has finished, you can explore its figures here and ask about them."}</Empty>;
 }
 
 export function AnswerRuns({ selection }: { selection: AnswerSelection }) {

@@ -52,6 +52,29 @@ it("opens on the last two that were made when they have one date, and says what 
   expect(screen.text()).toContain("“Old run” is not listed. Its input policies.csv has changed since.");
 });
 
+it("says why nothing can be shown, and gives the button that helps", async () => {
+  const calls = { ...api(), runs: async () => [] as EngineRun[], ladders: async () => ({ ladders: [] }) as never, movement: async () => ({ bridges: [] }) as never, answers: async () => [] };
+  const helps = async (button: string, address: string) => { await screen.click(button); expect(window.location.pathname + window.location.search).toBe(address); };
+  screen = await mount(<Explore at="" />, service(calls));
+  expect(screen.text()).toContain("No valuation yet");
+  await helps("Start on Home", "/");
+  await screen.close();
+  screen = await mount(<Explore at="" />, service({ ...calls, runs: async () => [{ ...run("a", "2025-12-31"), purpose: "First run" }] }));
+  expect(screen.text()).toContain("There is one valuation of Term, “First run”.");
+  await screen.click("Shocks");
+  expect(screen.text()).toContain("Every run of Term has one case alone.");
+  await helps("Add a case", "/setup");
+  await screen.click("Compare answers");
+  await helps("Ask a question", "/ask?thread=new");
+  await screen.close();
+  screen = await mount(<Explore at={exploring("TERM", "t-2025", "t-2023")} />, service({ ...calls, runs: async () => runs }));
+  await screen.click("Swap them");
+  await screen.show(<Explore at={open()} />);
+  expect(calls.bases).toHaveBeenLastCalledWith({ product: "TERM", run_a: "t-2023", run_b: "t-2025" });
+  await screen.click("Movement");
+  await helps("Compare the two runs", "/compare");
+});
+
 it("asks about a figure together with the two valuations on the page", async () => {
   const ask = vi.fn(async () => summary("new-thread", { status: "running" }));
   const calls = { ...api(), ask };

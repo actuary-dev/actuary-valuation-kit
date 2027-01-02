@@ -232,11 +232,12 @@ def plan_movement(
         ]
     reserves = reserve_measures(semantic, product, family)
     if reserves is None:
-        return PlanningGap(
-            f"the semantic layer has no {family}-basis reserve measure for {product}"
-        )
+        basis = {"be": "best-estimate", "reserving": "statutory"}.get(family, family)
+        return PlanningGap(f"the agents have no {basis} reserve of {product} that they can read")
     if not {"opening_valuation", "closing_valuation"} <= roles.keys():
-        return PlanningGap(f"no opening and closing valuation runs for {product}")
+        return PlanningGap(
+            f"this needs an opening and a closing valuation of {product}, which are not there"
+        )
     tasks = [
         _task(
             "t1",

@@ -3,10 +3,10 @@ import { useState } from "react";
 import { AnswerText, EvidenceDrawer } from "@/agents/Evidence";
 import { dateTime } from "@/agents/lib/format";
 import { figureName } from "@/agents/lib/names";
-import { Go } from "@/agents/places";
+import { AskFirst, Go } from "@/agents/places";
 import { useApiQuery } from "@/agents/provider";
 import { RunRefs } from "@/agents/Selection";
-import { Empty, ErrorMessage, input, JsonExport, link, Panel, Status, Table, Waiting } from "@/agents/ui";
+import { Button, Empty, ErrorMessage, input, JsonExport, link, Panel, Status, Table, Waiting } from "@/agents/ui";
 import { Segmented } from "@/components/ui";
 
 /** Every answer given, and every figure in them, to search and to export. */
@@ -15,6 +15,7 @@ export function Records({ id }: { id?: string }) {
   const answer = useApiQuery(["answer", id], (api) => api.answer(id!), { enabled: !!id });
   const thread = useApiQuery(["thread", answer.data?.thread_id], (api) => api.thread(answer.data!.thread_id), { enabled: !!answer.data });
   const [search, setSearch] = useState("");
+  const again = search ? <Button variant="primary" onClick={() => setSearch("")}>Clear the search</Button> : <AskFirst />;
   const [tab, setTab] = useState<"answers" | "evidence">("answers");
   const [selected, setSelected] = useState<{ thread: string; id: string } | null>(null);
   const has = (...words: unknown[]) => words.join(" ").toLowerCase().includes(search.trim().toLowerCase());
@@ -45,14 +46,14 @@ export function Records({ id }: { id?: string }) {
           <td className="whitespace-normal"><Go className={link} page="records" id={record.answer_id}>{record.question}</Go></td>
           <td><Status value={record.status} /></td><td>{record.verdict ? <Status value={record.verdict} /> : "–"}</td><td>{dateTime(record.created_at)}</td>
         </tr>)}</tbody>
-      </Table> : answers.data && <Empty title={search ? "No answer matches" : "No answer yet"} icon={FileCheck2}>{search ? "Try another word." : "Ask a question and its answer is kept here."}</Empty>)}
+      </Table> : answers.data && <Empty title={search ? "No answer matches" : "No answer yet"} icon={FileCheck2} action={again}>{search ? "Try another word." : "Ask a question and its answer is kept here."}</Empty>)}
       {tab === "evidence" && (figures.length ? <Table label="Figures in the answers">
         <thead><tr><th scope="col">Figure</th><th scope="col" className="num">Value</th><th scope="col">Runs</th></tr></thead>
         <tbody>{figures.map(({ row, record }) => <tr key={`${record.answer_id}-${row.evidence_id}`}>
           <td className="whitespace-normal"><button type="button" className={link} title={row.evidence_id} onClick={() => setSelected({ thread: record.thread_id, id: row.evidence_id })}>{figureName(row.label)}</button></td>
           <td className="num">{row.formatted}</td><td><RunRefs ids={row.run_ids} /></td>
         </tr>)}</tbody>
-      </Table> : answers.data && <Empty title={search ? "No figure matches" : "No figure yet"} icon={Fingerprint} />)}
+      </Table> : answers.data && <Empty title={search ? "No figure matches" : "No figure yet"} icon={Fingerprint} action={again}>{search ? "Try another word." : "The figures of your answers are kept here."}</Empty>)}
     </Panel>
     <EvidenceDrawer selected={selected} onClose={() => setSelected(null)} />
   </>;

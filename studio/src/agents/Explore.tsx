@@ -7,10 +7,11 @@ import { dateTime, productName, titleCase } from "@/agents/lib/format";
 import { basisName, figureName, purposeName, shortRun } from "@/agents/lib/names";
 import { datedRuns, figureChoice, lastPair, selectionPayload } from "@/agents/lib/selection";
 import { useDraft } from "@/agents/lib/useDraft";
-import { go } from "@/agents/places";
-import { Agentic, useApi, useApiQuery, RUNS, useStudioRuns, useValuations } from "@/agents/provider";
+import { AskFirst, go, ToStudio } from "@/agents/places";
+import { Agentic, RUNS, useApi, useApiQuery, useStudioRuns, useValuations } from "@/agents/provider";
 import type { AnswerRecord, EngineRun, EvidenceItem, ExplorerPair, Ladder } from "@/agents/types";
 import { Button, Empty, ErrorMessage, Field, Notice, PageHeader, Panel, Select, Status, Table, Waiting } from "@/agents/ui";
+import { NoPair } from "@/agents/Selection";
 import { readWaterfall, WaterfallView } from "@/agents/Waterfall";
 import { Who } from "@/agents/Who";
 import { Segmented } from "@/components/ui";
@@ -126,24 +127,27 @@ export function Explore({ at }: { at: string }) {
     </Panel>
     {runs.isPending && !runs.error && <Waiting>Loading the runs</Waiting>}
     {runs.data && (view === "answers" ? <CompareAnswers /> : view === "shocks" ? <Shocks key={product} ctx={ctx} /> : !scope ?
-      <Panel><Empty title="Choose two valuations">{opening && closing ? "The opening one must be earlier than the closing one." : "These charts show how one product moved from an opening to a closing valuation."}</Empty></Panel> :
+      <Panel>{dated.length < 2 ? <NoPair product={product} valuations={valuations} /> : run(opening) && run(closing) ?
+        <Empty title="The dates are the wrong way round" action={<Button variant="primary" onClick={() => show(product, closing, opening)}>Swap them</Button>}>The opening one must be earlier than the closing one.</Empty> :
+        <Empty title="Choose two valuations" action={<Button variant="primary" onClick={() => show(product)}>Use the last two</Button>}>These charts show how one product moved from an opening to a closing valuation.</Empty>}</Panel> :
       view === "bases" ? <Bases scope={scope} ctx={ctx} /> : <Movement scope={scope} ctx={ctx} />)}
     {drawer}
   </>;
 }
 
-const None = ({ what, children = "These two runs hold none. Choose another product or other valuations." }: { what: string; children?: string }) => <Panel><Empty title={`No ${what} recorded`}>{children}</Empty></Panel>;
+const None = ({ title, children }: { title: string; children: string }) =>
+  <Panel><Empty title={title} action={<ToStudio screen="compare">Compare the two runs</ToStudio>}>{children}</Empty></Panel>;
 
 function Bases({ scope, ctx }: { scope: ExplorerPair; ctx: ChartContext }) {
   const { data, error, isPending } = useApiQuery(["explorer", "bases", scope], (api) => api.bases(scope));
-  if (!data) return error ? <ErrorMessage error={error} /> : isPending ? <Waiting>Loading the balances</Waiting> : <None what="balances" />;
+  if (!data) return error ? <ErrorMessage error={error} /> : isPending ? <Waiting>Loading the balances</Waiting> : <None title="No balances recorded">The agents cannot read a reserve of this product from these two runs.</None>;
   return <div className="grid items-start gap-4 @5xl/main:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"><BasesChart ctx={ctx} rows={data.rows} /><BasisGrid ctx={ctx} rows={data.rows} /></div>;
 }
 
 function Movement({ scope, ctx }: { scope: ExplorerPair; ctx: ChartContext }) {
   const { data, error, isPending } = useApiQuery(["explorer", "movement", scope], (api) => api.movement(scope));
   if (error || isPending) return error ? <ErrorMessage error={error} /> : <Waiting>Loading the movement</Waiting>;
-  return data?.bridges.length ? <MovementCharts ctx={ctx} bridges={data.bridges} /> : <None what="movement" />;
+  return data?.bridges.length ? <MovementCharts ctx={ctx} bridges={data.bridges} /> : <None title="No steps recorded">These two runs say how much changed, and not what caused it. The policies that drive the change are under Compare.</None>;
 }
 
 function Shocks({ ctx }: { ctx: ChartContext }) {
@@ -155,7 +159,8 @@ function Shocks({ ctx }: { ctx: ChartContext }) {
   // The ladder with the most steps of a size says the most, so it opens first.
   const sized = ladders.filter((ladder) => ladder.mode !== "categorical").sort((a, b) => (b.series[0]?.points.length ?? 0) - (a.series[0]?.points.length ?? 0));
   const ladder: Ladder | undefined = ladders.find((entry) => entry.id === picked) ?? sized[0] ?? ladders[0];
-  if (!ladder) return <None what="shocks">Start a run with sensitivity cases for this product, or choose another product.</None>;
+  if (!ladder) return <Panel><Empty title="No shocks recorded" action={ctx.product ? <ToStudio screen="setup">Add a case</ToStudio> : <ToStudio screen="home">Start on Home</ToStudio>}>
+    {ctx.product ? `Every run of ${productName(ctx.product)} has one case alone.` : "There is no finished run yet."} Add a case such as higher mortality to a run, and its effect shows here.</Empty></Panel>;
   const bases = new Map<string, Ladder["series"]>();
   for (const series of ladder.series) bases.set(series.basis, [...(bases.get(series.basis) ?? []), series]);
   const shown = [...bases].map(([basis, series]) => series.find((entry) => entry.measure === (measures[basis] ?? ctx.active?.measure ?? ctx.active?.item?.measure)) ?? series[0]);
@@ -181,7 +186,7 @@ function CompareAnswers() {
   const choices = answers.data.filter((record) => record.status === "answered");
   const left = choices.find((record) => record.answer_id === picked[0]) ?? choices[0];
   const right = choices.find((record) => record.answer_id === picked[1] && record !== left) ?? choices.find((record) => record !== left);
-  if (!left) return <Panel><Empty title="No answer yet">Ask two questions and their figures stand side by side here.</Empty></Panel>;
+  if (!left) return <Panel><Empty title="No answer yet" action={<AskFirst />}>Ask two questions and their figures stand side by side here.</Empty></Panel>;
   return <div className="grid items-start gap-4 @4xl/main:grid-cols-2">
     {[left, right].map((record, i) => <Panel key={i} className="stack p-4">
       <Field label={i ? "Second answer" : "First answer"}><Select value={record?.answer_id ?? ""} onChange={(event) => setPicked(picked.map((id, j) => (i === j ? event.target.value : id)))}>
