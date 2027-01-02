@@ -43,6 +43,15 @@ it("opens on the last two dates, and keeps what the reader chooses in the addres
   expect(calls.bases).not.toHaveBeenCalled();
 });
 
+it("opens on the last two that were made when they have one date, and says what is left out", async () => {
+  const calls = { ...api(), runs: async () => [{ ...run("b", "2025-12-31"), purpose: "Higher mortality", created_at: "2" }, { ...run("a", "2025-12-31"), purpose: "First run", created_at: "1" }],
+    studioRuns: async () => ({ reading: false, left_out: [{ name: "Old run", reason: "Its input policies.csv has changed since. Run it again to use it here." }] }) };
+  screen = await mount(<Explore at="" />, service(calls));
+  expect(calls.bases).toHaveBeenLastCalledWith({ product: "TERM", run_a: "a", run_b: "b" });
+  expect(chosen("Closing").selectedOptions[0].textContent).toBe(`${dateTime("2025-12-31")} · Higher mortality`);
+  expect(screen.text()).toContain("“Old run” is not listed. Its input policies.csv has changed since.");
+});
+
 it("asks about a figure together with the two valuations on the page", async () => {
   const ask = vi.fn(async () => summary("new-thread", { status: "running" }));
   const calls = { ...api(), ask };

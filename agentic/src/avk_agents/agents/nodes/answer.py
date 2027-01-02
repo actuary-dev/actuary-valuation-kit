@@ -77,7 +77,8 @@ def failure_caveats(state: AnalysisState) -> list[str]:
     for result in current_results(state).values():
         if result.status == "failed":
             words = AGENT_WORDS.get(result.agent, result.agent)
-            caveats.append(f"A {words} task could not complete, so its evidence is missing.")
+            a = "An" if words[0] in "aeiou" else "A"
+            caveats.append(f"{a} {words} task could not complete, so its evidence is missing.")
     return list(dict.fromkeys(caveats))
 
 

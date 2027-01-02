@@ -597,6 +597,7 @@ browser that names nobody, or sends nothing for 30 minutes, is `Settings.princip
 | `POST /api/decisions/{decision_id}/revoke` | `RevokeRequest` | the revocation's `DecisionReceipt` (reviewer or admin) |
 | `GET /api/evidence/{evidence_id}` | optional `thread_id` | `{item: EvidenceItem, appendix: EvidenceAppendixRow}` |
 | `GET /api/runs`, `GET /api/runs/{run_id}` | `list_runs` filters | `RunRef \| SavedRunRef` list, `RunDescription` |
+| `GET /api/studio-runs` | none | `StudioRuns`: the finished runs of the Studio around this service that `/api/runs` leaves out, each with the reason, and `reading` while older runs are still being copied |
 | `GET /api/runs/{run_id}/measures/{measure}` | `group_by`, `case` | `list[EvidenceItem]` |
 | `GET /api/runs/{run_id}/rollforward` | `balance=csm` | `Waterfall` |
 | `POST /api/compare` | `{run_a, run_b, measures, group_by}` | `ComparisonResult` |

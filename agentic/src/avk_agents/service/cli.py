@@ -42,6 +42,8 @@ from avk_agents.schemas.tools import Principal
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
+    from .app import Finished
+
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8770
 SERVERS = ("actuarial-data", "valuation-engine", "methodology-docs")
@@ -115,20 +117,29 @@ def serve(
 
         ensure_docs_index(settings)
 
-    def make(static: Path | None = None) -> FastAPI:
+    def make(static: Path | None = None, finished: Finished | None = None) -> FastAPI:
         from .app import create_app
 
         return create_app(
             settings,
             transport="stdio" if transport == "stdio" else "in_process",
             static=static,
+            finished=finished,
         )
 
     if host in LOOPBACK and not agents_only:
         from .later import later
 
         home = studio_home or _studio_home()
-        app, link = opened_site(home, later(load, make), host, port)
+
+        def beside() -> FastAPI:
+            from avk_agents.assistant.finished import FinishedRuns
+
+            # A store that other people read too gets no run from one person's Studio.
+            own = settings.object_store_url is None
+            return make(finished=FinishedRuns(settings, home) if own else None)
+
+        app, link = opened_site(home, later(load, beside), host, port)
         shown = link.partition("#")[0] if os.environ.get("AVK_HIDE_KEY") else link
         print(f"AVK Studio with the assistant: {shown}", flush=True)
     else:

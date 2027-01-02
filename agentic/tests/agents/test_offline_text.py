@@ -66,3 +66,17 @@ def test_offline_answers_carry_no_figures(tmp_path: Path, question: str) -> None
         texts.append(state["markdown"])  # written without evidence: no figure at all
     for text in texts:
         assert_no_free_digits(text, question)
+
+
+@pytest.mark.parametrize(
+    "question",
+    (
+        "What is the best estimate liability of the demo term book?",
+        "What is the best-estimate reserve of Term, and did it change?",
+        "How large are the term reserves?",
+    ),
+)
+def test_a_question_about_an_amount_needs_no_choice(question: str) -> None:
+    """It is read like the movement between two valuations, which states the closing amount."""
+    result = classify(question, user=support.REQUESTER)
+    assert result.ambiguity is None and result.family == "movement_driver"

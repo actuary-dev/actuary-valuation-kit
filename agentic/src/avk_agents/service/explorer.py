@@ -463,9 +463,9 @@ class Explorer:
                         )
                     )
         for run in runs:
-            if run.run_id in used or "Base" not in run.cases or run.run_type != "Sensitivities":
+            if run.run_id in used or "Base" not in run.cases:
                 continue
-            # Older official runs provide case names without a structured shock magnitude.
+            # A run with cases of its own gives their names, without the size of each shock.
             for case in (case for case in run.cases if case != "Base"):
                 series = await self.series(product, run, [(run, case, None)], interest=False)
                 if series:

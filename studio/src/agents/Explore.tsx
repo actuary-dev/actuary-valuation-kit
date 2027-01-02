@@ -5,19 +5,25 @@ import { EvidenceDrawer } from "@/agents/Evidence";
 import { isValuation, releasedBridge } from "@/agents/lib/explorer";
 import { dateTime, productName, titleCase } from "@/agents/lib/format";
 import { basisName, figureName, purposeName, shortRun } from "@/agents/lib/names";
-import { figureChoice, selectionPayload } from "@/agents/lib/selection";
+import { datedRuns, figureChoice, lastPair, selectionPayload } from "@/agents/lib/selection";
 import { useDraft } from "@/agents/lib/useDraft";
 import { go } from "@/agents/places";
-import { Agentic, useApi, useApiQuery } from "@/agents/provider";
+import { Agentic, useApi, useApiQuery, RUNS, useStudioRuns, useValuations } from "@/agents/provider";
 import type { AnswerRecord, EngineRun, EvidenceItem, ExplorerPair, Ladder } from "@/agents/types";
 import { Button, Empty, ErrorMessage, Field, Notice, PageHeader, Panel, Select, Status, Table, Waiting } from "@/agents/ui";
 import { readWaterfall, WaterfallView } from "@/agents/Waterfall";
 import { Who } from "@/agents/Who";
 import { Segmented } from "@/components/ui";
 
-const RUNS = 500;
-/** The runs of the agents' workspace. */
-export const useValuations = (enabled = true) => useApiQuery(["runs", "explorer"], (api) => api.runs({ limit: RUNS, kind: "engine_run" }), { enabled });
+/** The finished runs of the studio that the agents cannot read, each with the reason. */
+export function LeftOut() {
+  const { data } = useStudioRuns();
+  const [first, ...more] = (data?.left_out ?? []).map((run) => <span key={run.name + run.reason}>“{run.name}” is not listed. {run.reason}</span>);
+  return <>
+    {data?.reading && <Waiting>Reading the older runs</Waiting>}
+    {first && <Notice tone="info"><div className="stack-small">{first}{more.length > 0 && <details><summary>{more.length} more {more.length === 1 ? "run is" : "runs are"} not listed</summary><div className="stack-small mt-2">{more}</div></details>}</div></Notice>}
+  </>;
+}
 
 /** Charts whose figures open their evidence. `ask` adds a question about the figure. */
 function useFigures(product?: string, ask?: ChartContext["ask"]) {
@@ -79,12 +85,9 @@ export function Explore({ at }: { at: string }) {
   const valuations = (runs.data ?? []).filter(isValuation);
   const products = [...new Set([...valuations, ...(runs.data ?? []).filter((run) => run.run_type === "Sensitivities")].flatMap((run) => run.products))].sort();
   const product = named || (valuations[0]?.products[0] ?? products[0] ?? "");
-  const dated = valuations.filter((run) => run.products.includes(product)).sort((a, b) => a.valuation_date.localeCompare(b.valuation_date) || a.created_at.localeCompare(b.created_at));
-  // The last two dates, until the reader or a link names others.
-  const last = dated.at(-1);
-  const before = dated.filter((run) => run.valuation_date < (last?.valuation_date ?? "")).at(-1);
-  const opening = first || second ? first : before?.run_id ?? "";
-  const closing = first || second ? second : last?.run_id ?? "";
+  const dated = datedRuns(product, valuations);
+  // The last two, until the reader or a link names others.
+  const { opening, closing } = first || second ? { opening: first, closing: second } : lastPair(product, valuations);
   const run = (id: string): EngineRun | undefined => dated.find((entry) => entry.run_id === id);
   const chosen = selectionPayload({ product, opening: run(opening), closing: run(closing) }, workspace);
   const scope = chosen && { product, run_a: chosen.opening_run_id, run_b: chosen.closing_run_id };
@@ -98,10 +101,12 @@ export function Explore({ at }: { at: string }) {
     go("ask", "new");
   });
   const show = (of: string, from = "", to = "") => go("explore", exploring(of, from, to));
+  const same = (entry: EngineRun) => dated.filter((other) => other.purpose === entry.purpose && other.valuation_date === entry.valuation_date).length > 1;
+  const runName = (entry: EngineRun) => [purposeName(entry.purpose), (!entry.purpose || same(entry)) && `run ${shortRun(entry.run_id)}`].filter(Boolean).join(" · ");
   const dates = (id: string) => <>
     <option value="">Choose a valuation</option>
     {id && !run(id) && <option value={id}>{shortRun(id)} · not in the list</option>}
-    {dated.map((entry) => <option key={entry.run_id} value={entry.run_id}>{dateTime(entry.valuation_date)} · run {shortRun(entry.run_id)}</option>)}
+    {dated.map((entry) => <option key={entry.run_id} value={entry.run_id}>{dateTime(entry.valuation_date)} · {runName(entry)}</option>)}
   </>;
   return <>
     <ErrorMessage error={runs.error} retry={() => void runs.refetch()} />
@@ -117,6 +122,7 @@ export function Explore({ at }: { at: string }) {
         </>}
       </div>}
       {(runs.data?.length ?? 0) >= RUNS && <p className="muted" role="status">Only the last {RUNS} runs are listed.</p>}
+      <LeftOut />
     </Panel>
     {runs.isPending && !runs.error && <Waiting>Loading the runs</Waiting>}
     {runs.data && (view === "answers" ? <CompareAnswers /> : view === "shocks" ? <Shocks key={product} ctx={ctx} /> : !scope ?

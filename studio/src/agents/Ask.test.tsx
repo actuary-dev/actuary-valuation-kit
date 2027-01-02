@@ -4,10 +4,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { StreamRejected } from "@/agents/events";
 import { useQuestions } from "@/agents/lib/useDraft";
 import { go } from "@/agents/places";
-import type { AnswerRecord, ThreadSummary } from "@/agents/types";
+import type { AnswerRecord, EngineRun, ThreadSummary } from "@/agents/types";
 import { card, mount, nothing, service, settle, summary, thread } from "@/agents/testing";
 import { navigate } from "@/shell/router";
-import { AskPage, SUGGESTIONS } from "./Ask";
+import { AskPage } from "./Ask";
 
 let screen: Awaited<ReturnType<typeof mount>>;
 afterEach(() => screen.close());
@@ -16,6 +16,11 @@ const answer = (id: string, extra: Partial<AnswerRecord> = {}) => ({
   verdict: "pass", markdown: "The earlier answer.", draft_sha256: "", evidence_ids: [], appendix: [], citations: [],
   approvals: [], audit: null, created_at: "2026-01-01T00:00:00Z", ...extra,
 }) as AnswerRecord;
+const run = (run_id: string, product = "TERM", extra: Partial<EngineRun> = {}) => ({
+  run_id, valuation_date: "2025-12-31", products: [product], status: "completed", run_type: "Valuation", purpose: `Run ${run_id}`, created_at: run_id, ...extra,
+}) as unknown as EngineRun;
+const runs = async () => [run("2"), run("1")];
+const SUGGESTION = "What is the best-estimate reserve of Term, and did it change?";
 const activity = () => [...screen.host.querySelectorAll("section")].find((panel) => panel.querySelector("h2")?.textContent === "Activity")?.textContent;
 
 it("stops calling the activity live when the connection drops", async () => {
@@ -118,8 +123,8 @@ it("does not say data is loading while the service is out of reach", async () =>
 
 it("sends a question once when the form is submitted twice", async () => {
   const ask = vi.fn(nothing);
-  screen = await mount(<AskPage id="new" />, service({ threads: async () => [], ask }));
-  await screen.click(SUGGESTIONS[0]);
+  screen = await mount(<AskPage id="new" />, service({ threads: async () => [], runs, ask }));
+  await screen.click(SUGGESTION);
   const form = screen.host.querySelector("form")!;
   await act(async () => {
     for (let i = 0; i < 2; i++) form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -134,8 +139,8 @@ async function reopened() {
     answers = { accept: () => resolve(summary("sent")), refuse: () => reject(new Error("Try again later.")) };
   }));
   go("ask", "new");
-  screen = await mount(<AskPage id="new" />, service({ threads: async () => [], ask }));
-  await screen.click(SUGGESTIONS[1]);
+  screen = await mount(<AskPage id="new" />, service({ threads: async () => [], runs, ask }));
+  await screen.click(SUGGESTION);
   await screen.click("Ask");
   await screen.show(null);
   await screen.show(<AskPage id="new" />);
@@ -145,7 +150,7 @@ async function reopened() {
 
 it("does not send a question twice when its page is opened again", async () => {
   const { ask, end, text } = await reopened();
-  expect(text()).toBe(SUGGESTIONS[1]);
+  expect(text()).toBe(SUGGESTION);
   await screen.click("Ask");
   await end("accept");
   expect(ask).toHaveBeenCalledTimes(1);
@@ -156,7 +161,7 @@ it("does not send a question twice when its page is opened again", async () => {
 it("offers a refused question again", async () => {
   const { ask, end, text } = await reopened();
   await end("refuse");
-  expect(text()).toBe(SUGGESTIONS[1]);
+  expect(text()).toBe(SUGGESTION);
   await screen.click("Ask");
   expect(ask).toHaveBeenCalledTimes(2);
 });
@@ -170,13 +175,36 @@ it("stays where the reader went while a question was being sent", async () => {
 });
 
 it("keeps the drafts of two people apart", async () => {
-  const api = service({ threads: async () => [] });
+  const api = service({ threads: async () => [], runs });
   screen = await mount(<AskPage id="new" />, api);
-  await screen.click(SUGGESTIONS[0]);
+  await screen.click(SUGGESTION);
   await screen.close();
   useQuestions.setState({ drafts: { "demo-actuary ": { text: "Mine" } } });
   screen = await mount(<AskPage id="new" />, api, { user: "rita", role: "reviewer" });
   expect(screen.host.querySelector("textarea")!.value).toBe("");
+});
+
+it("starts with the last two valuations of the only product, until the reader removes them", async () => {
+  const ask = vi.fn(nothing);
+  screen = await mount(<AskPage id="new" />, service({ threads: async () => [], runs, ask }));
+  const about = () => screen.host.querySelector('[aria-label="What the question is about"]')?.textContent;
+  expect(about()).toContain("Run 1");
+  expect(about()).toContain("Run 2");
+  await screen.click(SUGGESTION);
+  await screen.click("Ask");
+  expect(ask).toHaveBeenCalledWith(expect.objectContaining({ question: SUGGESTION, selection: expect.objectContaining({ product: "TERM", opening_run_id: "1", closing_run_id: "2" }) }));
+  await screen.click("Remove them");
+  expect(about()).toBeUndefined();
+});
+
+it("suggests questions about what each product holds, and leaves the product to the reader", async () => {
+  const all = async () => [run("4", "UNIT_LINKED"), run("3", "UNIT_LINKED"), run("s", "UNIT_LINKED", { run_type: "Sensitivities" }), ...await runs()];
+  screen = await mount(<AskPage id="new" />, service({ threads: async () => [], runs: all }));
+  expect(screen.button(/reserve of Unit Linked less sensitive/)).toBeTruthy();
+  expect(screen.button(/reserve of Term less sensitive/)).toBeUndefined();
+  expect(screen.host.querySelector('[aria-label="What the question is about"]')).toBeNull();
+  await screen.click(SUGGESTION);
+  expect(screen.host.querySelector('[aria-label="What the question is about"]')!.textContent).toContain("Term");
 });
 
 it("lets a viewer read but not ask", async () => {

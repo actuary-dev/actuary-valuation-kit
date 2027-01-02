@@ -29,6 +29,14 @@ export function useApiQuery<T>(key: readonly unknown[], fetch: (api: Agents) => 
   return useQuery({ queryKey: agentKey(held, ...key), queryFn: () => fetch(held.api), ...options, enabled: held.canSend && options.enabled !== false });
 }
 
+export const RUNS = 500;
+export const useStudioRuns = (enabled = true) => useApiQuery(["studio-runs"], (api) => api.studioRuns(), { enabled, refetchInterval: ({ state }) => (state.data?.reading ? 3000 : false) });
+/** The runs that the agents can read: the finished ones of this studio, and their own. */
+export function useValuations(enabled = true) {
+  const { data } = useStudioRuns(enabled);
+  return useApiQuery(["runs", "explorer"], (api) => api.runs({ limit: RUNS, kind: "engine_run" }), { enabled, refetchInterval: () => (data?.reading ? 3000 : false) });
+}
+
 /** Reads who is asking, then draws the agent screen it holds. */
 export function Agentic({ children }: { children: ReactNode }) {
   const info = useQuery({ queryKey: ["agents-info"], queryFn: agents.info, staleTime: Infinity });

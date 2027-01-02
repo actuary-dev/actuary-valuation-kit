@@ -162,6 +162,8 @@ export interface SavedRun extends RunBase {
   seed: number; policies: number; manifest_sha256: string; files: InputDigest[];
 }
 export type Run = EngineRun | SavedRun;
+/** The finished runs of the studio around the service that the agents cannot read. */
+export interface StudioRuns { left_out: { name: string; reason: string }[]; reading: boolean }
 export interface RunFilters {
   product?: string; run_type?: RunType; valuation_date_from?: string; valuation_date_to?: string;
   template_id?: string; kind?: "engine_run" | "saved_reference"; limit?: number;

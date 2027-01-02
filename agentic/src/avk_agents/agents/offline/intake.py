@@ -89,6 +89,10 @@ _MOVEMENT = re.compile(
     r"\bfell\b|\bfall\b|\brise\b|movement|moved|change[sd]? in|grew|growth|declin|"
     r"analysis of change|\baoc\b|explain"
 )
+# An amount is read with its movement, since the answer names both.
+_AMOUNT = re.compile(
+    r"\bwhat(?:'s| is| was| are| were)\b|\bhow (?:much|large|big|high)\b|\bwhat (?:has )?changed\b"
+)
 _RESERVES = re.compile(r"reserv|liabilit|provision|\bbel\b|\bcsm\b|capital|\bvif\b|mcev")
 
 _SHOCKS: tuple[tuple[str, str], ...] = (
@@ -178,7 +182,7 @@ def classify(question: str, *, user: Mapping[str, Any] | None = None) -> IntakeR
         family = "cross_basis"
     elif _ASYMMETRY.search(lowered):
         family = "asymmetry"
-    elif _MOVEMENT.search(lowered) and _RESERVES.search(lowered):
+    elif (_MOVEMENT.search(lowered) or _AMOUNT.search(lowered)) and _RESERVES.search(lowered):
         family = "movement_driver"
     else:
         family = "unknown"

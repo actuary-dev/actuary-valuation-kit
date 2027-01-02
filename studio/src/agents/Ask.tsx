@@ -6,18 +6,18 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { useActivity } from "@/agents/activity";
 import { AuditReportView } from "@/agents/Audit";
 import { AnswerText } from "@/agents/Evidence";
-import { AnswerCharts, exploring, useValuations } from "@/agents/Explore";
+import { AnswerCharts, exploring } from "@/agents/Explore";
 import { isValuation } from "@/agents/lib/explorer";
 import { dateTime, eventTime } from "@/agents/lib/format";
 import { activityRows, decisionTitle, stepName } from "@/agents/lib/names";
-import { answerPairs, resolvePair, selectionPayload } from "@/agents/lib/selection";
+import { answerPairs, questionsAbout, resolvePair, selectionPayload } from "@/agents/lib/selection";
 import { isActive, threadStatus } from "@/agents/lib/status";
 import { useAsk } from "@/agents/lib/useAsk";
 import { useDraft } from "@/agents/lib/useDraft";
 import { useHeld } from "@/agents/lib/useHeld";
 import { item, QUESTION } from "@/agents/lists";
 import { Go, go } from "@/agents/places";
-import { Agentic, useApi, useApiQuery } from "@/agents/provider";
+import { Agentic, useApi, useApiQuery, useValuations } from "@/agents/provider";
 import { Records } from "@/agents/Records";
 import { AnswerRuns, Selection } from "@/agents/Selection";
 import type { EventKind, Plan, TaskResult, ThreadSummary, ThreadView } from "@/agents/types";
@@ -27,12 +27,6 @@ import { idea, Segmented } from "@/components/ui";
 import { cn } from "@/lib/format";
 import { statusOf } from "@/lib/status";
 import { useOpen } from "@/shell/router";
-
-export const SUGGESTIONS = [
-  "What is the primary driver behind the increased reserves in the Unit-Linked (UL) block?",
-  "Why is capital decreasing under IFRS 17 while increasing under Solvency II?",
-  "Why are sensitivities less sensitive on a downward shock compared to an upward shock?",
-];
 
 /** A question, its checked answer, how it was made, and every answer given before. */
 export function AskScreen() {
@@ -101,9 +95,12 @@ export function QuestionForm({ view, slot }: { view?: ThreadView; slot?: string 
   const field = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const viewer = identity.role === "viewer";
-  // The two valuations the question is about, when it was asked from a chart or chosen in Explore.
-  const { choice } = draft;
-  const runs = useValuations(!!choice);
+  const runs = useValuations(fresh || !!draft.choice);
+  const suggestions = fresh ? questionsAbout(runs.data ?? []) : [];
+  // The two valuations the question is about: chosen in a chart or in Explore, else the last two of the
+  // only product there is, until the reader removes them.
+  const one = new Set(suggestions.map(({ choice: { product } }) => product)).size === 1;
+  const choice = draft.choice === undefined && one ? suggestions[0].choice : draft.choice;
   const pair = choice && runs.data ? resolvePair(choice.product, runs.data.filter(isValuation), choice) : undefined;
   const selection = pair && selectionPayload(pair, workspace);
   const ready = canSend && !viewer && !ask.pending && draft.text.trim().length >= 3 && (!choice || !!selection);
@@ -116,15 +113,15 @@ export function QuestionForm({ view, slot }: { view?: ThreadView; slot?: string 
       <label className="type-subhead" htmlFor={id}>{fresh ? "Ask a question about your valuations" : "Ask a follow-up"}</label>
       {view && <button type="button" className={link} onClick={() => setFresh(!fresh)}>{fresh ? "Follow up instead" : "Ask something new"}</button>}
     </div>
-    {fresh && <div className="flex flex-wrap gap-2" aria-label="Suggested questions">{SUGGESTIONS.map((text) =>
-      <button type="button" key={text} className={cn(idea, "text-left")} disabled={viewer} onClick={() => { edit({ ...draft, text }); field.current?.focus(); }}>{text}</button>)}</div>}
+    {suggestions.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label="Suggested questions">{suggestions.map(({ text, choice }) =>
+      <button type="button" key={text} className={cn(idea, "text-left")} disabled={viewer} onClick={() => { edit({ text, choice }); field.current?.focus(); }}>{text}</button>)}</div>}
     <textarea id={id} ref={field} className={area} rows={3} maxLength={2000} readOnly={viewer} placeholder="For example: why did the reserve go up since last year?"
       value={draft.text} onChange={(event) => edit({ ...draft, text: event.target.value })} />
     {choice && <div className="inset stack-small" role="group" aria-label="What the question is about">
       {pair ? <Selection {...pair} missing={(run) => run !== pair.opening?.run_id && run !== pair.closing?.run_id} /> : runs.error ? <ErrorMessage error={runs.error} /> : <Waiting>Loading the two valuations</Waiting>}
       {runs.data && !selection && <p className="muted">One of the two valuations is no longer there. Remove them, or choose two others in Explore.</p>}
       <div className="flex gap-4"><Go className={link} page="explore" id={exploring(choice.product, choice.opening, choice.closing)}>Choose others</Go>
-        <button type="button" className={link} onClick={() => edit({ text: draft.text })}>Remove them</button></div>
+        <button type="button" className={link} onClick={() => edit({ text: draft.text, choice: null })}>Remove them</button></div>
     </div>}
     {fresh && !choice && !viewer && <p className="muted">About two valuations of your own choice? <Go className={link} page="explore">Choose them in Explore</Go></p>}
     {viewer && <p className="muted">A viewer cannot ask. Change who you act as, at the top of the page.</p>}

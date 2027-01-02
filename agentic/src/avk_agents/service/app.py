@@ -17,7 +17,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Protocol
 
 from fastapi import FastAPI, Header, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
@@ -57,6 +57,7 @@ from avk_agents.schemas.service import (
     ResumeRequest,
     RevokeRequest,
     ServiceInfo,
+    StudioRuns,
     ThreadEvent,
     ThreadSummary,
     ThreadView,
@@ -110,6 +111,13 @@ class CompareRequest(BaseModel):
     group_by: list[str] = []
 
 
+class Finished(Protocol):
+    """The finished runs of the Studio around the service (`assistant.finished`)."""
+
+    async def watch(self) -> None: ...
+    async def refresh(self) -> StudioRuns: ...
+
+
 class ToolFailure(Exception):
     def __init__(self, error: ToolError) -> None:
         super().__init__(error.message)
@@ -125,11 +133,13 @@ def create_app(
     tools: ServiceGateway | None = None,
     models: ModelFactory | None = None,
     start_threads: bool = True,
+    finished: Finished | None = None,
 ) -> FastAPI:
     """The service app; its lifespan opens the wiring and resumes interrupted threads.
 
     `tools` replaces the MCP servers (the tests serve the fake world through it); `models`
     replaces the configured model factory (the fixture recorder scripts an advisory critic).
+    `finished` keeps the runs of the Studio around the service readable for the agents.
     """
     wiring = Wiring(settings, transport=transport, worker=worker, tools=tools, models=models)
     threads = ThreadManager(wiring, online_evaluation=True)
@@ -142,8 +152,12 @@ def create_app(
         wiring.ledger.online_scores,
     )
 
+    async def studio() -> StudioRuns:
+        return await finished.refresh() if finished else StudioRuns()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        watching = asyncio.create_task(finished.watch()) if finished else None
         try:
             if start_threads:
                 await threads.start()
@@ -151,6 +165,8 @@ def create_app(
                 await wiring.start()
             yield
         finally:
+            if watching:
+                watching.cancel()
             if experiment_tasks:
                 await asyncio.gather(*experiment_tasks, return_exceptions=True)
             await threads.close()
@@ -285,6 +301,7 @@ def create_app(
 
     @app.post("/api/threads", response_model=ThreadSummary)
     async def ask(body: AskRequest, x_user: User = None, x_role: Role = None) -> ThreadSummary:
+        await studio()
         return await threads.ask(body, caller(x_user, x_role))
 
     @app.get("/api/threads/{thread_id}", response_model=ThreadView)
@@ -448,6 +465,7 @@ def create_app(
         x_user: User = None,
         x_role: Role = None,
     ) -> Any:
+        await studio()
         return await tool(
             caller(x_user, x_role),
             DATA,
@@ -460,6 +478,10 @@ def create_app(
             kind=kind,
             limit=limit,
         )
+
+    @app.get("/api/studio-runs", response_model=StudioRuns)
+    async def studio_runs() -> StudioRuns:
+        return await studio()
 
     @app.get("/api/runs/{run_id}", response_model=RunDescription)
     async def run(run_id: str, x_user: User = None, x_role: Role = None) -> Any:

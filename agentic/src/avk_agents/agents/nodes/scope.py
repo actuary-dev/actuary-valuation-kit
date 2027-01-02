@@ -191,11 +191,16 @@ def _record_explicit_standing(scope: Scope, name: str, standing: Standing | None
         scope["notes"].append(f"The selected {name} run {STANDING_WORDS[standing]}.")
 
 
+LOCAL_CHANGES = (
+    "This AVK has changes that are not committed. Definitions are quoted from its last commit."
+)
+
+
 def _record_commit(commits: dict[str, str], *runs: AnyRun | None) -> None:
     """The engine commit of each chosen run: methodology is cited at it (A10)."""
     for found in runs:
         if isinstance(found, RunRef) and found.engine_commit:
-            commits[found.run_id] = found.engine_commit
+            commits[found.run_id] = found.engine_commit.removesuffix("+dirty")
 
 
 def _pairs(runs: Sequence[AnyRun]) -> list[tuple[RunRef, RunRef]]:
@@ -423,6 +428,8 @@ def _record(scope: Scope, product: str, role: str, ref: AnyRun) -> None:
     if isinstance(ref, RunRef):
         scope["dates"][key] = ref.valuation_date.isoformat()
         _record_commit(scope["commits"], ref)
+        if (ref.engine_commit or "").endswith("+dirty"):
+            scope["notes"].append(LOCAL_CHANGES)
 
 
 def _record_pair(scope: Scope, product: str, role: str, a: RunRef, b: RunRef) -> None:
@@ -648,7 +655,7 @@ async def scope_resolver(state: AnalysisState, runtime: Runtime[AgentRuntime]) -
         elif scope.get("period"):
             scope["interpretation"] = (
                 scope.get("interpretation", "")
-                + " The comparison uses the latest eligible pair of official runs."
+                + " The comparison uses the latest pair of valuations that can be compared."
             )
     except BudgetExhausted:
         return run.update(

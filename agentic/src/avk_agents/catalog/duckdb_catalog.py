@@ -172,6 +172,11 @@ class Catalog:
                 connection.execute("ROLLBACK")
                 raise
 
+    def forget(self, run_id: str) -> None:
+        """Take a run out of the catalogue; its files stay where they are."""
+        with self._writer() as connection:
+            self._clear(connection, run_id)
+
     def rebuild(self) -> None:
         """Recreate the catalogue from the run store."""
         self._known.clear()
@@ -186,10 +191,7 @@ class Catalog:
             raise CatalogError(f"run {run_id} failed verification: {problems}")
         ref = self.store.ref(run_id)
         stored = self.store.files(run_id)
-        for name in METADATA:
-            connection.execute(f"DELETE FROM {name} WHERE run_id = ?", [run_id])
-        for view in self._views(connection, run_id):
-            connection.execute(f"DROP VIEW IF EXISTS {_quote_identifier(view)}")
+        self._clear(connection, run_id)
         if isinstance(ref, RunRef):
             connection.execute(
                 "INSERT INTO runs VALUES "
@@ -265,6 +267,12 @@ class Catalog:
                 f"CREATE VIEW {_quote_identifier(table.view)} AS "
                 f"SELECT * FROM read_parquet({_quote_literal(parquet)})"
             )
+
+    def _clear(self, connection: duckdb.DuckDBPyConnection, run_id: str) -> None:
+        for name in METADATA:
+            connection.execute(f"DELETE FROM {name} WHERE run_id = ?", [run_id])
+        for view in self._views(connection, run_id):
+            connection.execute(f"DROP VIEW IF EXISTS {_quote_identifier(view)}")
 
     @staticmethod
     def _views(connection: duckdb.DuckDBPyConnection, run_id: str) -> list[str]:

@@ -5,7 +5,7 @@ import type {
   AnswerRecord, AskRequest, BasesView, EvidenceDetail, ExperimentCatalog, ExperimentDetail, ExperimentRequest,
   ExperimentSummary, ExplorerPair, Identity, LaddersView, Measure, MovementView, OnlineQueue, OnlineScores, Passage,
   PendingInterrupt, ResumeRequest, ReviewQueue, ReviewRecord, ReviewRequest, Run, RunDescription, RunFilters, Scope,
-  ServiceInfo, ThreadEvent, ThreadSummary, ThreadView, TuningView, Waterfall,
+  ServiceInfo, StudioRuns, ThreadEvent, ThreadSummary, ThreadView, TuningView, Waterfall,
 } from "@/agents/types";
 
 const BASE = "/api/agents";
@@ -46,6 +46,7 @@ export const agents = {
   answer: (id: string) => get<AnswerRecord>(`/answers/${part(id)}`),
   evidence: (thread_id: string | undefined, id: string) => get<EvidenceDetail>(`/evidence/${part(id)}`, { thread_id }),
   runs: (filters: RunFilters = {}) => get<Run[]>("/runs", filters),
+  studioRuns: () => get<StudioRuns>("/studio-runs"),
   run: (id: string) => get<RunDescription>(`/runs/${part(id)}`),
   rollforward: (id: string) => get<Waterfall>(`/runs/${part(id)}/rollforward`, { balance: "csm" }),
   measures: () => get<Measure[]>("/measures"),
