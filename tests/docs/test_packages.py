@@ -32,13 +32,13 @@ def test_the_page_on_pypi_works_outside_the_repository(name):
 @pytest.mark.parametrize("name", PACKAGES)
 def test_a_package_carries_its_licences(name):
     project = tomllib.loads((PACKAGES[name] / "pyproject.toml").read_text("utf-8"))["project"]
-    assert project["license-files"] == ["LICENSE", "THIRD_PARTY_LICENSES.txt"]
+    screens = [third_party.LIST.name] if PACKAGES[name] == ROOT else []
+    assert project["license-files"] == ["LICENSE", *screens]
     licence = (PACKAGES[name] / "LICENSE").read_text(encoding="utf-8")
     assert licence == (ROOT / "LICENSE").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("screen", third_party.SCREENS)
-def test_every_library_in_the_screens_is_listed_with_its_licence(screen):
-    text = (ROOT / third_party.SCREENS[screen]).read_text(encoding="utf-8")
-    inside = {third_party.title(*item) for item in third_party.libraries(screen).items()}
+def test_every_library_in_the_screens_is_listed_with_its_licence():
+    text = third_party.LIST.read_text(encoding="utf-8")
+    inside = {third_party.title(*item) for item in third_party.libraries().items()}
     assert third_party.listed(text) == inside, "Run python scripts/third_party.py"

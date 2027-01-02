@@ -1,6 +1,6 @@
 name: Agent layer checks
 
-# The console's checks and build, and the contract with the engine, are in contract.yml.
+# The checks and the build of the screens, and the contract with the engine, are in contract.yml.
 on:
   pull_request:
     paths:

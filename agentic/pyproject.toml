@@ -8,7 +8,7 @@ version = "0.0.1"
 description = "The assistant for Actuary Valuation Kit, and the connection for your own AI tool"
 readme = "PYPI.md"  # README.md has links that work only in the repository
 license = "Apache-2.0"
-license-files = ["LICENSE", "THIRD_PARTY_LICENSES.txt"]
+license-files = ["LICENSE"]
 requires-python = ">=3.13,<3.15"  # the engine's own range
 authors = [{ name = "The Actuary Valuation Kit contributors" }]
 keywords = ["actuarial", "life insurance", "valuation", "assistant", "MCP"]
