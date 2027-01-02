@@ -6,8 +6,11 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { useActivity } from "@/agents/activity";
 import { AuditReportView } from "@/agents/Audit";
 import { AnswerText } from "@/agents/Evidence";
+import { AnswerCharts, exploring, useValuations } from "@/agents/Explore";
+import { isValuation } from "@/agents/lib/explorer";
 import { dateTime, eventTime } from "@/agents/lib/format";
 import { activityRows, decisionTitle, stepName } from "@/agents/lib/names";
+import { answerPairs, resolvePair, selectionPayload } from "@/agents/lib/selection";
 import { isActive, threadStatus } from "@/agents/lib/status";
 import { useAsk } from "@/agents/lib/useAsk";
 import { useDraft } from "@/agents/lib/useDraft";
@@ -19,7 +22,6 @@ import { Records } from "@/agents/Records";
 import { AnswerRuns, Selection } from "@/agents/Selection";
 import type { EventKind, Plan, TaskResult, ThreadSummary, ThreadView } from "@/agents/types";
 import { area, Button, Chip, Empty, ErrorMessage, FieldBlock, input, link, Notice, PageHeader, Panel, Status, Waiting, Working } from "@/agents/ui";
-import { readWaterfall, WaterfallView } from "@/agents/Waterfall";
 import { Who } from "@/agents/Who";
 import { idea, Segmented } from "@/components/ui";
 import { cn } from "@/lib/format";
@@ -90,19 +92,24 @@ export function ThreadList({ threads, selected, loading, error }: { threads: Thr
 
 /** A new question, or the next one of the same conversation. */
 export function QuestionForm({ view, slot }: { view?: ThreadView; slot?: string }) {
-  const { identity, canSend } = useApi();
+  const { identity, canSend, workspace } = useApi();
   const [fresh, setFresh] = useState(!view);
   const thread = fresh ? undefined : view?.summary.thread_id;
   const { draft, edit, beginSubmit, sending } = useDraft(thread ?? slot);
   const [external, setExternal] = useState(false);
-  const ask = useAsk("ask", { beginSubmit, sending });
+  const ask = useAsk({ beginSubmit, sending });
   const field = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const viewer = identity.role === "viewer";
-  const ready = canSend && !viewer && !ask.pending && draft.text.trim().length >= 3;
+  // The two valuations the question is about, when it was asked from a chart or chosen in Explore.
+  const { choice } = draft;
+  const runs = useValuations(!!choice);
+  const pair = choice && runs.data ? resolvePair(choice.product, runs.data.filter(isValuation), choice) : undefined;
+  const selection = pair && selectionPayload(pair, workspace);
+  const ready = canSend && !viewer && !ask.pending && draft.text.trim().length >= 3 && (!choice || !!selection);
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (ready) ask.send({ question: draft.text.trim(), thread_id: thread ?? null, tags: external ? ["external"] : [] });
+    if (ready) ask.send({ question: draft.text.trim(), thread_id: thread ?? null, tags: external ? ["external"] : [], selection });
   }
   return <form className="flex flex-col gap-3 p-4" onSubmit={submit}>
     <div className="flex items-center justify-between gap-3">
@@ -113,6 +120,13 @@ export function QuestionForm({ view, slot }: { view?: ThreadView; slot?: string 
       <button type="button" key={text} className={cn(idea, "text-left")} disabled={viewer} onClick={() => { edit({ ...draft, text }); field.current?.focus(); }}>{text}</button>)}</div>}
     <textarea id={id} ref={field} className={area} rows={3} maxLength={2000} readOnly={viewer} placeholder="For example: why did the reserve go up since last year?"
       value={draft.text} onChange={(event) => edit({ ...draft, text: event.target.value })} />
+    {choice && <div className="inset stack-small" role="group" aria-label="What the question is about">
+      {pair ? <Selection {...pair} missing={(run) => run !== pair.opening?.run_id && run !== pair.closing?.run_id} /> : runs.error ? <ErrorMessage error={runs.error} /> : <Waiting>Loading the two valuations</Waiting>}
+      {runs.data && !selection && <p className="muted">One of the two valuations is no longer there. Remove them, or choose two others in Explore.</p>}
+      <div className="flex gap-4"><Go className={link} page="explore" id={exploring(choice.product, choice.opening, choice.closing)}>Choose others</Go>
+        <button type="button" className={link} onClick={() => edit({ text: draft.text })}>Remove them</button></div>
+    </div>}
+    {fresh && !choice && !viewer && <p className="muted">About two valuations of your own choice? <Go className={link} page="explore">Choose them in Explore</Go></p>}
     {viewer && <p className="muted">A viewer cannot ask. Change who you act as, at the top of the page.</p>}
     <div className="flex flex-wrap items-center justify-between gap-3">
       <label className="type-small flex items-center gap-2 text-text-2"><input type="checkbox" checked={external} disabled={viewer} onChange={(event) => setExternal(event.target.checked)} />A reviewer must release the answer</label>
@@ -139,7 +153,7 @@ export function ThreadPanel({ view, error, retry }: { view: ThreadView; error: u
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("answer");
   const { answer, summary } = view;
   const active = isActive(summary.status);
-  const moved = readWaterfall(answer?.extra?.aoc_waterfall);
+  const pair = answer?.extra?.selection && answerPairs(answer.extra.selection)[0];
   return <Panel>
     <header className="flex flex-col gap-2 border-b border-border p-4">
       <h2 className="font-[family-name:var(--font-display)] text-[22px] leading-7 font-semibold break-words">{summary.question}</h2>
@@ -155,8 +169,11 @@ export function ThreadPanel({ view, error, retry }: { view: ThreadView; error: u
         {answer && <>
           {active && <div className="type-overline text-text-3">The answer before</div>}
           <AnswerText record={answer} evidence={view.evidence} />
-          {moved && <div className="answer-chart"><WaterfallView data={moved} title="What moved it" /></div>}
-          <Go className={cn(link, "self-start")} page="records" id={answer.answer_id}>Open the record of this answer <ArrowRight size={14} aria-hidden="true" /></Go>
+          <AnswerCharts record={answer} evidence={view.evidence ?? []} />
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {pair?.opening && pair.closing && <Go className={link} page="explore" id={exploring(pair.product, pair.opening.run_id, pair.closing.run_id)}>Explore these two valuations <ArrowRight size={14} aria-hidden="true" /></Go>}
+            <Go className={link} page="records" id={answer.answer_id}>Open the record of this answer <ArrowRight size={14} aria-hidden="true" /></Go>
+          </div>
         </>}
       </div>}
       {tab === "plan" && (view.plan ? <TaskGraph plan={view.plan} results={view.task_results} /> :

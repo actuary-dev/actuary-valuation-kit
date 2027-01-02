@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Check, Copy, Download, FileSpreadsheet, GitCompare, Pencil, RotateCw, Search, Square, Trash2 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useRef, useState } from "react";
 import { exportRun, request, useCapabilities, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
 import { rerun, type ScopeBody } from "@/api/scopes";
 import type { OutputFile, RunDetail, RunMeta, TablePage } from "@/api/types";
@@ -20,11 +20,23 @@ import { otherRunTypes } from "@/lib/capabilities";
 import { commonPaths, leadMeasure, projection } from "@/lib/reporting";
 import { active, stageLabel, statusOf } from "@/lib/status";
 import { blocks, changeText, settingText } from "@/lib/reserveSettings";
-import { navigate } from "@/shell/router";
+import { ResultsViews } from "@/features/ResultsViews";
+import { late } from "@/shell/late";
+import { navigate, useOpen } from "@/shell/router";
 import { loadDraft as loadStored } from "@/store/drafts";
 import { draftChanges, draftKey, fromSetup, known, useStudio } from "@/store/studio";
 
+const ExploreScreen = late(() => import("@/agents/Explore").then((m) => m.ExploreScreen));
+
 export function ResultsScreen() {
+  const explore = useOpen("explore");
+  return <div className="flex min-h-full flex-col gap-4 @5xl/main:h-full">
+    <ResultsViews view={explore === null ? "run" : "explore"} />
+    {explore === null ? <Runs /> : <Suspense fallback={<Spinner />}><ExploreScreen at={explore} /></Suspense>}
+  </div>;
+}
+
+function Runs() {
   const { openRun, setOpenRun, workspace } = useStudio();
   const runs = useRuns();
   const [all, setAll] = useState(false);
@@ -35,7 +47,7 @@ export function ResultsScreen() {
   const elsewhere = every.some((r) => r.id === openRun) && !list.some((r) => r.id === openRun);
   const open = openRun && !elsewhere ? openRun : list[0]?.id ?? null;
   return (
-    <div className="grid h-full grid-cols-1 content-start gap-4 @5xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)] @5xl/main:content-stretch">
+    <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 @5xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)] @5xl/main:content-stretch">
       {/* Narrow, the list would push the answer below the fold, so it becomes one line. */}
       {list.length > 0 && <Select className="@5xl/main:hidden" label="Run shown" value={open ?? ""} onChange={setOpenRun} options={list.map((r) => [r.id, `${r.label} · ${fmtTime(r.created)}`])} />}
       {(!runs.isSuccess || every.length > 0) && <section aria-label="Runs" className={cn("min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @5xl/main:flex", list.length ? "hidden" : "flex")}>

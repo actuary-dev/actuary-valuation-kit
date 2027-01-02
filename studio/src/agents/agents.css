@@ -26,6 +26,7 @@
 
   /* Named facts and recorded objects */
   & .details > div { display: grid; grid-template-columns: minmax(95px, 132px) minmax(0, 1fr); gap: 10px; padding: 5px 0; font-size: 13px; }
+  & .details.figures > div { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   & .details > div + div { border-top: 1px solid var(--grid); }
   & .details dt { color: var(--text-2); }
   & .details dd { overflow-wrap: anywhere; }
@@ -97,4 +98,39 @@
   & .fall { background: var(--fall); }
   & .total { background: var(--total); }
   & .chart-foot { justify-content: space-between; }
+
+  /* Charts of the recorded runs. Each mark is a button that opens its evidence. */
+  & .evidence-chip { min-height: 24px; }
+  & .chart-bar-list { display: grid; gap: 14px; }
+  & .chart-bar-list > div { display: grid; gap: 4px; }
+  & .chart-diverging { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; align-items: center; gap: 10px; }
+  & .chart-diverging > .evidence-chip { justify-self: end; }
+  & .chart-bar-track { position: relative; width: 100%; height: 20px; border-radius: 4px; background: var(--surface-2); }
+  & .chart-bar-track::after { content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; background: var(--border-strong); }
+  & .chart-bar-track > span { position: absolute; inset-block: 2px; border-radius: 3px; }
+  & .chart-scale { display: flex; justify-content: space-between; margin: -8px calc(9rem + 10px) 0 0; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  & .chart-group th { background: var(--accent-soft); color: var(--accent-text); }
+  & th small { display: block; margin-top: 2px; font-weight: 400; color: var(--text-2); }
+  & .chart-multiples { display: grid; gap: 14px; min-width: 0; }
+  & .chart-movement { display: grid; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  & .chart-axis-scroll { overflow: auto; min-width: 0; }
+  & .chart-steps, & .chart-step-names { display: grid; }
+  & .chart-step { display: grid; justify-items: center; gap: 4px; padding: 0 2px 4px; }
+  & .chart-step[data-linked] { border-radius: 5px; background: var(--accent-soft); }
+  & .chart-step .evidence-chip { font-size: 12px; }
+  & .chart-step-plot { position: relative; width: 100%; height: 120px; border-bottom: 1px solid var(--border-strong); }
+  & .chart-step-plot span { position: absolute; inset-inline: 18%; min-height: 1px; border-radius: 2px; }
+  & .chart-step-names { padding-top: 4px; gap: 3px; color: var(--text-2); font-size: 12px; line-height: 1.25; text-align: center; hyphens: auto; }
+  & .chart-residual { padding-top: 8px; border-top: 1px solid var(--border); }
+  & .chart-ladder-plot { position: relative; min-height: 280px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+  & .chart-ladder-plot > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  & .chart-ladder-label { position: absolute; color: var(--text-2); font-size: 12px; line-height: 1; pointer-events: none; }
+  & .chart-ladder-label.top { top: 3%; left: 9.5%; }
+  & .chart-ladder-label.zero { top: calc(50% - 6px); left: 3.5%; }
+  & .chart-ladder-label.end { right: 5%; bottom: 4%; }
+  & .chart-plot-point { position: absolute; transform: translate(-50%, -50%); }
+  & .chart-plot-point:is(:hover, :focus-within) { z-index: 1; }
+  & .chart-plot-point .evidence-chip { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-color: transparent; background: transparent; color: inherit; }
+  & .chart-plot-point .evidence-chip:is(:hover, [data-figure-active]) { border-color: currentColor; background: var(--surface); }
+  & .chart-dot { width: 10px; height: 10px; border: 1px solid var(--surface); border-radius: 50%; background: currentColor; }
 }

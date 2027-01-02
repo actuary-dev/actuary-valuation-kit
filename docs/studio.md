@@ -104,13 +104,17 @@ the computer with the model you chose.
 
 ## Ask with evidence
 
-These screens show when `avk-agents serve` runs the studio. They are under **All screens**, in the
+These screens show when `avk-agents serve` runs the studio. Most are under **All screens**, in the
 group **Agents**.
 
 - **Ask with evidence** answers a question about your valuations in a written answer. Select a figure
   to see the run, the inputs and the method behind it. **How it was made** lists the steps, and
   **Checks** says what was verified before the answer was shown. **Past answers** keeps every answer
   and every figure, to search and to export.
+- **Results**, **Explore** puts two valuations of a product on charts: every basis side by side, each
+  recorded shock up and down, and the movement step by step. **Compare answers** shows two answers
+  with their figures. Each figure opens its evidence, and **Ask about this** takes it to a new
+  question together with the two valuations.
 - **Operations**, **Agent decisions** holds what the agents ask before they go on: which reading of a
   question you mean, whether to start a run, whether an answer may be released.
 - **Review answers** lets a second person read an answer, score it and sign it off. Nobody reviews an
