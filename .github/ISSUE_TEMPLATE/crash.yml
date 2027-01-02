@@ -32,7 +32,7 @@ body:
     attributes:
       label: AVK version
       description: It is in the first line that `avk start` prints, and under the name in the top left corner of the Studio. Write "not installed" if it did not get that far.
-      placeholder: AVK 0.1.0
+      placeholder: AVK 0.2.0
     validations:
       required: true
   - type: input

@@ -42,6 +42,6 @@ body:
     attributes:
       label: AVK version
       description: It is under the name in the top left corner of the Studio, and in the first line that `avk start` prints.
-      placeholder: AVK 0.1.0
+      placeholder: AVK 0.2.0
     validations:
       required: true

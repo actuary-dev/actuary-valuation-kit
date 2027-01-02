@@ -10,7 +10,7 @@ resolution-markers = [
 
 [[package]]
 name = "actuary-valuation-kit"
-version = "0.1.0"
+version = "0.2.0"
 source = { directory = "../" }
 dependencies = [
     { name = "numba" },
@@ -219,7 +219,7 @@ wheels = [
 
 [[package]]
 name = "avk-agents"
-version = "0.0.1"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "actuary-valuation-kit", extra = ["ui"] },

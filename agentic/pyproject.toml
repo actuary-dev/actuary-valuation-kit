@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "avk-agents"
-version = "0.0.1"
+version = "0.2.0"
 description = "The assistant for Actuary Valuation Kit, and the connection for your own AI tool"
 readme = "PYPI.md"  # README.md has links that work only in the repository
 license = "Apache-2.0"
@@ -24,7 +24,7 @@ classifiers = [
 dependencies = [
     # Path source in development (below); a pinned wheel in production.
     # The `ui` extra is the Studio, which the assistant works through.
-    "actuary-valuation-kit[ui]",
+    "actuary-valuation-kit[ui]>=0.2.0",
     # Identical to the engine's pins; tests/test_project.py checks this.
     "pydantic==2.13.5",
     "polars==1.44.2",

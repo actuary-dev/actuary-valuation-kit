@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0
+
 - **[Solvency II health module](docs/solvency-ii.md#riders-that-are-health-business) for riders.** Name the
   accidental death, critical illness or disability riders that are health business under `Capital.Health`,
   with your country's accident ratio. Without it riders count with the life risks, as before.

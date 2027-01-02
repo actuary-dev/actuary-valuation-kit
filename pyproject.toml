@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "actuary-valuation-kit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Value life insurance books on your own computer, and see what moved and why"
 readme = "packaging/pypi.md"  # README.md has links that work only in the repository
 license = "Apache-2.0"
