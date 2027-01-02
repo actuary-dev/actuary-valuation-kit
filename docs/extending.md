@@ -17,17 +17,19 @@ Run these from your workspace folder:
 ```sh
 uv run avk extend new my-term --from TERM --label "My term plan"
 uv run avk extend check my-term
-uv run avk extend test my-term
+uv run avk extend test my-term     # optional: also a second calculation
 uv run avk extend enable my-term
 ```
 
 1. `new` writes `extensions/my-term/` with the formulas to change and an invented example.
 2. `check` reads the code, compiles the product and runs the example.
 3. `test` also compares the results with your hand figures and with a second calculation.
-4. `enable` lets your runs use the product. It works only for the exact code that passed `test`.
+4. `enable` lets your runs use the product. It works only for the exact code that
+   passed AVK's own checks, and it prints the product's label: whether a second calculation agrees,
+   differs or was not made.
 
-`avk extend list` shows what is enabled. `avk extend disable my-term` stops the use of a product
-and keeps its files.
+`avk extend list` shows the label of each product and whether it is enabled. `avk extend disable
+my-term` stops the use of a product and keeps its files.
 
 ### What is in the package
 
@@ -92,7 +94,9 @@ uv run avk extend new my-term --from TERM --columns columns.toml
 ```
 
 Follow the benefit through the starting product: reinsurance, claim expenses, capital and the
-IFRS 17 coverage units may use the sum assured too.
+IFRS 17 coverage units may use the sum assured too. If your formulas change a benefit and not
+`sum_assured` (`sa_on_death` in a participating product), `avk extend check` names the reinsurance
+and capital results that stay with the unchanged amount, and the label keeps that.
 
 - **A run checks every row first.** It refuses a missing column, a blank without a default, a value
   that is not a number and a value outside the range. The message names the column, the rows and
@@ -132,7 +136,8 @@ rate = 0.02
 uv run avk extend new my-term --from TERM --basis net-premium.toml
 ```
 
-`[lapse]`, `[expenses]` and `[benefits]` are optional. The product then has two more results per
+`[lapse]`, `[expenses]` and `[benefits]` are optional. A gross premium basis that counts expenses must
+say how fast they rise, for example `inflation = 0.025` under `[expenses]`. The product then has two more results per
 basis, the reserve per policy and in total, and for a net premium also the premium itself.
 
 - **After reinsurance.** The product's ceded share of the cover above its retention and above this
@@ -218,31 +223,47 @@ What happens:
 
 1. It asks questions, only when an answer changes the model.
 2. One author writes a specification in plain English, and from it the formulas.
-3. A second author gets the specification and the example, never the code, and works out the same
-   figures. AVK does the arithmetic of the hand calculation.
-4. The two sets are compared. A difference goes back to each author in turn.
+3. AVK checks them: the code keeps to the rules, it compiles, amounts and rates are not mixed, and the
+   example runs. These checks need no AI and always run. A fault goes back to the author.
+4. If you want a second check, another author gets the specification and the example, never the code,
+   and works out the same figures. A difference goes back to each author in turn.
 5. You get a report: the checks, the specification, what was decided without asking, the
    corrections and the estimated cost.
 
-**The product is not used until you enable it.** Read the specification in the report first. The
-checks show that two calculations of that specification agree. Only you can say that it describes
-the product you meant.
+You choose who works the figures out again, on the AI settings page or with
+`avk plug jobs`:
+
+| Choice | What happens |
+|---|---|
+| `fresh`, the usual one | The same AI does it in a fresh conversation. It never sees the formulas |
+| `others` | One or more other AIs do it. New formulas are compared with all of them |
+| `none` | Nobody does it |
+
+**Every product has a label** that says what was checked, by whom and when. It stays with the product
+in `label.json`, and `avk extend check` and `test` bring it up to date. It also says when the second
+calculation differs or was not finished, and when the formulas were changed later. It never stops you from using a product that passes AVK's own checks.
+
+**The product is not used until you say so.** Read the specification in the report first. Only you
+can say that it describes the product you meant.
 
 A build ends after 8 corrections, 45 minutes or an estimated 10 US dollars, whichever comes
-first. It then says what is still wrong, and nothing can be enabled.
+first. If the product does not pass AVK's own checks by then, it says what is still wrong. If only the
+second check is open, the product is ready and its label says so.
 
-### Choose the model on the command line
+### Choose the AI on the command line
+
+The AI that writes products on the AI settings page is used here as well. Without the page:
 
 | You have | Do this |
 |---|---|
-| An Anthropic account | Run `ant auth login`, or set `ANTHROPIC_API_KEY` |
-| Claude Code, signed in | Set `AVK_BUILDER=claude` |
-| opencode, signed in | Set `AVK_BUILDER=opencode` |
+| A key of an AI service | `avk plug add anthropic`, or another name that `avk plug list` shows |
+| Claude Code and an Anthropic API key | `avk plug add claude-code` |
+| opencode | Set it up there, then `avk plug add opencode-cli` |
 
-The default model is `claude-opus-5-6`; `AVK_BUILDER_MODEL` names another one. Anthropic keeps
-requests to this model for 30 days. If your organisation has agreed zero data retention, use
-`claude-opus-5-5`. With `opencode` the cost is not known, so only the time and the number of
-corrections are limited.
+The command says what is sent and to whom, and asks before it saves. `--model` names another model.
+The usual one of the first two is `claude-opus-5-6`. Anthropic keeps requests to this model for 30 days. If your organisation has agreed zero data
+retention, use `claude-opus-5-5`. Where a service or tool does not say what an answer costs, only the
+time and the number of corrections are limited.
 
 Your description, the example and the formulas are sent to the model. Do not put real policy data
 or confidential rates in the description or the example.

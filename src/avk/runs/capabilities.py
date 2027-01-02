@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
-from avk.outputs.names import column_name, output_name
+from avk.outputs.names import SOLVENCY_BALANCE, SOLVENCY_MOVEMENT, column_name, output_name
 from avk.products.capabilities import RUN_MODES, require_supported, run_mode
 from avk.products.participating import preparation as participating
 from avk.products.registry import ProductFactory, ProductRegistry
@@ -16,11 +16,16 @@ from avk.runs.compile import DEVICES, product_ir
 from avk.runs.config import RUN_TYPES, RunConfig
 from avk.runs.ifrs17 import GROUP_KEYS, PORTS
 from avk.runs.ifrs17_rollforward_settings import BALANCES, KEYS, NB_PERIOD
+from avk.runs.solvency_ii import NAME as S2
+from avk.runs.solvency_ii import OUTPUTS as S2_OUTPUTS
+from avk.runs.solvency_ii_cashflows import CASHFLOWS
 from avk.runs.stress_capital import METRICS
 from avk.runs.technical_provisions import ELIGIBLE, FRAMEWORK
 from avk.runtime.errors import ConfigError, Finding
 
 TP = "TechnicalProvisions"
+US = "USReserves"
+US_ANNUITY = "USAnnuityReserves"
 ROLL = "IFRS17 roll-forward"
 # compile.product_kernel refuses GPU before compilation.
 DEVICE_ERRORS = {"gpu": "GPU execution is not available in this release"}
@@ -56,6 +61,7 @@ def _restrictions(factory: ProductFactory) -> list[str]:
         "DEFERRED_ANNUITY",
         "NONPAR_SAVINGS",
         "UNIVERSAL_LIFE",
+        "US_UNIVERSAL_LIFE",
     ):
         limits.append("Entry age must meet table minima even for in-force policies.")
     if factory.capabilities and factory.capabilities.note:
@@ -74,7 +80,7 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
     if mode == "Cases":
         conditions.append("Cases require one deterministic path and a Cases list or CSV.")
 
-    if mode in ("IFRS17", ROLL, TP, "StressCapital"):
+    if mode in ("IFRS17", ROLL, TP, S2, "StressCapital"):
         conditions.append("A single scenario path is required.")
     if mode in ("IFRS17", ROLL):
         conditions.append("Use deterministic curves and supply IFRS17 settings.")
@@ -84,6 +90,18 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         conditions.append("Supply Stress_Set without Cases.")
     if mode == TP:
         conditions.append("Provide capital settings and valid Technical_Provisions settings.")
+    if mode == US:
+        conditions.append("Supply US_Reserves settings and one interest path, without Cases.")
+    if mode == US_ANNUITY:
+        conditions.append("Supply US_Annuity_Reserves settings, without Cases.")
+    if mode == S2:
+        conditions.append("Supply Solvency_II settings with a published curve.")
+        if output in (SOLVENCY_BALANCE, SOLVENCY_MOVEMENT):
+            conditions.append("Supply Capital and Balance_Sheet.")
+        if output == "solvency_ii_paths":
+            conditions.append("Supply Guarantees with universal life or unit-linked policies.")
+        if output == SOLVENCY_MOVEMENT:
+            conditions.append("Supply Opening_Run with an earlier SolvencyII run file.")
     if output == "LIABILITY_BASE":
         conditions.append("Supply stress capital modules.")
     if output in METRICS.values():
@@ -92,7 +110,7 @@ def _conditions(factory: ProductFactory, mode: str, output: str | None) -> list[
         conditions.append("Supply at least two scenarios.")
     if output in ("seriatim", "policy_month") and mode in ("Valuation", "Cases"):
         conditions.append("Leave Aggregate_Only off.")
-    if output == "policy_month":
+    if output == "policy_month" or (mode == S2 and output in ("seriatim", "Policy_Number")):
         conditions.append("Set Output_seriatim_cf_flag to 1.")
     if output in ("policy_capital", "Nonfinancial_Capital", "Nonhedgeable_Capital"):
         conditions.append("Use one product with nonfinancial and nonhedgeable scopes.")
@@ -208,6 +226,8 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
             "POOLED_RISK_MARGIN",
             "DIVERSIFICATION_BENEFIT",
         ]
+    if mode == S2:
+        return [*S2_OUTPUTS, SOLVENCY_BALANCE, SOLVENCY_MOVEMENT]
     if mode == "StressCapital":
         names = [
             "aggregate",
@@ -228,6 +248,11 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
         names.append("seriatim")
     if mode == "Valuation":
         names.append("scenario_summary")
+    if mode in (US, US_ANNUITY):
+        names.extend(("Product", "Item", "Amount", "Note", "Minimum_Reserve"))
+        names.extend(("Scenario", "Scenario_Reserve"))
+    if mode == US_ANNUITY:
+        names.append("Rule")
     if mode == "Cases":
         names.extend(("Product", "Case"))
         for metric in map(column_name, factory.case_impact_metrics):
@@ -240,6 +265,8 @@ def _outputs(factory: ProductFactory, run_type: str, mode: str) -> list[str]:
 
 
 def _bases(factory: ProductFactory, mode: str, bases: tuple[str, ...]) -> tuple[str, ...]:
+    if mode == S2:
+        return (CASHFLOWS[factory.made_from].basis,)
     if factory.capabilities:
         return factory.capabilities.modes.get(mode, ())
     if mode == "StressCapital":
@@ -260,11 +287,22 @@ def _device_errors(device: str) -> list[str]:
 
 def _check_mode(factory: ProductFactory, request: SimpleNamespace, mode: str) -> None:
     code = factory.code
+    if mode == S2:
+        # The run values the cashflows of a Valuation, which every product supports.
+        if factory.made_from not in CASHFLOWS:
+            raise ConfigError(
+                f"{S2} does not know the cashflows of {code}; it values {', '.join(CASHFLOWS)} "
+                "and products made from them"
+            )
+        return
     require_supported(code, factory.capabilities, request)
     if mode == TP and code not in ELIGIBLE:
         raise ConfigError(
             f"{FRAMEWORK} does not measure {code}; eligible products: {', '.join(ELIGIBLE)}"
         )
+    for named, wanted in ((US, "life product"), (US_ANNUITY, "annuity")):
+        if mode == named and not (factory.capabilities and factory.capabilities.supports(named)):
+            raise ConfigError(f"{named} does not value {code}: use a United States {wanted}")
     if factory.made_from in PREPARATION:
         PREPARATION[factory.made_from].require_run_type(request.run_type)
     if mode == "Cases":
@@ -324,6 +362,8 @@ def _answer(
             reasons.append(str(exc))
         if roll_forward and (run_type != "IFRS17" or cases):
             reasons.append("IFRS17 roll-forward requires IFRS17 without additional Cases")
+        if cases and run_type == S2:
+            reasons.append(f"{S2} cannot also supply Cases")
         if cases and run_type in ("StressCapital", TP):
             reasons.append(f"{run_type} needs Stress_Set and cannot also supply Cases")
         if not reasons and basis is not None:
@@ -355,7 +395,9 @@ def config_support(config: RunConfig) -> tuple[Support, ...]:
     """Report each product in run-file order."""
     registry = ProductRegistry.default()
     output = "seriatim"
-    if config.run_type == TP or (config.output_request and config.output_request.aggregate_only):
+    if config.run_type in (TP, S2) or (
+        config.output_request and config.output_request.aggregate_only
+    ):
         output = "aggregate"
     elif config.output_seriatim_cf_flag and config.run_type != "StressCapital":
         output = "policy_month"
@@ -389,7 +431,7 @@ def _product(registry: ProductRegistry, code: str) -> dict[str, Any]:
     factory = registry.for_code(code)
     bases = product_ir(factory.definition()).bases
     modes = {}
-    for mode in (*RUN_MODES, TP):
+    for mode in (*RUN_MODES, TP, US, S2, US_ANNUITY):
         run_type = {"Cases": "Valuation", ROLL: "IFRS17"}.get(mode, mode)
         answer = _answer(registry, code, run_type, cases=mode == "Cases", roll_forward=mode == ROLL)
         modes[mode] = dict(

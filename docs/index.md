@@ -28,6 +28,7 @@ New here? Start with [getting started](getting-started.md).
 - [Policy contributions](contributions.md): which policies make up a headline figure or its change.
 - [Movement between valuations](movement.md): time, policies, assumptions and economics.
 - [Shock scope](shock-scope.md): how much of the book each case shock reaches.
+- [Solvency II](solvency-ii.md): the method, article by article, under the rules before and from 2027.
 
 ## Products
 
@@ -39,6 +40,9 @@ New here? Start with [getting started](getting-started.md).
 | Savings endowment, deferred annuity | [Savings](products/savings.md) |
 | Immediate annuity | [Immediate annuity](products/immediate-annuity.md) |
 | Universal life | [Universal life](products/universal-life.md) |
+| United States level term and whole life | [United States](united-states.md) |
+| United States universal life with a no-lapse guarantee | [United States](united-states.md#universal-life-with-a-no-lapse-guarantee) |
+| United States fixed and income annuities | [Annuities](united-states.md#annuities) |
 | Riders, credit life | [Input reference](reference/inputs.md) |
 
 [Product capabilities](reference/capabilities.md) lists the run types each product supports, and the
@@ -61,6 +65,7 @@ New here? Start with [getting started](getting-started.md).
 - [Convergence](convergence.md): how precise a multi-path result is.
 - [Projection horizon](projection-horizon.md): when a projection stops before its policies end.
 - [Technical provisions](technical-provisions.md): an illustrative risk margin on the cash flows.
+- [Solvency II](solvency-ii.md): best estimate, risk margin and capital requirement, before and from 2027.
 
 ## Run it regularly
 

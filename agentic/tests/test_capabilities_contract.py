@@ -35,7 +35,7 @@ from avk_agents.schemas.data import IdentityResult
 from avk_agents.schemas.engine import ProductCapabilities
 from avk_agents.schemas.tools import Principal
 from avk_agents.semantic.registry import capabilities
-from tests.conftest import REPOSITORY, SAVED
+from tests.conftest import REPOSITORY, SAVED, WITHOUT_SAVED_TABLES
 
 POLICIES = 24
 ALL_SHOCKS = {
@@ -53,8 +53,18 @@ RUN_FILES = {
     "Valuation": "valuation.json",
     "StressCapital": "capital.json",
     "IFRS17": "measurement.json",
+    "USReserves": "reserves.json",
+    "USAnnuityReserves": "reserves.json",
 }
-PROBED_RUN_TYPES = ("Valuation", "Sensitivities", "StressCapital", "IFRS17", "TechnicalProvisions")
+PROBED_RUN_TYPES = (
+    "Valuation",
+    "Sensitivities",
+    "StressCapital",
+    "IFRS17",
+    "TechnicalProvisions",
+    "USReserves",
+    "USAnnuityReserves",
+)
 MATRIX: dict[str, ProductCapabilities] = dict(capabilities().products.items())
 
 
@@ -77,7 +87,7 @@ def dictionary() -> pl.DataFrame:
 @pytest.fixture(scope="module")
 def books(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     """An invented demo book of 24 policies for every product, from the engine's generator."""
-    cli = Path(sys.executable).with_name("avk")
+    cli = Path(sys.executable).with_name("avk.exe" if os.name == "nt" else "avk")
     root = tmp_path_factory.mktemp("books")
 
     def generate(product: str) -> None:
@@ -129,7 +139,23 @@ def _run_file(book: Path, run_type: str) -> Path:
             Technical_Provisions=settings,
         )
     own = book / RUN_FILES[run_type]
-    return own if own.is_file() else _variant(book, f"probe-{run_type}", Run_Type=run_type)
+    if own.is_file():
+        settings = json.loads(own.read_text(encoding="utf-8"))
+        if settings["Run_Type"] == run_type:
+            return own
+    if run_type == "USAnnuityReserves":
+        return _variant(
+            book,
+            f"probe-{run_type}",
+            Run_Type=run_type,
+            Valuation_Date="2026-12-31",
+            US_Annuity_Reserves={
+                "Starting_Yield": 0.04,
+                "Asset_Term_Years": 7,
+                "Reinvestment_Spread": 0.01,
+            },
+        )
+    return _variant(book, f"probe-{run_type}", Run_Type=run_type)
 
 
 def _kernel_column(metric: str) -> tuple[str, str] | None:
@@ -174,13 +200,18 @@ def test_declared_capabilities_match_the_engine_matrix(engine_matrix: pl.DataFra
         bases = modes.setdefault(row["Run_Mode"], set())
         if row["Supported"]:
             bases.add(row["Basis"])
-    # UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY and IMMEDIATE_ANNUITY declare theirs.
-    assert len(declared) >= 4
+    # UNIVERSAL_LIFE, NONPAR_SAVINGS, DEFERRED_ANNUITY, IMMEDIATE_ANNUITY and the United States
+    # products declare theirs.
+    assert len(declared) >= 6
     for product, modes in declared.items():
         caps = MATRIX[product]
         supported = {mode for mode, bases in modes.items() if bases}
         for mode in supported:
-            assert modes[mode] == set(caps.bases), (product, mode)
+            # The statutory reserves are worked out on the reserving basis only.
+            bases = (
+                {"reserving"} if mode in ("USReserves", "USAnnuityReserves") else set(caps.bases)
+            )
+            assert modes[mode] == bases, (product, mode)
         expected: set[str] = {r for r in caps.run_types if r not in ("Valuation", "Sensitivities")}
         expected |= {"Valuation"} if "Valuation" in caps.run_types else set()
         expected |= {"Cases"} if caps.native_cases else set()
@@ -250,8 +281,11 @@ def test_case_impact_metrics_are_kernel_columns(
 
 def test_every_native_cases_product_has_saved_case_impacts() -> None:
     saved = {p for p in MATRIX if (SAVED / p / "cases" / "cases_impact.parquet").is_file()}
-    # PARTICIPATING's saved demo has no Cases run; its metrics are checked at run time.
-    assert saved == {p for p, c in MATRIX.items() if c.native_cases} - {"PARTICIPATING"}
+    # PARTICIPATING's saved demo has no Cases run. Its metrics and those of the products without
+    # saved tables are checked at run time.
+    absent = {"PARTICIPATING"} | WITHOUT_SAVED_TABLES
+    assert saved == {p for p, c in MATRIX.items() if c.native_cases} - absent
+    assert not [p for p in WITHOUT_SAVED_TABLES if (SAVED / p).exists()]
 
 
 @pytest.mark.parametrize(
@@ -357,6 +391,63 @@ def test_every_run_type_completes(books: dict[str, Path], tmp_path: Path, produc
             )
         if run_type == "TechnicalProvisions":
             _check_provisions_measures(output, config, product, tmp_path)
+        if product in WITHOUT_SAVED_TABLES and run_type in (
+            "Valuation",
+            "USReserves",
+            "USAnnuityReserves",
+        ):
+            _check_us_measures(output, run_type, product, tmp_path)
+
+
+def _check_us_measures(output: Path, run_type: str, product: str, tmp_path: Path) -> None:
+    """The data tool gives the two values of a valuation, and the amounts of us_reserves.csv."""
+    if run_type == "Valuation":
+        frame = pl.read_csv(output / f"{product}_Base_aggregate_output.csv")
+        opening = frame.filter(pl.col("Projection_Step") == 0)
+        columns = {
+            "us.net_premium_reserve": "CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING",
+            "us.be_reserve": "CASHFLOWS_GROSS_PREMIUM_VALUE_BE",
+        }
+        if product.endswith("_ANNUITY"):
+            columns = {
+                "us_annuity.formula_reserve": "CASHFLOWS_FORMULA_RESERVE_RESERVING",
+                "us_annuity.be_reserve": "CASHFLOWS_RESERVE_BE",
+            }
+        if product == "US_UNIVERSAL_LIFE":
+            expected = {
+                "us.net_premium_reserve": opening["CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING"][0],
+                "universal_life.be_reserve": frame.filter(pl.col("Projection_Step") == 1)[
+                    "CASHFLOWS_BE_RESERVES_BE"
+                ][0],
+            }
+        else:
+            expected = {key: opening[column][0] for key, column in columns.items()}
+    else:
+        amounts = dict(pl.read_csv(output / "us_reserves.csv").select("Item", "Amount").rows())
+        items = ("deterministic_reserve", "stochastic_reserve", "minimum_reserve")
+        if run_type == "USAnnuityReserves":
+            assert amounts["MINIMUM_RESERVE"] is not None
+            expected = {f"us_annuity.{item}": amounts.get(item.upper()) for item in items}
+        else:
+            expected = {f"us.{item}": amounts[item.upper()] for item in items}
+    principal = Principal(user_id="reader", products=(product,))
+    settings = Settings(tmp_path / "home", REPOSITORY, principal, "offline")
+    service = ActuarialDataService(settings, principal)
+    build = EngineBuild(
+        version=avk.api.version(), wheel="test-fixture.whl", wheel_sha256="a" * 64, commit=None
+    )
+    ref = ingest_run(service.store, output, build, purpose="Demo US", catalog=service.catalog)
+    if product == "US_UNIVERSAL_LIFE" and run_type == "Valuation":
+        later = service.get_measure(ref.run_id, "us.net_premium_reserve", step=12)
+        assert not isinstance(later, list) and later.code == "capability", later
+    for key, value in expected.items():
+        result = service.get_measure(ref.run_id, key)
+        assert isinstance(result, list), result
+        if value is None and run_type == "USAnnuityReserves":
+            assert result == [], key
+        else:
+            (actual,) = result
+            assert value is not None and actual.value == value, key
 
 
 def _check_provisions_measures(output: Path, config: Path, product: str, tmp_path: Path) -> None:

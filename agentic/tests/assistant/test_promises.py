@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -15,10 +16,12 @@ from fastapi.testclient import TestClient
 
 from avk_agents.assistant.cards import NotFound
 from avk_agents.assistant.prose import LEFT_OUT, Prose, Shown
-from avk_agents.assistant.providers import BY_ID, FileKeys, Providers
 from avk_agents.assistant.site import create_site
 from avk_agents.assistant.specs import Context, Result
 from avk_agents.assistant.tools import Toolbox
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.plug import supplied
+from avk_agents.plugs.store import Plugs
 
 from .conftest import WORSE, FakeStudio, Json, Talk, of, said
 from .test_conversation import live, proposal
@@ -123,8 +126,9 @@ def test_a_workbook_names_the_policy_it_cannot_find(
     def ask(*policies: str) -> Result:
         return asyncio.run(tools.call("propose_workbook", {"policies": policies}, Context()))
 
-    with pytest.raises(NotFound, match='no policy "T-999" in .*such as T-001'):
-        ask("T-001", "T-999")
+    with pytest.raises(NotFound, match='no policy "T-999" in ') as refused:
+        ask("T-999")
+    assert "T-001" not in str(refused.value)  # an AI elsewhere may read it
     with pytest.raises(NotFound) as refused:
         ask(f"the block whose liability is {FIGURE}")
     assert FIGURE not in str(refused.value)
@@ -157,9 +161,9 @@ def test_settings_from_elsewhere_do_not_get_a_saved_key(tmp_path: Path) -> None:
         asked.append((request.url.host, request.headers.get("authorization", "")))
         return httpx.Response(200, json={"data": []})
 
-    def settings(name: str) -> Providers:
+    def settings(name: str) -> Plugs:
         transport = httpx.MockTransport(answer)
-        return Providers(tmp_path / name, keys=keys, environment={}, transport=transport)
+        return Plugs(tmp_path / name, keys=keys, environment={}, transport=transport)
 
     settings("mine").save("openai", "m", None, KEY)
     choice = {"openai": {"model": "m", "base_url": "https://elsewhere.example/v1"}}
@@ -172,12 +176,12 @@ def test_settings_from_elsewhere_do_not_get_a_saved_key(tmp_path: Path) -> None:
 
 
 def test_the_azure_key_goes_to_azure_only(tmp_path: Path) -> None:
-    held = Providers(
+    held = Plugs(
         tmp_path,
         keys=FileKeys(tmp_path / "keys.json"),
         environment={"AZURE_OPENAI_API_KEY": KEY},
     )
-    assert held._key(BY_ID["azure"], "https://elsewhere.example/v1") is None
+    assert held.key(replace(supplied()["azure"], address="https://elsewhere.example/v1")) is None
 
 
 # A book holds its own files, and only the Studio page asks ---------------------------------------
@@ -185,8 +189,8 @@ def test_the_azure_key_goes_to_azure_only(tmp_path: Path) -> None:
 
 @pytest.fixture
 def site(tmp_path: Path) -> TestClient:
-    providers = Providers(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    made = create_site(tmp_path, console(), access_key="k" * 40, providers=providers)
+    plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
+    made = create_site(tmp_path, console(), access_key="k" * 40, plugs=plugs)
     client = TestClient(made, base_url="http://127.0.0.1:8770")
     client.post("/api/access", json={"key": "k" * 40})
     return client

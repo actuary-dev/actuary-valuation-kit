@@ -202,8 +202,16 @@ def create_app(
     @app.get("/api/capabilities")
     def capabilities() -> dict[str, Any]:
         """What each product declares it supports. A null `supported` is left to the check."""
-        rows = api.capabilities().rename(str.lower)
-        return {"capabilities": rows.to_dicts()}
+        rows = api.capabilities().rename(str.lower).to_dicts()
+        # The product matrix omits Solvency II and negative answers for extra modes.
+        declared = {(row["product"], row["run_mode"]) for row in rows}
+        for product in api.capability_manifest()["products"]:
+            code = product["code"]
+            for mode in ("SolvencyII", "USReserves", "USAnnuityReserves"):
+                if (code, mode) not in declared:
+                    supported = product["modes"][mode]["supported"]
+                    rows.append(dict(product=code, run_mode=mode, basis=None, supported=supported))
+        return {"capabilities": rows}
 
     @app.get("/api/workspaces")
     def workspaces() -> dict[str, Any]:
@@ -266,6 +274,17 @@ def create_app(
             "raw": description.raw,
             "version": description.version,
             "declared": description.declared,
+            # The files beside the run file come first.
+            "setting_files": [
+                item.relative_to(path.parent).as_posix()
+                for level in ("*", "*/*")
+                for item in sorted(path.parent.glob(level))
+                if item.suffix.lower() in {".csv", ".xlsx", ".parquet", ".yaml", ".yml", ".json"}
+                and item != path
+                and item.parent.name != "output"
+                and item.resolve().is_relative_to(path.parent)
+                and item.is_file()
+            ],
             "inputs": [asdict(item) for item in description.inputs],
             "scenarios": asdict(description.scenarios) if description.scenarios else None,
             "products": list(description.products),

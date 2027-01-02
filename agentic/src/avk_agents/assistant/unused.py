@@ -394,6 +394,14 @@ def _ruled_out(
     tools = {tool for tool, _ in asks}
     for match in RULED_OUT.finditer(said):
         words = match[0].strip()
+        if re.fullmatch(
+            r"without (?:the )?guarantee|"
+            r"(?:leave out|omit|skip|exclude) (?:the )?deterministic reserve",
+            words,
+        ) and any(
+            tool == "explain_term" and words in str(args.get("term") or "") for tool, args in asks
+        ):
+            continue
         if "propose_demo" in tools and re.search(r"\b(?:data|polic|book|portfolio|file)", words):
             continue
         if "propose_report" in tools and re.search(r"\bpolic(?:y|ies)\b", words):

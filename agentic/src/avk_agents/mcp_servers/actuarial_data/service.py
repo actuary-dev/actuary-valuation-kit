@@ -397,15 +397,27 @@ class ActuarialDataService:
             raise Rejected("guardrail", "The selection contains a private field or value")
         selection = dict(filters or {})
         selected_product = selection.pop("Product", None)
+        rows = {product: product for product in sorted(products)}
+        if ref.run_type == "USAnnuityReserves" and len(products) > 1:
+            # VM-22 can publish one amount for the combined portfolio.
+            rows[" + ".join(rows)] = next(iter(rows))
         if selected_product is not None:
-            if selected_product not in products:
+            if selected_product not in rows:
                 raise Rejected("capability", "The measure is unavailable for the selected product")
-            products = [selected_product]
+            rows = {selected_product: rows[selected_product]}
+        if (
+            measure == "us.net_premium_reserve"
+            and "US_UNIVERSAL_LIFE" in rows
+            and step not in (None, 0)
+        ):
+            raise Rejected(
+                "capability", "The net premium reserve is worked out at the valuation date only."
+            )
         if len(set(group_by)) != len(group_by):
             raise Rejected("invalid_argument", "Group by distinct columns")
         grouping = tuple(name for name in group_by if name != "Product")
         result = []
-        for product in sorted(products):
+        for row_product, product in rows.items():
             for item in self.reader.read(
                 ref.run_id,
                 definition,
@@ -415,9 +427,12 @@ class ActuarialDataService:
                 case=case,
                 scenario=scenario,
                 step=step,
+                row_product=row_product if row_product != product else None,
             ):
                 if "Product" in group_by:
-                    item = item.model_copy(update={"filters": {**item.filters, "Product": product}})
+                    item = item.model_copy(
+                        update={"filters": {**item.filters, "Product": row_product}}
+                    )
                 result.append(self._safe(item, "get_measure"))
         return result
 
@@ -882,4 +897,5 @@ def _public_table(name: str) -> bool:
         "technical_provisions",
         "technical_provisions_capital",
         "technical_provisions_diversification",
+        "us_reserves",
     }

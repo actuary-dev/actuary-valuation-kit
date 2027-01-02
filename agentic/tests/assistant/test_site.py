@@ -12,8 +12,9 @@ from avk.ui.studio import drafts
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site, opened_site
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
 from avk_agents.service import cli
 from avk_agents.service.later import later
 
@@ -99,8 +100,8 @@ def test_a_real_book_from_nothing_to_what_moved(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.undo()  # the real movement command
-    providers = Providers(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    site = create_site(tmp_path, console(), access_key="k" * 40, providers=providers)
+    plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
+    site = create_site(tmp_path, console(), access_key="k" * 40, plugs=plugs)
     with TestClient(site, base_url="http://127.0.0.1") as client:
         client.post("/api/access", json={"key": "k" * 40})
         talk = Talk(client)

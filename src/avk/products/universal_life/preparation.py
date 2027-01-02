@@ -61,6 +61,14 @@ INTEGER_FIELDS = frozenset(
 
 
 class UniversalLifeModelPointAdapter(ProductModelPointAdapter):
+    lookups: tuple[tuple[str, str, int, str], ...] = KEYED_LOOKUPS
+    expenses = EXPENSES
+    patterns = PREMIUM_PATTERNS
+    integer_fields = INTEGER_FIELDS
+
+    def additional_fields(self, prepared: pl.DataFrame) -> pl.DataFrame:
+        return prepared
+
     def check_parameters(self) -> float:
         """The floor switch is 0 or 1 and the grace period a whole number of months from 1;
         return the grace period."""
@@ -78,19 +86,19 @@ class UniversalLifeModelPointAdapter(ProductModelPointAdapter):
                 f"product_parameters: {GRACE_PERIOD} must be a whole number from 1",
                 "a whole number of months at or above 1",
             )
-        patterns = self.tables[PREMIUM_PATTERNS].values
+        patterns = self.tables[self.patterns].values
         if (patterns < 0).any():
             raise parameter_fault(
                 "Premium Fraction",
-                f"{PREMIUM_PATTERNS}: a premium fraction may not be negative",
+                f"{self.patterns}: a premium fraction may not be negative",
                 "nonnegative premium fractions",
-                table=PREMIUM_PATTERNS,
+                table=self.patterns,
                 code="basis.invalid_table",
             )
         return grace
 
     def prepare(self, frame: pl.DataFrame, config: PreparationConfig) -> ModelPoints[pl.DataFrame]:
-        faults = key_faults(frame, self.tables, self.table, KEYED_LOOKUPS, include_table=False)
+        faults = key_faults(frame, self.tables, self.table, self.lookups, include_table=False)
         try:
             grace = self.check_parameters()
         except InputError as error:
@@ -159,11 +167,16 @@ class UniversalLifeModelPointAdapter(ProductModelPointAdapter):
         faults.extend(self.age_faults(frame, prepared))
         self.refuse(faults)
         prepared = prepared.with_columns(
-            initial_expense_rates(self.tables[EXPENSES].values, prepared["Face_Amount"].to_numpy())
-            + renewal_expense_rates(self.tables[f"{EXPENSES}/renewal"].values, "claim_expense_rate")
+            initial_expense_rates(
+                self.tables[self.expenses].values, prepared["Face_Amount"].to_numpy()
+            )
+            + renewal_expense_rates(
+                self.tables[f"{self.expenses}/renewal"].values, "claim_expense_rate"
+            )
         )
+        prepared = self.additional_fields(prepared)
         prepared = prepared.with_columns(
-            pl.col(name).cast(pl.Int64 if name in INTEGER_FIELDS else pl.Float64)
+            pl.col(name).cast(pl.Int64 if name in self.integer_fields else pl.Float64)
             for name in self.fields
         )
         return ModelPoints(prepared, self.fields)

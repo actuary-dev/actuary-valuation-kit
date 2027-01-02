@@ -33,7 +33,7 @@ MANAGED = frozenset(
     {"Version", "Output_path", "Inputs", "root_folder", "Stream_Parquet_Path", "Scope_Digest"}
 )
 NAMED = 5  # identifiers listed in a message
-PATH_SUFFIXES = (".csv", ".parquet", ".yaml", ".yml", ".json", ".txt")
+PATH_SUFFIXES = (".csv", ".parquet", ".yaml", ".yml", ".json", ".txt", ".xlsx")
 
 
 class TableEdit(BaseModel):
@@ -336,6 +336,9 @@ def valuation_basis(config: Path, output: Path) -> dict[str, Any]:
         "Cases",
         "Scenario_Summary",
         "Technical_Provisions",
+        "Solvency_II",
+        "US_Reserves",
+        "US_Annuity_Reserves",
         "Scope_Digest",
     ):
         data.pop(key, None)

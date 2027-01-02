@@ -103,8 +103,8 @@ A test fails when a table is out of date. To rebuild them, run
 
 <!-- matrix: start -->
 
-AVK offers 71 combinations of product, run and basis. A second calculation
-covers 71 of them. A number is the count of tests or saved books, a dash is a gap.
+AVK offers 107 combinations of product, run and basis. A second calculation
+covers 107 of them. A number is the count of tests or saved books, a dash is a gap.
 
 ### ACCIDENTAL_DEATH_RIDER
 
@@ -118,6 +118,7 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | IFRS17 | be | 2 | 1 | 2 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | - | - | - | - |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### CREDIT_LIFE
 
@@ -131,6 +132,7 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | IFRS17 | be | 2 | 1 | 1 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | - | - | - | - |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### CRITICAL_ILLNESS_RIDER
 
@@ -144,6 +146,7 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | IFRS17 | be | 2 | 1 | 2 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | - | - | - | - |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### DEFERRED_ANNUITY
 
@@ -153,6 +156,7 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | Valuation | be | 1 | 1 | 5 | 3 | 2 | 1 |
 | Cases | reserving | 1 | - | - | - | - | 1 |
 | Cases | be | 1 | - | - | - | - | 1 |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### DISABILITY_RIDER
 
@@ -166,6 +170,7 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | IFRS17 | be | 2 | 1 | 2 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | - | - | - | - |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### IMMEDIATE_ANNUITY
 
@@ -175,6 +180,7 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | Valuation | be | 1 | 1 | 4 | 3 | 2 | 1 |
 | Cases | reserving | 1 | - | - | - | - | 1 |
 | Cases | be | 1 | - | - | - | - | 1 |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### NONPAR_SAVINGS
 
@@ -184,6 +190,7 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | Valuation | be | 1 | - | 5 | 2 | 2 | 1 |
 | Cases | reserving | 1 | - | - | - | - | 1 |
 | Cases | be | 1 | - | - | - | - | 1 |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### PARTICIPATING
 
@@ -198,6 +205,7 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | StressCapital | be | 1 | - | - | - | 1 | 1 |
 | IFRS17 | be | 1 | - | 1 | - | 1 | 1 |
 | IFRS17 roll-forward | be | 1 | - | - | - | - | - |
+| SolvencyII | mc | 2 | - | - | - | - | - |
 
 ### TERM
 
@@ -211,6 +219,7 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | IFRS17 | be | 2 | 1 | 1 | - | 1 | 2 |
 | IFRS17 roll-forward | be | 1 | - | 1 | - | - | 2 |
 | TechnicalProvisions | be | 1 | - | 1 | - | - | - |
+| SolvencyII | be | 2 | - | - | - | - | - |
 
 ### UNIT_LINKED
 
@@ -222,6 +231,7 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | StressCapital | mc | 1 | - | - | - | 1 | 1 |
 | IFRS17 | mc | 2 | - | 1 | - | 1 | 1 |
 | IFRS17 roll-forward | mc | 1 | - | 1 | - | - | 1 |
+| SolvencyII | mc | 3 | 1 | - | - | - | - |
 
 ### UNIVERSAL_LIFE
 
@@ -231,6 +241,57 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | Valuation | be | 1 | 1 | 4 | 2 | 2 | 1 |
 | Cases | reserving | 1 | - | - | - | - | 1 |
 | Cases | be | 1 | - | - | - | - | 1 |
+| SolvencyII | be | 3 | - | - | - | - | - |
+
+### US_FIXED_ANNUITY
+
+| Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Valuation | reserving | 1 | - | - | - | - | - |
+| Valuation | be | 1 | - | - | - | - | - |
+| Cases | reserving | 1 | - | - | - | - | - |
+| Cases | be | 1 | - | - | - | - | - |
+| USAnnuityReserves | reserving | 1 | - | - | - | - | - |
+
+### US_INCOME_ANNUITY
+
+| Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Valuation | reserving | 1 | - | - | - | - | - |
+| Valuation | be | 1 | - | - | - | - | - |
+| Cases | reserving | 1 | - | - | - | - | - |
+| Cases | be | 1 | - | - | - | - | - |
+| USAnnuityReserves | reserving | 1 | - | - | - | - | - |
+
+### US_TERM
+
+| Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Valuation | reserving | 2 | 1 | - | - | - | - |
+| Valuation | be | 1 | - | - | - | - | - |
+| Cases | reserving | 1 | - | - | - | - | - |
+| Cases | be | 1 | - | - | - | - | - |
+| USReserves | reserving | 1 | - | - | - | - | - |
+
+### US_UNIVERSAL_LIFE
+
+| Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Valuation | reserving | 2 | - | - | 1 | - | - |
+| Valuation | be | 1 | - | - | - | - | - |
+| Cases | reserving | 1 | - | - | - | - | - |
+| Cases | be | 1 | - | - | - | - | - |
+| USReserves | reserving | 1 | - | - | - | - | - |
+
+### US_WHOLE_LIFE
+
+| Run | Basis | Second calculation | Known answer | Identity | Limit case | Order and split | Saved table |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Valuation | reserving | 2 | 1 | - | - | - | - |
+| Valuation | be | 1 | - | - | - | - | - |
+| Cases | reserving | 1 | - | - | - | - | - |
+| Cases | be | 1 | - | - | - | - | - |
+| USReserves | reserving | 1 | - | - | - | - | - |
 
 ### The tests
 
@@ -246,6 +307,24 @@ covers 71 of them. A number is the count of tests or saved books, a dash is a ga
 | Second calculation | `tests/unit_linked/test_oracle.py` `test_oracle_reconciles_every_output_column` |
 | Second calculation | `tests/participating/test_kernel_parity_p2b.py` `test_valuation_matches_oracle` |
 | Second calculation | `tests/participating/test_named_cases.py` `test_a_named_case_matches_the_independent_model` |
+| Second calculation | `tests/us/test_us_life.py` `test_projection_matches_the_second_projection` |
+| Second calculation | `tests/us/test_us_life.py` `test_reserve_matches_the_second_calculation` |
+| Second calculation | `tests/us/test_us_life.py` `test_a_named_case_matches_the_second_projection` |
+| Second calculation | `tests/us/test_us_annuity.py` `test_annuity_matches_the_second_calculation` |
+| Second calculation | `tests/us/test_us_annuity.py` `test_a_named_case_matches_the_second_projection` |
+| Second calculation | `tests/us/test_us_reserves.py` `test_reserves_match_the_second_calculation` |
+| Second calculation | `tests/us/test_us_ulsg.py` `test_every_step_of_the_net_premium_reserve` |
+| Second calculation | `tests/us/test_us_ulsg.py` `test_every_projected_month` |
+| Second calculation | `tests/us/test_us_ulsg.py` `test_a_named_case_matches_the_second_projection` |
+| Second calculation | `tests/us/test_us_ulsg.py` `test_every_reserve_of_the_group` |
+| Limit case | `tests/us/test_us_ulsg.py` `test_the_cases_reach_what_they_name` |
+| Second calculation | `tests/us/test_us_vm22.py` `test_every_amount_matches_the_second_calculation` |
+| Known answer | `tests/us/test_published_examples.py` `test_term_example_of_the_soa_smaller_insurance_company_section` |
+| Known answer | `tests/us/test_published_examples.py` `test_modified_premium_example_of_an_insurance_textbook` |
+| Second calculation | `tests/solvency_ii/test_best_estimate.py` `test_every_product_agrees_with_the_second_calculation` |
+| Second calculation | `tests/solvency_ii/test_requirement.py` `test_every_figure_agrees_with_the_second_calculation` |
+| Second calculation | `tests/solvency_ii/test_second_time_value.py` `test_whole_run` |
+| Known answer | `tests/solvency_ii/test_second_time_value.py` `test_bond` |
 | Second calculation | `tests/validation/test_stress_capital.py` `test_capital_of_each_policy_and_of_the_book` |
 | Second calculation | `tests/unit_linked/test_oracle_capital.py` `test_oracle_stress_capital` |
 | Second calculation | `tests/participating/test_stress_capital.py` `test_participating_stress_and_two_stage_run` |

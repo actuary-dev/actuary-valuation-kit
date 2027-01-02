@@ -88,10 +88,11 @@ AVK then refused to enable the product.
 Ask for it in the same way, for example "Build a term product whose cover falls each year". This works
 differently, because here the model does write the formulas:
 
-1. One author writes a specification in plain English and the formulas.
-2. A second author gets the specification, but never the formulas, and works out the figures again.
-3. AVK runs both, compares them and sends each difference back. If they still differ at the end of
-   the build, nothing can be enabled.
+1. One author writes a specification in plain English and the formulas. AVK's own checks have to pass.
+2. A second author gets the specification, but never the formulas, and works out the figures again. You
+   can choose the same AI, other AIs or nobody for this.
+3. AVK compares both and sends each difference back. The label of the product says what came of it, and
+   you decide whether to use the product.
 
 [Add a product](extending.md) explains the limits on time and cost, and what is sent to the model. You
 can also write the formulas yourself: [nine finished examples](tutorials/extending.md) show how.

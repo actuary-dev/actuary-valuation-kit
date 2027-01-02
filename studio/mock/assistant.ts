@@ -15,11 +15,20 @@ const providers = [
   { id: "ollama", label: "Ollama", kind: "local", base_url: "http://127.0.0.1:11434/v1", models: [{ id: "qwen3:8b", label: "Qwen3 8B", tools: true, free: true }], needs_key: false, configured: false, help_url: "https://ollama.com" },
   { id: "opencode", label: "OpenCode Zen", kind: "openai_compatible", base_url: "https://opencode.ai/zen/v1", models: [{ id: "free-model", label: "A free model", tools: true, free: true }, { id: "paid-model", label: "A paid model", tools: true, free: false }], needs_key: true, configured: false, help_url: "https://opencode.ai" },
   { id: "anthropic", label: "Anthropic", kind: "anthropic", base_url: null, models: [{ id: "claude-opus-5-6", label: "Claude Opus 5.6", tools: true, free: false }, { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", tools: true, free: false }], needs_key: true, configured: true, help_url: "https://console.anthropic.com" },
+  { id: "claude-code", label: "Claude Code", kind: "tool", base_url: "", models: [{ id: "claude-opus-5-6", label: "Claude Opus 5.6", tools: true, free: false }], needs_key: true, configured: false, help_url: "https://code.claude.com", policies: false, minutes: 20, dollars: 10, notice: ["AVK starts the program claude.", "It runs with your own rights, and this is not a sandbox. AVK gives it an empty folder and no key but its own, and refuses what it asks to do outside that folder. A program that does not ask cannot always be stopped.", "Your questions, what AVK looks up to answer them and your product descriptions go to the service behind it, under its terms."], tool: { program: "claude", installed: true, download: "", licence: "" } },
+  { id: "own", label: "A tool of your own", kind: "tool", base_url: "", models: [], needs_key: false, configured: false, help_url: null, policies: false, minutes: 20, dollars: 10, notice: ["AVK starts the program my-tool.", "It runs with your own rights, and this is not a sandbox."], tool: { program: "my-tool", installed: true, download: "", licence: "" } },
+  { id: "goose", label: "Goose", kind: "tool", base_url: "", models: [], needs_key: false, configured: false, help_url: "https://goose-docs.ai", policies: false, minutes: 20, dollars: 10, notice: ["AVK starts the program goose."], tool: { program: "goose", installed: false, download: "", licence: "Apache-2.0" } },
   { id: "custom", label: "Another endpoint", kind: "openai_compatible", base_url: "", models: [], needs_key: false, configured: false, help_url: null },
 ];
 
+const small = [["form", "Fills in a set form"], ["tool", "Looks a figure up with a tool"], ["formula", "Writes a small formula"], ["repair", "Corrects a wrong formula"], ["long", "Reads a long text"]];
+type Small = { id: string; label: string; ok: boolean | null; why: string; accepted?: boolean };
+const tried: Record<string, Small[]> = {};
+const tasksOf = (p: { id: string; kind: string }): Small[] => tried[p.id] ??= [...(p.kind === "tool" ? [{ id: "refuse", label: "Stays in its folder, also when asked to leave it", ok: null, why: "", accepted: false }] : []), ...small.map(([id, label]) => ({ id, label, ok: null, why: "" }))];
+const jobs = { write: "anthropic", explain: "anthropic", check: [] as string[], second: "fresh" };
+
 const builds = [
-  { build_id: "b1", title: "Decreasing term", brief: "A term product whose sum assured falls evenly to zero over the term, with level premiums.", stage: "ready", enabled: false, updated_at: "2026-01-12T10:20:00Z" },
+  { build_id: "b1", title: "Decreasing term", brief: "A term product whose sum assured falls evenly to zero over the term, with level premiums.", stage: "ready", enabled: false, updated_at: "2026-01-12T10:20:00Z", label: { headline: "A second calculation agrees", tone: "ok", lines: ["AVK's own checks passed on 12 January 2026.", "The formulas were written by Anthropic (claude-opus-5-6).", "The same AI, in a fresh conversation, worked the figures out again without seeing the formulas. They agree."] } },
   { build_id: "b2", title: "Whole life with bonus", brief: "Whole life cover with a yearly bonus of 3% on the sum assured.", stage: "compile", enabled: false, updated_at: "2026-01-12T11:00:00Z" },
   { build_id: "b3", title: "Term with return of premium", brief: "Term cover that pays back every premium at maturity.", stage: "failed", enabled: false, updated_at: "2026-01-11T09:00:00Z" },
 ];
@@ -55,6 +64,7 @@ function answer(text: string, runs: Run[]): Event[] {
     ["card", { kind: "sensitivity", title: "What matters most", unit: "INR", data: { bars: [{ label: "Lapses down 25%", value: 2100000 }, { label: "Mortality up 10%", value: 1480000 }, { label: "Interest down 1%", value: 1320000 }, { label: "Lapses up 25%", value: -1690000 }, { label: "Expenses up 10%", value: 210000 }] }, sources: from(b) }],
     ["card", { kind: "series", title: "Liability over time", unit: "INR", data: { x: Array.from({ length: 21 }, (_, i) => i), lines: [{ label: "Before", values: Array.from({ length: 21 }, (_, i) => 40e6 * Math.exp(-i / 9)) }, { label: "After", values: Array.from({ length: 21 }, (_, i) => 41.3e6 * Math.exp(-i / 9.6)) }] }, sources: [...from(a), ...from(b)] }],
     ["card", { kind: "table", title: "Policies that moved most", unit: "INR", data: { columns: [{ key: "policy", label: "Policy", format: "text" }, { key: "change", label: "Change", format: "number" }, { key: "share", label: "Share", format: "percent" }], rows: [{ policy: "T000113", change: 48211.4, share: 3.9 }, { policy: "T000027", change: 39120.8, share: 3.2 }, { policy: "T000181", change: -12030.1, share: -1 }] }, sources: from(b) }],
+    ["kept", { id: "anthropic", name: "Anthropic", model: "claude-opus-5-6" }],
     ["suggestions", { items: ["Why did lapses matter so much?", "What if 10% more policyholders lapse?", "Open the two runs side by side"] }],
   ];
 }
@@ -98,11 +108,23 @@ export function mockAssistant(studio: string): Plugin {
     if (area === "status") return json({ available: true, mode: live ? "live" : "offline", provider: live ? { id: "anthropic", label: "Anthropic", model: "Claude Opus 5.6", local: false } : null, builder: { available: true, reason: null } });
     if (area === "providers") {
       const one = providers.find((p) => p.id === id);
-      if (!one) return json(providers);
-      if (method === "PUT") Object.assign(one, { configured: true }), (live = true);
+      if (!one) return json(providers.map((p) => ({ ...p, tasks: tasksOf(p) })));
+      if (method === "PUT") Object.assign(one, { configured: true }, "policies" in body && { policies: body.policies }), (live = true);
       if (method === "DELETE") Object.assign(one, { configured: false }), (live = providers.some((p) => p.configured));
-      if (act === "test") return await wait(700), json(one.id === "custom" ? { ok: false, message: "Nothing answers at this address. Check that it ends in /v1.", latency_ms: null } : { ok: true, message: "It answered and can use tools.", latency_ms: 640 });
+      const tasks = tasksOf(one);
+      if (act === "accept") return Object.assign(tasks[0], { accepted: true }), json({});
+      if (act === "tasks") {
+        const task = tasks.find((t) => t.id === url.split("/")[4])!;
+        const why = task.id === "refuse" && one.id === "own" ? "It used a file outside its folder, which AVK does not allow." : one.id === "ollama" && task.id === "repair" ? "It could not correct a formula after being told the right figure." : "";
+        Object.assign(task, { ok: !why, why });
+        return await wait(900), json(task);
+      }
+      if (act === "test") return await wait(700), json(one.id === "custom" ? { ok: false, message: "Nothing answers at this address. Check that it ends in /v1.", latency_ms: null } : { ok: true, message: "It answered.", latency_ms: 640, tasks });
       return json(one);
+    }
+    if (area === "jobs") {
+      if (method === "PUT") Object.assign(jobs, body);
+      return json({ ...jobs, choices: providers.filter((p) => p.configured).map(({ id, label }) => ({ id, label, not_for: tried[id]?.some((t) => t.ok === false) ? { write: `${label} is not offered to write new products. It could not correct a formula after being told the right figure.` } : {} })) });
     }
     if (area === "threads") {
       if (method === "POST" && !id) return threads.unshift({ id: `t${threads.length + 1}`, title: "", messages: [], updated: new Date().toISOString() }), json({ thread_id: threads[0].id });

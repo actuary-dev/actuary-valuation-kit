@@ -29,6 +29,7 @@ class MeasureReader(Resolver):
         case: str,
         scenario: str | None,
         step: int | None,
+        row_product: str | None = None,
     ) -> list[EvidenceItem]:
         """Resolve a registered measure without exposing policy-level rows."""
         self._check(run_id, measure, product)
@@ -49,9 +50,11 @@ class MeasureReader(Resolver):
                 measure = measure.model_copy(update={"table": "{product}_IFRS17_group_output"})
                 fallback = True
         table = self._table(run_id, measure, product, case, None)
+        optional = table.name == "us_reserves" and "USAnnuityReserves" in measure.run_types
         if (
             default
             and not fallback
+            and not optional
             and SCENARIO not in table.columns
             and not (measure.kind == "ratio" and measure.denominator is not None)
         ):
@@ -72,9 +75,10 @@ class MeasureReader(Resolver):
             raise MeasureError("The filter conflicts with the measure's fixed selection")
         where = {**filters, **measure.selectors}
         if "Product" in table.columns:
-            if "Product" in where and where["Product"] != product:
+            selected_product = row_product or product
+            if "Product" in where and where["Product"] != selected_product:
                 raise MeasureError("The product filter conflicts with the measure product")
-            where["Product"] = product
+            where["Product"] = selected_product
         if scenario is not None:
             if SCENARIO in where and where[SCENARIO] != scenario:
                 raise MeasureError("Conflicting scenario selection")
@@ -111,8 +115,11 @@ class MeasureReader(Resolver):
         sql += f" ORDER BY {order_by or 'ALL'}"
         groups: dict[tuple[Any, ...], list[tuple[Any, ...]]] = defaultdict(list)
         for row in self._select(sql):
-            groups[row[: len(keys)]].append(row[len(keys) :])
-        if not groups:
+            amounts = row[len(keys) :]
+            if optional and amounts == (None,):
+                continue
+            groups[row[: len(keys)]].append(amounts)
+        if not groups and not optional:
             raise MeasureError("No rows match the selected measure")
 
         def reduce(rows: list[tuple[Any, ...]]) -> float | None:
@@ -125,7 +132,8 @@ class MeasureReader(Resolver):
                 raise MeasureError("This measure cannot be summed across the selected rows")
             return math.fsum(r[0] for r in rows)
 
-        filters_out = {"product": product, "case": case, **where}
+        product_label = row_product or product
+        filters_out = {"product": product_label, "case": case, **where}
         vectors: dict[tuple[Any, ...], list[float | None]] = defaultdict(list)
         result = []
 
@@ -139,7 +147,7 @@ class MeasureReader(Resolver):
             return self._item(
                 run_id=run_id,
                 measure=measure,
-                label=f"{measure.label} ({product}, {case})"
+                label=f"{measure.label} ({product_label}, {case})"
                 + (f", step {selected_step}" if selected_step is not None else "")
                 + (f", {label}" if label else ""),
                 key=measure.key,

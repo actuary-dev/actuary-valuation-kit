@@ -46,4 +46,59 @@ any input is read, for a mode it does not support.
 | IFRS17 | no | no |
 | IFRS17 roll-forward | no | no |
 
+## US_FIXED_ANNUITY
+
+| Run mode | reserving | be |
+|---|---|---|
+| Valuation | yes | yes |
+| Cases | yes | yes |
+| StressCapital | no | no |
+| IFRS17 | no | no |
+| IFRS17 roll-forward | no | no |
+| USAnnuityReserves | yes | no |
+
+## US_INCOME_ANNUITY
+
+| Run mode | reserving | be |
+|---|---|---|
+| Valuation | yes | yes |
+| Cases | yes | yes |
+| StressCapital | no | no |
+| IFRS17 | no | no |
+| IFRS17 roll-forward | no | no |
+| USAnnuityReserves | yes | no |
+
+## US_TERM
+
+| Run mode | reserving | be |
+|---|---|---|
+| Valuation | yes | yes |
+| Cases | yes | yes |
+| StressCapital | no | no |
+| IFRS17 | no | no |
+| IFRS17 roll-forward | no | no |
+| USReserves | yes | no |
+
+## US_UNIVERSAL_LIFE
+
+| Run mode | reserving | be |
+|---|---|---|
+| Valuation | yes | yes |
+| Cases | yes | yes |
+| StressCapital | no | no |
+| IFRS17 | no | no |
+| IFRS17 roll-forward | no | no |
+| USReserves | yes | no |
+
+## US_WHOLE_LIFE
+
+| Run mode | reserving | be |
+|---|---|---|
+| Valuation | yes | yes |
+| Cases | yes | yes |
+| StressCapital | no | no |
+| IFRS17 | no | no |
+| IFRS17 roll-forward | no | no |
+| USReserves | yes | no |
+
 Products without a declaration keep their own run-type checks: `ACCIDENTAL_DEATH_RIDER`, `CREDIT_LIFE`, `CRITICAL_ILLNESS_RIDER`, `DISABILITY_RIDER`, `PARTICIPATING`, `TERM`, `UNIT_LINKED`.

@@ -87,12 +87,15 @@ describe("new products", () => {
     await press("Use this product");
     expect(sent).toEqual([{ call: "POST /api/assistant/builds/b1/enable", body: {} }]);
   });
-  it("refuses one with a check that fails", async () => {
-    routes["/api/assistant/builds/b1"] = { ...BUILD, checks: [{ name: "Hand calculation", status: "failed" }] };
+  it("lets one be used whose second calculation differs, and its label says so", async () => {
+    const label = { headline: "A second calculation differs", tone: "warn", lines: ["AVK's own checks passed on 12 January 2026.", "Another AI worked the figures out again. They do not agree."] };
+    routes["/api/assistant/builds"] = [{ ...BUILD, label }];
+    routes["/api/assistant/builds/b1"] = { ...BUILD, label, checks: [{ name: "The second calculation agrees", status: "failed" }] };
     await show(<BuildsScreen />);
-    await until(() => expect(button(/^Decreasing term/)).toBeDefined());
+    await until(() => expect(button(/A second calculation differs/)).toBeDefined());
     await press(/^Decreasing term/);
-    await until(() => expect(button("Use this product")?.disabled).toBe(true));
+    await until(() => expect(page()).toContain("They do not agree."));
+    expect(button("Use this product")?.disabled).toBe(false);
   });
   it("starts from a description", async () => {
     routes["POST /api/assistant/builds"] = { build_id: "b1" };
@@ -149,6 +152,102 @@ it("a key is typed hidden, sent once and then forgotten by the page", async () =
   expect(sent.filter((s) => JSON.stringify(s.body).includes("test-key"))).toHaveLength(1);
   await until(() => expect(document.querySelector<HTMLInputElement>('input[type="password"]')?.value ?? "").toBe(""));
   expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("test-key");
+});
+
+describe("who does what", () => {
+  const jobs = { write: "a", explain: "a", check: [], second: "fresh", choices: [{ id: "a", label: "First AI" }] };
+  const select = (label: string) => [...document.querySelectorAll("label")].find((l) => l.textContent?.startsWith(label))!.querySelector("select")!;
+  const choose = (field: HTMLSelectElement, value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  it("one AI may do everything, and nobody has to check it", async () => {
+    routes["/api/assistant/jobs"] = jobs;
+    await show(<AiSettingsScreen />);
+    await until(() => expect(page()).toContain("Who does what"));
+    expect(page()).toContain("Connect a second AI to choose another one here.");
+    await choose(select("Works the figures out again"), "none");
+    expect(sent).toEqual([{ call: "PUT /api/assistant/jobs", body: { write: "a", explain: "a", check: [], second: "none" } }]);
+  });
+  it("others can check, but never the one that writes", async () => {
+    routes["/api/assistant/jobs"] = { ...jobs, check: ["b"], second: "others", choices: [...jobs.choices, { id: "b", label: "Second AI" }, { id: "c", label: "Third AI" }] };
+    await show(<AiSettingsScreen />);
+    await until(() => expect(page()).toContain("Which other AIs"));
+    await choose(select("Writes new products"), "b");
+    expect(sent[0].body).toEqual({ write: "b", explain: "a", check: [], second: "fresh" });
+  });
+});
+
+describe("a few small tasks", () => {
+  const task = (id: string, ok: boolean | null = null, why = "") => ({ id, label: `Task ${id}`, ok, why });
+  it("follow the first test, one after another, and only those not done yet", async () => {
+    const row = (routes["/api/assistant/providers"] as object[])[0];
+    const tasks = [task("a", true), task("b"), task("c")];
+    routes["/api/assistant/providers"] = [{ ...row, configured: true, key_saved: true, tasks }];
+    routes["POST /api/assistant/providers/cloud/test"] = { ok: true, message: "It answered.", latency_ms: 300, tasks };
+    routes["POST /api/assistant/providers/cloud/tasks/b"] = { ok: false, why: "It lost part of a text." };
+    routes["POST /api/assistant/providers/cloud/tasks/c"] = { ok: true, why: "" };
+    await show(<AiSettingsScreen />);
+    await until(() => expect(button(/^A service/)).toBeDefined());
+    await press(/^A service/);
+    await press("Save and test");
+    await until(() => expect(sent.map((s) => s.call).filter((c) => c.includes("/tasks/"))).toEqual(["POST /api/assistant/providers/cloud/tasks/b", "POST /api/assistant/providers/cloud/tasks/c"]));
+    routes["/api/assistant/providers"] = [{ ...row, configured: true, key_saved: true, tasks: [task("a", true), task("b", false, "It lost part of a text."), task("c", true)] }];
+    await act(async () => client.invalidateQueries());
+    await until(() => expect(page()).toContain("It lost part of a text."));
+    expect(button("Try it again")).toBeDefined();
+  });
+  it("an AI that failed one is not offered for that job, and the page says why", async () => {
+    routes["/api/assistant/jobs"] = { write: "a", explain: "a", check: [], second: "fresh", choices: [{ id: "a", label: "First AI", not_for: {} }, { id: "b", label: "Second AI", not_for: { write: "Second AI is not offered to write new products." } }] };
+    await show(<AiSettingsScreen />);
+    await until(() => expect(page()).toContain("Second AI is not offered to write new products."));
+    const names = (label: string) => [...[...document.querySelectorAll("label")].find((l) => l.textContent?.startsWith(label))!.querySelectorAll("option")].map((o) => o.textContent);
+    expect(names("Writes new products")).toEqual(["First AI"]);
+    expect(names("Answers your questions")).toEqual(["First AI", "Second AI"]);
+  });
+});
+
+describe("a tool on this computer", () => {
+  it("that leaves its folder gets no job until the person says yes", async () => {
+    const task = { id: "refuse", label: "Stays in its folder", ok: false, why: "It used a file outside its folder.", accepted: false };
+    const held = { ...row, configured: true, tasks: [task] };
+    routes["/api/assistant/providers"] = [held];
+    routes["POST /api/assistant/providers/codex/accept"] = {};
+    await show(<><ConfirmHost /><AiSettingsScreen /></>);
+    await until(() => expect(button(/^Codex/)).toBeDefined());
+    await press(/^Codex/);
+    expect(page()).toContain("gets no job while it does not stay in its folder");
+    await press("Let it work all the same");
+    await until(() => expect(page()).toContain("AVK can stop it only when it says what it does"));
+    routes["/api/assistant/providers"] = [{ ...held, tasks: [{ ...task, accepted: true }] }];
+    await press("Let it work");
+    await until(() => expect(page()).toContain("You let Codex work although"));
+    expect(sent.map((s) => s.call)).toContain("POST /api/assistant/providers/codex/accept");
+  });
+  const row = { id: "codex", label: "Codex", kind: "tool", base_url: "", models: [], needs_key: false, configured: false, key_saved: false, help_url: "", policies: false, minutes: 20, dollars: 10, notice: ["AVK downloads codex-acp@2.18.0, this version only, and starts it."], tool: { program: "npx", installed: true, download: "codex-acp@2.18.0", licence: "Apache-2.0" } };
+  const open = async (given: unknown) => {
+    routes["/api/assistant/providers"] = [given];
+    await show(<AiSettingsScreen />);
+    await until(() => expect(button(/^Codex/)).toBeDefined());
+    await press(/^Codex/);
+  };
+  it("is added after the page says what is started, without rows of policies", async () => {
+    routes["POST /api/assistant/providers/codex/test"] = { ok: true, message: "It answered.", latency_ms: 300 };
+    await open(row);
+    expect(page()).toContain("A tool you already use");
+    expect(page()).toContain("this version only, and starts it");
+    await press("Agree, download and test");
+    expect(sent[0]).toEqual({ call: "PUT /api/assistant/providers/codex", body: { model: "" } });
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await press("Agree, download and test");
+    expect(sent.filter((s) => s.call.startsWith("PUT"))[1].body).toEqual({ model: "", policies: true });
+  });
+  it("cannot be added when its program is missing, and says so when its file has changed", async () => {
+    await open({ ...row, problem: "The file of Codex has changed since you agreed to it.", tool: { ...row.tool, installed: false } });
+    expect(button("Agree, download and test")!.disabled).toBe(true);
+    expect(page()).toContain("The download needs Node.js 22");
+    expect(page()).toContain("has changed since you agreed to it");
+  });
 });
 
 describe("a service at another address", () => {
@@ -224,6 +323,20 @@ it("an answer arrives in pieces, with its proposal and the reply to it", async (
   await act(async () => useAssistant.getState().decide("p1", "decline"));
   await until(() => expect(page()).toContain("Left as it was."));
   expect(button("Run it")).toBeUndefined();
+});
+
+it("an AI that did not get single policies can be allowed to, in the same answer", async () => {
+  const cloud = (routes["/api/assistant/providers"] as object[])[0];
+  await show(<AssistantPanel docked />);
+  await until(() => expect(page()).toContain("small-model"));
+  await act(async () => useAssistant.setState({ items: [{ is: "asked", text: "Which policies changed most?" }, { is: "kept", by: { id: "cloud", name: "A service", model: "m1" } }] }));
+  expect(page()).toContain("They stay on this computer until you allow it.");
+  routes["PUT /api/assistant/providers/cloud"] = {};
+  routes["/api/assistant/providers"] = [{ ...cloud, configured: true, policies: true }];
+  await press("Send single policies to A service");
+  await until(() => expect(page()).toContain("A service gets single policies now"));
+  expect(sent.find((s) => s.call.startsWith("PUT"))?.body).toEqual({ model: "m1", policies: true });
+  expect(button("Ask again")).toBeDefined();
 });
 
 it("a written report shows its page, and opens, prints and downloads", async () => {

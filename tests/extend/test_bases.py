@@ -5,7 +5,7 @@ import tomllib
 import polars as pl
 import pytest
 
-from avk.extend.bases import formulas, parse_basis
+from avk.extend.bases import formulas, parse_basis, unsaid
 from avk.extend.code_rules import package_breaches
 from avk.extend.create import new_package
 from avk.extend.packages import load, read_package
@@ -40,6 +40,14 @@ margin = -0.1
 margin = 0.1
 inflation = 0.025
 """
+
+
+def test_a_gross_premium_basis_says_how_fast_expenses_rise():
+    silent = GROSS.replace("inflation = 0.025", "")
+    assert "expenses of TERM itself rise" in unsaid(silent, "TERM")
+    assert "inflation" in unsaid(silent.partition("[expenses]")[0], "TERM")
+    for text in (GROSS, NET, silent + "include = false\n", silent + "inflation = 0.0\n", "= 1"):
+        assert not unsaid(text, "TERM")
 
 
 def build(tmp_path, text, base):

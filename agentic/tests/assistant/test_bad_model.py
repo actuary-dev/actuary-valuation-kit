@@ -14,13 +14,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from avk_agents.assistant import llm, loop
-from avk_agents.assistant.llm import HttpModel, ModelError, Reply
+from avk_agents.assistant import loop
 from avk_agents.assistant.loop import ROUNDS, Assistant
 from avk_agents.assistant.prose import LEFT_OUT, NOT_DONE
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.routes import router
 from avk_agents.assistant.specs import Context
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
+from avk_agents.plugs.talk import ModelError, Reply
 
 from .conftest import FakeStudio, Json, Talk, of, said
 from .test_conversation import SECRET, Scripted, live
@@ -30,13 +31,11 @@ DEATHS = {"changes": [{"assumption": "mortality", "multiply_by": 1.15}]}
 
 def over_http(studio: FakeStudio, folder: Path, answer: Callable[..., httpx.Response]) -> Talk:
     """The assistant with the real client and an invented service."""
-    providers = Providers(folder, keys=FileKeys(folder / "k.json"), environment={})
-    providers.save("groq", "m", None, SECRET)
     transport = httpx.MockTransport(answer)
+    plugs = Plugs(folder, keys=FileKeys(folder / "k.json"), environment={}, transport=transport)
+    plugs.save("groq", "m", None, SECRET)
     app = FastAPI()
-    held = Assistant(
-        studio, folder, providers=providers, model=lambda link: HttpModel(link, transport)
-    )
+    held = Assistant(studio, folder, plugs=plugs)
     app.include_router(router(held))
     return Talk(TestClient(app))
 
@@ -158,7 +157,7 @@ def test_a_rate_limit_and_a_refused_key(
     async def wait(seconds: float) -> None:
         waited.append(seconds)
 
-    monkeypatch.setattr(llm, "asyncio", type("Clock", (), {"sleep": staticmethod(wait)}))
+    monkeypatch.setattr("asyncio.sleep", wait)
     said_by_it = {"error": {"message": f"Refused for {SECRET}"}}
     talk = over_http(studio, tmp_path, lambda _: httpx.Response(status, json=said_by_it))
     (error,) = of(talk.say("Sing to me"), "error")
@@ -235,10 +234,10 @@ def test_a_silent_model_can_be_left(
             async for piece in super().stream(*given):
                 yield piece
 
-    providers = Providers(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    providers.save("groq", "m", None, SECRET)
+    plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
+    plugs.save("groq", "m", None, SECRET)
     model = Slow(["Deaths matter here."])
-    held = Assistant(studio, tmp_path, providers=providers, model=lambda _: model)
+    held = Assistant(studio, tmp_path, plugs=plugs, model=lambda _: model)
 
     async def talk() -> list[Any]:
         thread = held.threads.create()

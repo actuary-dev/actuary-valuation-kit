@@ -97,10 +97,36 @@ BUILTIN_FORMATS = {
     "surrender_charges_deferred_annuity": "avk_lapse_v1",
     "commissions_deferred_annuity": "avk_commission_v1",
     "annuity_factors_deferred_annuity": "avk_ul_year_key_v1",
+    "coi_rates_us_universal_life": "avk_mortality_v1",
+    "maximum_coi_rates_us_universal_life": "avk_mortality_v1",
+    "guarantee_coi_rates_us_universal_life": "avk_mortality_v1",
+    "guarantee_lapses_us_universal_life": "avk_lapse_v1",
+    "surrender_rates_us_universal_life": "avk_lapse_v1",
+    "surrender_charges_us_universal_life": "avk_lapse_v1",
+    "commissions_us_universal_life": "avk_commission_v1",
+    "premium_patterns_us_universal_life": "avk_ul_year_key_v1",
+    "expenses_us_universal_life": "avk_expenses_v1",
     "coi_rates_universal_life": "avk_mortality_v1",
     "surrender_rates_universal_life": "avk_lapse_v1",
     "surrender_charges_universal_life": "avk_lapse_v1",
     "commissions_universal_life": "avk_commission_v1",
     "premium_patterns_universal_life": "avk_ul_year_key_v1",
     "expenses_universal_life": "avk_expenses_v1",
+    **{
+        name: "avk_mortality_v1"
+        for name in ("us_mortality", "us_valuation_mortality", "renewal_premiums_us_term")
+    },
+    "us_valuation_rates": "avk_calendar_key_v1",
+    "level_end_lapses_us_term": "avk_ul_year_key_v1",
+    "level_end_mortality_us_term": "avk_ul_year_key_v1",
+    **{name: "avk_lapse_v1" for name in ("lapse_rates_us_term", "surrender_rates_us_whole_life")},
+    **{f"commissions_us_{name}": "avk_commission_v1" for name in ("term", "whole_life")},
+    **{f"expenses_us_{name}": "avk_expenses_v1" for name in ("term", "whole_life")},
+    **{
+        f"us_annuity_{name}": "avk_mortality_v1"
+        for name in ("valuation_mortality", "mortality_improvement")
+    },
+    **{f"surrender_{name}_us_fixed_annuity": "avk_lapse_v1" for name in ("rates", "charges")},
+    "guarantee_end_surrenders_us_fixed_annuity": "avk_ul_year_key_v1",
+    **{f"us_{name}_annuity_valuation_rates": "avk_calendar_key_v1" for name in ("fixed", "income")},
 }

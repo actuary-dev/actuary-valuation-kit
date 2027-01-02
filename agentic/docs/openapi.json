@@ -568,7 +568,10 @@
               "Sensitivities",
               "StressCapital",
               "IFRS17",
-              "TechnicalProvisions"
+              "TechnicalProvisions",
+              "USReserves",
+              "USAnnuityReserves",
+              "SolvencyII"
             ],
             "title": "Run Type",
             "type": "string"
@@ -676,7 +679,12 @@
                 "UNIVERSAL_LIFE",
                 "NONPAR_SAVINGS",
                 "DEFERRED_ANNUITY",
-                "IMMEDIATE_ANNUITY"
+                "IMMEDIATE_ANNUITY",
+                "US_TERM",
+                "US_WHOLE_LIFE",
+                "US_UNIVERSAL_LIFE",
+                "US_FIXED_ANNUITY",
+                "US_INCOME_ANNUITY"
               ]
             },
             "title": "Products",
@@ -2885,7 +2893,10 @@
                 "Sensitivities",
                 "StressCapital",
                 "IFRS17",
-                "TechnicalProvisions"
+                "TechnicalProvisions",
+                "USReserves",
+                "USAnnuityReserves",
+                "SolvencyII"
               ],
               "type": "string"
             },
@@ -3539,7 +3550,10 @@
               "Sensitivities",
               "StressCapital",
               "IFRS17",
-              "TechnicalProvisions"
+              "TechnicalProvisions",
+              "USReserves",
+              "USAnnuityReserves",
+              "SolvencyII"
             ],
             "title": "Run Type",
             "type": "string"
@@ -3683,7 +3697,10 @@
               "Sensitivities",
               "StressCapital",
               "IFRS17",
-              "TechnicalProvisions"
+              "TechnicalProvisions",
+              "USReserves",
+              "USAnnuityReserves",
+              "SolvencyII"
             ],
             "title": "Run Type",
             "type": "string"
@@ -3906,7 +3923,10 @@
               "Sensitivities",
               "StressCapital",
               "IFRS17",
-              "TechnicalProvisions"
+              "TechnicalProvisions",
+              "USReserves",
+              "USAnnuityReserves",
+              "SolvencyII"
             ],
             "title": "Run Type",
             "type": "string"

@@ -1,18 +1,22 @@
 """Plan 5, 6.2 and 9. Compare data-tool evidence with the saved demo's headline rows."""
 
+import json
 from pathlib import Path
 
 import polars as pl
 import pytest
-from avk.api import with_column_names
+from avk.api import version, with_column_names
 
 from avk_agents.analytics.tolerance import scale_of, within
+from avk_agents.catalog.engine_build import EngineBuild
+from avk_agents.catalog.ingest import ingest_run
+from avk_agents.catalog.run_store import file_sha256
 from avk_agents.config import Settings
 from avk_agents.mcp_servers.actuarial_data.service import ActuarialDataService
 from avk_agents.schemas.tools import Principal
 from avk_agents.semantic.classes import column_class
 from avk_agents.semantic.registry import capabilities
-from tests.conftest import REPOSITORY, SAVED, SavedStore
+from tests.conftest import REPOSITORY, SAVED, WITHOUT_SAVED_TABLES, SavedStore
 
 PROTECTION = ("protection.net_reserve_pp", "CASHFLOWS_NET_RESERVE_PP_RESERVING", 1)
 HEADLINES = {
@@ -30,7 +34,10 @@ HEADLINES = {
 }
 
 
-@pytest.mark.parametrize("product", capabilities().products)
+@pytest.mark.parametrize(
+    "product",
+    [p for p in capabilities().products if p not in WITHOUT_SAVED_TABLES],
+)
 def test_saved_headline_matches_data_tool(
     tmp_path: Path, saved_store: SavedStore, product: str
 ) -> None:
@@ -53,3 +60,70 @@ def test_saved_headline_matches_data_tool(
     assert item.provenance.run_ids == (run,)
     assert item.value is not None
     assert within(column_class(column), item.value, expected, scale_of((expected,)), monetary=True)
+
+
+@pytest.mark.parametrize("minimum", [None, 12.5])
+def test_vm22_measures_read_combined_amounts_and_preserve_absence(
+    tmp_path: Path, minimum: float | None
+) -> None:
+    products = ("US_FIXED_ANNUITY", "US_INCOME_ANNUITY")
+    output = tmp_path / "output"
+    output.mkdir()
+    config = tmp_path / "reserves.json"
+    build = EngineBuild(
+        version=version(), wheel="test-fixture.whl", wheel_sha256="a" * 64, commit=None
+    )
+    settings = {
+        "Valuation_Date": "2026-12-31",
+        "Run_Type": "USAnnuityReserves",
+        "Products_to_run": products,
+        "US_Annuity_Reserves": {"Aggregate": True},
+    }
+    config.write_text(json.dumps(settings), encoding="utf-8")
+    (output / "run_record.json").write_text(
+        json.dumps(
+            {
+                "engine_version": build.version,
+                "settings": settings,
+                "status": "completed",
+                "started_at": "2026-12-31T00:00:00+00:00",
+                "finished_at": "2026-12-31T00:00:01+00:00",
+                "inputs": {"config": {"path": str(config), "sha256": file_sha256(config)}},
+                "kernel_identities": {product: "b" * 64 for product in products},
+                "cases": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    group = " + ".join(products)
+    amount = "" if minimum is None else str(minimum)
+    (output / "us_reserves.csv").write_text(
+        "Product,Item,Amount,Note\n,NOT_COVERED,,Notice\n"
+        f"{group},MINIMUM_RESERVE,{amount},Combined portfolio\n"
+        f"{products[1]},DETERMINISTIC_RESERVE,0,Scenario 12\n",
+        encoding="utf-8",
+    )
+    (output / f"{products[1]}_reserve_by_policy.csv").write_text(
+        "Policy_Number,Minimum_Reserve,Rule\n001,0,DETERMINISTIC_RESERVE\n", encoding="utf-8"
+    )
+    principal = Principal(user_id="reader", products=products)
+    service = ActuarialDataService(
+        Settings(tmp_path / "home", REPOSITORY, principal, "offline"), principal
+    )
+    ref = ingest_run(service.store, output, build, purpose="Demo US", catalog=service.catalog)
+    minimum_items = service.get_measure(ref.run_id, "us_annuity.minimum_reserve")
+    assert isinstance(minimum_items, list)
+    assert [(item.filters["Product"], item.value) for item in minimum_items] == (
+        [] if minimum is None else [(group, minimum)]
+    )
+    assert (
+        service.get_measure(
+            ref.run_id, "us_annuity.minimum_reserve", filters={"Product": products[0]}
+        )
+        == []
+    )
+    assert service.get_measure(ref.run_id, "us_annuity.stochastic_reserve") == []
+    items = service.get_measure(ref.run_id, "us_annuity.deterministic_reserve")
+    assert isinstance(items, list)
+    (actual,) = items
+    assert (actual.filters["Product"], actual.value) == (products[1], 0.0)

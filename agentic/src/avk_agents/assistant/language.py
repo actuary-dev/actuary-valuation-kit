@@ -12,7 +12,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from . import changes
+from . import changes, reserves
 from .cards import WORDS, Json
 
 Ask = tuple[str, Json]  # a tool and its arguments
@@ -34,6 +34,23 @@ NICKNAMES = {
     "savings": "NONPAR_SAVINGS",
     "annuity": "IMMEDIATE_ANNUITY",
     "annuities": "IMMEDIATE_ANNUITY",
+    "united states term": "US_TERM",
+    "united states level term": "US_TERM",
+    "us level term": "US_TERM",
+    "united states whole life": "US_WHOLE_LIFE",
+    "myga": "US_FIXED_ANNUITY",
+    "multi year guaranteed annuity": "US_FIXED_ANNUITY",
+    **{
+        f"{country} {name}": code
+        for country in ("us", "american", "united states")
+        for name, code in (
+            ("universal life", "US_UNIVERSAL_LIFE"),
+            ("fixed annuity", "US_FIXED_ANNUITY"),
+            ("income annuity", "US_INCOME_ANNUITY"),
+            ("spia", "US_INCOME_ANNUITY"),
+            ("single premium immediate annuity", "US_INCOME_ANNUITY"),
+        )
+    },
 }
 AMOUNT = re.compile(
     r"(?P<sign>[+-])?\s*(?P<n>\d+(?:\.\d+)?)\s*"
@@ -374,7 +391,8 @@ def _product(text: str, products: Mapping[str, Json]) -> str | None:
     names |= {name: code for name, code in NICKNAMES.items() if code in products}
     text = re.sub(r"(?<=\w)[-_](?=\d)", "_", text)  # TERM_NPR_2 is no TERM_NPR
     names |= {re.sub(r" (?=\d)", "_", name): code for name, code in names.items()}
-    plain = re.sub(r"-|_(?!\d)", " ", text)
+    plain = re.sub(r"-|_(?!\d)", " ", re.sub(r"\bu\.s\.", "us", text))
+    plain = re.sub(r"\b(show|give|tell|send|let) us\b", r"\1", plain)  # not the country
     plain = re.sub(
         r"\b(?:policy|premium|payment|benefit|long|short|medium|remaining|whole|full) term\b",
         " ",
@@ -766,6 +784,18 @@ def understand(text: str, products: Mapping[str, Json]) -> Ask | None:
         return "open_screen", {"screen": SCREENS[match[1]]}
     if has(r"\b(?:connect|add|set up|use|choose)\b.*\b(?:ai|model|api key|provider)\b"):
         return "open_screen", {"screen": "ai"}
+    if reserves.DETERMINISTIC_EXCLUSION.search(said):
+        return _with("explain_term", term=said, product=_product(said, products))
+    if re.fullmatch(
+        r"(?:what (?:is|does)|what's|explain|define) (?:the )?"
+        r"(?:value (?:with|without) the guarantee|guarantee account)(?: mean)?",
+        said,
+    ):
+        return _filled("explain_term", said, products)
+    if reserves.LATER_MONTH.search(said) and has(
+        r"^(?:what (?:is|was|will be)|what's) (?:the )?(?:net premium reserve|npr|reserve)\b"
+    ):
+        return _with("explain_term", term=said)
     found = _weights(said, products)
     asked, loose = read_changes(said)
     if loose:

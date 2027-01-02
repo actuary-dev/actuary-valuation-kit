@@ -26,7 +26,7 @@ try {
   await expect(chat.getByText("Building the product")).toHaveCount(0);
   await chat.getByRole("button", { name: "Build it" }).click();
   await expect(chat.getByText("Building the product")).toBeVisible();
-  await expect(chat.getByText("every check passes").first()).toBeVisible(long);
+  await expect(chat.getByText("AVK's own checks passed").first()).toBeVisible(long);
 
   await chat.getByRole("button", { name: /Follow/ }).click();
   const main = page.locator("main");

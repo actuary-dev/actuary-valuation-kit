@@ -15,7 +15,7 @@ from avk_agents.schemas.names import ROW_LABELS, column_name
 from avk_agents.semantic.classes import classes_for, column_class
 from avk_agents.semantic.registry import Measure, capabilities, load
 from avk_agents.service.explorer import BASIS_LABELS, _measure_groups
-from tests.conftest import MANIFEST, REPOSITORY, SAVED
+from tests.conftest import MANIFEST, REPOSITORY, SAVED, WITHOUT_SAVED_TABLES
 
 # Which saved mode holds a run type's tables in the demo (a Sensitivities run writes the
 # tables of a Valuation run with Cases).
@@ -31,6 +31,7 @@ WRITER_TABLES = {
     "{product}_IFRS17_group_output",
     "IFRS17_rollforward",
     "technical_provisions",
+    "us_reserves",
 }
 
 
@@ -148,6 +149,9 @@ def test_measure_columns_exist_in_saved_outputs(key: str) -> None:
         # The runtime-writer contract is exercised by the TechnicalProvisions engine test.
         assert measure.table == "technical_provisions"
         return
+    if set(measure.products) <= WITHOUT_SAVED_TABLES:
+        assert not [product for product in measure.products if (SAVED / product).exists()]
+        return
     assert measure.table is not None
     checked = 0
     for product in capabilities().products:
@@ -206,6 +210,12 @@ def test_product_reporting_run_types_have_measures(product: str) -> None:
         ),
         "StressCapital": ("capital.total", "capital.risk_margin_proxy"),
         "TechnicalProvisions": ("sii.technical_provisions", "sii.risk_margin"),
+        "USReserves": ("us.minimum_reserve", "us.deterministic_reserve", "us.stochastic_reserve"),
+        "USAnnuityReserves": (
+            "us_annuity.minimum_reserve",
+            "us_annuity.deterministic_reserve",
+            "us_annuity.stochastic_reserve",
+        ),
     }
     for run_type, keys in required.items():
         for key in keys:

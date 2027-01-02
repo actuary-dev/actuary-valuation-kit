@@ -27,6 +27,11 @@ PRODUCTS = {  # as the README names them
     "immediate annuity": "IMMEDIATE_ANNUITY",
     "deferred annuity": "DEFERRED_ANNUITY",
     "universal life": "UNIVERSAL_LIFE",
+    "United States level term": "US_TERM",
+    "United States whole life": "US_WHOLE_LIFE",
+    "United States universal life with a no-lapse guarantee": "US_UNIVERSAL_LIFE",
+    "United States fixed annuity": "US_FIXED_ANNUITY",
+    "United States income annuity": "US_INCOME_ANNUITY",
 }
 PROOFS = [
     (page, *claim.values())
@@ -73,7 +78,14 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
             said |= {"Cases"} if "cases" in runs else set()
             said |= {"StressCapital"} if "stress capital" in runs else set()
             said |= {"IFRS17", "IFRS17 roll-forward"} if "IFRS 17" in runs else set()
-            assert said == can - {"TechnicalProvisions"}, name
+            if "statutory reserves" in runs:
+                said.add("USReserves")
+            if product["code"] == "US_UNIVERSAL_LIFE":
+                assert "without policy loans and withdrawals" in runs
+            if "reserve before VM-22 and under VM-22, without the standard projection" in runs:
+                said.add("USAnnuityReserves")
+            # The table leaves Solvency II out: every product but those of the United States has it.
+            assert said == can - {"TechnicalProvisions", "SolvencyII"}, name
             if "IFRS 17" in runs:
                 assert ("variable fee" in runs) == ("VFA" in str(product["measurement_model"])), (
                     name
@@ -82,10 +94,13 @@ def test_the_table_of_products_is_what_the_engine_offers() -> None:
     models = re.search(r"^\| Models included \| ([^|]+)", raw("docs/comparison.md"), re.M)
     assert models is not None
     assert models[1].strip() == (
-        "Term, three riders, credit life, unit-linked, participating, savings, two annuities, "
-        "universal life"
+        "Term, three riders, credit life, unit-linked, participating, savings, "
+        "two annuities, universal life, United States level term, whole life and universal life "
+        "with a no-lapse guarantee, "
+        "United States fixed and income annuities (reserve before VM-22 and under VM-22, "
+        "without the standard projection)"
     ), "compare the list with the products of the engine"
-    assert len(offered) == 11
+    assert len(offered) == 16
 
 
 def test_counts_are_the_counts() -> None:

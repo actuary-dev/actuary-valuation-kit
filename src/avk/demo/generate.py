@@ -21,6 +21,9 @@ from avk.demo import (
     unit_linked,
     unit_linked_book,
     universal_life,
+    us_annuity,
+    us_life,
+    us_universal_life,
 )
 from avk.demo.common import (
     CURRENCY,
@@ -34,6 +37,7 @@ from avk.demo.common import (
     parameter_rows,
     save,
     step,
+    streams,
     valuation_config,
 )
 from avk.demo.mortality import base_mortality
@@ -43,6 +47,8 @@ from avk.products.savings.bindings import DEFERRED as DEFERRED_CODE
 from avk.products.savings.bindings import ENDOWMENT as SAVINGS_CODE
 from avk.products.unit_linked.bindings import CODE as UL_CODE
 from avk.products.universal_life.bindings import CODE as UNIVERSAL_LIFE_CODE
+from avk.products.us_annuity.bindings import FIXED, INCOME
+from avk.products.us_life.bindings import LEVEL_TERM, WHOLE_LIFE
 from avk.runtime.errors import ConfigError
 
 PRODUCTS = (
@@ -223,29 +229,26 @@ def book(product: str, count: int, seed: int) -> pl.DataFrame:
     """Prefix-stable independent random streams, with no loop over policies."""
     if product not in PRODUCTS or count <= 0:
         raise ValueError("require a supported product and positive policy count")
-    streams = [
-        np.random.default_rng(s)
-        for s in np.random.SeedSequence([seed, PRODUCTS.index(product)]).spawn(8)
-    ]
-    ages = streams[0].integers(24, 57, count)
+    rng = streams(count, seed, PRODUCTS.index(product), 8)
+    ages = rng[0].integers(24, 57, count)
     terms = (
-        streams[1].integers(5, 21, count)
+        rng[1].integers(5, 21, count)
         if product == "CREDIT_LIFE"
-        else streams[1].integers(10, 31, count)
+        else rng[1].integers(10, 31, count)
     )
     pay_choice = np.arange(count) % 4
     pay_terms = np.where(
         pay_choice == 0, terms, np.minimum(terms, np.take([0, 5, 10, 20], pay_choice))
     )
-    sa = streams[2].choice([80000.0, 140000.0, 240000.0], count)
-    gender = streams[3].choice(["M", "F"], count)
-    smoker = streams[4].choice(["NS", "S"], count, p=[0.8, 0.2])
-    channel = streams[5].integers(0, 2, count)
-    starts = streams[6].choice(
+    sa = rng[2].choice([80000.0, 140000.0, 240000.0], count)
+    gender = rng[3].choice(["M", "F"], count)
+    smoker = rng[4].choice(["NS", "S"], count, p=[0.8, 0.2])
+    channel = rng[5].integers(0, 2, count)
+    starts = rng[6].choice(
         ["2023-03-01", "2024-09-01", "2025-02-01", "2025-10-01", "2026-02-01"], count
     )
     # Two intentional premium levels provide profitable and onerous examples.
-    cheap = streams[7].random(count) < 0.2
+    cheap = rng[7].random(count) < 0.2
     rates = {
         "TERM": 0.006,
         "ACCIDENTAL_DEATH_RIDER": 0.0015,
@@ -431,6 +434,11 @@ GENERATORS: dict[str, tuple[Callable[..., Path], int]] = {
     SAVINGS_CODE: (savings.generate_endowment, HORIZON),
     DEFERRED_CODE: (deferred_annuity.generate_deferred, deferred_annuity.HORIZON),
     UNIVERSAL_LIFE_CODE: (universal_life.generate_universal_life, HORIZON),
+    LEVEL_TERM: (us_life.generate_level_term, us_life.TERM_HORIZON),
+    us_universal_life.CODE: (us_universal_life.generate, us_universal_life.HORIZON),
+    WHOLE_LIFE: (us_life.generate_whole_life, us_life.WHOLE_LIFE_HORIZON),
+    FIXED: (us_annuity.generate_fixed_annuity, us_annuity.FIXED_HORIZON),
+    INCOME: (us_annuity.generate_income_annuity, us_annuity.INCOME_HORIZON),
 }
 
 

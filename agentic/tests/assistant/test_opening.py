@@ -15,10 +15,11 @@ from avk.demo.generate import generate
 from fastapi.testclient import TestClient
 
 from avk_agents.assistant.opening import Allowed, NotOpen, outside
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site
 from avk_agents.assistant.specs import Context
 from avk_agents.assistant.tools import Toolbox
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
 
 from .conftest import FakeStudio, Json, Talk, of, said
 from .test_conversation import Scripted, proposal
@@ -42,11 +43,11 @@ def book(tmp_path: Path) -> Path:
 
 
 def talk(home: Path, book: Path, model: Scripted | None = None) -> Talk:
-    providers = Providers(home, keys=FileKeys(home / "k.json"), environment={})
+    plugs = Plugs(home, keys=FileKeys(home / "k.json"), environment={})
     if model is not None:
-        providers.save("groq", "m", None, "invented-key-0123456789")
+        plugs.save("groq", "m", None, "invented-key-0123456789")
     options: dict[str, Any] = {"model": lambda connection: model} if model else {}
-    site = create_site(home, console(), access_key="k" * 40, providers=providers, **options)
+    site = create_site(home, console(), access_key="k" * 40, plugs=plugs, **options)
     client = TestClient(site, base_url="http://127.0.0.1:8770")
     client.post("/api/access", json={"key": "k" * 40})
     client.post("/api/workspaces", json={"folder": str(book.parent)})

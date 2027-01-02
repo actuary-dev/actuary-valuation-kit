@@ -17,7 +17,7 @@ from fastapi import FastAPI
 from avk_agents.assistant.site import create_site
 
 from ..conftest import REPOSITORY
-from .test_chat import BRIEF, Chat, providers
+from .test_chat import BRIEF, Chat, plugs
 from .test_whole_route import EXAMPLE, wrong_then_right
 
 pytestmark = pytest.mark.engine
@@ -40,7 +40,7 @@ def link(tmp_path: Path) -> Iterator[str]:
         home,
         FastAPI(),
         access_key=drafts.access_key(home),
-        providers=providers(tmp_path, chosen=True),
+        plugs=plugs(tmp_path, chosen=True),
         model=lambda _: chat,
         builder=lambda: model,
     )

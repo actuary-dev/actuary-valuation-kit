@@ -14,8 +14,9 @@ from avk_agents.assistant import language, repeating, scoring
 from avk_agents.assistant.cards import NotFound
 from avk_agents.assistant.checking import Odd, _columns
 from avk_agents.assistant.hearing import _sizes, hear
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
 
 from .conftest import BASE, WORSE, FakeStudio, Talk, of, said
 from .test_site import console
@@ -97,9 +98,9 @@ def test_missing_and_extreme_values_are_found() -> None:
     usual = [100_000.0 + 10_000 * (n % 9) for n in range(40)]
     assert odd(usual) == []
     (missing,) = odd([None, *usual])
-    assert (missing.policies, missing.figure) == (1, "no value") and "P0" in missing.look
+    assert (missing.policies, missing.figure) == (1, "no value") and "P0" in missing.who
     (large,) = odd([*usual, 140_000_000.0])
-    assert large.policies == 1 and "140,000,000" in large.figure and "P40" in large.look
+    assert large.policies == 1 and "140,000,000" in large.figure and "P40" in large.who
     assert len(odd([*usual, 14.0])) == 1
     assert odd([float(n % 4) for n in range(40)]) == []  # codes
     assert odd([1.0, 2.0, 1_000_000.0]) == []  # too few policies to call one extreme
@@ -236,8 +237,8 @@ def test_what_differs_between_two_scopes() -> None:
 @pytest.mark.engine
 def test_a_month_later_on_the_real_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.undo()
-    providers = Providers(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    site = create_site(tmp_path, console(), access_key=KEY, providers=providers)
+    plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
+    site = create_site(tmp_path, console(), access_key=KEY, plugs=plugs)
     with TestClient(site, base_url="http://127.0.0.1") as client:
         client.post("/api/access", json={"key": KEY})
         talk = Talk(client)

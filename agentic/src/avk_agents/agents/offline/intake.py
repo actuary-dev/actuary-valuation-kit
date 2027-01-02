@@ -22,11 +22,25 @@ from typing import Any
 
 from avk_agents.agents.state import Family, IntakeResult, Interpretation
 
+_UNITED_STATES = (
+    r"(?<!show )(?<!give )(?<!tell )(?<!send )\b(?:united states|u\.s\.(?:a\.)?|usa?|american)[- _]"
+)
 # Ordered: longer names first, and a matched span is blanked so "non-par" is not also "par".
 PRODUCT_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"non[- ]?par(?:ticipating)?(?: savings)?|nonpar", "NONPAR_SAVINGS"),
+    (rf"{_UNITED_STATES}universal[- _]life\b", "US_UNIVERSAL_LIFE"),
     (r"universal[- ]life", "UNIVERSAL_LIFE"),
     (r"unit[- ]linked|\bulips?\b|\bul\b", "UNIT_LINKED"),
+    (
+        rf"{_UNITED_STATES}fixed[- _]annuit(?:y|ies)\b"
+        r"|\b(?:mygas?|multi[- ]year guaranteed annuit(?:y|ies))\b",
+        "US_FIXED_ANNUITY",
+    ),
+    (
+        rf"{_UNITED_STATES}(?:income[- _]annuit(?:y|ies)|spias?"
+        r"|single premium immediate annuit(?:y|ies))\b",
+        "US_INCOME_ANNUITY",
+    ),
     (r"deferred annuit(?:y|ies)", "DEFERRED_ANNUITY"),
     (r"immediate annuit(?:y|ies)", "IMMEDIATE_ANNUITY"),
     (r"credit[- ]life", "CREDIT_LIFE"),
@@ -34,6 +48,8 @@ PRODUCT_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"critical illness(?: rider)?|\bci rider\b", "CRITICAL_ILLNESS_RIDER"),
     (r"disability(?: rider)?", "DISABILITY_RIDER"),
     (r"participating|with[- ]profits?|\bpar\b", "PARTICIPATING"),
+    (rf"{_UNITED_STATES}whole[- _]life(?: insurance| business| block)?\b", "US_WHOLE_LIFE"),
+    (rf"{_UNITED_STATES}(?:level[- _])?term(?: life| insurance| business| block)*\b", "US_TERM"),
     (r"(?<![-\w])term(?! structure)(?: assurance| life| insurance| business| block)?\b", "TERM"),
 )
 

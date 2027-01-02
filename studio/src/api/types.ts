@@ -35,6 +35,7 @@ export interface OutputColumn {
 export interface ProductInfo {
   code: string;
   label: string;
+  made_from: string;
   family: "protection" | "rider" | "savings";
   measurement_model: string;
   bases: string[];
@@ -102,6 +103,7 @@ export interface Description {
   version: 1 | 2;
   /** The file's own keys under one set of names, whichever version it is written in. */
   declared: Record<string, unknown>;
+  setting_files?: string[];
   inputs: InputInfo[];
   scenarios: InputInfo | null;
   products: string[];

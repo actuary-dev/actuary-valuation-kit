@@ -29,6 +29,8 @@ export function DataGrid({
   toolbar,
   what = "rows",
   columnTitle,
+  numberFormat,
+  wrap,
   onFigure,
 }: {
   page: TablePage | undefined;
@@ -40,6 +42,8 @@ export function DataGrid({
   onSelect?: (keys: string[]) => void;
   keyColumn?: string;
   height?: string;
+  numberFormat?: (column: string, index: number) => ((value: number) => string) | undefined;
+  wrap?: string[];
   toolbar?: ReactNode;
   /** What a row is, for the count and the empty state. */
   what?: string;
@@ -126,9 +130,10 @@ export function DataGrid({
                   )}
                   {row.map((value, i) => {
                     const numeric = typeof value === "number";
+                    const format = numberFormat?.(columns[i], index) ?? formats[i];
                     return (
-                      <td key={columns[i]} className={cn(numeric && "num")} title={value === null ? "No value" : numeric ? undefined : String(value)}>
-                        {numeric && page?.dtypes[columns[i]] === "int" ? formats[i](value) : numeric && onFigure ? <button type="button" aria-haspopup="dialog" aria-label={`Why: ${columnLabel(columns[i])}`} tabIndex={-1} onClick={() => onFigure(columns[i], row)} className="cursor-pointer decoration-dotted underline-offset-4 hover:underline"><Num value={value} format={formats[i]} /></button> : numeric ? <Num value={value} format={formats[i]} /> : value === null || value === "" ? <span className="text-text-3" aria-label="No value" /> : String(value)}
+                      <td key={columns[i]} className={cn(numeric && "num", wrap?.includes(columns[i]) && "min-w-48 whitespace-normal")} title={value === null ? "No value" : numeric ? undefined : String(value)}>
+                        {numeric && page?.dtypes[columns[i]] === "int" ? formats[i](value) : numeric && onFigure ? <button type="button" aria-haspopup="dialog" aria-label={`Why: ${columnLabel(columns[i])}`} tabIndex={-1} onClick={() => onFigure(columns[i], row)} className="cursor-pointer decoration-dotted underline-offset-4 hover:underline"><Num value={value} format={format} /></button> : numeric ? <Num value={value} format={format} /> : value === null || value === "" ? <span className="text-text-3" aria-label="No value" /> : String(value)}
                       </td>
                     );
                   })}

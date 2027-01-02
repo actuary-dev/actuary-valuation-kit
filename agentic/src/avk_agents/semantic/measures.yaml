@@ -694,7 +694,7 @@ ifrs.csm_at_recognition:
 universal_life.be_reserve:
   kind: column
   label: Universal life held reserve, best-estimate basis
-  products: [UNIVERSAL_LIFE]
+  products: [UNIVERSAL_LIFE, US_UNIVERSAL_LIFE]
   run_types: [Valuation, Sensitivities]
   table: "{product}_{case}_aggregate_output"
   column: CASHFLOWS_BE_RESERVES_BE
@@ -1633,3 +1633,150 @@ sii.net_technical_provisions:
   selectors: {Item: net_technical_provisions}
   note: "Uses the run-defined curve and capital pooling. The basis is illustrative and carries no jurisdictional calibration."
   identity_subtract: [sii.reinsurance_recoverables]
+
+# United States products (docs/united-states.md): the valuation date is step 0 ----------------
+us.net_premium_reserve:
+  kind: column
+  label: United States net premium reserve
+  products: [US_TERM, US_WHOLE_LIFE, US_UNIVERSAL_LIFE]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING
+  step: 0
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#net-premium-reserve-vm-20-section-3
+us.be_reserve:
+  kind: column
+  label: United States gross premium value, best-estimate basis
+  products: [US_TERM, US_WHOLE_LIFE]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: CASHFLOWS_GROSS_PREMIUM_VALUE_BE
+  step: 0
+  basis: be
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#the-projected-month
+us.deterministic_reserve:
+  kind: column
+  label: United States deterministic reserve
+  products: [US_TERM, US_WHOLE_LIFE, US_UNIVERSAL_LIFE]
+  run_types: [USReserves]
+  table: us_reserves
+  column: AMOUNT
+  step: null
+  basis: none
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#deterministic-reserve-section-4a
+  selectors: {Item: DETERMINISTIC_RESERVE}
+us.stochastic_reserve:
+  kind: column
+  label: United States stochastic reserve
+  products: [US_TERM, US_WHOLE_LIFE, US_UNIVERSAL_LIFE]
+  run_types: [USReserves]
+  table: us_reserves
+  column: AMOUNT
+  step: null
+  basis: none
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#stochastic-reserve-section-5
+  selectors: {Item: STOCHASTIC_RESERVE}
+us.minimum_reserve:
+  kind: column
+  label: United States minimum reserve
+  products: [US_TERM, US_WHOLE_LIFE, US_UNIVERSAL_LIFE]
+  run_types: [USReserves]
+  table: us_reserves
+  column: AMOUNT
+  step: null
+  basis: none
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#minimum-reserve-section-2a
+  selectors: {Item: MINIMUM_RESERVE}
+us_annuity.minimum_reserve:
+  kind: column
+  label: Minimum reserve
+  products: [US_FIXED_ANNUITY, US_INCOME_ANNUITY]
+  run_types: [USAnnuityReserves]
+  table: us_reserves
+  column: AMOUNT
+  step: null
+  basis: none
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#reserve-under-vm-22
+  selectors: {Item: MINIMUM_RESERVE}
+  note: >-
+    What the company must hold for these contracts: the reserve of the valuation law for the
+    older ones, and the VM-22 reserve for the others.
+us_annuity.stochastic_reserve:
+  kind: column
+  label: Stochastic reserve
+  products: [US_FIXED_ANNUITY, US_INCOME_ANNUITY]
+  run_types: [USAnnuityReserves]
+  table: us_reserves
+  column: AMOUNT
+  step: null
+  basis: none
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#reserve-under-vm-22
+  selectors: {Item: STOCHASTIC_RESERVE}
+  note: >-
+    The average of the worst 30% of the reserves over many interest scenarios, on your own
+    assumptions with your margins.
+us_annuity.deterministic_reserve:
+  kind: column
+  label: Deterministic reserve
+  products: [US_FIXED_ANNUITY, US_INCOME_ANNUITY]
+  run_types: [USAnnuityReserves]
+  table: us_reserves
+  column: AMOUNT
+  step: null
+  basis: none
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#reserve-under-vm-22
+  selectors: {Item: DETERMINISTIC_RESERVE}
+  note: >-
+    The reserve on one published interest scenario, number 12, for payments that your
+    company certified as stable.
+us_annuity.formula_reserve:
+  kind: column
+  label: Formula reserve
+  products: [US_FIXED_ANNUITY, US_INCOME_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: CASHFLOWS_FORMULA_RESERVE_RESERVING
+  step: 0
+  basis: reserving
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#reserve-before-vm-22
+us_annuity.be_reserve:
+  kind: column
+  label: Own-assumption value
+  products: [US_FIXED_ANNUITY, US_INCOME_ANNUITY]
+  run_types: [Valuation, Sensitivities]
+  table: "{product}_{case}_aggregate_output"
+  column: CASHFLOWS_RESERVE_BE
+  step: 0
+  basis: be
+  unit: currency
+  sign: liability_positive
+  aggregation: sum
+  doc: docs/united-states.md#annuities

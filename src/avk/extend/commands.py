@@ -3,10 +3,9 @@
 import argparse
 import json
 from pathlib import Path
-from typing import Any
 
+from avk.extend import label
 from avk.extend.packages import (
-    Package,
     disable,
     enable,
     enabled_packages,
@@ -42,7 +41,7 @@ def add_extend_arguments(parser: argparse.ArgumentParser) -> None:
         made = action(name, about)
         made.add_argument("--json", action="store_true", help="print the report as JSON")
     action("list", "List the packages of a workspace and what is enabled", slug=False)
-    action("enable", "Let your runs use a package that passed its tests")
+    action("enable", "Let your runs use a package that passed AVK's own checks")
     action("disable", "Stop using a package; its files stay")
 
 
@@ -51,11 +50,17 @@ def extend_command(args: argparse.Namespace) -> int:
         return _list(args.workspace)
     folder = package_folder(args.workspace, args.name)
     if args.action == "new":
+        from avk.extend.bases import unsaid
         from avk.extend.column_file import read_columns
         from avk.extend.create import new_package
 
         columns = () if args.columns is None else read_columns(args.columns)
-
+        basis = args.basis
+        text = (
+            basis.read_text(encoding="utf-8", errors="replace") if basis and basis.is_file() else ""
+        )
+        if fault := unsaid(text, args.base):
+            raise ConfigError(fault)
         made = new_package(
             args.workspace,
             args.name,
@@ -88,24 +93,19 @@ def extend_command(args: argparse.Namespace) -> int:
         print(json.dumps(report.as_dict(), indent=2) if args.json else report.text(), end="")
         return 0 if report.ok else 1
     if args.action == "enable":
+        from avk.extend.checks import passed
+
         package = read_package(folder)
-        require_proof(package)
+        try:
+            passed(package)
+        except ConfigError as error:
+            raise ConfigError(f"{error}. Run avk extend test {package.slug} first") from error
         enable(package)
         print(f"{package.code} is enabled for your runs. Its code is fixed as tested.")
+        print("\n".join((label.of(package) or {}).get("lines", ())))
         return 0
     print(f"{args.name} is disabled." if disable(folder) else f"{args.name} was not enabled.")
     return 0
-
-
-def require_proof(package: Package) -> dict[str, Any]:
-    """The passed test report of exactly this code."""
-    from avk.extend.checks import last_report
-
-    report = last_report(package)
-    if report is None or not report.get("proven"):
-        why = "has not been tested as it is now" if report is None else "did not pass its tests"
-        raise ConfigError(f"{package.slug} {why}. Run avk extend test {package.slug} first")
-    return report
 
 
 def _list(workspace: Path) -> int:
@@ -117,8 +117,10 @@ def _list(workspace: Path) -> int:
             continue
         held = enabled.get(str(package.folder))
         shown.add(str(package.folder))
+        told = label.of(package)
+        about = f". {told['headline']}" if told else ". Not checked as it is now"
         state = "not enabled" if held is None else "enabled" if not held.problem else held.problem
-        print(f"{slug}: {package.name} ({package.code}, from {package.base}): {state}")
+        print(f"{slug}: {package.name} ({package.code}, from {package.base}): {state}{about}")
     for folder, item in enabled.items():
         if folder not in shown:
             print(

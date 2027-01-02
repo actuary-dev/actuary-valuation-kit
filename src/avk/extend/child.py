@@ -16,13 +16,23 @@ PASSED, FAILED, NOT_CHECKED = "passed", "failed", "not checked"
 MONEY = ("CASHFLOWS_", "MCEV_")
 KEYS = ("Policy", "Column", "Step", "Value")
 LARGEST_BOOK = 200  # policies of a package's own example
+COLUMNS = "Its own policy columns are read"
+AT_RISK = "The sum at risk follows the benefits"
+COVER = ("sum_assured", "sa_on_death")  # what a death costs, as the starting products call it
+DECREMENTS = ("lives.py", "decrements.py")  # where the engine counts who dies, lapses and stays
+HAND = "The figures worked out by hand"
+SECOND = "The second calculation agrees"
+FIGURES = "The independent figures agree"  # the name in `avk.conformance.checks`
+THEIRS = "in checks/"
 
 Check = dict[str, str]
 Work = Callable[[dict[str, Any]], dict[str, Any]]
 
 
-def check(name: str, status: str, detail: str) -> Check:
-    return {"name": name, "status": status, "detail": detail}
+def check(name: str, status: str, detail: str, theirs: bool = False) -> Check:
+    """`theirs`: the figures to compare with cannot be used, which says nothing of the product."""
+    found = {"name": name, "status": status, "detail": detail}
+    return found | {"fault": THEIRS} if theirs else found
 
 
 def rows_of(path: Path) -> list[dict[str, Any]]:
@@ -95,7 +105,7 @@ def _engine(job: dict[str, Any]) -> Work:
     from avk.model.ir import Field, walk
     from avk.products.registry import ProductRegistry
     from avk.runs.compile import product_ir
-    from avk.runtime.errors import AvkError
+    from avk.runtime.errors import AvkError, InputError
 
     numba.njit(lambda x: x + 1.0)(1.0)  # the compiler loads its libraries now
     assert llvmlite.binding.llvm_version_info
@@ -128,7 +138,7 @@ def _engine(job: dict[str, Any]) -> Work:
 
             columns = factory.own_columns if isinstance(factory, WithOwnColumns) else ()
             if columns:
-                stage = "Its own policy columns are read"
+                stage = COLUMNS
                 refuse_taken(columns, package.base)
                 read = {
                     node.name
@@ -180,6 +190,8 @@ def _engine(job: dict[str, Any]) -> Work:
             checks.append(check(stage, FAILED if missing else PASSED, told))
             if missing:
                 return found
+            if left := _left_out(after.quantities, set(own), schema.entries):
+                checks.append(check(AT_RISK, NOT_CHECKED, left))
 
             stage = "The example is valid and projects"
             result = api.run(config, output=folder / ".build" / "output")
@@ -197,13 +209,21 @@ def _engine(job: dict[str, Any]) -> Work:
             stage = "The engine's own checks pass"
             figures = folder / "checks" / "hand.csv"
             wanted = figures if job["compare"] and figures.is_file() else None
-            for item in check_product(config, figures=wanted, policies=policies).findings:
+            try:
+                found_by = check_product(config, figures=wanted, policies=policies)
+            except InputError as error:  # with figures that cannot be used, the rest still counts
+                if wanted is None:
+                    raise
+                checks.append(check(HAND, FAILED, " ".join(str(error).split())[:1500], True))
+                wanted = None
+                found_by = check_product(config, policies=policies)
+            for item in found_by.findings:
                 if wanted is None and item.outcome == NOT_CHECKED:
                     continue
                 checks.append(check(item.check, item.outcome, item.detail))
 
             if job["compare"]:
-                stage = "The second calculation agrees"
+                stage = SECOND
                 compared = bool(job["base_output"])
                 checks.append(_second(mine, job["second"], found["added"], stage, compared))
                 if job["base_output"]:
@@ -230,6 +250,56 @@ def _place(ir: Any) -> str:
     return str(Path(definition).parent.name)
 
 
+def _left_out(quantities: Iterable[Any], own: set[str], entries: Iterable[Any]) -> str:
+    """The results that a changed benefit does not reach. What is at risk on a death comes from a
+    column of `COVER`, not from the benefits that are paid, so a product can change these alone."""
+    reads: dict[str, set[str]] = {}
+    counts = set()
+    for quantity in quantities:
+        reads.setdefault(quantity.name, set()).update(dep.name for dep in quantity.deps)
+        if Path(quantity.source.file).name in DECREMENTS:
+            counts.add(quantity.name)
+    results: dict[str, list[str]] = {}
+    for name, column, _ in entries:
+        results.setdefault(column, []).append(name)
+
+    def behind(name: str) -> set[str]:
+        """What makes an amount. Another death rate moves the total, not the amount of each."""
+        seen, waiting = {name}, [name]
+        while waiting:
+            new = reads.get(waiting.pop(), set()) - seen - counts
+            seen |= new
+            waiting += new
+        return seen
+
+    benefits = behind("benefit_outgo")
+    if not benefits & own:
+        return ""
+    for cover in COVER:
+        if behind(cover) & own:
+            continue
+        left: set[str] = set()
+        seen, waiting = {cover}, [cover]
+        while waiting:
+            name = waiting.pop()
+            new = {reader for reader, columns in reads.items() if name in columns}
+            for reader in new - seen - own - benefits:
+                seen.add(reader)
+                (left.add if reader in results else waiting.append)(reader)
+        if left:
+            named = ", ".join(
+                name for column in results if column in left for name in results[column]
+            )
+            return (
+                f"The formulas change a benefit, but not `{cover}`. {named}, and what follows "
+                f"from them, such as the solvency margin, still use the unchanged `{cover}`. That "
+                "is right for an amount that goes to survivors, such as a maturity or surrender "
+                f"value. If it is paid on a death or another insured event, replace `{cover}` as "
+                "well."
+            )
+    return ""
+
+
 def _second(mine: Any, rows: Any, added: Iterable[str], name: str, compared: bool = True) -> Check:
     """Compare every row of the second calculation, and require one for every new result. The
     two agree to one part in a billion, with a floor of 0.00001 for amounts of money. The file
@@ -238,22 +308,22 @@ def _second(mine: Any, rows: Any, added: Iterable[str], name: str, compared: boo
 
     if rows is None:
         told = "There is no checks/independent.py."
-        return check(name, FAILED if tuple(added) or not compared else NOT_CHECKED, told)
+        return check(name, FAILED if tuple(added) or not compared else NOT_CHECKED, told, True)
     if isinstance(rows, str):
-        return check(name, FAILED, rows)
+        return check(name, FAILED, rows, True)
     keys = ["Policy_Number", "Projection_Step"]
     other = pl.DataFrame(rows, schema=["Policy_Number", "Column", "Projection_Step", "Value"],
                          orient="row")  # fmt: skip
     mine = mine.with_columns(pl.col("Policy_Number").cast(pl.String))
     if other.is_empty():
-        return check(name, FAILED, "The second calculation returned no figures.")
+        return check(name, FAILED, "The second calculation returned no figures.", True)
     if other.select(*keys, "Column").is_duplicated().any():
-        return check(name, FAILED, "The second calculation gives a figure twice.")
+        return check(name, FAILED, "The second calculation gives a figure twice.", True)
     wrong: list[str] = []
     counted = 0
     for column in other["Column"].unique(maintain_order=True):
         if column not in mine.columns:
-            return check(name, FAILED, f"The product writes no result {column}.")
+            return check(name, FAILED, f"The product writes no result {column}.", True)
         theirs = other.filter(pl.col("Column") == column).select(
             *keys, pl.col("Value").alias(column)
         )
@@ -261,7 +331,7 @@ def _second(mine: Any, rows: Any, added: Iterable[str], name: str, compared: boo
         if both["Mine"].null_count():
             row = both.filter(pl.col("Mine").is_null()).row(0, named=True)
             told = f"{column}: the run has no policy {row[keys[0]]} at step {row[keys[1]]}."
-            return check(name, FAILED, told)
+            return check(name, FAILED, told, True)
         counted += both.height
         gap, size = (pl.col("Mine") - pl.col(column)).abs(), pl.col(column).abs()
         allowed = 1e-9 * size + (1e-5 if column.startswith(MONEY) else 1e-10)
@@ -286,7 +356,7 @@ def _second(mine: Any, rows: Any, added: Iterable[str], name: str, compared: boo
             policy, step, value = open_rows.row(0)
             told = f"The second calculation leaves out {open_rows.height} values of the new result "
             told += f"{column}, the first for policy {policy} at step {step}, where the product "
-            return check(name, FAILED, f"{told}gives {value:.10g}.")
+            return check(name, FAILED, f"{told}gives {value:.10g}.", True)
     columns = other["Column"].n_unique()
     return check(name, PASSED, f"{counted:,} figures of {columns} results agree, step by step.")
 
@@ -313,7 +383,7 @@ def _changes(mine: Any, usual: Any, rows: Any, name: str, found: dict[str, Any])
     second = {row[1] for row in rows} if isinstance(rows, list) else set()
     if changed and second.isdisjoint(column for column, _ in changed):
         told += ". checks/independent.py works out none of them. Add one, a reserve if it moved"
-        return check(name, FAILED, f"{told}: {names}.")
+        return check(name, FAILED, f"{told}: {names}.", True)
     return check(name, PASSED, f"{told}: {names}{', ...' if len(changed) > 12 else ''}." if changed
                  else f"{told}.")  # fmt: skip
 

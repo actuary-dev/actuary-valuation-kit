@@ -75,20 +75,31 @@ The table covers the generated eight-policy books with seed 209. Checks used the
 generated files and additional configurations derived from those books, including
 technical provisions from capital settings and a participating roll-forward with
 a continuing policy. Cases covers Valuation with Cases and Sensitivities with Cases.
+SolvencyII was checked on generated books of 24 policies with seed 7, for both rule versions.
+USReserves is for US_TERM, US_WHOLE_LIFE and US_UNIVERSAL_LIFE. USAnnuityReserves is for
+US_FIXED_ANNUITY and US_INCOME_ANNUITY. The table leaves out these run types.
 
-| Product | Valuation | Cases | StressCapital | IFRS17 | IFRS17 roll-forward | TechnicalProvisions |
-|---|---|---|---|---|---|---|
-| ACCIDENTAL_DEATH_RIDER | Yes | Yes | Yes | Yes | Yes | Yes |
-| CREDIT_LIFE | Yes | Yes | Yes | Yes | Yes | Yes |
-| CRITICAL_ILLNESS_RIDER | Yes | Yes | Yes | Yes | Yes | Yes |
-| DEFERRED_ANNUITY | Yes | Yes | No | No | No | No |
-| DISABILITY_RIDER | Yes | Yes | Yes | Yes | Yes | Yes |
-| IMMEDIATE_ANNUITY | Yes | Yes | No | No | No | No |
-| NONPAR_SAVINGS | Yes | Yes | No | No | No | No |
-| PARTICIPATING | Yes | Yes | Yes | Yes | Yes | No |
-| TERM | Yes | Yes | Yes | Yes | Yes | Yes |
-| UNIT_LINKED | Yes | No | Yes | Yes | Yes | No |
-| UNIVERSAL_LIFE | Yes | Yes | No | No | No | No |
+| Product | Valuation | Cases | StressCapital | IFRS17 | IFRS17 roll-forward | TechnicalProvisions | SolvencyII |
+|---|---|---|---|---|---|---|---|
+| ACCIDENTAL_DEATH_RIDER | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| CREDIT_LIFE | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| CRITICAL_ILLNESS_RIDER | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| DEFERRED_ANNUITY | Yes | Yes | No | No | No | No | Yes |
+| DISABILITY_RIDER | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| IMMEDIATE_ANNUITY | Yes | Yes | No | No | No | No | Yes |
+| NONPAR_SAVINGS | Yes | Yes | No | No | No | No | Yes |
+| PARTICIPATING | Yes | Yes | Yes | Yes | Yes | No | Yes |
+| TERM | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| UNIT_LINKED | Yes | No | Yes | Yes | Yes | No | Yes |
+| UNIVERSAL_LIFE | Yes | Yes | No | No | No | No | Yes |
+| US_TERM | Yes | Yes | No | No | No | No | No |
+| US_WHOLE_LIFE | Yes | Yes | No | No | No | No | No |
+| US_UNIVERSAL_LIFE | Yes | Yes | No | No | No | No | No |
+| US_FIXED_ANNUITY | Yes | Yes | No | No | No | No | No |
+| US_INCOME_ANNUITY | Yes | Yes | No | No | No | No | No |
+
+The two rows of the United States annuities were checked on generated books of 1,000 contracts and
+against the second calculation in `tests/us`, for Valuation and Valuation with Cases.
 
 UNIT_LINKED lacks a required aggregate measure for the Cases impact report.
 For PARTICIPATING policy capital export, run StressCapital for that product alone

@@ -7,12 +7,25 @@ import polars as pl
 import pytest
 
 from avk.cli import main
-from avk.extend.checks import check_package, last_report
-from avk.extend.child import FAILED, _second
-from avk.extend.commands import require_proof
+from avk.extend import label
+from avk.extend.checks import check_package, passed
+from avk.extend.child import (
+    AT_RISK,
+    FAILED,
+    FIGURES,
+    HAND,
+    NOT_CHECKED,
+    PASSED,
+    SECOND,
+    _left_out,
+    _second,
+    check,
+)
 from avk.extend.create import BASES, for_product, new_package
+from avk.extend.label import Label, Second, after_checks, comparison, last_report
 from avk.extend.packages import disable, enable, find_packages, on_trial, read_package
 from avk.products.registry import ProductRegistry
+from avk.runs.compile import product_ir
 from avk.runtime.errors import ConfigError
 
 
@@ -133,6 +146,127 @@ def test_only_a_tested_package_can_be_enabled(package, tmp_path, capsys):
     assert main(["extend", "disable", *where]) == 0
 
 
+def test_a_second_calculation_is_the_persons_choice(package, tmp_path, capsys):
+    """AVK's own checks are always needed. What others found goes on the label."""
+
+    def reported(compared, **checks):
+        names = {"own": "The product loads", "second": SECOND}
+        (package / ".build").mkdir(exist_ok=True)
+        held = read_package(package)
+        found = [{"name": names[key], "status": was, "detail": "x"} for key, was in checks.items()]
+        content = {"digest": held.digest, "compared": compared, "checks": found}
+        (package / ".build" / "report.json").write_text(json.dumps(content))
+        code = main(["extend", "enable", "plain-term", "--workspace", str(tmp_path)])
+        return code, (label.of(held) or {}).get("headline"), capsys.readouterr()
+
+    code, headline, told = reported(False, own=PASSED)
+    assert (code, headline) == (0, "No second calculation")
+    assert "Nobody has worked out the figures a second time." in told.out
+    assert reported(True, own=PASSED, second=PASSED)[:2] == (0, "A second calculation agrees")
+    code, headline, told = reported(True, own=PASSED, second=FAILED)
+    assert (code, headline) == (0, "A second calculation differs")
+    assert "The figures in checks/ differ from the product. x" in told.out
+    code, headline, told = reported(True, own=FAILED, second=PASSED)
+    assert (code, headline) == (1, "AVK's own checks found a fault")
+    assert "The product loads: x" in told.err
+    assert main(["extend", "list", "--workspace", str(tmp_path)]) == 0
+
+
+def test_a_label_keeps_what_is_still_true_and_tells_the_latest_comparison(package):
+    held = read_package(package)
+    by = (Second("One AI", "agrees"), Second("Other AI", "differs", "The premium differs."))
+    Label(held.digest, "2026-12-28T10:00:00+05:30", "Writer AI", by).write(package)
+    loads, units = check("The product loads", PASSED, ""), check("Units", NOT_CHECKED, "Unknown.")
+
+    after_checks(held, [loads, units]).write(package)  # avk extend check
+    kept = label.read(package)
+    assert (kept.writer, kept.second, kept.unchecked) == ("Writer AI", by, ("Units: Unknown.",))
+
+    after_checks(held, [loads, check(SECOND, FAILED, "The reserve differs.")]).write(package)
+    told = label.of(held)
+    assert told["headline"] == "A second calculation differs"
+    assert "The figures in checks/ differ from the product. The reserve differs." in told["lines"]
+    after_checks(held, [loads, check(SECOND, PASSED, "")]).write(package)
+    assert [item.by for item in label.read(package).second] == ["One AI", "Other AI", ""]
+
+    formulas(package).write_text(formulas(package).read_text() + "\n")
+    after_checks(read_package(package), [loads]).write(package)  # other formulas
+    assert (label.read(package).writer, label.read(package).second) == ("Writer AI", ())
+
+
+MORE_ON_DEATH = """
+    @override
+    def death_benefits(self, t):
+        \"\"\"A twentieth more on each death.\"\"\"
+        return 1.05 * self.policy.Sum_Assured * self.deaths(t) * (t > 0)
+"""
+MORE_AT_RISK = """
+    @override
+    def sum_assured(self, t):
+        \"\"\"The amount paid on a death.\"\"\"
+        return 1.05 * self.policy.Sum_Assured
+"""
+OTHER_DEATHS = """
+    @override
+    def mortality_rate(self, t):
+        \"\"\"Another death rate.\"\"\"
+        return 0.001
+"""
+
+
+@pytest.mark.parametrize(
+    ("added", "told"),
+    [
+        (MORE_ON_DEATH, True),
+        (MORE_ON_DEATH + MORE_AT_RISK, False),
+        (OTHER_DEATHS, False),
+    ],
+)
+def test_a_benefit_that_the_sum_at_risk_does_not_follow_is_named(added, told, package, trial):
+    path = formulas(package)
+    text = path.read_text(encoding="utf-8").replace(
+        "from avk.products", "from avk.model.lang import override\nfrom avk.products", 1
+    )
+    path.write_text(text + added, encoding="utf-8")
+    factory = trial(package)
+    quantities = product_ir(factory.definition()).quantities
+    own = {q.name for q in quantities if "avk_ext_plain_term" in q.source.file}
+    left = _left_out(quantities, own, factory.output_schema("Valuation").entries)
+    assert bool(left) is told
+    if told:
+        label = after_checks(read_package(package), [check(AT_RISK, NOT_CHECKED, left)])
+        said = " ".join(label.lines())
+        assert "CASHFLOWS_REINS_SUM_ASSURED_BE" in said
+        assert "CASHFLOWS_GROSS_SAR_BE" in said
+        assert "replace `sum_assured` as well" in said
+
+
+@pytest.mark.parametrize(("changed", "told"), [("death_benefit", True), ("deaths_active", False)])
+def test_a_participating_product_has_its_own_sum_at_risk(changed, told):
+    factory = ProductRegistry.default(extensions=False).for_code("PARTICIPATING")
+    quantities = product_ir(factory.definition()).quantities
+    left = _left_out(quantities, {changed}, factory.output_schema("Valuation").entries)
+    assert ("CASHFLOWS_SAR_IF_RESERVING" in left) is told
+    assert ("replace `sa_on_death` as well" in left) is told
+
+
+@pytest.mark.parametrize(
+    ("checks", "outcome"),
+    [
+        ([], None),
+        ([check(HAND, FAILED, "Add it.", True)], "open"),
+        ([check(HAND, FAILED, "Add it.", True), check(SECOND, FAILED, "x")], "differs"),
+        ([check(SECOND, FAILED, "It took too long.", True), check(FIGURES, PASSED, "")], "open"),
+        ([check(SECOND, PASSED, ""), check(FIGURES, FAILED, "1 of 2 figures differ")], "open"),
+        ([check(SECOND, NOT_CHECKED, ""), check("What changed from TERM", PASSED, "")], "open"),
+        ([check(SECOND, NOT_CHECKED, ""), check(FIGURES, PASSED, "")], "agrees"),
+    ],
+)
+def test_only_a_figure_that_can_be_used_can_differ_or_agree(checks, outcome):
+    found = comparison(checks)
+    assert (found.outcome if found else None) == outcome
+
+
 def test_checks_that_stopped_early_prove_nothing(package):
     """Whatever stopped them, and although the checks until then passed."""
 
@@ -142,8 +276,8 @@ def test_checks_that_stopped_early_prove_nothing(package):
     (package / "checks" / "hand.csv").write_text("Column,Step,Value,Tolerance\n")
     with pytest.raises(OSError, match="disk is full"):
         check_package(package, compare=True, told=broken)
-    with pytest.raises(ConfigError, match="did not pass its tests"):
-        require_proof(read_package(package))
+    with pytest.raises(ConfigError, match="did not pass AVK's own checks"):
+        passed(read_package(package))
 
     config = package / "example" / "run.json"
     settings = json.loads(config.read_text(encoding="utf-8"))
@@ -151,8 +285,8 @@ def test_checks_that_stopped_early_prove_nothing(package):
     config.write_text(json.dumps(settings), encoding="utf-8")
     with pytest.raises(ConfigError, match="names no table"):
         check_package(package, compare=True)
-    with pytest.raises(ConfigError, match="did not pass its tests"):
-        require_proof(read_package(package))
+    with pytest.raises(ConfigError, match="did not pass AVK's own checks"):
+        passed(read_package(package))
     report = last_report(read_package(package))
     assert report["checks"][-1]["status"] == FAILED
     assert "names no table" in report["checks"][-1]["detail"]
@@ -161,6 +295,15 @@ def test_checks_that_stopped_early_prove_nothing(package):
 def test_without_the_base_product_the_second_calculation_is_needed():
     """Else nothing would show that a result of the base product moved."""
     assert _second(None, None, [], "x", compared=False)["status"] == FAILED
+    assert _second(None, "It took too long.", [], "x")["fault"]
+    run = pl.DataFrame({"Policy_Number": ["1"], "Projection_Step": [0], "PREMIUM_BE": [5.0]})
+    for policy, column, value, unusable in (
+        ("1", "OTHER_BE", 5.0, True),
+        ("9", "PREMIUM_BE", 5.0, True),
+        ("1", "PREMIUM_BE", 6.0, False),
+    ):
+        found = _second(run, [[policy, column, 0, value]], [], "x")
+        assert (found["status"], "fault" in found) == (FAILED, unusable)
     assert _second(None, None, [], "x", compared=True)["status"] != FAILED
 
 

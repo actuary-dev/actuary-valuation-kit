@@ -58,6 +58,8 @@ const OUTPUTS: Record<string, string> = {
 
 /** An output file by what it holds: `TERM_Base_aggregate_output.csv` is Totals by month · Base. */
 export function outputLabel(file: { kind: string; path: string; case?: string | null }): string {
+  const policy = /^(.+)_reserve_by_policy\.csv$/i.exec(file.path);
+  if (policy) return `${readable("reserve_by_policy")} · ${productLabel(policy[1])}`;
   const what = OUTPUTS[file.kind] ?? readable(file.path.split("/").at(-1)!.replace(/\.[^.]+$/, ""));
   const folder = file.path.split("/").slice(0, -1).join(" / ");
   return [what, file.case && caseLabel(file.case), folder && folder !== file.case ? folder : ""].filter(Boolean).join(" · ");

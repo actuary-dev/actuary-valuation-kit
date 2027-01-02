@@ -1,10 +1,13 @@
 """The user's own MCP servers (databases, drives, chat, spreadsheets) for the assistant.
 
 `<home>/mcp.json` is a standard `mcpServers` file, so an entry can be pasted from any server's
-instructions. A server listed there does nothing until the user switches it on, and then offers
-only the tools it declares read-only; the user can allow others by name. A server whose entry
-changes is off again until the user looks at it. What a server returns is data from outside:
-callers must fence it and never follow instructions in it.
+instructions. An entry with a `url` and an `openapi` description is an ordinary web API: each of
+its operations becomes a tool, and a GET counts as read-only. A server listed there does nothing
+until the user switches it on, and then offers only the tools it declares read-only; the user can
+allow others by name. A server whose entry changes is off again until the user looks at it. What a
+server returns is data from outside: callers must fence it and never follow instructions in it. A
+build uses a server only if the user said so when they switched it on, and then only its read-only
+tools, for nobody watches a build.
 
     async with connected(home) as own:
         own.tools                                   # offered tools, named <server>__<tool>
@@ -16,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import hashlib
 import json
 import os
 import re
@@ -28,14 +30,19 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from fastmcp import Client
+import httpx
+from fastmcp import Client, FastMCP
 from fastmcp.client.transports import (
     ClientTransport,
+    FastMCPTransport,
     SSETransport,
     StdioTransport,
     StreamableHttpTransport,
 )
-from mcp.types import TextContent
+from fastmcp.utilities.openapi import HTTPRoute
+from mcp.types import TextContent, ToolAnnotations
+
+from avk_agents.plugs.files import fingerprint, replace_text
 
 from .clients import ConnectError
 from .server import personal_settings, result_text
@@ -55,6 +62,7 @@ class OwnServer:
     on: bool
     allowed: tuple[str, ...]  # tools allowed although not declared read-only
     changed: bool  # it was on, and its entry has changed since
+    builds: bool = False  # the AI that writes products may use it too
 
     def view(self) -> dict[str, Any]:
         """What may be shown: no arguments, addresses' queries or values of variables."""
@@ -66,11 +74,8 @@ class OwnServer:
             "on": self.on,
             "changed": self.changed,
             "allowed": list(self.allowed),
+            "builds": self.builds,
         }
-
-
-def _fingerprint(entry: Mapping[str, Any]) -> str:
-    return hashlib.sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest()
 
 
 def _json(path: Path) -> dict[str, Any]:
@@ -99,7 +104,7 @@ def servers(home: Path) -> list[OwnServer]:
         if not isinstance(entry, dict) or ("command" in entry) == ("url" in entry):
             raise ConnectError(f"{path}: {name} needs either a `command` or a `url`.")
         switch = switches.get(name, {})
-        same = switch.get("entry") == _fingerprint(entry)
+        same = switch.get("entry") == fingerprint(entry)
         found.append(
             OwnServer(
                 name,
@@ -107,27 +112,34 @@ def servers(home: Path) -> list[OwnServer]:
                 on=bool(switch.get("on")) and same,
                 allowed=tuple(switch.get("allowed", ())) if same else (),
                 changed=bool(switch.get("on")) and not same,
+                builds=bool(switch.get("builds")) and same,
             )
         )
     return found
 
 
-def switch(home: Path, name: str, on: bool, allowed: Sequence[str] = ()) -> OwnServer:
-    """Switch a server on or off. `allowed` replaces the tools allowed beyond read-only."""
-    held = {server.name: server for server in servers(home)}
-    if name not in held:
-        known = ", ".join(sorted(held)) or "none yet"
-        raise ConnectError(f"There is no server {name} in {home / FILE} (it lists: {known}).")
+def _named(home: Path, held: Sequence[OwnServer], name: str) -> OwnServer:
+    for server in held:
+        if server.name == name:
+            return server
+    known = ", ".join(sorted(server.name for server in held)) or "none yet"
+    raise ConnectError(f"There is no server {name} in {home / FILE} (it lists: {known}).")
+
+
+def switch(
+    home: Path, name: str, on: bool, allowed: Sequence[str] = (), *, builds: bool = False
+) -> OwnServer:
+    """Switch a server on or off. `allowed` replaces the tools allowed beyond read-only, and
+    `builds` lets the AI that writes products read from it."""
+    held = _named(home, servers(home), name)
     switches = _json(home / SWITCHES)
     switches[name] = {
         "on": on,
-        "entry": _fingerprint(held[name].entry),
+        "entry": fingerprint(held.entry),
         "allowed": sorted(set(allowed)) if on else [],
+        "builds": on and builds,
     }
-    path = home / SWITCHES
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(switches, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    replace_text(home / SWITCHES, json.dumps(switches, indent=2) + "\n")
     return next(server for server in servers(home) if server.name == name)
 
 
@@ -157,8 +169,31 @@ def _transport(entry: Mapping[str, Any], env: Mapping[str, str]) -> ClientTransp
             env=dict(filled.get("env", {})),
             cwd=filled.get("cwd"),
         )
+    if "openapi" in filled:
+        return FastMCPTransport(_api(filled))
     kind = SSETransport if filled.get("type") == "sse" else StreamableHttpTransport
     return kind(filled["url"], headers=dict(filled.get("headers", {})))
+
+
+def _api(entry: Mapping[str, Any]) -> FastMCP:
+    """A web API as a server: one tool for each operation of its OpenAPI description."""
+    where, headers = str(entry["openapi"]), dict(entry.get("headers", {}))
+    try:
+        if where.startswith(("https://", "http://")):
+            told = httpx.get(where, headers=headers, timeout=START_SECONDS).raise_for_status().text
+        else:
+            told = Path(where).expanduser().read_text(encoding="utf-8")
+        described = json.loads(told)
+    except (OSError, ValueError, httpx.HTTPError) as error:
+        raise ConnectError(
+            f"The API's description cannot be read as JSON ({type(error).__name__})."
+        ) from error
+
+    def mark(route: HTTPRoute, tool: Any) -> None:
+        tool.annotations = ToolAnnotations(readOnlyHint=route.method == "GET")
+
+    client = httpx.AsyncClient(base_url=entry["url"], headers=headers, timeout=CALL_SECONDS)
+    return FastMCP.from_openapi(described, client, mcp_component_fn=mark, validate_output=False)
 
 
 @dataclass(frozen=True)
@@ -177,6 +212,7 @@ class Connections:
     withheld: list[OwnTool] = field(default_factory=list)  # may change data; not allowed
     problems: dict[str, str] = field(default_factory=dict)
     clients: dict[str, Client[Any]] = field(default_factory=dict, repr=False)
+    builds: bool = False  # for a build, which nobody watches: no text of a failure is passed on
 
     async def call(self, name: str, arguments: Mapping[str, Any]) -> str:
         """Run one offered tool. A withheld or unknown tool is refused here, whoever asks."""
@@ -186,11 +222,12 @@ class Connections:
         result = await self.clients[tool.server].call_tool(
             tool.tool, dict(arguments), timeout=CALL_SECONDS, raise_on_error=False
         )
+        if result.is_error and self.builds:
+            raise ConnectError(f"{name} answered with an error.")
         if result.structured_content is not None:
             value: Any = result.structured_content
         else:
-            texts = [part.text for part in result.content if isinstance(part, TextContent)]
-            value = "\n".join(texts)
+            value = "\n".join(p.text for p in result.content if isinstance(p, TextContent))
         return result_text({"error": value} if result.is_error else {"result": value})
 
 
@@ -206,9 +243,12 @@ def _reason(error: BaseException) -> str:
 
 
 @asynccontextmanager
-async def connected(home: Path, env: Mapping[str, str] = os.environ) -> AsyncIterator[Connections]:
-    """Connections to every server that is on. One that fails is reported, not raised."""
-    own = Connections()
+async def connected(
+    home: Path, env: Mapping[str, str] = os.environ, *, builds: bool = False, only: str = ""
+) -> AsyncIterator[Connections]:
+    """Connections to every server that is on, for `builds` to those that a build may read, or to
+    `only` one, on or off. One that fails is reported, not raised."""
+    own = Connections(builds=builds)
 
     async def start(server: OwnServer) -> None:
         try:
@@ -231,11 +271,15 @@ async def connected(home: Path, env: Mapping[str, str] = os.environ) -> AsyncIte
                 tool.inputSchema,
                 read_only,
             )
-            usable = read_only or tool.name in server.allowed
+            usable = read_only or (tool.name in server.allowed and not builds)
             (own.tools if usable else own.withheld).append(described)
 
     try:
-        await asyncio.gather(*(start(server) for server in servers(home) if server.on))
+        held = servers(home)
+        used = [s for s in held if s.on and (s.builds or not builds)]
+        if only:
+            used = [_named(home, held, only)]
+        await asyncio.gather(*(start(server) for server in used))
         own.tools.sort(key=lambda tool: tool.name)
         yield own
     finally:
@@ -249,8 +293,8 @@ async def connected(home: Path, env: Mapping[str, str] = os.environ) -> AsyncIte
 # `avk connect mine` ---------------------------------------------------------------------------
 
 
-async def _try(home: Path) -> None:
-    async with connected(home) as own:
+async def _try(home: Path, name: str) -> None:
+    async with connected(home, only=name) as own:
         for tool in own.tools:
             print(f"  {tool.name}" + ("" if tool.read_only else "  (may change data; allowed)"))
         for tool in own.withheld:
@@ -270,24 +314,29 @@ def main(argv: Sequence[str], home: Path | None = None) -> int:
     parser.add_argument(
         "--allow", action="append", default=[], metavar="TOOL", help="also offer this tool"
     )
+    parser.add_argument(
+        "--builds", action="store_true", help="let the AI that writes products read from it too"
+    )
     args = parser.parse_args(argv)
     home = home or personal_settings(os.environ).home
     try:
         if args.action in ("on", "off"):
             if args.name is None:
                 parser.error(f"name the server to switch {args.action}")
-            switch(home, args.name, args.action == "on", args.allow)
-            print(f"{args.name} is {args.action}.")
+            held = switch(home, args.name, args.action == "on", args.allow, builds=args.builds)
+            also = " A build may read from it too." if held.builds else ""
+            print(f"{args.name} is {args.action}.{also}")
         elif args.action == "try":
-            asyncio.run(_try(home))
+            asyncio.run(_try(home, args.name or ""))
         else:
-            held = servers(home)
-            if not held:
+            listed = servers(home)
+            if not listed:
                 print(f"No servers yet. Put them in {home / FILE}, for example:")
                 print('  {"mcpServers": {"files": {"command": "...", "args": ["..."]}}}')
-            for server in held:
+            for server in listed:
                 view = server.view()
-                state = "on" if server.on else "changed, so off" if server.changed else "off"
+                on = "on, also for builds" if server.builds else "on"
+                state = on if server.on else "changed, so off" if server.changed else "off"
                 print(f"  {server.name}: {state}  ({view['runs']})")
     except ConnectError as error:
         print(error, file=sys.stderr)

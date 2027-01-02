@@ -97,14 +97,35 @@ def _options(*blocks: Any) -> str:
 
 def workload(report: CheckReport) -> Workload:
     """The checked run's workload on this computer."""
+    from avk.runs.solvency_ii import Checked
+
     config = report.config
-    children = tuple((report.products or {"": report}).values())
+    books = [report]
+    opening_options: tuple[object, ...] = ()
+    if isinstance(report, Checked):
+        opening, _ = report.opening
+        books.append(opening)
+        earlier = opening.config
+        opening_options = (
+            earlier.solvency_ii,
+            earlier.dynamic_lapse,
+            earlier.device,
+            f"term_{earlier.projection_term}",
+            f"batch_{earlier.batch_size}",
+        )
+    children = [c for book in books for c in (book.products or {"": book}).values()]
     request = config.output_request
+    paths = max((len(c.scenarios.ids) for c in children if c.scenarios is not None), default=1)
+    if report.reserve_paths:
+        paths = sum(len(s.ids) for s in report.reserve_paths.values())
     return Workload(
         run_type=config.run_type,
-        products=tuple(config.products_to_run),
+        products=(
+            *config.products_to_run,
+            *(f"Opening_Run/{code}" for book in books[1:] for code in book.config.products_to_run),
+        ),
         policies=sum(c.points.frame.height for c in children if c.points is not None),
-        paths=max((len(c.scenarios.ids) for c in children if c.scenarios is not None), default=1),
+        paths=paths,
         months=config.projection_term * 12,
         cases=len(report.cases),
         stresses=len(report.stresses),
@@ -122,6 +143,12 @@ def workload(report: CheckReport) -> Workload:
                     config.scenario_summary,
                     request,
                     config.dynamic_lapse,
+                    # Older records have no such block: leave it out of their digest.
+                    *filter(
+                        None,
+                        (config.solvency_ii, config.us_reserves, config.us_annuity_reserves),
+                    ),
+                    *opening_options,
                 )
             )
         ),
@@ -242,7 +269,7 @@ def estimate_run(
     """Check the run file and estimate its time from the run records below `history`."""
     report = check(config, root=root)
     target = workload(report)
-    kernels = run_kernels(report.config)
+    kernels = run_kernels(report.config, root=root)
     identities = {info.code: info.identity or "" for info in kernels}
     engine = version("actuary-valuation-kit")
     records = [

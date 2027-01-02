@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check as Tick, FileUp } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, useRuns, useWorkspaces } from "@/api/client";
 import {
   onboarding, ReaderError, type Basis, type BasisItem, type Check, type Finding,
@@ -8,7 +8,7 @@ import {
   type SourceOptions,
 } from "@/api/onboarding";
 import { confirmed } from "@/components/confirm";
-import { Button, Card, Chip, Field, Input, inputClass, Notice, Num, PageHeader, Select, Spinner, StatusChip, Unread } from "@/components/ui";
+import { Button, Card, Chip, Field, Input, inputClass, Notice, Num, PageHeader, Problem, Select, Spinner, StatusChip, Table, Unread } from "@/components/ui";
 import { cn, fmtDate, runTypeLabel } from "@/lib/format";
 import { inside, readable, variableHint } from "@/lib/labels";
 import { navigate } from "@/shell/router";
@@ -24,7 +24,6 @@ const numbers = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 20 });
 const number = (value: number) => value !== 0 && Math.abs(value) < 1e-20 ? String(value) : numbers.format(value);
 const Figure = ({ value }: { value: number }) => <Num value={value} format={number} />;
 const Tie = ({ ties }: { ties: boolean }) => <StatusChip status={ties ? "ties" : "does not tie"} />;
-const errorText = (error: unknown) => error instanceof Error ? error.message : "Try that action again.";
 export function totalsRows(totals: Preview["totals"]) {
   return totals.map((total) => ({
     ...total, counts: [total.source, total.excluded, total.rejected, total.accepted, total.written],
@@ -47,9 +46,6 @@ export function checksTie(preview: Preview): boolean {
 }
 
 type Task = (work: () => Promise<void>) => Promise<void>;
-function Problem({ error }: { error: unknown }) {
-  return error ? <div role="alert"><Notice tone="error">{errorText(error)}</Notice></div> : null;
-}
 
 /** A message of the program without its marks: the product code, quoted columns and policy numbers. */
 export function told({ severity, message, remedy, action }: Finding) {
@@ -68,19 +64,6 @@ function Findings({ items }: { items: Finding[] }) {
       </li>)}
     </ul>
   );
-}
-
-function Table({ headings, children, numeric = [] }: {
-  headings: string[]; children: ReactNode; numeric?: number[];
-}) {
-  return <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={headings[0] + " table"}>
-    <table className="grid-table w-full tabular-nums">
-      <thead><tr>{headings.map((label, i) =>
-        <th key={label} scope="col" className={numeric.includes(i) ? "num" : undefined}>{label}</th>,
-      )}</tr></thead>
-      <tbody>{children}</tbody>
-    </table>
-  </div>;
 }
 
 /** The further tables that must still be given or finished before the policies can be valued. */

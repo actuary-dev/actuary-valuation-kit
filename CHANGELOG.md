@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+- **Solvency II and the United States reserves run from the Studio.** Choose the run type on Run setup,
+  fill in its card, check and run. No run file has to be written by hand, and a product of your own
+  gets the fields of the product it is made from. [The Studio](docs/studio.md).
+- **United States universal life with a no-lapse guarantee, with its statutory reserves.**
+  `US_UNIVERSAL_LIFE` gives the net premium, deterministic, stochastic and minimum reserve under VM-20,
+  without policy loans and withdrawals. An independent calculation gives the same figures.
+  [The method](docs/united-states.md#universal-life-with-a-no-lapse-guarantee).
+- **Any AI plugs into AVK.** A model behind any web address that speaks one of the usual languages, or
+  a command-line tool such as Codex, Gemini, Claude Code or opencode, can do each of three jobs: the
+  chat, writing a product, and checking what another one wrote. Choose them on the AI settings page or
+  with `avk plug`. One AI is enough, and a second one that checks the first is your choice.
+  [How to choose an AI](agentic/docs/assistant.md).
+- `avk extend new --basis` asks for `inflation` when a gross premium reserve counts expenses and says
+  nothing about their rise. Until now it took no rise, which makes the reserve too low. Products that
+  you made earlier keep their figures: look at `[expenses]` in their `basis.toml`.
+- Every product that an AI wrote has a label: which AI wrote it, what AVK checked, and whether a
+  second calculation agrees.
+- Your own AI tool can build, check, compare and run a product through AVK's tools. You put the
+  product in use yourself. `avk connect codex` adds AVK to Codex.
+  [How to connect your tool](docs/connect.md).
+- The AI that writes a product can look facts up in your own servers and web APIs, if you allow it for
+  builds (`avk connect mine on NAME --builds`). It may only read there.
+- **Changes in how things work.** An AI outside this computer gets no rows of single policies unless
+  you switch them on. Claude Code as an AI of AVK needs an Anthropic API key. `avk extend enable` asks
+  for AVK's own checks, and shows an open second calculation on the label. `AVK_BUILDER` and
+  `AVK_BUILDER_MODEL` are not read any more: AVK says which `avk plug add` command replaces them.
+- **United States fixed and income annuities, with their statutory reserves.** `US_FIXED_ANNUITY`
+  and `US_INCOME_ANNUITY` support valuation and cases, with the reserve before VM-22 and the
+  own-assumption value. The new run type `USAnnuityReserves` gives the reserve before VM-22 and
+  under VM-22, without the standard projection: the stochastic and the deterministic reserve, both
+  tests and the minimum reserve, on scenario files that you supply. An independent calculation gives
+  the same figures. The chat can give each amount. [Annuities](docs/united-states.md#annuities).
+- **United States level term and whole life, with their statutory reserves.** `US_TERM` and
+  `US_WHOLE_LIFE` give the net premium reserve of VM-20 for every policy. The new run type
+  `USReserves` adds the deterministic and the stochastic reserve, both exclusion tests and the
+  minimum reserve, on scenario files that you supply. An independent calculation gives the same
+  figures. Policies issued before 2020 are refused.
+  [What is covered, and what is not](docs/united-states.md).
+- The chat explains a United States book: the net premium reserve of a valuation, and each amount of
+  `us_reserves.csv` with its meaning. A figure that it traces now says what it means, for every product.
+- Add the run type `SolvencyII` for every built-in product except those of the United States, under
+  the rules in force today and those that apply from 30 January 2027. It reads EIOPA's monthly workbook
+  and gives the best estimate, the
+  risk margin, the Solvency Capital Requirement and the Minimum Capital Requirement. The assets come
+  from a CSV. The run says beside each figure what it leaves out, and AVK is not an approved regulatory
+  tool. The [method](docs/solvency-ii.md) names the article behind each step. No existing result changes.
+  A `Balance_Sheet` block adds the balance sheet, the own funds that count and the two coverage ratios.
+  With `Opening_Run`, the run also shows how own funds moved since the run of an earlier date.
+  A `Guarantees` block values universal life and unit-linked policies on many paths of interest rates and
+  fund returns, so that the time value of their guarantees enters the provisions, the capital and the
+  movement in own funds.
 - **Figures change: three faults that the second calculation found are mended.** The
   [validation report](docs/validation-report.md) has the smallest case of each. The amounts are for
   the invented demo of 10,000 policies.

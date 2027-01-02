@@ -137,7 +137,12 @@ def test_the_command_writes_both_proofs(own: bool, tmp_path: Path, capsys) -> No
     benefits = '[benefits]\ndeath = "self.policy.Sum_Assured"\n' if own else ""
     file.write_text(GROSS + LEVEL + "[lapse]\n" + benefits, encoding="utf-8")
     command = ["extend", "new", "mine", "--from", "TERM", "--basis", str(file)]
-    assert main([*command, "--workspace", str(tmp_path)]) == 0
+    command += ["--workspace", str(tmp_path)]
+    assert main(command) != 0  # nothing says how fast expenses rise
+    assert "Write inflation under [expenses]" in capsys.readouterr().err
+    with file.open("a", encoding="utf-8") as text:
+        text.write("[expenses]\ninflation = 0.025\n")
+    assert main(command) == 0
     told = capsys.readouterr().out
     checks = tmp_path / "extensions" / "mine" / "checks"
     assert all((checks / name).is_file() for name in ("hand.csv", "independent.py")) != own

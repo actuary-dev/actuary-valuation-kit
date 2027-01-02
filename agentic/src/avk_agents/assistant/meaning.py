@@ -19,6 +19,14 @@ PAGES = {
     "TERM": ("How a term product is written", "tutorials/term.md"),
     "UNIT_LINKED": ("Unit-linked", "products/unit-linked.md"),
     "UNIVERSAL_LIFE": ("Universal life", "products/universal-life.md"),
+    "US_TERM": ("United States products and reserves", "united-states.md"),
+    "US_WHOLE_LIFE": ("United States products and reserves", "united-states.md"),
+    "US_UNIVERSAL_LIFE": (
+        "United States universal life with a no-lapse guarantee",
+        "united-states.md#universal-life-with-a-no-lapse-guarantee",
+    ),
+    "US_FIXED_ANNUITY": ("Annuities", "united-states.md#annuities"),
+    "US_INCOME_ANNUITY": ("Annuities", "united-states.md#annuities"),
 }
 COMMON = (
     ("How a valuation works", "concepts.md"),

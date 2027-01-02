@@ -25,6 +25,9 @@ both versions. See [run files](../run-files.md) for paths and migration.
 | `Stress_Set` | `Stress_Set` | no | `{"anyOf": [{"type": "string"}, {"additionalProperties": true, "type": "object"}, {"type": "null"}], "default": null}` |
 | `IFRS17` | `IFRS17` | no | `{"anyOf": [{"additionalProperties": true, "type": "object"}, {"type": "null"}], "default": null}` |
 | `Technical_Provisions` | `Technical_Provisions` | no | `{"anyOf": [{"additionalProperties": true, "type": "object"}, {"type": "null"}], "default": null}` |
+| `US_Reserves` | `US_Reserves` | no | `{"anyOf": [{"$ref": "#/$defs/UsReserveSettings"}, {"type": "null"}], "default": null}` |
+| `Solvency_II` | `Solvency_II` | no | `{"anyOf": [{"$ref": "#/$defs/SolvencySettings"}, {"type": "null"}], "default": null}` |
+| `US_Annuity_Reserves` | `US_Annuity_Reserves` | no | `{"anyOf": [{"$ref": "#/$defs/AnnuitySettings"}, {"type": "null"}], "default": null}` |
 | `Scenario_Summary` | `Scenario_Summary` | no | `{"anyOf": [{"$ref": "#/$defs/ScenarioSummary"}, {"type": "null"}], "default": null}` |
 | `Output_Request` | `Output_Request` | no | `{"anyOf": [{"$ref": "#/$defs/OutputRequestSpec"}, {"type": "null"}], "default": null}` |
 | `Dynamic_Lapse` | `Dynamic_Lapse` | no | `{"anyOf": [{"$ref": "#/$defs/DynamicLapse"}, {"type": "null"}], "default": null}` |
@@ -35,6 +38,309 @@ Full JSON Schema (including nested definitions):
 ```json
 {
   "$defs": {
+    "AnnuitySettings": {
+      "additionalProperties": false,
+      "properties": {
+        "Aggregate": {
+          "default": false,
+          "title": "Aggregate",
+          "type": "boolean"
+        },
+        "Alternative_Spread": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "exclusiveMinimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alternative Spread"
+        },
+        "Asset_Term_Years": {
+          "maximum": 30,
+          "minimum": 1,
+          "title": "Asset Term Years",
+          "type": "integer"
+        },
+        "Exclusion_Limit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exclusion Limit"
+        },
+        "Exclusion_Scenario_File": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exclusion Scenario File"
+        },
+        "Exclusion_Test": {
+          "default": false,
+          "title": "Exclusion Test",
+          "type": "boolean"
+        },
+        "Improvement_Change": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Improvement Change"
+        },
+        "Interest_Maintenance_Reserve": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Interest Maintenance Reserve",
+          "type": "object"
+        },
+        "Principle_Based_From": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Principle Based From"
+        },
+        "Reinvestment_Spread": {
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": -1,
+          "title": "Reinvestment Spread",
+          "type": "number"
+        },
+        "Scenario_File": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scenario File"
+        },
+        "Single_Scenario_Products": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Single Scenario Products",
+          "type": "array"
+        },
+        "Starting_Yield": {
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": -1,
+          "title": "Starting Yield",
+          "type": "number"
+        }
+      },
+      "required": [
+        "Starting_Yield",
+        "Asset_Term_Years",
+        "Reinvestment_Spread"
+      ],
+      "title": "AnnuitySettings",
+      "type": "object"
+    },
+    "BalanceSettings": {
+      "additionalProperties": false,
+      "description": "What the balance sheet needs that no policy tells. An empty block will do.",
+      "properties": {
+        "Foreseeable_Dividends": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Foreseeable Dividends",
+          "type": "number"
+        },
+        "Net_Deferred_Tax_Asset": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Net Deferred Tax Asset",
+          "type": "number"
+        },
+        "Opening_Run": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Opening Run"
+        },
+        "Other_Assets": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Other Assets",
+          "type": "number"
+        },
+        "Other_Liabilities": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Other Liabilities",
+          "type": "number"
+        },
+        "Own_Shares": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Own Shares",
+          "type": "number"
+        },
+        "Subordinated_Tier_1": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Subordinated Tier 1",
+          "type": "number"
+        },
+        "Subordinated_Tier_2": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Subordinated Tier 2",
+          "type": "number"
+        },
+        "Subordinated_Tier_3": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Subordinated Tier 3",
+          "type": "number"
+        }
+      },
+      "title": "BalanceSettings",
+      "type": "object"
+    },
+    "CapitalSettings": {
+      "additionalProperties": false,
+      "description": "What the standard formula needs to know beyond the policies. An empty block will do.",
+      "properties": {
+        "Annuities_Open_To_Revision": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Annuities Open To Revision",
+          "type": "array"
+        },
+        "Assets": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assets"
+        },
+        "Bonus_Cut": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Bonus Cut",
+          "type": "number"
+        },
+        "Group_Business": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Group Business",
+          "type": "array"
+        },
+        "Minimum_Capital_Floor": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minimum Capital Floor"
+        },
+        "Net_Deferred_Tax_Liability": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Net Deferred Tax Liability",
+          "type": "number"
+        },
+        "Past_Years": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PastYears"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "Supported_Future_Tax_Relief": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Supported Future Tax Relief",
+          "type": "number"
+        },
+        "Symmetric_Adjustment": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "exclusiveMinimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Symmetric Adjustment"
+        },
+        "Tax_Rate": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Tax Rate",
+          "type": "number"
+        }
+      },
+      "title": "CapitalSettings",
+      "type": "object"
+    },
     "Connection": {
       "additionalProperties": false,
       "properties": {
@@ -69,6 +375,40 @@ Full JSON Schema (including nested definitions):
         "Database"
       ],
       "title": "Connection",
+      "type": "object"
+    },
+    "CurveFile": {
+      "additionalProperties": false,
+      "description": "Where the published rates are: EIOPA's workbook, or a CSV of maturities and rates.",
+      "properties": {
+        "Column": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        },
+        "Path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "Phasing_In": {
+          "default": false,
+          "title": "Phasing In",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "Path"
+      ],
+      "title": "CurveFile",
       "type": "object"
     },
     "DynamicLapse": {
@@ -122,6 +462,115 @@ Full JSON Schema (including nested definitions):
         "Cap"
       ],
       "title": "DynamicLapseBasis",
+      "type": "object"
+    },
+    "Guarantees": {
+      "additionalProperties": false,
+      "description": "Paths of rates and fund returns for the time value of guarantees.",
+      "properties": {
+        "Assets": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assets"
+        },
+        "Correlations": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correlations"
+        },
+        "File": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File"
+        },
+        "Interest_Volatility": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interest Volatility"
+        },
+        "Mean_Reversion": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean Reversion"
+        },
+        "Paths": {
+          "minimum": 4,
+          "multipleOf": 2,
+          "title": "Paths",
+          "type": "integer"
+        },
+        "Paths_For_Capital": {
+          "anyOf": [
+            {
+              "minimum": 4,
+              "multipleOf": 2,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Paths For Capital"
+        },
+        "Seed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        }
+      },
+      "required": [
+        "Paths"
+      ],
+      "title": "Guarantees",
       "type": "object"
     },
     "InputSpec": {
@@ -309,6 +758,53 @@ Full JSON Schema (including nested definitions):
       "title": "OutputRequestSpec",
       "type": "object"
     },
+    "PastYears": {
+      "additionalProperties": false,
+      "description": "What operational risk needs of the 12 months before the valuation date and of the 12 before\nthose, gross of reinsurance (DR 204).",
+      "properties": {
+        "Premiums": {
+          "minimum": 0,
+          "title": "Premiums",
+          "type": "number"
+        },
+        "Premiums_Year_Before": {
+          "minimum": 0,
+          "title": "Premiums Year Before",
+          "type": "number"
+        },
+        "Unit_Linked_Expenses": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Unit Linked Expenses",
+          "type": "number"
+        },
+        "Unit_Linked_Premiums": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Unit Linked Premiums",
+          "type": "number"
+        },
+        "Unit_Linked_Premiums_Year_Before": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Unit Linked Premiums Year Before",
+          "type": "number"
+        }
+      },
+      "required": [
+        "Premiums",
+        "Premiums_Year_Before"
+      ],
+      "title": "PastYears",
+      "type": "object"
+    },
+    "RuleVersion": {
+      "enum": [
+        "before_2027",
+        "from_2027"
+      ],
+      "type": "string"
+    },
     "ScenarioSummary": {
       "additionalProperties": false,
       "properties": {
@@ -342,12 +838,318 @@ Full JSON Schema (including nested definitions):
       "title": "ScenarioSummary",
       "type": "object"
     },
+    "SolvencySettings": {
+      "additionalProperties": false,
+      "properties": {
+        "Balance_Sheet": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BalanceSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "Capital": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CapitalSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "Currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "Curve": {
+          "$ref": "#/$defs/CurveFile"
+        },
+        "Guarantees": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Guarantees"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "Reinsurer_Default_Probability": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reinsurer Default Probability"
+        },
+        "Risk_Margin_Capital": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Risk Margin Capital"
+        },
+        "Rule_Version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleVersion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "Volatility_Adjustment": {
+          "anyOf": [
+            {
+              "const": "published",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/VolatilityAdjustment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Volatility Adjustment"
+        }
+      },
+      "required": [
+        "Currency",
+        "Curve"
+      ],
+      "title": "SolvencySettings",
+      "type": "object"
+    },
     "Tail": {
       "enum": [
         "upper",
         "lower"
       ],
       "type": "string"
+    },
+    "UsReserveSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "Additional_Amount": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Additional Amount",
+          "type": "object"
+        },
+        "Alternative_Spread": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "exclusiveMinimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alternative Spread"
+        },
+        "Asset_Term_Years": {
+          "maximum": 30,
+          "minimum": 1,
+          "title": "Asset Term Years",
+          "type": "integer"
+        },
+        "Exclude_Deterministic_Reserve": {
+          "default": false,
+          "title": "Exclude Deterministic Reserve",
+          "type": "boolean"
+        },
+        "Exclusion_Scenario_File": {
+          "format": "path",
+          "title": "Exclusion Scenario File",
+          "type": "string"
+        },
+        "Interest_Maintenance_Reserve": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Interest Maintenance Reserve",
+          "type": "object"
+        },
+        "Reinvestment_Spread": {
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": -1,
+          "title": "Reinvestment Spread",
+          "type": "number"
+        },
+        "Scenario_File": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scenario File"
+        },
+        "Starting_Assets": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "default": {},
+          "title": "Starting Assets",
+          "type": "object"
+        },
+        "Starting_Yield": {
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": -1,
+          "title": "Starting Yield",
+          "type": "number"
+        }
+      },
+      "required": [
+        "Exclusion_Scenario_File",
+        "Starting_Yield",
+        "Asset_Term_Years",
+        "Reinvestment_Spread"
+      ],
+      "title": "UsReserveSettings",
+      "type": "object"
+    },
+    "VolatilityAdjustment": {
+      "additionalProperties": false,
+      "description": "The insurer's own adjustment, from 2027. What the curve file states can be left out.",
+      "properties": {
+        "Convergence_Speed": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Convergence Speed"
+        },
+        "First_Smoothing_Point": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Smoothing Point"
+        },
+        "Last_Forward_Weight": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Forward Weight"
+        },
+        "Last_Liquid_Forward_Rate": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "exclusiveMinimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Liquid Forward Rate"
+        },
+        "Macro_Adjustment": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Macro Adjustment",
+          "type": "number"
+        },
+        "Risk_Corrected_Spread": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "exclusiveMinimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Risk Corrected Spread"
+        },
+        "Sensitivity_Ratio": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Sensitivity Ratio",
+          "type": "number"
+        },
+        "Ultimate_Forward_Rate": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "exclusiveMinimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ultimate Forward Rate"
+        }
+      },
+      "required": [
+        "Sensitivity_Ratio"
+      ],
+      "title": "VolatilityAdjustment",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -501,6 +1303,17 @@ Full JSON Schema (including nested definitions):
       "default": null,
       "title": "Scope Digest"
     },
+    "Solvency_II": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SolvencySettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "Stress_Set": {
       "anyOf": [
         {
@@ -529,6 +1342,28 @@ Full JSON Schema (including nested definitions):
       ],
       "default": null,
       "title": "Technical Provisions"
+    },
+    "US_Annuity_Reserves": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AnnuitySettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "US_Reserves": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UsReserveSettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "Valuation_Date": {
       "format": "date",

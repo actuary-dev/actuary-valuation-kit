@@ -17,6 +17,9 @@ const RUN_TYPE_COLOUR: Record<string, string> = {
   Sensitivities: "var(--chart-3)",
   StressCapital: "var(--chart-8)",
   IFRS17: "var(--chart-4)",
+  SolvencyII: "var(--chart-2)",
+  USReserves: "var(--chart-5)",
+  USAnnuityReserves: "var(--chart-6)",
 };
 
 const RUN_TYPE_HELP: Record<string, string> = {
@@ -24,6 +27,9 @@ const RUN_TYPE_HELP: Record<string, string> = {
   Sensitivities: "Named cases with shocks and input overrides around the base",
   StressCapital: "The capital each stress asks for, and all of them together",
   IFRS17: "Contractual service margin and liabilities of each contract group",
+  SolvencyII: "Technical provisions, with optional capital and balance sheet",
+  USReserves: "Minimum reserves and exclusion tests for life insurance",
+  USAnnuityReserves: "Reserves for fixed and income annuities by issue date",
   TechnicalProvisions: "Best estimate and risk margin from the stress losses",
 };
 

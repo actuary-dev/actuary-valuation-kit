@@ -21,12 +21,14 @@ from typing import Any
 import yaml
 from avk import api
 
+from avk_agents.plugs.ask import model_for
+from avk_agents.plugs.store import Plugs
+from avk_agents.plugs.talk import ModelError, Reply, Tool
+
 from .cards import WORDS, Json
 from .hearing import hear
 from .language import Ask
-from .llm import HttpModel, ModelError, Reply, Tool
 from .loop import SYSTEM
-from .providers import Providers
 from .repeating import valuation_date
 from .specs import SPECS, TOOLS
 
@@ -211,11 +213,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     model = None
     if not given.offline:
         home = Path(os.environ.get("AVK_STUDIO_HOME") or Path.home() / "avk-studio")
-        connection = Providers(home / "assistant").connection()
+        connection = Plugs(home / "assistant").connection()
         if connection is None:
             print("No model is connected. Connect one on the Studio's AI page, or use --offline.")
             return 2
-        model = HttpModel(connection)
+        model = model_for(connection)
     cases = load(given.file)
     wrong = asyncio.run(score(cases, model))
     for case, why in zip(cases, wrong, strict=True):

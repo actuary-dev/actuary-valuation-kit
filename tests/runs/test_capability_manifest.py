@@ -237,7 +237,7 @@ def test_scope(matrix):
     assert support("TERM", "IFRS17", roll_forward=True, output="csm_closing").supported
     assert not support("TERM", "IFRS17", output="csm_closing").supported
     assert support("TERM", "StressCapital", output="liability_Base").supported
-    assert sum(any("Entry age" in r for r in p["restrictions"]) for p in matrix.values()) == 9
+    assert sum(any("Entry age" in r for r in p["restrictions"]) for p in matrix.values()) == 10
     assert any("mortality shock" in r for r in matrix["CREDIT_LIFE"]["restrictions"])
     assert any("horizon" in c for c in support("TERM").conditions)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from pathlib import Path
 from typing import Any
 
@@ -200,7 +201,15 @@ def test_parameters_are_explained_from_the_formulas(talk: Talk) -> None:
 
 def test_the_pages_linked_to_exist() -> None:
     docs = Path(__file__).parents[3] / "docs"
-    assert all((docs / path).is_file() for _, path in [*PAGES.values(), *COMMON])
+    for _, link in [*PAGES.values(), *COMMON]:
+        page, _, heading = link.partition("#")
+        lines = (docs / page).read_text(encoding="utf-8").lower().splitlines()
+        anchors = {
+            re.sub(r"[^a-z0-9 -]", "", line.lstrip("#").strip()).replace(" ", "-")
+            for line in lines
+            if line.startswith("#")
+        }
+        assert not heading or heading in anchors, link
 
 
 @pytest.mark.parametrize(

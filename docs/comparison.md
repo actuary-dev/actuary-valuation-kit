@@ -26,7 +26,7 @@ Found a mistake, or a page that changed?
 | Language | Python | Python | Python | Python | Julia |
 | Public since | November 2026 | January 2018 | "In continuous development since 2017" | Not stated | Not stated |
 | What you get | A valuation tool with ready products | Model libraries, some built on modelx | A general modelling system | A framework that writes the files of a new model | A family of packages |
-| Models included | Term, three riders, credit life, unit-linked, participating, savings, two annuities, universal life | Among others: basic life, annuity, savings, IFRS 17, economic curves, assets, and models for several countries | A term life and an option pricing example | None named | Life contingencies, mortality tables, yield curves, short-rate models, experience analysis |
+| Models included | Term, three riders, credit life, unit-linked, participating, savings, two annuities, universal life, United States level term, whole life and universal life with a no-lapse guarantee, United States fixed and income annuities (reserve before VM-22 and under VM-22, without the standard projection) | Among others: basic life, annuity, savings, IFRS 17, economic curves, assets, and models for several countries | A term life and an option pricing example | None named | Life contingencies, mortality tables, yield curves, short-rate models, experience analysis |
 | How you write a formula | A Python method in a component | A Python function in modelx | A Python function, "spreadsheet-like" | A Python function of time | Calls to Julia functions |
 | Screen | In the browser | Spyder plug-in | Spyder plug-in | Graph of the model | Not stated |
 | Excel | Reads policy files, writes a workbook that recalculates | Reads Excel input | Saves data as Excel or CSV | Not stated | Not stated |
@@ -46,8 +46,8 @@ calculation and each fault found.
 
 | | FIS Insurance Risk Suite (Prophet) | Moody's AXIS | Milliman Integrate | AVK |
 |---|---|---|---|---|
-| Scope, as stated | Standard actuarial libraries, assumption and production management, data integration | Pricing, valuation, financial reporting and risk analysis for life and annuity business | Pricing, financial planning, asset-liability management, reporting | Valuation, cases, stress capital and IFRS 17 for [some products](capability-manifest.md) |
-| Reporting bases named | IFRS 17, Solvency II, US GAAP LDTI, local GAAP | Statutory, tax, Solvency II, US GAAP, IFRS, embedded value; VM-20, 21 and 22 | "All major accounting and capital regimes" | IFRS 17 measurement for some products. No reporting templates |
+| Scope, as stated | Standard actuarial libraries, assumption and production management, data integration | Pricing, valuation, financial reporting and risk analysis for life and annuity business | Pricing, financial planning, asset-liability management, reporting | Valuation, cases, stress capital, IFRS 17, Solvency II and United States reserves, each for [some products](capability-manifest.md) |
+| Reporting bases named | IFRS 17, Solvency II, US GAAP LDTI, local GAAP | Statutory, tax, Solvency II, US GAAP, IFRS, embedded value; VM-20, 21 and 22 | "All major accounting and capital regimes" | IFRS 17, [Solvency II](solvency-ii.md), VM-20 and VM-22 without the standard projection, each for some products. No reporting templates |
 | Large runs | CPU and GPU, on premises or cloud | Managed cloud and pay-per-use compute | Cloud service | One computer |
 | Controls | Audit trail, version control, role-based access | "Integrated governance, controlled access", SOC reports | Operations team, 24/7 monitoring | A record of each run and approvals in files, for one user at a time |
 | Support | Professional services, training | Specialists, training, documentation | Consultants and operations team | Community issues on GitHub. No contract |

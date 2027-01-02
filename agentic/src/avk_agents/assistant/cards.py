@@ -12,15 +12,79 @@ from avk import api
 Card = dict[str, Any]
 Json = dict[str, Any]
 
+US_UNIVERSAL_LIFE = "US_UNIVERSAL_LIFE"
+US_UL_NPR = "CASHFLOWS_NET_PREMIUM_RESERVE_RESERVING"
+US_UL_MEANINGS = {
+    US_UL_NPR: (
+        "Net premium reserve",
+        "The formula reserve of the rules: the higher of the value with the guarantee and "
+        "without it, and never below the surrender value.",
+    ),
+    "NPR_WITH_GUARANTEE": (
+        "Value with the guarantee",
+        "What the reserve would be if only the guarantee kept the policies in force.",
+    ),
+    "NPR_WITHOUT_GUARANTEE": (
+        "Value without the guarantee",
+        "What the reserve would be if there were no guarantee.",
+    ),
+    "CONTRACT_GUARANTEE_ACCOUNT": (
+        "Guarantee account",
+        "A second account that only tests whether the guarantee still holds. It is never paid out.",
+    ),
+}
+
+ANNUITY_PRODUCTS = ("US_FIXED_ANNUITY", "US_INCOME_ANNUITY")
+FORMULA_RESERVE = "CASHFLOWS_FORMULA_RESERVE_RESERVING"
+OWN_ASSUMPTION_VALUE = "CASHFLOWS_RESERVE_BE"
+ANNUITY_MEANINGS = {
+    FORMULA_RESERVE: (
+        "Formula reserve",
+        "The statutory reserve under the valuation law, for contracts issued before the company "
+        "moved them to VM-22. The interest rate and the mortality are fixed at issue. "
+        "Your own assumptions do not change it.",
+    ),
+    OWN_ASSUMPTION_VALUE: (
+        "Own-assumption value",
+        "The value today of all later benefits and expenses, on your own assumptions.",
+    ),
+    "CASHFLOWS_SURRENDER_VALUE_RESERVING": (
+        "Surrender value",
+        "What the holders would get today if they all gave up their contracts.",
+    ),
+    "VALUATION_RATE": (
+        "Valuation rate",
+        "The yearly interest rate of the statutory reserve, fixed when the contract was issued.",
+    ),
+}
+
+
+def annuity_column(words: str | None) -> str | None:
+    """The annuity column named in a question about the valuation."""
+    text = re.sub(r"[\W_]+", " ", (words or "").lower()).strip().removeprefix("the ")
+    if text in ("reserve", "statutory reserve", "formula reserve"):
+        return FORMULA_RESERVE
+    if text in ("own assumption value", "best estimate reserve"):
+        return OWN_ASSUMPTION_VALUE
+    return {
+        "surrender value": "CASHFLOWS_SURRENDER_VALUE_RESERVING",
+        "valuation rate": "VALUATION_RATE",
+    }.get(text)
+
+
 # The person's word -> part of an output's name, tried in order on the product's headline figures.
 WORDS = (
     (r"(ifrs|csm)", ("IFRS_BEL", "CSM")),
     (r"(future profit|pvfp|profit|embedded value|value of new|vif)", ("PVFP", "VIF")),
     (r"(solvency|capital)", ("SOLVENCY_CAPITAL",)),
     (r"(frictional|fcc)", ("FCC",)),
-    (r"net (?:premium )?reserve", ("NET_RESERVE",)),
+    (r"(?:minimum|deterministic|stochastic) reserve", ()),  # read by reserves.py
+    (r"\b(?:exclusion|single[- ]scenario) ratio\b", ()),
+    (r"net (?:premium )?reserve", ("NET_RESERVE", "NET_PREMIUM_RESERVE")),
+    (r"gross premium value", ("GROSS_PREMIUM_VALUE",)),
     (r"gross premium reserve", ("GROSS_RESERVE", "RESERVE_PP")),
-    (r"premium", ("PREMIUM",)),
+    (r"premium", ("PV_PREMIUM",)),
+    (r"\b(?:formula reserve|own[- ]assumption value|surrender value|valuation rate)\b", ()),
     (r"(gross reserve|statutory|reserves? per)", ("GROSS_RESERVE", "RESERVE_PP")),
     (r"(best estimate reserve)", ("BE_RESERVES", "LIABILITY_PP")),
     (r"(\bbel\b|liabilit|best estimate)", ("MCEV_BEL", "BEL_BE", "LIABILITY")),
@@ -61,6 +125,10 @@ def measures(product: str, run_type: str = "Valuation") -> dict[str, Measure]:
             continue
         about = str(row["Description"] or "")
         label = api.column_label(name)
+        if product in ANNUITY_PRODUCTS:
+            label, about = ANNUITY_MEANINGS.get(name, (label, about))
+        if product == US_UNIVERSAL_LIFE:
+            label, about = US_UL_MEANINGS.get(name, (label, about))
         # A sign that differs from the word "liability" is said wherever the figure is shown.
         if "income positive" in about:
             label += " (income positive)"

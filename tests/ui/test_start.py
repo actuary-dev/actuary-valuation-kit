@@ -223,9 +223,10 @@ def test_the_studio_starts_and_the_address_opens_it(
     assert "Valuation Studio" in log and opened[0].split("key=")[1] not in log
 
 
-def test_connect_without_the_agent_layer_says_how_to_install_it(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("command", ["connect", "plug"])
+def test_without_the_agent_layer_its_commands_say_how_to_install_it(
+    monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
     monkeypatch.setattr(start.importlib.util, "find_spec", lambda name: None)
     with pytest.raises(start.StartError, match="uv tool install .*subdirectory=agentic"):
-        start.connect_command(argparse.Namespace(options=["cursor"]))
+        start.agent_command(argparse.Namespace(command=command, options=["list"]))

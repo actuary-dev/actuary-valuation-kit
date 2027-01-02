@@ -14,7 +14,7 @@ from avk.runtime.errors import Finding
 if TYPE_CHECKING:
     from avk.assumptions.context import AssumptionContext
 
-REQUIRED = {"UNIVERSAL_LIFE", "DEFERRED_ANNUITY", "IMMEDIATE_ANNUITY"}
+REQUIRED = {"US_UNIVERSAL_LIFE", "UNIVERSAL_LIFE", "DEFERRED_ANNUITY", "IMMEDIATE_ANNUITY"}
 
 
 def maturity(points: pl.DataFrame) -> pl.Series:

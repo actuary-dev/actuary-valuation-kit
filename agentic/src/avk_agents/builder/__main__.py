@@ -41,8 +41,14 @@ def main() -> int:
         return 1
     (builds.package(state) / ".build" / "report.md").write_text(state.report, encoding="utf-8")
     print(f"\nReport: {builds.package(state) / '.build' / 'report.md'}")
-    print("Next: read it. If it is the product you meant, run")
-    print(f'avk extend enable {state.slug} --workspace "{args.workspace}"')
+    label = builds.shown(build)["label"]
+    print("\n".join(["", label["headline"], *(f"- {line}" for line in label["lines"])]))
+    try:
+        if input("\nRead the report. Use this product in your runs? (yes or no) ") == "yes":
+            builds.enable(build)
+            print(f"{label['headline']}. The product is in use.")
+    except (BuildError, EOFError) as error:
+        print(error)
     return 0
 
 

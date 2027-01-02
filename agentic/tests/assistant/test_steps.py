@@ -12,9 +12,10 @@ from avk import api
 from fastapi.testclient import TestClient
 
 from avk_agents.assistant import steps
-from avk_agents.assistant.providers import FileKeys, Providers
 from avk_agents.assistant.site import create_site
 from avk_agents.assistant.studio import Studio
+from avk_agents.plugs.keys import FileKeys
+from avk_agents.plugs.store import Plugs
 
 from .conftest import BASE, BEL, WORSE, FakeStudio, Talk, of, said
 from .test_site import console
@@ -139,8 +140,8 @@ def test_steps_wait_for_approval_and_the_rest_is_shown(
 @pytest.mark.engine
 def test_a_real_walk_ends_at_the_later_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.undo()
-    providers = Providers(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    site = create_site(tmp_path, console(), access_key=KEY, providers=providers)
+    plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
+    site = create_site(tmp_path, console(), access_key=KEY, plugs=plugs)
     with TestClient(site, base_url="http://127.0.0.1") as client:
         client.post("/api/access", json={"key": KEY})
         talk = Talk(client)

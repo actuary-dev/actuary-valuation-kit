@@ -49,6 +49,17 @@ products:
   UNIVERSAL_LIFE:
     statutory: universal_life.gross_reserve_pp
     best_estimate: universal_life.be_reserve
+  US_TERM: &united_states
+    statutory: us.net_premium_reserve
+    best_estimate: us.be_reserve
+  US_WHOLE_LIFE: *united_states
+  US_UNIVERSAL_LIFE:
+    statutory: us.net_premium_reserve
+    best_estimate: universal_life.be_reserve
+  US_FIXED_ANNUITY: &us_annuity
+    statutory: us_annuity.formula_reserve
+    best_estimate: us_annuity.be_reserve
+  US_INCOME_ANNUITY: *us_annuity
 # Solvency II side (plan 9.2, WP17): the capital modules the engine correlates, by line. A
 # product has a subset of them, so module lines sum the keys present (`match: any`).
 # Diversification is the combined capital less the sum of the module capitals (the

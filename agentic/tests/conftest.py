@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,11 +17,21 @@ from avk_agents.schemas.provenance import SavedRunRef
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SAVED = REPOSITORY / "tests" / "saved" / "demo" / "10000"
+# Their saved tables wait for approval (CLAUDE.md). An engine test reads their results instead.
+WITHOUT_SAVED_TABLES = {
+    "US_TERM",
+    "US_WHOLE_LIFE",
+    "US_UNIVERSAL_LIFE",
+    "US_FIXED_ANNUITY",
+    "US_INCOME_ANNUITY",
+}
 MANIFEST = SAVED.parent / "MANIFEST.json"
 
 
-# No test reads or writes the person's own list of products.
-os.environ["AVK_EXTENSIONS_FILE"] = str(Path(__file__).with_name("no-extensions.json"))
+# No test reads or writes the person's own list of products. The file does not exist. A test that
+# makes it writes to a folder that goes away with the session, never to the repository.
+_LISTS = tempfile.TemporaryDirectory(prefix="avk-tests-", ignore_cleanup_errors=True)
+os.environ["AVK_EXTENSIONS_FILE"] = str(Path(_LISTS.name) / "none.json")
 
 
 @pytest.fixture(autouse=True)

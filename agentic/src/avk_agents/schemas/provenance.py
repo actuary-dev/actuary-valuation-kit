@@ -17,7 +17,16 @@ from pydantic import BaseModel, ConfigDict, Field
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 RunId = Annotated[str, Field(pattern=r"^run_[0-9a-f]{16}$")]  # first 16 hex of the spec hash
 EvidenceId = Annotated[str, Field(pattern=r"^ev_[0-9a-f]{12}$")]
-RunType = Literal["Valuation", "Sensitivities", "StressCapital", "IFRS17", "TechnicalProvisions"]
+RunType = Literal[
+    "Valuation",
+    "Sensitivities",
+    "StressCapital",
+    "IFRS17",
+    "TechnicalProvisions",
+    "USReserves",
+    "USAnnuityReserves",
+    "SolvencyII",
+]
 Unit = Literal[
     "currency",
     "fraction",

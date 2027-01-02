@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -16,6 +17,7 @@ from pydantic import Field
 from avk_agents.assistant.reading import listed
 from avk_agents.assistant.specs import Args
 from avk_agents.builder import engine
+from avk_agents.builder.engine import Label, Second
 from avk_agents.builder.loop import Build, Stopped, check_lines
 from avk_agents.builder.shapes import BASES
 
@@ -30,6 +32,7 @@ PERCENT = {
     "zillmer_rate": "Zillmer allowance, % of the sum assured",
 }
 
+AVK, AGAIN = "AVK, from your settings", "other code that comes with AVK"  # for the label
 # The products that a basis can be added to, in words.
 CARRIERS = {code: BASES[code] for code in ("TERM", "NONPAR_SAVINGS")} | {
     "IMMEDIATE_ANNUITY": "Immediate annuity"
@@ -216,7 +219,11 @@ class Described(Build):
             raise Stopped(
                 f"A result moved that was not in the list: {api.column_label(surprise[0])}"
             )
-        state.report = basis_report(folder, held, report)
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        label = Label(report.digest, now, AVK, (Second(AGAIN, "agrees"),),
+                      engine.unchecked(report.checks))  # fmt: skip
+        label.write(folder)
+        state.report = basis_report(folder, held, report, label)
         self.end("ready", "ready", "Every check passes. Read the report, then use it if it is "
                  "right.")  # fmt: skip
         self.told("ready", {"code": report.code, "proven": report.proven})
@@ -239,15 +246,16 @@ class Described(Build):
         return folder
 
 
-def basis_report(folder: Path, held: dict[str, Any], report: engine.Report) -> str:
+def basis_report(folder: Path, held: dict[str, Any], report: engine.Report, label: Label) -> str:
     """What was built and what was checked, from the files and not from memory."""
     basis = engine.read_basis(folder / "basis.toml", held["base"])
     settings = numbers(basis)
     lines = [
         f"# {held['name']} ({report.code})",
         "",
-        "Every check passes. The settings below are what was built: only you can say that they "
-        "are the basis you meant.",
+        *(f"- {line}" for line in label.lines()),
+        "",
+        "The settings below are what was built. Only you can say that you meant this basis.",
         "",
         "## The basis",
         "",
@@ -261,8 +269,7 @@ def basis_report(folder: Path, held: dict[str, Any], report: engine.Report) -> s
         "",
         *check_lines(report),
         "",
-        "No AI model wrote formulas. The product's formulas and the second calculation are "
-        "separate code that comes with AVK, both filled in from the settings above.",
+        "No AI model wrote formulas.",
         "",
         "## Not covered",
         "",

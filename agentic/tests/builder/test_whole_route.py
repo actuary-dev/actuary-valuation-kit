@@ -102,7 +102,7 @@ def test_a_wrong_product_is_corrected_and_only_then_enabled(tmp_path: Path) -> N
     path = builds.package(builds.state(made)) / SOURCE
     path.write_text(path.read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
     assert not builds.shown(made)["enabled"]
-    with pytest.raises(BuildError, match="not been tested as it is now"):
+    with pytest.raises(BuildError, match="not been checked as it is now"):
         builds.enable(made)
 
 

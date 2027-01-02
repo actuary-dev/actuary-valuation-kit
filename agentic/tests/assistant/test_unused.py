@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
@@ -14,6 +14,7 @@ from avk_agents.assistant.unused import untold
 from avk_agents.builder.builds import Builds
 from avk_agents.builder.chat import BuildingToolbox
 
+from ..builder.scripted import Scripted
 from .conftest import FakeStudio, Talk, of, said
 from .test_conversation import live
 
@@ -294,7 +295,7 @@ def test_a_brief_holds_what_the_person_said(text: str, brief: str, words: list[s
 
 def build_chat(studio: FakeStudio, folder: Path, *calls: Any) -> tuple[Talk, Any]:
     """The chat with the builder's own tools beside the usual ones."""
-    tools = BuildingToolbox(studio, folder, Builds(folder / "work", model=lambda: cast(Any, None)))
+    tools = BuildingToolbox(studio, folder, Builds(folder / "work", model=lambda: Scripted()))
     return live(studio, folder, [("", [call]) for call in calls], tools)
 
 
