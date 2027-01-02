@@ -3,9 +3,9 @@
 Valuation and Sensitivities runs of one product use the product's full valuation kernel; its
 identity is listed without compiling by `avk.api.compile([code], listing=True)`. An identity is
 warm when this workspace has seen it in a completed run (`warm-kernels.json`, written by the
-worker from each run record) or when the engine's kernel cache holds its generated module
-(`<AVK_CACHE_DIR>/kernels/<code>-<identity16>/`, the layout documented in
-`src/avk/model/cache.py`). StressCapital, IFRS 17 and TechnicalProvisions use other kernel
+worker from each run record) or when the engine's kernel cache holds its machine code: the file
+`lanes-one-*.bin` in `<AVK_CACHE_DIR>/kernels/<code>-<identity16>/`, or what Numba saved for it in
+`<AVK_CACHE_DIR>/numba`. The folder itself is made before the compile. StressCapital, IFRS 17 and TechnicalProvisions use other kernel
 identities that `compile` does not warm; this server does not materialise those run types.
 
 A cold UNIT_LINKED kernel costs minutes (plan section 2.4), so during business hours
@@ -15,7 +15,7 @@ kernels under the engine lock, for a worker to run at start outside business hou
 
 The worker also logs the kernel cache state of every run it starts (`log_kernel_cache`): one
 JSON line in `<home>/job-logs/kernel-cache.jsonl` with the local time, the job, the run, the
-product, the identity and `hit` (the cache holds the kernel's module), `miss` (the run compiles
+product, the identity and `hit` (the cache holds the kernel compiled), `miss` (the run compiles
 cold) or `unknown` (no cache folder is configured). The evaluation counts the misses inside
 business hours (plan section 11, M2).
 """
@@ -55,6 +55,14 @@ def cache_root(settings: Settings) -> Path | None:
     return Path(configured) if configured else None
 
 
+def kernel_compiled(root: Path, product: str, identity: str) -> bool:
+    """Whether the cache holds machine code for one path. An interrupted compile leaves none."""
+    name = f"{product}-{identity[:16]}"
+    return any((root / "kernels" / name).glob("lanes-one-*.bin")) or any(
+        (root / "numba").glob(f"{name}_*/kernel.run_rows-*.nbc")
+    )
+
+
 def _record(settings: Settings) -> dict[str, dict[str, str]]:
     path = settings.home / WARM_FILE
     if not path.is_file():
@@ -67,7 +75,7 @@ def is_warm(settings: Settings, product: str, identity: str) -> bool:
     if identity in _record(settings):
         return True
     root = cache_root(settings)
-    return root is not None and (root / "kernels" / f"{product}-{identity[:16]}").is_dir()
+    return root is not None and kernel_compiled(root, product, identity)
 
 
 def record_warm(settings: Settings, kernel_identities: dict[str, str]) -> None:
@@ -90,7 +98,7 @@ def kernel_cache_state(settings: Settings, product: str) -> Literal["hit", "miss
     root = cache_root(settings)
     if identity is None or root is None:
         return "unknown"
-    return "hit" if (root / "kernels" / f"{product}-{identity[:16]}").is_dir() else "miss"
+    return "hit" if kernel_compiled(root, product, identity) else "miss"
 
 
 def log_kernel_cache(
