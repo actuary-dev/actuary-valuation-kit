@@ -31,7 +31,7 @@ from numba.core.intrinsics import INTR_MATH
 
 from avk.model.emit import lanes as lanes_module
 from avk.model.emit.common import BLOCK, Layout
-from avk.model.emit.lanes import SEEN, SUMS, Key, LaneEmitter, LanePlan, StagePlan
+from avk.model.emit.lanes import SUMS, Key, LaneEmitter, LanePlan, StagePlan
 from avk.model.ir import ProductIR
 
 PIECE = 128  # policies of a work item that adds nothing up
@@ -321,7 +321,6 @@ class _Form:
             "keys": len(layout.keymaps) * lanes,
             "lane mask": lanes,
             "sites": len(plan.sites),
-            "seen 0": min(st, S) * M * SEEN * plan.seen,
         }
         # Totals add one policy after another, so a thread takes a whole block. Without totals
         # any policies may be computed apart, and small pieces keep every thread busy.
@@ -334,7 +333,6 @@ class _Form:
             mine = words.copy()
             scratch = {name: _aligned(size) for name, size in sizes.items()}
             scratch["sites"][: len(plan.sites)] = plan.sites
-            scratch["seen 0"].fill(0.0)
             for name, array in scratch.items():
                 if name in self.word:
                     mine[self.word[name]] = array.ctypes.data
