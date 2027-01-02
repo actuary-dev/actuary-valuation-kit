@@ -200,13 +200,20 @@ def _leg(
     )
     if aggregate is None:
         raise OutputError(f"{code}: the projection wrote no aggregate output")
-    needed = {SCENARIO, STEP, LIABILITY, FLOOR_CREDIT}
+    # The types are stated: inferring them would read every column of a large file once more.
+    needed = {
+        SCENARIO: pl.String,
+        STEP: pl.Int64,
+        LIABILITY: pl.Float64,
+        FLOOR_CREDIT: pl.Float64,
+    }
     names = pl.read_csv(aggregate, n_rows=0).columns
-    read = [name for name in names if column_name(name) in needed]
-    frame = with_column_names(pl.read_csv(aggregate, columns=read, infer_schema_length=None))
+    types = {name: needed[column_name(name)] for name in names if column_name(name) in needed}
+    frame = with_column_names(
+        pl.read_csv(aggregate, columns=list(types), schema_overrides=types, infer_schema=False)
+    )
     if SCENARIO not in frame.columns:
         frame = frame.with_columns(pl.lit(DETERMINISTIC).alias(SCENARIO))
-    frame = frame.with_columns(pl.col(SCENARIO).cast(pl.String))
     credit = group_sum(frame, [SCENARIO], [FLOOR_CREDIT])[FLOOR_CREDIT]
     return (
         frame.group_by(SCENARIO, maintain_order=True)

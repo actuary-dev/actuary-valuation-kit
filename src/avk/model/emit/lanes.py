@@ -28,6 +28,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import NamedTuple
 
+from avk.model.compiler.restrict import restrict
 from avk.model.emit.common import Layout, scenario_dependent
 from avk.model.ir import (
     BinOp,
@@ -48,7 +49,9 @@ from avk.model.ir import (
     walk,
 )
 
-LANES = 8
+# Policies computed together. Eight were slower in most runs: the months kept for them no longer
+# fit the processor's fast cache.
+LANES = 4
 # Rows of the buffer for values that no later month and no other stage reads: small enough to
 # stay in the fastest cache.
 BRIEF = 128
@@ -477,12 +480,22 @@ def _lanes_routine(name: str, scalar: str, arguments: int, lanes: int) -> str:
 
 class LaneEmitter:
     """Writes the whole module. With `single`, every column belongs to the one path of the
-    run and the split into path-independent and path-dependent stages disappears."""
+    run and the split into path-independent and path-dependent stages disappears. With
+    `wanted`, only those columns can be requested: what they do not need is left out."""
 
-    def __init__(self, ir: ProductIR, *, single: bool, lanes: int = LANES) -> None:
+    def __init__(
+        self,
+        ir: ProductIR,
+        *,
+        single: bool,
+        wanted: frozenset[Key] | None = None,
+        lanes: int = LANES,
+    ) -> None:
+        self.layout = Layout.of(ir)  # of the whole product: a request's inputs keep their places
+        if wanted is not None:
+            ir = restrict(ir, wanted)
         self.ir = ir
         self.lanes = lanes
-        self.layout = Layout.of(ir)
         self.expr_of = {q.key: q.expr for q in ir.quantities if q.kind != "binding"}
         self.basis_of = {q.key: q.basis for q in ir.quantities}
         self.rules = dict(self.layout.tables)
@@ -495,6 +508,7 @@ class LaneEmitter:
             for node in walk(expr)
             if isinstance(node, Col) and node.offset
         }
+        stored = self.expr_of.keys() if wanted is None else wanted | beside
         stages: list[StagePlan] = []
         for on_policy, on_path in ((False, False), (False, True), (True, False), (True, True)):
             for index, stage in enumerate(ir.passes):
@@ -506,11 +520,12 @@ class LaneEmitter:
                 if members:
                     name = f"stage_{'pv'[on_policy]}{'id'[on_path]}{index}"
                     backward = stage.direction == "backward"
-                    groups: tuple[tuple[Key, ...], ...] = (members,) if on_policy else ()
-                    if on_policy and len(members) > BRIEF:
-                        rest = [key for key in members if key not in beside]
+                    rows = tuple(key for key in members if key in stored)
+                    groups: tuple[tuple[Key, ...], ...] = (rows,) if on_policy else ()
+                    if on_policy and len(rows) > BRIEF:
+                        rest = [key for key in rows if key not in beside]
                         groups = (
-                            tuple(key for key in members if key in beside),
+                            tuple(key for key in rows if key in beside),
                             *(tuple(rest[k : k + BRIEF]) for k in range(0, len(rest), BRIEF)),
                         )
                     stages.append(StagePlan(name, backward, on_policy, on_path, members, groups))
@@ -1026,9 +1041,10 @@ class LaneEmitter:
             val = self.value(self.expr_of[key])
             if stage.varying:
                 val = f.splat(val)
-                group = group_of[key]
-                base = brief if group else self.frames[0]
-                f.store(val, f.address(base, self.row[key] * self.lanes))
+                group = group_of.get(key, 0)
+                if key in self.row:
+                    base = brief if group else self.frames[0]
+                    f.store(val, f.address(base, self.row[key] * self.lanes))
                 if key in self.kept:
                     here, self.stage_index = self.stage_index, -1
                     f.store(val, self.place(key, 0))
