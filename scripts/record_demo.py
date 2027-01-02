@@ -74,6 +74,8 @@ def record(page: Page, home: str, key: str, out: Path) -> None:
     page.goto(f"{home}/#key={key}")
     box = page.get_by_role("textbox").first
     box.wait_for()
+    # Until the page has read the book, its tasks say that there is no case to try.
+    page.get_by_text("What if deaths are 10% higher?").wait_for()
     page.wait_for_timeout(1500)
     film.shot(1.8, "An invented book of 1,000 policies is ready")
     for typed in ("What if deaths are 15%", QUESTION):
