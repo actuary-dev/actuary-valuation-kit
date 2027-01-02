@@ -11,7 +11,7 @@ export const ROLES: Record<Role, [name: string, may: string]> = {
   viewer: ["Viewer", "Reads questions, answers and their evidence"],
   requester: ["Requester", "Also asks questions and decides about their own"],
   reviewer: ["Reviewer", "Also decides for others and signs off their answers"],
-  admin: ["Administrator", "Also changes the agents' settings"],
+  admin: ["Administrator", "Also tries other settings for the agents"],
 };
 
 /** Who is asking, and the way to change it. The record of each answer and decision keeps the name. */

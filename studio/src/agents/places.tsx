@@ -2,7 +2,7 @@
 import { type AnchorHTMLAttributes } from "react";
 import { addressOf, navigate, type ScreenId } from "@/shell/router";
 
-export type Page = "ask" | "records" | "approvals" | "review" | "explore";
+export type Page = "ask" | "records" | "approvals" | "review" | "explore" | "tuning";
 /** Each page: its screen, and the name in the address of what it has open. */
 const PLACES: Record<Page, [ScreenId, string]> = {
   ask: ["ask", "thread"],
@@ -10,6 +10,7 @@ const PLACES: Record<Page, [ScreenId, string]> = {
   approvals: ["operations", "decision"],
   review: ["answers", "answer"],
   explore: ["results", "explore"],
+  tuning: ["tuning", "experiment"],
 };
 const at = (page: Page, id: string): [ScreenId, Record<string, string>] => [PLACES[page][0], { [PLACES[page][1]]: id }];
 

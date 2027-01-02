@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { BarChart3, Blocks, Bot, FileCheck2, FileInput, FileSpreadsheet, Fingerprint, FolderOpen, GitCompare, House, Package, SlidersHorizontal, Table2, UserCheck, Users, Workflow } from "lucide-react";
+import { BarChart3, Blocks, Bot, FileCheck2, FileInput, FileSpreadsheet, Fingerprint, FolderOpen, GitCompare, House, Package, Settings2, SlidersHorizontal, Table2, UserCheck, Users, Workflow } from "lucide-react";
 
 export const SCREENS = [
   { id: "home", path: "/", label: "Home", icon: House, group: "", step: 0, hint: "Ask a question or pick up where you left off" },
@@ -17,6 +17,7 @@ export const SCREENS = [
   { id: "operations", path: "/operations", label: "Operations", icon: Workflow, group: "Extend", step: 0, hint: "Governed jobs, compare, trace and approvals" },
   { id: "ask", path: "/ask", label: "Ask with evidence", icon: Fingerprint, group: "Agents", step: 0, hint: "Questions answered with figures you can trace, checked before you see them" },
   { id: "answers", path: "/review-answers", label: "Review answers", icon: UserCheck, group: "Agents", step: 0, hint: "Read and sign off the answers that others asked for" },
+  { id: "tuning", path: "/tuning", label: "Tuning", icon: Settings2, group: "Agents", step: 0, hint: "What the agents are set to, and a way to try another value" },
   { id: "ai", path: "/ai", label: "AI settings", icon: Bot, group: "Extend", step: 0, hint: "Choose the model that answers your questions" },
 ] as const;
 

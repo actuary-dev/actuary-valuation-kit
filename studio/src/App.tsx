@@ -29,6 +29,7 @@ const LOAD = {
   operations: () => import("@/features/Operations").then((m) => m.OperationsScreen),
   ask: () => import("@/agents/Ask").then((m) => m.AskScreen),
   answers: () => import("@/agents/Review").then((m) => m.ReviewScreen),
+  tuning: () => import("@/agents/Tuning").then((m) => m.TuningScreen),
   ai: () => import("@/features/AiSettings").then((m) => m.AiSettingsScreen),
 } satisfies Record<Exclude<ScreenId, "home">, () => Promise<ComponentType>>;
 

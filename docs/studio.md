@@ -119,6 +119,9 @@ group **Agents**.
   question you mean, whether to start a run, whether an answer may be released.
 - **Review answers** lets a second person read an answer, score it and sign it off. Nobody reviews an
   answer to their own question.
+- **Tuning** lists what the agents are set to and the file that holds each setting. An administrator
+  can try another value: the agents answer the test questions as they are set now and with the new
+  value, and the screen says which measures got worse. Nothing is changed until you edit the file.
 
 The button with your name sets who you act as: a viewer, a requester, a reviewer or an
 administrator. The name goes into the record of each question, decision and review. It is not a
