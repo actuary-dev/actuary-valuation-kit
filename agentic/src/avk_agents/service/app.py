@@ -1,11 +1,11 @@
-"""The agent service's HTTP API and the built frontend (WP8; interfaces.md section 7).
+"""The agent service's HTTP API and its pages (WP8; interfaces.md section 7).
 
 `create_app(settings)` serves the endpoints of interfaces.md section 7 over the `Wiring` and a
 `ThreadManager`: questions run as background graph tasks, `/events` streams them as
 server-sent events (JSON without `Accept: text/event-stream`), and the read-only data
 endpoints call the MCP servers as the caller, so entitlements and redaction are the servers'
 own. Identity comes from `X-AVK-User` and `X-AVK-Role` (a development identity; the products
-the caller may see are `Settings.principal`'s). `GET /` serves `service/static/`.
+the caller may see are `Settings.principal`'s). `GET /` serves the Studio's pages from `static`.
 
 A tool error keeps its `ToolError` body with an HTTP status from its code; a refused thread
 operation answers `{"message": ...}` with 403, 404, 409 or 422.
@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, Header, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 
@@ -73,7 +73,6 @@ from .threads import ThreadError, ThreadManager, job_views
 from .tuning import tuning_view
 from .wiring import ServiceGateway, Transport, Wiring, acting_as
 
-STATIC = Path(__file__).parent / "static"
 VERSION = "0.0.1"
 ROLES = frozenset({"viewer", "requester", "reviewer", "admin"})
 STATUS_OF_CODE = {
@@ -122,7 +121,7 @@ def create_app(
     *,
     transport: Transport = "in_process",
     worker: bool = True,
-    static: Path | None = STATIC,
+    static: Path | None = None,
     tools: ServiceGateway | None = None,
     models: ModelFactory | None = None,
     start_threads: bool = True,
@@ -606,16 +605,21 @@ def create_app(
     # The same endpoints for the Studio's pages, with the person kept by the server.
     app.mount(PREFIX, People(app, settings.principal))
 
-    # The built frontend ------------------------------------------------------------------
+    # The Studio's pages, with the screens of the agents alone ------------------------------
 
     if static is not None and (static / "index.html").is_file():
         index = static / "index.html"
         if (static / "assets").is_dir():
             app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
 
+        def page() -> Response:
+            text = index.read_text(encoding="utf-8")
+            marked = text.replace("<html", '<html data-only="agents"', 1)
+            return HTMLResponse(marked, headers={"Cache-Control": "no-store"})
+
         @app.get("/", include_in_schema=False)
-        async def home() -> FileResponse:
-            return FileResponse(index, headers={"Cache-Control": "no-store"})
+        async def home() -> Response:
+            return page()
 
         @app.get("/{path:path}", include_in_schema=False)
         async def spa(path: str) -> Response:
@@ -624,7 +628,7 @@ def create_app(
             target = (static / path).resolve()
             if target.is_file() and static.resolve() in target.parents:
                 return FileResponse(target)
-            return FileResponse(index, headers={"Cache-Control": "no-store"})
+            return page()
 
     return app
 

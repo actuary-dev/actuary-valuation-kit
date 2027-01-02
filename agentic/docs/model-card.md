@@ -11,7 +11,7 @@ stored runs, request scoped follow-up valuations and inspect the evidence behind
 The valuation engine and deterministic analytics compute figures. The renderer fills
 evidence placeholders after the audit gate checks the draft.
 
-The console supports `viewer`, `requester`, `reviewer`, `admin`. Viewers inspect evidence within their entitlements.
+The screens support `viewer`, `requester`, `reviewer`, `admin`. Viewers inspect evidence within their entitlements.
 Requesters can request analyses and approve their own standard jobs. Reviewers handle
 heavy jobs, overrides and answer release for qualified or external use. Admins support
 workspace operations. See the [identity and review workflow](operations.md#review-and-resume-work).

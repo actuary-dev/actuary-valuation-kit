@@ -1,7 +1,6 @@
 // Plain names for AVK's variables: `MCEV_BEL_BE` is read as Best estimate liability.
 // The vocabulary is the engine's (src/avk/outputs/labels.json) and the rules are those of
 // src/avk/outputs/labels.py. tests/outputs/label_cases.json holds both to the same names.
-// The Agent Console uses this file too, so it imports nothing but the vocabulary.
 import book from "../../../src/avk/outputs/labels.json";
 
 const names: Record<string, string> = book.names;

@@ -8,7 +8,7 @@ Asks the questions of `evals/review_sample.yaml` with the offline models, one th
 each, and leaves the released answers in the home's ledger. `world` (the default) uses the
 invented demo world and never starts the engine; serve it with `avk-agents serve --world`.
 `workspace` needs a demo workspace (`avk-agents demo init`) and runs any compute under
-`AVK_AGENTS_ENGINE_LOCK`; serve it with `avk-agents serve`. A reviewer then opens `#/review`.
+`AVK_AGENTS_ENGINE_LOCK`; serve it with `avk-agents serve`. A reviewer then opens Review answers.
 The script refuses a home that already holds answers. It records no review and no score.
 """
 

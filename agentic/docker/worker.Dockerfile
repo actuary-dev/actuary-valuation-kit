@@ -33,7 +33,7 @@ RUN apt-get update \
 COPY --from=build /usr/local/bin/uv /usr/local/bin/uv
 COPY --from=build /opt/avk-venv/ /opt/avk-venv/
 # The service verifies engine provenance by rebuilding its wheel on first use.
-# The agent sources also supply the console and the demo governance records.
+# The agent sources also supply the demo governance records.
 COPY --from=build /opt/avk-source/ /opt/avk-source/
 
 ENV HOME=/home/avk \

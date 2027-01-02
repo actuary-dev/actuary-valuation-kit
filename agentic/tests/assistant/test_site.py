@@ -1,4 +1,4 @@
-"""The Studio, the Agent Console and the assistant as one site."""
+"""The Studio, the agents and the assistant as one site."""
 
 from __future__ import annotations
 
@@ -21,16 +21,8 @@ from avk_agents.service.later import later
 from .conftest import Talk, of, said
 
 
-def console() -> FastAPI:
+def agents() -> FastAPI:
     app = FastAPI()
-
-    @app.get("/")
-    async def page() -> str:
-        return "console page"
-
-    @app.get("/api/runs")
-    async def runs() -> str:
-        return "console runs"
 
     @app.get("/api/agents/runs")
     async def agent_runs() -> str:
@@ -40,64 +32,57 @@ def console() -> FastAPI:
 
 
 def test_each_part_has_its_place(tmp_path: Path) -> None:
-    client = TestClient(create_site(tmp_path, console()), base_url="http://127.0.0.1")
+    client = TestClient(create_site(tmp_path, agents()), base_url="http://127.0.0.1")
     assert client.get("/api/health").json()["home"] == str(tmp_path)
     assert client.get("/api/runs").json() == {"runs": []}
-    assert client.get("/console").json() == "console page"
-    page = {"Referer": "http://127.0.0.1/console/"}
-    assert client.get("/api/runs", headers=page).json() == "console runs"
     assert client.get("/api/agents/runs").json() == "agent runs"
-    elsewhere = {"Referer": "http://127.0.0.1/results?from=/console/"}
-    assert client.get("/api/runs", headers=elsewhere).json() == {"runs": []}
-    assert client.get("/api/assistant/status", headers=page).json()["available"] is True
+    assert client.get("/api/assistant/status").json()["available"] is True
+    # The address of the earlier Agent Console opens the Studio, which finds the new place.
+    assert client.get("/console/").text == client.get("/").text != ""
 
 
 def test_every_part_asks_for_the_studio_key(tmp_path: Path) -> None:
-    site, link = opened_site(tmp_path, console(), "127.0.0.1", 8770)
+    site, link = opened_site(tmp_path, agents(), "127.0.0.1", 8770)
     key = drafts.access_key(tmp_path)
     assert link == f"http://127.0.0.1:8770/#key={key}"
     client = TestClient(site, base_url="http://127.0.0.1")
-    page = {"Referer": "http://127.0.0.1/console/"}
     assert client.get("/api/assistant/status").status_code == 401
     assert client.get("/api/runs").status_code == 401
-    assert client.get("/api/runs", headers=page).status_code == 401
     assert client.get("/api/agents/runs").status_code == 401
-    assert client.get("/console/api/runs").status_code == 404
     assert client.post("/api/access", json={"key": key}).status_code == 200
     assert client.get("/api/assistant/status").status_code == 200
-    assert client.get("/api/runs", headers=page).json() == "console runs"
+    assert client.get("/api/agents/runs").json() == "agent runs"
 
 
 def test_only_this_computer_gets_the_studio(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    alone, served = console(), []
+    alone, served = agents(), []
     monkeypatch.setattr("avk_agents.service.app.create_app", lambda *_, **__: alone)
     monkeypatch.setattr(cli, "ensure_docs_index", lambda _: None)
     monkeypatch.setattr("uvicorn.run", lambda app, **_: served.append(app))
     monkeypatch.setenv("AVK_STUDIO_HOME", str(tmp_path / "books"))
-    for options in (["--host", "0.0.0.0"], ["--console-only"], []):
+    for options in (["--host", "0.0.0.0"], ["--agents-only"], ["--console-only"], []):
         assert cli.main(["serve", *options]) == 0
-    assert served[:2] == [alone, alone] and served[2] is not alone
+    assert served[:3] == [alone] * 3 and served[3] is not alone
     assert (tmp_path / "books" / "access.key").is_file()
 
 
-def test_the_console_is_prepared_behind_the_studio(tmp_path: Path) -> None:
+def test_the_agents_are_prepared_behind_the_studio(tmp_path: Path) -> None:
     loaded = threading.Event()
-    site = create_site(tmp_path, later(loaded.wait, console))
-    page = {"Referer": "http://127.0.0.1/console/"}
+    site = create_site(tmp_path, later(loaded.wait, agents))
     with TestClient(site, base_url="http://127.0.0.1") as client:
-        assert client.get("/api/health").status_code == 200  # the Console is not there yet
+        assert client.get("/api/health").status_code == 200  # the agents are not there yet
         threading.Timer(0.2, loaded.set).start()
-        assert client.get("/api/runs", headers=page).json() == "console runs"
+        assert client.get("/api/agents/runs").json() == "agent runs"
 
 
-def test_a_console_that_cannot_start_says_so(tmp_path: Path) -> None:
+def test_agents_that_cannot_start_says_so(tmp_path: Path) -> None:
     def fail() -> None:
         raise RuntimeError("no engine")
 
-    with TestClient(create_site(tmp_path, later(fail, console)), base_url="http://127.0.0.1") as c:
-        assert c.get("/console/").status_code == 503
+    with TestClient(create_site(tmp_path, later(fail, agents)), base_url="http://127.0.0.1") as c:
+        assert c.get("/api/agents/runs").status_code == 503
         assert c.get("/api/assistant/status").status_code == 200
 
 
@@ -107,7 +92,7 @@ def test_a_real_book_from_nothing_to_what_moved(
 ) -> None:
     monkeypatch.undo()  # the real movement command
     plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    site = create_site(tmp_path, console(), access_key="k" * 40, plugs=plugs)
+    site = create_site(tmp_path, agents(), access_key="k" * 40, plugs=plugs)
     with TestClient(site, base_url="http://127.0.0.1") as client:
         client.post("/api/access", json={"key": "k" * 40})
         talk = Talk(client)
@@ -144,7 +129,7 @@ def test_a_real_book_from_nothing_to_what_moved(
         assert "which lowers it; deaths went up" in told
 
 
-def test_the_site_opens_without_the_packages_of_a_build_or_the_console() -> None:
+def test_the_site_opens_without_the_packages_of_a_build_or_the_agents() -> None:
     """They take seconds to load, and most starts need neither."""
     script = (
         "import sys, avk_agents.assistant.site\n"

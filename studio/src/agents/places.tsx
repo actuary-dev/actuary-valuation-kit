@@ -14,7 +14,21 @@ const PLACES: Record<Page, [ScreenId, string]> = {
 };
 const at = (page: Page, id: string): [ScreenId, Record<string, string>] => [PLACES[page][0], { [PLACES[page][1]]: id }];
 
+export const screenOf = (page: Page) => PLACES[page][0];
 export const go = (page: Page, id = "") => navigate(...at(page, id));
+
+/** The agents once had a page of their own, the Agent Console, whose addresses look like
+ * `/console/#/review/id`. A saved one opens the same thing in the studio. */
+const CONSOLE: Record<string, string> = {
+  runs: "/results", measures: "/results", jobs: "/operations?decision=", capabilities: "/product", about: "/",
+};
+const plain = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
+export function fromConsole({ pathname, hash }: { pathname: string; hash: string }): string | null {
+  const old = /^#\/([a-z]+)(?:\/([^/?]+))?/.exec(hash);
+  if (!old && !/^\/console\/?$/.test(pathname)) return null;
+  const [, page = "ask", id = ""] = old ?? [];
+  return CONSOLE[page] ?? addressOf(...at(page in PLACES ? page as Page : "ask", plain(id)));
+}
 
 export function Go({ page, id = "", ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { page: Page; id?: string }) {
   return <a {...rest} href={addressOf(...at(page, id))} onClick={(event) => {

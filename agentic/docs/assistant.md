@@ -9,19 +9,20 @@ compares runs and shows what moved a result.
 avk-agents serve
 ```
 
-Open the link it prints. The Studio is at `/`, the Agent Console at `/console`, and the
-assistant is in both the Studio's side panel and its API at `/api/assistant`. The Studio also has
-the agents' questions, decisions and reviews: see [Ask with evidence](../../docs/studio.md#ask-with-evidence).
+Open the link it prints. The assistant is in the Studio's side panel, and its API is at
+`/api/assistant`. The Studio also has the agents' questions, decisions and reviews: see
+[Ask with evidence](../../docs/studio.md#ask-with-evidence). A saved link to the earlier Agent
+Console, at `/console`, opens the same thing there.
 
 | Option | What it does |
 | --- | --- |
 | `--studio-home DIR` | Uses another Studio folder. The default is `AVK_STUDIO_HOME`, or `~/avk-studio`. |
-| `--console-only` | Serves only the Agent Console, at `/`. |
-| `--host` with another address | Also serves only the Console. The Studio and the assistant answer this computer only. |
+| `--agents-only` | Serves only the agents and their screens. The earlier name `--console-only` works too. |
+| `--host` with another address | Also serves only the agents. The rest of the Studio and the assistant answer this computer only. |
 
-The Studio answers first and the Console is prepared behind it, so `/console` can take some seconds
-longer after a start. An installed copy needs no checkout of the repository. Searching the
-documentation from the Console does need one, because the pages come from it.
+The Studio answers first and the agents are prepared behind it, so their screens can take some
+seconds longer after a start. An installed copy needs no checkout of the repository. The agents'
+search in the documentation does need one, because the pages come from it.
 
 ## Ask
 
@@ -380,7 +381,7 @@ used for the service's own address only. For any other address the chat asks for
 
 The first choice in the list is Claude Opus 5.5. Anthropic serves Claude Opus 5.6 only where it may
 keep your requests and the answers for 30 days, unless your organisation has another agreement with
-it. The list says so beside each model that it applies to. The agents of the Console follow the
+it. The list says so beside each model that it applies to. The agents follow the
 same default. `AVK_AGENTS_MODEL_STRONG=claude-opus-5-6` chooses the other one.
 
 ### When a model is wrong

@@ -3,7 +3,7 @@
     uv run python scripts/export_openapi.py            # writes docs/openapi.json
     uv run python scripts/export_openapi.py --check    # fails when the file is stale
 
-The frontend's TypeScript types (`web/src/api/types.ts`) mirror `schemas/service.py`; this
+The frontend's TypeScript types (`studio/src/agents/types.ts`) mirror `schemas/service.py`; this
 document is what they are checked against. Building the app opens no server and runs nothing.
 """
 

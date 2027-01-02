@@ -228,7 +228,7 @@ export function Approvals({ id }: { id?: string }) {
   const owners = new Map(threads.data?.map((thread) => [thread.thread_id, thread.user_id]));
   const items = [...(pending.data ?? [])].sort((a, b) => Number(b.interrupt_id === id) - Number(a.interrupt_id === id));
   return <>
-    <div className="flex flex-wrap items-center gap-3"><p className="min-w-0 flex-1 text-text-2">The agents ask before they start a long run, change an assumption or release an answer that a reviewer must see.</p><Who /></div>
+    <div className="flex flex-wrap items-center gap-3"><p className="min-w-[min(100%,20rem)] flex-1 text-text-2">The agents ask before they start a long run, change an assumption or release an answer that a reviewer must see.</p><Who /></div>
     <ErrorMessage error={pending.error} retry={() => void pending.refetch()} />
     {pending.isPending && !pending.error && <Waiting>Loading the decisions</Waiting>}
     {id && pending.data && !items.some((item) => item.interrupt_id === id) && <Notice><ShieldAlert size={17} aria-hidden="true" /><span>That decision is no longer waiting. It was made, or its question has moved on.</span></Notice>}

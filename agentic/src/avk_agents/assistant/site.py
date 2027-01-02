@@ -1,4 +1,4 @@
-"""One site: the Studio at /, the Agent Console at /console, the assistant at /api/assistant."""
+"""One site: the Studio at /, the agents at /api/agents, the assistant at /api/assistant."""
 
 from __future__ import annotations
 
@@ -6,13 +6,13 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from avk.ui.studio import drafts
+from avk.ui.studio.server import STATIC as PAGES
 from avk.ui.studio.server import create_app as create_studio
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
 from avk_agents.builder.api import router as builder_router
@@ -27,26 +27,20 @@ from .cards import Json
 from .routes import router
 from .studio import Studio
 
-CONSOLE = "/console"
+__all__ = ["PAGES", "create_site", "opened_site"]
+
 LOCKED = "Open the Studio from the link it printed when it started."
 
 
 class _Behind:
-    """The agent service answers under /api/agents. Under /api it and the Studio both do: a
-    request that comes from a Console page goes to the service, every other one to the Studio."""
+    """The service of the agents answers under /api/agents, and the Studio everywhere else."""
 
-    def __init__(self, studio: Any, console: Any) -> None:
-        self.studio, self.console = studio, console
+    def __init__(self, studio: Any, agents: Any) -> None:
+        self.studio, self.agents = studio, agents
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        app = self.studio
-        if scope["type"] == "http" and scope["path"].startswith("/api/"):
-            headers = dict(scope["headers"])
-            page = urlsplit(headers.get(b"referer", b"").decode("latin-1")).path
-            agents = scope["path"].startswith(f"{PREFIX}/")
-            if agents or page == CONSOLE or page.startswith(f"{CONSOLE}/"):
-                app = self.console
-        await app(scope, receive, send)
+        theirs = scope["type"] == "http" and scope["path"].startswith(f"{PREFIX}/")
+        await (self.agents if theirs else self.studio)(scope, receive, send)
 
 
 class _Studio(Studio):
@@ -59,7 +53,7 @@ class _Studio(Studio):
 
 def create_site(
     studio_home: Path,
-    console: FastAPI,
+    agents: FastAPI,
     *,
     access_key: str | None = None,
     plugs: Plugs | None = None,
@@ -90,7 +84,7 @@ def create_site(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        async with console.router.lifespan_context(console):
+        async with agents.router.lifespan_context(agents):
             yield
             builds.stop()
 
@@ -99,9 +93,7 @@ def create_site(
 
     @site.middleware("http")
     async def guard(request: Request, call_next: Callable[[Request], Awaitable[Any]]) -> Any:
-        """The Studio's own rule, for the assistant and the Console too."""
-        if request.url.path.startswith(f"{CONSOLE}/api/"):  # the Console's pages call /api
-            return JSONResponse({"detail": "No such endpoint."}, status_code=404)
+        """The Studio's own rule, for the assistant and the agents too."""
         if drafts.allowed(request, studio_home, access_key):
             return await call_next(request)
         return JSONResponse({"detail": LOCKED}, status_code=401)
@@ -109,18 +101,13 @@ def create_site(
     site.include_router(router(assistant))
     site.include_router(builder_router(builds, add_book))
 
-    @site.get(CONSOLE, include_in_schema=False)
-    async def console_page() -> RedirectResponse:
-        return RedirectResponse(f"{CONSOLE}/")
-
-    site.mount(CONSOLE, console)
-    site.mount("/", _Behind(studio, console))
+    site.mount("/", _Behind(studio, agents))
     return site
 
 
-def opened_site(home: Path, console: FastAPI, host: str, port: int) -> tuple[FastAPI, str]:
+def opened_site(home: Path, agents: FastAPI, host: str, port: int) -> tuple[FastAPI, str]:
     """The site with the Studio's access key, and the link that opens it."""
     key = drafts.access_key(home)
     shown = f"[{host}]" if ":" in host else host
     # The key follows "#", which a browser never sends to a server or writes to its log.
-    return create_site(home, console, access_key=key), f"http://{shown}:{port}/#key={key}"
+    return create_site(home, agents, access_key=key), f"http://{shown}:{port}/#key={key}"
