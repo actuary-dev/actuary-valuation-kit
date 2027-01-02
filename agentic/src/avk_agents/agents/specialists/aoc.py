@@ -127,6 +127,11 @@ async def movement_size(work: Work) -> None:
             movement += f" (a relative change of {ph(pct_item, 'pct')})"
     if scalar(b) is not None:
         movement += f". At the closing valuation it is {ph(b)}"
+        if work.run.runtime.semantic.measures[headline].column == "MCEV_BEL_BE":
+            movement += (
+                ". A positive amount means that the policies are expected to bring in more than "
+                "they pay out"
+            )
     work.finding(movement + ".", items=(a, b, delta), kind="movement", direction=direction(delta))
     if not comparison.comparable:
         work.caveat(

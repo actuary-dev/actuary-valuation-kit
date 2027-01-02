@@ -20,7 +20,7 @@ const run = (run_id: string, product = "TERM", extra: Partial<EngineRun> = {}) =
   run_id, valuation_date: "2025-12-31", products: [product], status: "completed", run_type: "Valuation", purpose: `Run ${run_id}`, created_at: run_id, ...extra,
 }) as unknown as EngineRun;
 const runs = async () => [run("2"), run("1")];
-const SUGGESTION = "What is the best-estimate reserve of Term, and did it change?";
+const SUGGESTION = "What is the best-estimate liability of Term, and did it change?";
 const activity = () => [...screen.host.querySelectorAll("section")].find((panel) => panel.querySelector("h2")?.textContent === "Activity")?.textContent;
 
 it("stops calling the activity live when the connection drops", async () => {

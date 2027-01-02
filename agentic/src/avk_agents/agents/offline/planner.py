@@ -65,7 +65,11 @@ def identity_closure(semantic: SemanticLayer, key: str) -> tuple[str, ...]:
 def reserve_measures(
     semantic: SemanticLayer, product: str, basis: str = "reserving"
 ) -> ReserveMeasures | None:
-    """The headline reserve on a basis: the widest identity among currency column measures."""
+    """The headline reserve on a basis: the widest identity among currency column measures.
+    "bel" is the best-estimate liability, a present value of cashflows and not a held reserve."""
+    if basis == "bel":
+        liability = [m for m in _product_measures(semantic, product) if m.column == "MCEV_BEL_BE"]
+        return ReserveMeasures(liability[0].key, (), None, ()) if liability else None
     candidates = [
         m
         for m in _product_measures(semantic, product)

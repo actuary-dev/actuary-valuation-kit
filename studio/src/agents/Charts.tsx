@@ -116,7 +116,8 @@ export function BasesChart({ rows, ctx }: { rows: BasisRow[]; ctx: ChartContext 
     <ChartHeading title={title}>
       <AskChart item={plotted[0].movement!} ctx={ctx} scope={rowScope(plotted[0])} />
     </ChartHeading>
-    <p className="muted">Movement in one headline measure for each basis, on a shared scale.</p>
+    <p className="muted">{rise || fall ? "Movement in one headline measure for each basis, on a shared scale." :
+      "Both runs give the same balances before any shock. What a shock changes is under Shocks."}</p>
     <div className="chart-bar-list">{plotted.map((row) => <div key={row.measure}>
       <strong>{row.basis}</strong><span className="muted">{row.label}</span>
       <DivergingBar item={row.movement!} limit={limit} ctx={ctx} scope={rowScope(row)} />

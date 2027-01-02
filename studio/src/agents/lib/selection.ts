@@ -47,7 +47,7 @@ export function questionsAbout(runs: Run[]): { text: string; choice: PairChoice 
     const choice = lastPair(product, valuations), name = productName(product);
     const has = (type: string) => runs.some((run) => run.run_type === type && run.products.includes(product));
     return !choice.opening ? [] : [
-      `What is the best-estimate reserve of ${name}, and did it change?`,
+      `What is the best-estimate liability of ${name}, and did it change?`,
       ...(has("IFRS17") && has("StressCapital") ? [`How does the IFRS 17 CSM of ${name} compare with its Solvency II SCR?`] : []),
       ...(has("Sensitivities") ? [`Why is the reserve of ${name} less sensitive to a fall in interest rates than to a rise?`] : []),
     ].map((text) => ({ text, choice }));

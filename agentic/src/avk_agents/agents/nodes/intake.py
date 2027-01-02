@@ -49,10 +49,12 @@ BASIS_WORDS = {
     "reserving": "statutory total reserve on the reserving basis, at the reported valuation-date "
     "row",
     "be": "best-estimate reserve, at the reported valuation-date row",
+    "bel": "best-estimate liability, at the reported valuation-date row",
     "mc": "market-consistent liability, at the reported valuation-date row",
     "ifrs": "IFRS 17 contractual service margin and insurance contract liabilities",
     "capital": "capital requirement",
 }
+CONTEXT_ONLY = " The best-estimate reserve and the IFRS 17 balances are context only."
 OPTION_WORDS = {
     "scr": "the IFRS 17 CSM against the Solvency II capital requirement and the cost-of-capital "
     "risk-margin proxy",
@@ -99,7 +101,7 @@ def interpretation(result: IntakeResult, question: str) -> str:
         basis = BASIS_WORDS.get(result.measure_family or "reserving", "reserve")
         text = f"Movement in the {products} {basis}."
         if (result.measure_family or "reserving") == "reserving":
-            text += " The best-estimate reserve and the IFRS 17 balances are context only."
+            text += CONTEXT_ONLY
         if result.read_only:
             text += " Only existing runs are used."
         return text

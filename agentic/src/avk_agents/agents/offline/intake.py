@@ -124,6 +124,8 @@ def measure_family(text: str, user: Mapping[str, Any]) -> tuple[str | None, bool
     lowered = text.lower()
     if re.search(r"\bcsm\b|contractual service margin|insurance contract liabilit|ifrs", lowered):
         return "ifrs", False
+    if re.search(r"best[- ]estimate liabilit", lowered):
+        return "bel", False
     if re.search(r"best[- ]estimate|\bbe reserve", lowered):
         return "be", False
     if re.search(r"market[- ]consistent|mcev|\bvif\b|\bbel\b", lowered):
