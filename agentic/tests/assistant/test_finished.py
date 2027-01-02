@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -138,6 +139,39 @@ def test_a_deleted_run_leaves_the_agents_store(reader: FinishedRuns) -> None:
     shutil.rmtree(reader.studio.run_dir("b"))
     reader.read()
     assert not store.run_ids() and not list(store.root.rglob("policies.csv"))
+
+
+def test_nothing_is_copied_before_the_agents_are_used(
+    reader: FinishedRuns, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(finished, "EVERY", 0.01)
+    made(reader.studio, "a")
+    store = RunStore(reader.settings.runstore)
+
+    def started() -> TestClient:
+        """AVK started again on the same folders."""
+        again = FinishedRuns(reader.settings, reader.studio.home)
+        tools = StaticGateway(WorldGateway(DemoWorld()))
+        return TestClient(create_app(reader.settings, worker=False, tools=tools, finished=again))
+
+    def waited_for(copies: int) -> bool:
+        until = time.monotonic() + 20
+        while len(store.run_ids()) != copies and time.monotonic() < until:
+            time.sleep(0.02)
+        return len(store.run_ids()) == copies
+
+    with started() as client:
+        assert client.get("/api/info").status_code == 200
+        time.sleep(0.3)  # many rounds of the watch
+        assert not store.run_ids() and not reader.index.exists()
+        client.get("/api/studio-runs")
+        assert len(store.run_ids()) == 1
+        made(reader.studio, "b", batch=2)  # from now on a new run is copied without being asked for
+        assert waited_for(2)
+    shutil.rmtree(reader.studio.run_dir("a"))
+    with started():
+        assert waited_for(1)
+    assert set(runs(reader)) == {"Run b"}
 
 
 def test_the_service_reads_them_before_it_answers(reader: FinishedRuns) -> None:

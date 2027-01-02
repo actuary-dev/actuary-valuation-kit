@@ -123,6 +123,14 @@ group **Agents**.
   can try another value: the agents answer the test questions as they are set now and with the new
   value, and the screen says which measures got worse. Nothing is changed until you edit the file.
 
+The agents read a second copy of each finished valuation, with its inputs, so that the figures
+behind an answer cannot change. Nothing is copied until you open **Ask with evidence** or
+**Explore**, or ask a question there, for the first time. After that each new run is copied when it
+finishes. The copies need disk space of their own, and results above 500 MB are not copied. They are
+in `HOME/assistant/runstore` when `avk start` opened the studio. With `avk-agents serve` they are in
+`.avk-agents/runstore` in the folder you started it from, or in `runstore` in the folder that
+`AVK_AGENTS_HOME` names. When you delete a run in **Results**, its copy is deleted too.
+
 The button with your name sets who you act as: a viewer, a requester, a reviewer or an
 administrator. The name goes into the record of each question, decision and review. It is not a
 sign-in: AVK does not check who you are. The studio forgets it after half an hour without use, or when

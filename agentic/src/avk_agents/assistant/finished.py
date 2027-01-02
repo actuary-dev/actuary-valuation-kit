@@ -2,8 +2,9 @@
 
 The agents answer only from runs that cannot change, so each finished run is copied once into
 their own store, with its inputs, and checked against its own record. The Studio's folder is only
-read. A run that the agents cannot use is named with the reason, and a run that is deleted in the
-Studio leaves their store too.
+read, and nothing is copied before the agents are used for the first time. A run that the agents
+cannot use is named with the reason, and a run that is deleted in the Studio leaves their store
+too.
 """
 
 from __future__ import annotations
@@ -41,8 +42,10 @@ class FinishedRuns:
         self._reading: asyncio.Task[None] | None = None
 
     async def watch(self) -> None:
+        """Keep up with the Studio, for a person who uses the agents or has used them before."""
         while True:
-            await self.refresh()
+            if self._reading or self.index.is_file():
+                await self.refresh()
             await asyncio.sleep(EVERY)
 
     async def refresh(self) -> StudioRuns:
