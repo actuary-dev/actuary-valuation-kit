@@ -23,11 +23,11 @@ from avk.runs.us_gaap_inputs import LIMITED, Group
 from avk.runs.us_gaap_math import (
     AccountFuture,
     Flows,
+    closing_dac,
     measure,
     measure_account,
     movement,
     remaining_dac,
-    scheduled_dac,
 )
 from avk.runs.us_gaap_settings import ACCOUNTS, CLOSING, KEY, MOVEMENT, UL, account_balances
 from avk.runs.us_projection import KernelChoice, projection, reserve_kernel
@@ -38,14 +38,15 @@ NOTICE = (
     "USGAAP applies a zero floor on each basis. It leaves out participating contracts, "
     "market risk benefits, reinsurance recoverable, deferred tax, premium deficiency tests"
     "{excluded}. No DAC impairment test. "
-    "DAC is pooled within each set without separate write-offs for individual exits. "
+    "Excess exit write-offs of DAC cover opening policies with a snapshot only. "
     "Unreported sales cannot be detected. L0 does not implement transition rules."
 )
 LIFE = ("premiums", "benefit_outgo", "claim_expenses", "coverage_units")
 ACCOUNT_NOTICE = (
     "USGAAP leaves out market risk benefits, unearned revenue, the premium deficiency test, "
     "policy loans, partial withdrawals, reinsurance recoverable and deferred tax. "
-    "No DAC impairment test. Excess exit write-offs cover opening policies with a snapshot only. "
+    "No DAC impairment test. "
+    "Excess exit write-offs of DAC cover opening policies with a snapshot only. "
     "Reconcile sales to your records."
 )
 GUARANTEE = (
@@ -167,14 +168,9 @@ def _account_group(
         held = future = _account_future(child, kernel, frame)
     opening = group.opening
     expected = _account_future(child, kernel, group.before) if settings.opening_folder else None
-    elapsed = len(group.actual.units)
-    scheduled = scheduled_dac(opening["DAC"], group.actual, expected.units) if expected else 0.0
-    write_off = 0.0
-    if expected and elapsed < len(expected.units) and held.units[0] < expected.units[elapsed]:
-        dac = scheduled * held.units[0] / expected.units[elapsed]
-        write_off = scheduled - dac
-    else:
-        dac = remaining_dac(opening["DAC"], group.actual, float(held.units.sum()))
+    dac, scheduled, write_off = closing_dac(
+        opening["DAC"], group.actual, held.units, expected.units if expected else None
+    )
     closing = measure_account(opening, group.ledger, future, dac + new_dac, group.sales)
     if group.key[0] == UL:
         closing["Margin_Included"] = int(settings.earned_rate is not None)
@@ -187,11 +183,11 @@ def _account_group(
         revised,
         group.actual,
         scheduled,
+        write_off,
         existing,
         closing,
         group.ledger,
         account_balances(group.key[0]),
-        write_off,
     )
 
 
@@ -263,28 +259,31 @@ class USGAAP(Valuation):
                             changes.append({**key, "Balance": name, **values})
                     continue
                 notes[traditional] = None
-                future = _future(child, kernel, frame)
-                actual = group.actual.combined(group.new)
-                existing = None
-                dac = None
-                if group.has_sales:
-                    new = frame["Duration_in_Months"] <= len(actual.units) if frame.height else None
-                    held = frame.filter(~new) if new is not None else None
-                    issued = frame.filter(new) if new is not None else None
-                    existing = measure(
-                        group.history,
-                        group.actual,
-                        _future(child, kernel, held),
-                        group.rate,
-                        current,
-                    )
-                    units = (
-                        _future(child, kernel, issued).units
-                        if held is not None and held.height
-                        else future.units
-                    )
-                    dac = existing["DAC"] + remaining_dac(0.0, group.new, float(units.sum()))
-                closing = measure(group.history, actual, future, group.rate, current, dac)
+                sold = pl.col("Duration_in_Months") <= len(group.actual.units)
+                issued = None
+                if group.has_sales and frame.height:
+                    held = _future(child, kernel, frame.filter(~sold))
+                    issued = _future(child, kernel, frame.filter(sold))
+                else:
+                    held = _future(child, kernel, frame)
+                expected = _future(child, kernel, group.before) if settings.opening_folder else None
+                dac, scheduled, write_off = closing_dac(
+                    group.history.dac,
+                    group.actual,
+                    held.units,
+                    expected.units if expected else None,
+                )
+                new_dac = (
+                    remaining_dac(0.0, group.new, float(issued.units.sum())) if issued else 0.0
+                )
+                closing = measure(
+                    group.history,
+                    group.actual.combined(group.new),
+                    held.combined(issued) if issued else held,
+                    group.rate,
+                    current,
+                    dac + new_dac,
+                )
                 rows.append(
                     {
                         **key,
@@ -294,23 +293,19 @@ class USGAAP(Valuation):
                         "Note": traditional,
                     }
                 )
-                if settings.opening_folder is None:
+                if expected is None:
                     continue
-                expected = _future(child, kernel, group.before)
+                existing = measure(group.history, group.actual, held, group.rate, current, dac)
                 revised = measure(
                     group.history,
                     Flows.zeros(0),
                     expected,
                     group.rate,
                     current,
+                    group.history.dac,
                 )
                 steps = movement(
-                    group.opening,
-                    revised,
-                    group.actual,
-                    scheduled_dac(group.opening["DAC"], group.actual, expected.units),
-                    existing or closing,
-                    closing,
+                    group.opening, revised, group.actual, scheduled, write_off, existing, closing
                 )
                 for name, values in zip(("LFPB", "DPL", "DAC"), steps, strict=True):
                     changes.append({**key, "Balance": name, **values})

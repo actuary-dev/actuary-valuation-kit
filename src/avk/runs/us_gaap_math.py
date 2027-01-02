@@ -107,10 +107,21 @@ def remaining_dac(dac: float, actual: Flows, remaining: float) -> float:
     return dac
 
 
-def scheduled_dac(dac: float, actual: Flows, units: Array) -> float:
-    """Amortise the opening pool and actual additions on the opening projection."""
+def closing_dac(
+    dac: float, actual: Flows, held: Array, expected: Array | None
+) -> tuple[float, float, float]:
+    """Return the cost kept, the cost on the opening projection and the excess exit write-off."""
+    pooled = remaining_dac(dac, actual, float(held.sum()))
+    if expected is None:
+        return pooled, 0.0, 0.0
     months = len(actual.units)
-    return remaining_dac(dac, actual._replace(units=units[:months]), float(units[months:].sum()))
+    scheduled = remaining_dac(
+        dac, actual._replace(units=expected[:months]), float(expected[months:].sum())
+    )
+    if months >= len(expected) or held[0] >= expected[months]:
+        return pooled, scheduled, 0.0
+    kept = scheduled * held[0] / expected[months]
+    return kept, scheduled, scheduled - kept
 
 
 def accumulate(opening: History, actual: Flows, growth: float, dac: float) -> History:
@@ -134,12 +145,10 @@ def measure(
     future: Flows,
     rate: float,
     current: Array,
-    dac: float | None = None,
+    dac: float,
 ) -> dict[str, float]:
     """Both bases share one group ratio. Current is the monthly growth vector."""
     g = (1 + rate) ** (1 / 12)
-    if dac is None:
-        dac = remaining_dac(opening.dac, actual, float(future.units.sum()))
     history = accumulate(opening, actual, g, dac)
     start, end = discounts(np.stack((np.full_like(current, g), current)))
     pvp, market_p = (start * future.premiums).sum(axis=1)
@@ -185,11 +194,11 @@ def movement(
     revised: dict[str, float],
     actual: Flows,
     scheduled: float,
+    write_off: float,
     existing: dict[str, float],
     closing: dict[str, float],
     ledger: list[AccountMonth] | None = None,
     balances: tuple[str, ...] = BALANCES,
-    write_off: float = 0.0,
 ) -> list[dict[str, float]]:
     """Take differences in cents so the published rows reconcile in decimal arithmetic."""
     rows = []
@@ -204,8 +213,7 @@ def movement(
         if name == "DAC":
             parts["Deferrable"] = round(actual.costs.sum() * 100)
             parts["Amortisation"] = round(scheduled * 100) - parts["Opening"] - parts["Deferrable"]
-            if ledger is not None:
-                parts["Exit_Write_Off"] = -round(write_off * 100)
+            parts["Exit_Write_Off"] = -round(write_off * 100)
         elif name == "Account_Balance":
             assert ledger is not None
             parts["Deposits"] = round(sum(m.deposits for m in ledger) * 100)

@@ -18,7 +18,7 @@ SYMMETRIC_LIMIT = {"before_2027": 0.10, "from_2027": 0.13}  # Dir 106(3)
 EQUITY_SPREAD = 0.75  # DR 164(3)
 # Interest with equity, and interest with spread, when falling rates are the worse case.
 FALLING = {"before_2027": (0.5, 0.5), "from_2027": (0.5, 0.25)}  # DR 164(3)
-MODULES = 0.25  # Dir Annex IV(1): market, default and life, each with each
+MODULES = 0.25  # Dir Annex IV(1): market, default, life and health, each with each
 RECOVERABLE_LOST, MITIGATION = 0.5, 0.5  # DR 192(2)
 OPERATIONAL_LIMIT, UNIT_LINKED_EXPENSES = 0.30, 0.25  # DR 204(1)
 PREMIUM_CHARGE, GROWTH, PROVISION_CHARGE = 0.04, 1.2, 0.0045  # DR 204(3) and (4)
@@ -64,9 +64,12 @@ def default(exposures: Sequence[tuple[Array, float]], years: int) -> Array:
     return result
 
 
-def basic_requirement(market_risk: Array, default_risk: Array, life_risk: Array) -> Array:
+def basic_requirement(
+    market_risk: Array, default_risk: Array, life_risk: Array, health_risk: Array
+) -> Array:
     crossed = market_risk * default_risk + market_risk * life_risk + default_risk * life_risk
-    squares = market_risk**2 + default_risk**2 + life_risk**2
+    crossed = crossed + health_risk * (market_risk + default_risk + life_risk)
+    squares = market_risk**2 + default_risk**2 + life_risk**2 + health_risk**2
     result: Array = np.sqrt(squares + 2 * MODULES * crossed)
     return result
 
