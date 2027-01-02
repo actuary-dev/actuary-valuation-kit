@@ -79,7 +79,7 @@ function RunCard() {
   const s = useRunSetup();
   const capabilities = useCapabilities();
   const runType = s.value<string>("Run_Type");
-  const unsupported = unsupportedRunTypes(capabilities.data ?? [], s.products);
+  const unsupported = unsupportedRunTypes(capabilities.data?.capabilities ?? [], s.products);
   const chooseType = (type: string) => {
     if (type === runType) return;
     if (blocks[type] || blocks[runType]) {

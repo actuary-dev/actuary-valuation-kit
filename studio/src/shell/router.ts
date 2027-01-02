@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { BarChart3, Blocks, Bot, FileCheck2, FileInput, FileSpreadsheet, FolderOpen, GitCompare, House, Package, SlidersHorizontal, Table2, Users, Workflow } from "lucide-react";
+import { BarChart3, Blocks, Bot, FileCheck2, FileInput, FileSpreadsheet, Fingerprint, FolderOpen, GitCompare, House, Package, Settings2, SlidersHorizontal, Table2, UserCheck, Users, Workflow } from "lucide-react";
 
 export const SCREENS = [
   { id: "home", path: "/", label: "Home", icon: House, group: "", step: 0, hint: "Ask a question or pick up where you left off" },
@@ -15,10 +15,19 @@ export const SCREENS = [
   { id: "packs", path: "/review-pack", label: "Review pack", icon: FileCheck2, group: "Review", step: 0, hint: "Hand a finished run to a reviewer" },
   { id: "builds", path: "/builds", label: "New products", icon: Blocks, group: "Extend", step: 0, hint: "Describe a product and have it built and checked" },
   { id: "operations", path: "/operations", label: "Operations", icon: Workflow, group: "Extend", step: 0, hint: "Governed jobs, compare, trace and approvals" },
+  { id: "ask", path: "/ask", label: "Ask with evidence", icon: Fingerprint, group: "Agents", step: 0, hint: "Questions answered with figures you can trace, checked before you see them" },
+  { id: "answers", path: "/review-answers", label: "Review answers", icon: UserCheck, group: "Agents", step: 0, hint: "Read and sign off the answers that others asked for" },
+  { id: "tuning", path: "/tuning", label: "Tuning", icon: Settings2, group: "Agents", step: 0, hint: "What the agents are set to, and a way to try another value" },
   { id: "ai", path: "/ai", label: "AI settings", icon: Bot, group: "Extend", step: 0, hint: "Choose the model that answers your questions" },
 ] as const;
 
-export const GROUPS = ["", "Prepare", "Review", "Extend"] as const;
+export const GROUPS = ["", "Prepare", "Review", "Agents", "Extend"] as const;
+
+/** The screens a newcomer needs. The others are one press away, under "All screens". */
+export const PLAIN: readonly string[] = ["home", "results", "compare", "assumptions", "import"];
+
+/** The screens of the agents. They show only where the studio runs with the agent service. */
+export const isAgentic = (screen: { group: string }) => screen.group === "Agents";
 
 export type ScreenId = (typeof SCREENS)[number]["id"];
 export const titleOf = (id: ScreenId) => SCREENS.find((s) => s.id === id)!.label;
@@ -32,20 +41,24 @@ export function currentScreen(): ScreenId {
   return SCREENS.find((s) => s.path === path)?.id ?? "home";
 }
 
-export function navigate(id: ScreenId) {
-  const screen = SCREENS.find((s) => s.id === id);
-  if (!screen || currentScreen() === id) return;
-  window.history.pushState(null, "", screen.path);
+/** The address of a screen, with what it has open, such as one question. */
+export const addressOf = (id: ScreenId, open: Record<string, string> = {}) => {
+  const query = new URLSearchParams(open).toString();
+  return SCREENS.find((s) => s.id === id)!.path + (query && `?${query}`);
+};
+
+export function navigate(id: ScreenId, open?: Record<string, string>) {
+  const address = addressOf(id, open);
+  if (currentScreen() === id && (!open || address === window.location.pathname + window.location.search)) return;
+  window.history.pushState(null, "", address);
   listeners.forEach((l) => l());
   document.querySelector("main")?.scrollTo({ top: 0 });
 }
 
-export function useScreen(): ScreenId {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    currentScreen,
-  );
-}
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+export const useScreen = (): ScreenId => useSyncExternalStore(subscribe, currentScreen);
+/** What the address says the screen has open under this name, or null. */
+export const useOpen = (name: string) => useSyncExternalStore(subscribe, () => new URLSearchParams(window.location.search).get(name));

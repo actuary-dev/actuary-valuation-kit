@@ -216,7 +216,7 @@ class ExperimentStore:
             raise ValueError("An experiment needs at least one override")
         engine = any(target != "world" for target in spec.targets)
         if engine and not allow_engine:
-            raise ValueError("Engine targets are CLI-only; the console can run world")
+            raise ValueError("Engine targets are CLI-only; the service can run world")
         if engine and (
             self.settings.engine_lock is None or not self.settings.engine_lock.is_file()
         ):

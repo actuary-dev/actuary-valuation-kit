@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Check, Copy, Download, FileSpreadsheet, GitCompare, Pencil, RotateCw, Search, Square, Trash2 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
-import { exportRun, request, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
+import { Suspense, useEffect, useId, useRef, useState } from "react";
+import { exportRun, request, useCapabilities, useCatalog, useMovers, useOutput, useRun, useRuns, useSeries } from "@/api/client";
 import { rerun, type ScopeBody } from "@/api/scopes";
 import type { OutputFile, RunDetail, RunMeta, TablePage } from "@/api/types";
 import { confirmed } from "@/components/confirm";
@@ -10,19 +10,33 @@ import { Bars, LineChart } from "@/components/LineChart";
 import { Button, Card, Chip, Dialog, Field, Input, NoRun, Notice, Num, PageHeader, Segmented, Select, Spinner, StatusChip, Unread } from "@/components/ui";
 import { Answer, caseChange, Ifrs17Answer } from "@/features/Answer";
 import { explain, headlineFigure, Reason, type Figure } from "@/features/Trace";
+import { Try, useSliders } from "@/features/Try";
 import { MoverTable, policyDate } from "@/features/Compare";
 import { currencyText } from "@/features/RunReview";
 import { cn, columnFormat, fmtBytes, fmtCell, fmtCompact, fmtDate, fmtNumber, fmtPct, fmtSeconds, fmtTime, runTypeLabel } from "@/lib/format";
 import { caseLabel, columnLabel, outputLabel, productLabel, prose, readable, summaryText, variableHint } from "@/lib/labels";
 import type { Part } from "@/lib/questions";
+import { otherRunTypes } from "@/lib/capabilities";
 import { commonPaths, leadMeasure, projection } from "@/lib/reporting";
 import { active, stageLabel, statusOf } from "@/lib/status";
 import { blocks, changeText, settingText } from "@/lib/reserveSettings";
-import { navigate } from "@/shell/router";
+import { ResultsViews } from "@/features/ResultsViews";
+import { late } from "@/shell/late";
+import { navigate, useOpen } from "@/shell/router";
 import { loadDraft as loadStored } from "@/store/drafts";
 import { draftChanges, draftKey, fromSetup, known, useStudio } from "@/store/studio";
 
+const ExploreScreen = late(() => import("@/agents/Explore").then((m) => m.ExploreScreen));
+
 export function ResultsScreen() {
+  const explore = useOpen("explore");
+  return <div className="flex min-h-full flex-col gap-4 @5xl/main:h-full">
+    <ResultsViews view={explore === null ? "run" : "explore"} />
+    {explore === null ? <Runs /> : <Suspense fallback={<Spinner />}><ExploreScreen at={explore} /></Suspense>}
+  </div>;
+}
+
+function Runs() {
   const { openRun, setOpenRun, workspace } = useStudio();
   const runs = useRuns();
   const [all, setAll] = useState(false);
@@ -33,7 +47,7 @@ export function ResultsScreen() {
   const elsewhere = every.some((r) => r.id === openRun) && !list.some((r) => r.id === openRun);
   const open = openRun && !elsewhere ? openRun : list[0]?.id ?? null;
   return (
-    <div className="grid h-full grid-cols-1 content-start gap-4 @5xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)] @5xl/main:content-stretch">
+    <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 @5xl/main:grid-cols-[var(--list-width)_minmax(0,1fr)] @5xl/main:content-stretch">
       {/* Narrow, the list would push the answer below the fold, so it becomes one line. */}
       {list.length > 0 && <Select className="@5xl/main:hidden" label="Run shown" value={open ?? ""} onChange={setOpenRun} options={list.map((r) => [r.id, `${r.label} · ${fmtTime(r.created)}`])} />}
       {(!runs.isSuccess || every.length > 0) && <section aria-label="Runs" className={cn("min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface @5xl/main:flex", list.length ? "hidden" : "flex")}>
@@ -299,24 +313,21 @@ function Progress({ detail }: { detail: RunDetail }) {
 function Overview({ detail }: { detail: RunDetail }) {
   const impact = detail.files.find((f) => f.kind === "impact");
   const ifrs17 = detail.files.filter((f) => !f.path.includes("/") && ["rollforward", "ifrs17_group"].includes(f.kind)).sort((a, b) => b.kind.localeCompare(a.kind)); // a roll-forward first
+  const sliders = useSliders(detail);
   const byProduct = new Map<string, typeof detail.headline>();
   detail.headline.forEach((h) => byProduct.set(h.product, [...(byProduct.get(h.product) ?? []), h]));
   return (
     <div className="flex flex-col gap-4">
       {ifrs17.slice(0, 1).map((file) => <Ifrs17Answer key={file.path} detail={detail} file={file} />)}
       {Array.from(byProduct.entries()).map(([product, items]) => <Answer key={product} detail={detail} items={items} />)}
+      {byProduct.size > 1 && sliders.length > 0 && <Card><Try key={detail.run.id} detail={detail} sliders={sliders} /></Card>}
       {impact && <ImpactCard detail={detail} file={impact} />}
       <CaseMovers detail={detail} />
       <OnePolicy key={detail.run.id} detail={detail} />
+      <NotCovered detail={detail} />
       {ifrs17.map((file) => <Ifrs17Card key={file.path} run={detail.run.id} file={file} />)}
       {detail.run.status === "completed" && !detail.headline.length && !impact && !ifrs17.length && <Notice>This run type has no headline figures. Its results are under Tables.</Notice>}
       {detail.changes.length > 0 && <ChangesCard detail={detail} />}
-      {detail.run.notes.length > 0 && (
-        <details className="type-small text-text-2">
-          <summary>{count(detail.run.notes.length, "note")} from the run</summary>
-          <ul className="mt-1 list-disc pl-5">{detail.run.notes.map((n) => <li key={n}>{settingText(summaryText(n))}</li>)}</ul>
-        </details>
-      )}
     </div>
   );
 }
@@ -326,10 +337,19 @@ function useAsked(part: Part, ready: boolean) {
   const { part: asked, setPart } = useStudio();
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (asked !== part || !ready || !card.current) return;
-    card.current.scrollIntoView({ block: "start", behavior: "smooth" });
-    card.current.focus({ preventScroll: true });
+    const found = card.current;
+    if (asked !== part || !ready || !found) return;
+    const show = () => found.scrollIntoView({ block: "start" });
+    show();
+    found.focus({ preventScroll: true });
     setPart(null);
+    // What loads above it meanwhile would push it out of sight again, until the person moves.
+    if (!("ResizeObserver" in window)) return;
+    const grown = new ResizeObserver(show);
+    grown.observe(found.parentElement!);
+    const stop = () => grown.disconnect();
+    setTimeout(stop, 4000);
+    for (const moved of ["wheel", "pointerdown", "keydown", "touchstart"]) window.addEventListener(moved, stop, { once: true, passive: true });
   }, [asked, part, ready, setPart]);
   return card;
 }
@@ -401,6 +421,29 @@ function OnePolicy({ detail }: { detail: RunDetail }) {
             ))}
           </dl>
         ) : row.data && <p className="mt-3 text-text-2">No policy {policy} in this run. Choose one from the list.</p>}
+      </Card>
+    </div>
+  );
+}
+
+/** The limits of this run: what it does not work out at all, the rules of its products, and its own notes. */
+function NotCovered({ detail: { run } }: { detail: RunDetail }) {
+  const known = useCapabilities();
+  const card = useAsked("cover", known.isFetched);
+  const other = otherRunTypes(known.data?.capabilities ?? [], run.products, run.run_type).map(runTypeLabel);
+  const limits = run.products.flatMap((code) => (known.data?.limits?.[code] ?? []).map((text) => [text, code] as const));
+  const of = (text: string) => limits.filter(([t]) => t === text).map(([, code]) => productLabel(code));
+  const lines = [...new Set(limits.map(([text]) => text))].map((text) => (of(text).length < run.products.length ? `${of(text).join(", ")}: ${text}` : text));
+  return (
+    <div ref={card} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
+      <Card title="What this run does not cover" subtitle={`This is a run of the type ${runTypeLabel(run.run_type)}.`}>
+        {other.length > 0 && <p className="mb-2">Each of these needs a run of its own: {other.join(", ")}. Choose the run type in <button className="font-medium text-accent-text underline" onClick={() => navigate("setup")}>Run setup</button>.</p>}
+        {known.error && <p className="text-text-2">The limits of the products could not be read.</p>}
+        <ul className="list-disc space-y-1 pl-5">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
+        {run.notes.length > 0 && <>
+          <h3 className="type-subhead mt-4 mb-1">{count(run.notes.length, "note")} from the run</h3>
+          <ul className="type-small list-disc space-y-1 pl-5 text-text-2">{run.notes.map((n) => <li key={n}>{settingText(summaryText(n))}</li>)}</ul>
+        </>}
       </Card>
     </div>
   );

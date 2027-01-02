@@ -1,0 +1,136 @@
+/* The layout that only the agent screens need. Colours, type and controls are the studio's. */
+.agents {
+  --rise: var(--chart-1); --fall: var(--chart-2); --total: color-mix(in srgb, var(--text-2) 72%, var(--surface));
+
+  & .stack, &.stack { display: grid; gap: 14px; min-width: 0; align-content: start; }
+  & .stack-small { display: grid; gap: 5px; min-width: 0; align-content: start; }
+  & .line { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 7px; }
+  & .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; flex-wrap: wrap; }
+  & .inset { border: 1px solid var(--border); padding: 12px; border-radius: 8px; background: var(--surface-2); min-width: 0; }
+  & .inset > summary + * { margin-top: 8px; }
+  & .muted { color: var(--text-2); font-size: 12.5px; line-height: 18px; overflow-wrap: anywhere; }
+  & .mono { font-family: var(--font-mono); }
+  & summary { cursor: pointer; }
+  & .caveat-list, & .review-problems { padding-left: 19px; list-style: disc; }
+  & .passage { padding: 12px; border-left: 3px solid var(--accent); background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* Figures and sources inside an answer */
+  & .evidence-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border)); border-radius: 5px; background: var(--accent-soft); color: var(--accent-text); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+  & .evidence-chip:hover, & .evidence-chip[data-figure-active], & .run-ref:hover { border-color: var(--accent); }
+  & .citation-link { padding: 0 3px; color: var(--accent-text); font-size: 12px; font-weight: 600; vertical-align: super; cursor: pointer; }
+  & .citation-link:hover { text-decoration: underline; }
+  & .answer-chart { border: 1px solid var(--border); padding: 12px; border-radius: 9px; min-width: 0; }
+  & mark { padding: 0 3px; border-radius: 3px; background: var(--neg-soft); color: var(--neg); }
+  & .recipe { margin-top: 3px; color: var(--text-2); font-size: 12px; }
+  & .recipe code { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+
+  /* Named facts and recorded objects */
+  & .details > div { display: grid; grid-template-columns: minmax(95px, 132px) minmax(0, 1fr); gap: 10px; padding: 5px 0; font-size: 13px; }
+  & .details.figures > div { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  & .details > div + div { border-top: 1px solid var(--grid); }
+  & .details dt { color: var(--text-2); }
+  & .details dd { overflow-wrap: anywhere; }
+  & .details > .field-group { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  & .field-list { display: grid; gap: 4px; min-width: 0; }
+  & .field-list .field-list { border-left: 2px solid var(--border); padding-left: 10px; }
+  & .field-block { display: grid; gap: 8px; max-height: 360px; overflow: auto; padding: 6px 10px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); font-size: 13px; }
+  & .data-block { margin: 0; max-height: 420px; overflow: auto; padding: 9px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); font: 12px/1.6 var(--font-mono); }
+
+  /* The runs an answer is about */
+  & .run-refs { display: flex; flex-wrap: wrap; gap: 4px; }
+  & .run-ref { padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--accent-text); background: var(--surface); font: 550 12px/1.5 var(--font-mono); white-space: nowrap; cursor: pointer; }
+  & .run-pair { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 16px; font-size: 13px; }
+  & .run-pair > span { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; }
+  & .run-pair-label { color: var(--text-2); font-size: 12px; }
+  & .run-standing { display: grid; gap: 6px; }
+  & .run-standing li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+  /* Decisions */
+  & .approval-card { display: grid; gap: 13px; padding: 18px; }
+  & .decision-form { padding-top: 13px; border-top: 1px solid var(--border); }
+  & .choice-list { display: grid; gap: 8px; }
+  & .choice-list legend { padding: 4px 0; font-weight: 600; }
+  & .choice { display: flex; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+  & .choice:hover { border-color: var(--border-strong); }
+  & .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  & .choice small { display: block; color: var(--text-2); }
+
+  /* Checks */
+  & .audit-checks > li { display: flex; gap: 10px; align-items: start; padding: 9px 0; border-top: 1px solid var(--border); }
+  & .audit-icon { flex: none; width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; background: var(--surface-2); }
+  & .audit-icon.positive { background: var(--pos-soft); color: var(--pos); }
+  & .audit-icon.negative { background: var(--neg-soft); color: var(--neg); }
+
+  /* Scores */
+  & .review-fieldset { display: grid; gap: 12px; min-width: 0; }
+  & .review-fieldset:disabled { opacity: .55; }
+  & .rubric-row { display: grid; gap: 7px; padding: 8px 9px; border: 1px solid var(--border); border-left: 3px solid transparent; border-radius: 8px; }
+  & .rubric-row[data-active] { border-left-color: var(--accent); background: var(--accent-soft); }
+  & .score-group, & .verdict-group { display: flex; flex-wrap: wrap; gap: 5px; }
+  & .score-button, & .verdict-button { min-height: 32px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); font-size: 13px; font-weight: 600; cursor: pointer; }
+  & .score-button { flex: 1 0 32px; }
+  & .verdict-button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; }
+  & .score-button[aria-checked="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+  & .verdict-button[aria-checked="true"] { color: var(--pos); background: var(--pos-soft); border-color: var(--pos); }
+  & .verdict-button.reject[aria-checked="true"] { color: var(--neg); background: var(--neg-soft); border-color: var(--neg); }
+  & kbd { display: inline-block; min-width: 18px; padding: 0 4px; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 4px; background: var(--surface-2); color: var(--text-2); font: 600 12px/16px var(--font-mono); text-align: center; }
+  & .review-keys { display: flex; gap: 6px; align-items: start; }
+  & .review-history { display: grid; gap: 8px; }
+  & .review-comment { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* A movement, step by step */
+  & .waterfall-scroll { overflow: auto; }
+  & .waterfall-chart { display: flex; gap: 4px; padding: 2px 0 2px 10px; }
+  & .waterfall-column { display: grid; flex: 1 0 68px; grid-template-rows: 20px 150px minmax(22px, auto); gap: 4px; min-width: 0; text-align: center; }
+  & .waterfall-column:hover { background: var(--accent-soft); border-radius: 5px; }
+  & .waterfall-value { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  & .waterfall-track { position: relative; border-bottom: 1px solid var(--border); background: repeating-linear-gradient(to top, transparent 0 29px, var(--grid) 29px 30px); }
+  & .waterfall-axis { position: absolute; inset: 0 auto 0 -5px; border-left: 1px solid var(--border-strong); }
+  & .waterfall-axis-break { position: absolute; left: -5px; width: 9px; height: 5px; border-block: 1px solid var(--text-2); background: var(--surface); transform: translateY(50%) rotate(-25deg); }
+  & .waterfall-zero { position: absolute; inset-inline: 0; border-top: 1px solid var(--border-strong); }
+  & .waterfall-bar { position: absolute; min-height: 1px; left: 20%; right: 20%; border-radius: 3px 3px 1px 1px; }
+  & .waterfall-connector { position: absolute; left: 80%; width: calc(40% + 4px); border-top: 1px dashed var(--border-strong); z-index: 1; }
+  & .waterfall-label { font-size: 12px; line-height: 1.25; color: var(--text-2); overflow-wrap: anywhere; }
+  & .chart-legend { display: flex; flex-wrap: wrap; gap: 4px 13px; color: var(--text-2); font-size: 12.5px; }
+  & .chart-legend li { display: inline-flex; align-items: center; gap: 6px; }
+  & .chart-legend i { width: 10px; height: 10px; border-radius: 3px; }
+  & .rise { background: var(--rise); }
+  & .fall { background: var(--fall); }
+  & .total { background: var(--total); }
+  & .chart-foot { justify-content: space-between; }
+
+  /* Charts of the recorded runs. Each mark is a button that opens its evidence. */
+  & .evidence-chip { min-height: 24px; }
+  & .chart-bar-list { display: grid; gap: 14px; }
+  & .chart-bar-list > div { display: grid; gap: 4px; }
+  & .chart-diverging { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; align-items: center; gap: 10px; }
+  & .chart-diverging > .evidence-chip { justify-self: end; }
+  & .chart-bar-track { position: relative; width: 100%; height: 20px; border-radius: 4px; background: var(--surface-2); }
+  & .chart-bar-track::after { content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; background: var(--border-strong); }
+  & .chart-bar-track > span { position: absolute; inset-block: 2px; border-radius: 3px; }
+  & .chart-scale { display: flex; justify-content: space-between; margin: -8px calc(9rem + 10px) 0 0; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  & .chart-group th { background: var(--accent-soft); color: var(--accent-text); }
+  & th small { display: block; margin-top: 2px; font-weight: 400; color: var(--text-2); }
+  & .chart-multiples { display: grid; gap: 14px; min-width: 0; }
+  & .chart-movement { display: grid; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  & .chart-axis-scroll { overflow: auto; min-width: 0; }
+  & .chart-steps, & .chart-step-names { display: grid; }
+  & .chart-step { display: grid; justify-items: center; gap: 4px; padding: 0 2px 4px; }
+  & .chart-step[data-linked] { border-radius: 5px; background: var(--accent-soft); }
+  & .chart-step .evidence-chip { font-size: 12px; }
+  & .chart-step-plot { position: relative; width: 100%; height: 120px; border-bottom: 1px solid var(--border-strong); }
+  & .chart-step-plot span { position: absolute; inset-inline: 18%; min-height: 1px; border-radius: 2px; }
+  & .chart-step-names { padding-top: 4px; gap: 3px; color: var(--text-2); font-size: 12px; line-height: 1.25; text-align: center; hyphens: auto; }
+  & .chart-residual { padding-top: 8px; border-top: 1px solid var(--border); }
+  & .chart-ladder-plot { position: relative; min-height: 280px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+  & .chart-ladder-plot > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  & .chart-ladder-label { position: absolute; color: var(--text-2); font-size: 12px; line-height: 1; pointer-events: none; }
+  & .chart-ladder-label.top { top: 3%; left: 9.5%; }
+  & .chart-ladder-label.zero { top: calc(50% - 6px); left: 3.5%; }
+  & .chart-ladder-label.end { right: 5%; bottom: 4%; }
+  & .chart-plot-point { position: absolute; transform: translate(-50%, -50%); }
+  & .chart-plot-point:is(:hover, :focus-within) { z-index: 1; }
+  & .chart-plot-point .evidence-chip { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-color: transparent; background: transparent; color: inherit; }
+  & .chart-plot-point .evidence-chip:is(:hover, [data-figure-active]) { border-color: currentColor; background: var(--surface); }
+  & .chart-dot { width: 10px; height: 10px; border: 1px solid var(--surface); border-radius: 50%; background: currentColor; }
+}

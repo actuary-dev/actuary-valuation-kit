@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { CloudOff, FileWarning, KeyRound, LogOut, TabletSmartphone, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { useAssistantStatus } from "@/api/assistant";
+import { request } from "@/api/client";
 import { confirmed } from "@/components/confirm";
 import { Button, Notice } from "@/components/ui";
 import { useConnection } from "@/store/connection";
@@ -93,12 +95,18 @@ export function SaveState() {
 
 export function EndSession() {
   const online = useConnection((s) => s.state === "online");
+  const agents = !!useAssistantStatus();
+  const client = useQueryClient();
   const [state, setState] = useState<{ is: "open" } | { is: "ending" } | { is: "failed"; why: string }>({ is: "open" });
   const end = async () => {
     const yes = await confirmed({ title: "End this session?", body: "Every change you have not run is removed. Finished runs stay.", action: "End session", danger: true });
     if (!yes) return;
     setState({ is: "ending" });
-    endSession().then(() => setState({ is: "open" }), (error: Error) => setState({ is: "failed", why: error.message }));
+    const forget = agents ? request("/api/agents/identity", { method: "DELETE" }) : Promise.resolve();
+    forget.then(endSession).then(() => {
+      void client.resetQueries({ predicate: (query) => String(query.queryKey[0]).startsWith("agents") });
+      setState({ is: "open" });
+    }).catch((error: Error) => setState({ is: "failed", why: error.message }));
   };
   return (
     <>

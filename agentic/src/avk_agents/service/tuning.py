@@ -366,7 +366,7 @@ def tuning_view(
     *,
     nodes: tuple[str, ...] | None = None,
 ) -> TuningView:
-    """Read the console's runtime without calling any tools, models or engine jobs (plan 12)."""
+    """Read the service's runtime without calling any tools, models or engine jobs (plan 12)."""
     return TuningView(
         groups=(
             TuningGroup(name="Models", items=_models(current.models)),

@@ -289,6 +289,47 @@
     flex-shrink: 0;
     accent-color: var(--accent);
   }
+  /* A slider with zero in its middle fills from there to where it stands (--at). */
+  input[type="range"] {
+    appearance: none;
+    height: 24px;
+    width: 100%;
+    cursor: pointer;
+    background: linear-gradient(to right, var(--text-3) min(50%, var(--at)), var(--accent) 0 max(50%, var(--at)), var(--text-3) 0) center / 100% 3px no-repeat;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border: 3px solid var(--surface);
+    border-radius: 99px;
+    background: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 3px solid var(--surface);
+    border-radius: 99px;
+    background: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  input[type="range"]:focus-visible {
+    outline: none;
+  }
+  input[type="range"]:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+  input[type="range"]:focus-visible::-moz-range-thumb {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+  @media (forced-colors: active) {
+    input[type="range"] {
+      appearance: auto;
+    }
+  }
   summary {
     width: fit-content;
     cursor: pointer;

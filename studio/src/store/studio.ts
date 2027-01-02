@@ -49,6 +49,9 @@ interface StudioState {
   workspace: string | null;
   runFile: string | null;
   theme: Theme;
+  /** Whether the list of screens shows every one, or only what a newcomer needs. */
+  every: boolean;
+  setEvery: (every: boolean) => void;
   /** Drafts of this page, in memory only: the studio stores them (see store/drafts.ts). */
   drafts: Record<string, Draft>;
   saved: Record<string, Saved>;
@@ -78,6 +81,7 @@ interface StudioState {
 }
 
 const THEME = "avk-studio-theme";
+const EVERY = "avk-studio-all-screens";
 /** The store of earlier versions, which kept drafts in the browser. */
 export const LEGACY = "avk-studio";
 
@@ -103,6 +107,11 @@ export const useStudio = create<StudioState>()(
       workspace: null,
       runFile: null,
       theme: firstTheme(),
+      every: localStorage.getItem(EVERY) === "1",
+      setEvery: (every) => {
+        localStorage.setItem(EVERY, every ? "1" : "0");
+        set({ every });
+      },
       drafts: {},
       saved: {},
       openRun: null,

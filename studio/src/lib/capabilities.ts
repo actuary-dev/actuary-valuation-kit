@@ -35,6 +35,13 @@ export function unsupportedRunTypes(capabilities: Capability[], products: string
   return found;
 }
 
+/** The products that take a changed case beside the base. One that has not said so is asked. */
+export const takeCases = (capabilities: Capability[], products: string[]) => products.filter((code) => !unsupportedRunTypes(capabilities, [code]).Sensitivities);
+
+/** What else the products of a run can be asked for, which this run does not answer. */
+export const otherRunTypes = (capabilities: Capability[], products: string[], runType: string): string[] =>
+  Object.keys(MODES).filter((type) => type !== runType && type !== "Sensitivities" && MODES[type] !== MODES[runType] && products.some((code) => capabilities.some((c) => c.product === code && c.run_mode === MODES[type] && c.supported !== false)));
+
 type Amount = ColumnSummary & { total: number; minimum: number; maximum: number };
 
 /** Up to two amounts that describe a book of any product: what is insured or held, and what is

@@ -60,6 +60,8 @@ subject is in it.
 | which policies drive the change | The policies with the largest change in the open run |
 | compare this month with last month | The two latest valuation dates side by side |
 | do the same as last month | The assistant sets it up and asks for the new list. Without the assistant, **Import policies** opens |
+| change the mortality rates | **Assumptions** opens at the tables |
+| what does this run not cover | The limits of the open run, and the run types it leaves out |
 | show the reserve of policy DEMO78 and why | The results of that policy, and the way to its calculation in Excel |
 | IFRS 17 opening to closing | The roll-forward run, with each balance step by step |
 | capital under stress | The stress run, with the capital of each stress |
@@ -99,6 +101,32 @@ is kept by the assistant on this computer and is never shown again. It is only u
 it was saved for, so a new address needs its key again. For a gateway of your own choose **Another
 address**, and paste its key if it needs one. The page states what leaves
 the computer with the model you chose.
+
+## Ask with evidence
+
+These screens show when `avk-agents serve` runs the studio. Most are under **All screens**, in the
+group **Agents**.
+
+- **Ask with evidence** answers a question about your valuations in a written answer. Select a figure
+  to see the run, the inputs and the method behind it. **How it was made** lists the steps, and
+  **Checks** says what was verified before the answer was shown. **Past answers** keeps every answer
+  and every figure, to search and to export.
+- **Results**, **Explore** puts two valuations of a product on charts: every basis side by side, each
+  recorded shock up and down, and the movement step by step. **Compare answers** shows two answers
+  with their figures. Each figure opens its evidence, and **Ask about this** takes it to a new
+  question together with the two valuations.
+- **Operations**, **Agent decisions** holds what the agents ask before they go on: which reading of a
+  question you mean, whether to start a run, whether an answer may be released.
+- **Review answers** lets a second person read an answer, score it and sign it off. Nobody reviews an
+  answer to their own question.
+- **Tuning** lists what the agents are set to and the file that holds each setting. An administrator
+  can try another value: the agents answer the test questions as they are set now and with the new
+  value, and the screen says which measures got worse. Nothing is changed until you edit the file.
+
+The button with your name sets who you act as: a viewer, a requester, a reviewer or an
+administrator. The name goes into the record of each question, decision and review. It is not a
+sign-in: AVK does not check who you are. The studio forgets it after half an hour without use, or when
+you choose **End session**.
 
 ## Build a new product
 
@@ -141,16 +169,20 @@ keeps your changes on screen. They are saved when the studio answers again.
 
 ## Screens
 
+The list on the left starts with the screens most people need: **Home**, **Assumptions**, **Import
+policies**, **Results** and **Compare**. Press **All screens** to see the others, and the run file and **Check and run** at the
+top of every page. The studio remembers the choice in this browser.
+
 | Screen | What it does |
 |---|---|
-| **Home** | Ask a question, choose one the open book can answer, or open a recent run. |
+| **Home** | Ask a question in your own words, press one of ten common tasks, or open a recent run. A task that waits for a run says so. |
 | **Books** | Link a folder of policy data, tables and run files, or generate an invented demo book for any demo product (unit-linked books can include the funding, settlement and pension variants). Lists the folder's run files with their run type, products and valuation date. |
 | **Import policies** | Turns a CSV, Excel or Parquet list into a valuation: choose the file, check one table that shows how each column is read, then pick the assumptions, compare totals and rejected rows, and value the policies. A product you added is in the list too. A unit-linked book has one more step for its fund holdings, and a participating book an optional one for the capital of each policy; the file can be another sheet of the same workbook. All tables are checked and written together, and a policy with a rejected holding stays out of the book. Studio keeps an unfinished import, and reuses confirmed columns for the next file. That file goes on from the book before it: the import offers the next month end and last month's assumptions, and the result shows the change since then. See [policy import](inputs/importing-policies.md). |
 | **Run setup** | The run file to start from and every change made to it: engine settings, valuation date, run type, products and riders, scenarios, sensitivity cases, stress sets, correlations, IFRS 17 options and dynamic lapse. Solvency II, United States statutory reserves and United States annuity reserves each have a card with their settings, where each figure comes from and what happens when a field stays empty. **Check and run** checks the composed run without projecting, shows what it will value and starts it once you approve. |
 | **Product** | Each product's parameters and keyed feature tables, grouped by subject, with each field's rule; values outside a rule turn red. Also the output dictionary: every output column, the formula and basis it comes from, and its definition. |
 | **Assumptions** | Every table the run reads, grouped as mortality and morbidity, persistency, expenses and commission, interest and economic, factors and scales, reinsurance and analysis. Edit cells, paste or upload a CSV, or scale a selection with **Adjust values**. Keyed tables can be edited as a grid. |
 | **Policies** | Browse, filter and summarise the policy data. Select policies to value a subset, or to take into an audit workbook. |
-| **Results** | The answer of each run first: one headline figure, what changed since the run before and why. Then the measures on that date, what each case or stress does and the policies behind it, one policy by number, IFRS 17 balances from opening to closing, charts by month, every output table and the run record with the SHA-256 of every input. **Full screen** shows one answer with its chart for a meeting, and **Copy picture** and **Copy table** take it to a slide or Excel. **Edit and rerun** reloads a run's changes into the setup. |
+| **Results** | The answer of each run first: one headline figure, what changed since the run before and why. Then the measures on that date, what each case or stress does and the policies behind it, sliders to [try a change](#try-a-change), one policy by number, what the run does not cover, IFRS 17 balances from opening to closing, charts by month, every output table and the run record with the SHA-256 of every input. **Full screen** shows one answer with its chart for a meeting, and **Copy picture** and **Copy table** take it to a slide or Excel. **Edit and rerun** reloads a run's changes into the setup. |
 | **Compare** | Two runs side by side, starting with the two latest of one kind: the change in the headline figure, how much of it comes from policies that left, came in or are in both, and what was changed, then headline and column differences, and the policies that moved most. |
 | **Audit workbook** | Writes and lists the formula-driven Excel workbooks of a completed run. |
 | **Review pack** | Writes a self-contained pack of a finished run, or of a run read against an earlier one, to hand to a reviewer: what needs attention, control totals, results, differences and open decisions. It records no approval. See [review packs](review-packs.md). |
@@ -279,6 +311,23 @@ Each run has a folder under `HOME/runs/`:
 | `audit/STAMP/` | Each audit workbook, its request and its result. |
 
 A composed run with no changes gives byte-identical outputs to `avk run` on its base run file.
+
+## Try a change
+
+The answer of a valuation has four sliders: deaths, lapses, interest and expenses. Move one or
+several and the effect on the headline figure shows beside them, marked **Estimate**. Deaths,
+lapses and expenses move as a share of their rates, interest by percentage points.
+
+Each move values the run's own setup again, without and with the change, as one case. To answer
+quickly it does this for at most 1,000 policies, drawn by chance and the same ones each time. The
+screen says how many were used. A book with a few large policies can move differently from its
+sample, so use the estimate to look around and not as a result. A book of 1,000 policies or fewer
+is valued whole.
+
+**Run the whole book** starts an ordinary run with the same change. It uses the setup of the
+result on screen, and leaves the changes you are working on alone. The sliders are not shown for
+products that take no cases, for results over many scenarios, or for other run types. The policies
+of the sample are kept in the folder of the run and are deleted with it.
 
 ## Results in Excel
 

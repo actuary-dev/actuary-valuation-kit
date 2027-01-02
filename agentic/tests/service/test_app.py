@@ -229,7 +229,7 @@ def test_a_thread_survives_a_restart(tmp_path: Path, world: DemoWorld) -> None:
 def test_data_endpoints_and_the_frontend(tmp_path: Path, world: DemoWorld) -> None:
     static = tmp_path / "static"
     (static / "assets").mkdir(parents=True)
-    (static / "index.html").write_text("<!doctype html><title>AVK</title>", encoding="utf-8")
+    (static / "index.html").write_text("<html lang=en><title>AVK</title>", encoding="utf-8")
     (static / "assets" / "app.js").write_text("export {};", encoding="utf-8")
     with TestClient(app_for(tmp_path / "home", world, static)) as client:
         info = client.get("/api/info", headers=REVIEWER).json()

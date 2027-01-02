@@ -21,8 +21,8 @@ from .test_chat import BRIEF, Chat, plugs
 from .test_whole_route import EXAMPLE, wrong_then_right
 
 pytestmark = pytest.mark.engine
-# Where Playwright is installed: `npm ci` in agentic/web, or another folder that has it.
-WEB = Path(os.environ.get("PLAYWRIGHT_FROM", REPOSITORY / "agentic" / "web"))
+# Where Playwright is installed: `npm ci` in studio, or another folder that has it.
+WEB = Path(os.environ.get("PLAYWRIGHT_FROM", REPOSITORY / "studio"))
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def link(tmp_path: Path) -> Iterator[str]:
 def test_a_person_asks_for_a_product_and_uses_it(link: str, tmp_path: Path) -> None:
     node = shutil.which("node")
     if node is None or not (WEB / "node_modules" / "@playwright" / "test").is_dir():
-        pytest.skip("needs Node and Playwright: run `npm ci` in agentic/web")
+        pytest.skip("needs Node and Playwright: run `npm ci` in studio")
     script = Path(__file__).with_name("ask_build_use.mjs")
     done = subprocess.run(
         [node, str(script), link, str(WEB)],

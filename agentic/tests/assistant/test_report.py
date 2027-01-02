@@ -17,7 +17,7 @@ from avk_agents.plugs.talk import ModelError
 
 from .conftest import BASE, PROFIT, WORSE, Events, FakeStudio, Json, Talk, of, said
 from .test_conversation import live
-from .test_site import console
+from .test_site import agents
 
 KEY = "k" * 40
 
@@ -263,7 +263,7 @@ def test_a_report_of_the_real_engine(tmp_path: Path, monkeypatch: pytest.MonkeyP
     """From an empty Studio: value, change, write up. The page agrees with the result files."""
     monkeypatch.setattr("avk_agents.assistant.comparing.RUN_AVK", RUN_AVK)
     plugs = Plugs(tmp_path, keys=FileKeys(tmp_path / "k.json"), environment={})
-    site = create_site(tmp_path, console(), access_key=KEY, plugs=plugs)
+    site = create_site(tmp_path, agents(), access_key=KEY, plugs=plugs)
     with TestClient(site, base_url="http://127.0.0.1") as http:
         assert http.post("/api/access", json={"key": KEY}).status_code == 200
         talk = Talk(http)

@@ -43,7 +43,7 @@ it in one place, say so in your report, and keep the change additive.
 | `mcp_servers/methodology_docs/`, `governance` corpus loaders | WP4 Docs server |
 | `governance/`, `observability/` | WP5 Governance |
 | `agents/` (graph, state, nodes, specialists, prompts, gateway, models), `langgraph.json` | WP6 Graph |
-| `agentic/web/` (frontend), `service/static/` (its build) | WP7 Frontend |
+| `studio/src/agents/` (the screens of the agents in the Studio) | WP7 Frontend |
 | `service/` (wiring, FastAPI app, CLI), `evals/`, `docker/` | Integration (phase B) |
 
 ## 3. Workspace
@@ -576,6 +576,10 @@ date.
 FastAPI app `service.app:create_app(settings, *, transport, worker, static, tools, models, start_threads)`, run with
 `avk-agents serve` on `127.0.0.1:8770`. Development identity comes from headers `X-AVK-User` and
 `X-AVK-Role` (default `Settings.principal`). Models are in `schemas/service.py`.
+The same endpoints answer under `/api/agents/...` (`service/identity.py`) for the pages of the Studio.
+There the headers count for nothing: `POST /api/agents/identity` `{user, role}` names the person of
+this browser, `GET` returns them, and the server acts for that person in every other request. A
+browser that names nobody, or sends nothing for 30 minutes, is `Settings.principal`.
 `scripts/export_openapi.py` writes `docs/openapi.json`, and `--check` fails when the file is stale.
 
 | Method and path | Body / query | Returns |
@@ -699,50 +703,21 @@ continues to resolve the thread ledger.
 
 ## 8. Frontend (WP7)
 
-`agentic/web/`: Vite + React 18 + TypeScript + Tailwind 4, pinned to the same versions as `studio/`.
-The build goes to `src/avk_agents/service/static/` and is committed, as the studio's is. The dev server
-proxies `/api` to `127.0.0.1:8770`. TypeScript types mirror `schemas/service.py`, `schemas/plan.py`,
-`schemas/provenance.py` and `schemas/tools.py`. A mock API (fixtures recorded from the offline graph on
-the demo book) lets the app run with no backend (`VITE_MOCK=1`), which is also how the static
-showcase artefact is built.
+The screens of the agents are part of the Studio, in `studio/src/agents/`, and use its components. Its
+build is committed in `src/avk/ui/studio/static`. TypeScript types in `types.ts` there mirror
+`schemas/service.py`, `schemas/plan.py`, `schemas/provenance.py` and `schemas/tools.py`. The pages call
+`/api/agents/...` and show a measure by its `label`, else its `description`, else its key: the live
+semantic layer sends no label.
 
-The fixtures are kept compressed in `web/src/mocks/recordings/` and unpacked into
-`web/src/mocks/fixtures/`, which git ignores, by the npm scripts and the Vite and Playwright
-configurations. They are recorded by `web/scripts/record_fixtures.py`, which calls the HTTP API of the
-service in process on the demo workspace. Its `--check` validates them against the wire schemas
-and checks their internal consistency. Every thread, run, value, waterfall, comparison, job and
-passage in them is a recorded response, with these exceptions, all listed under `recorded` in
-`threads.json` and `catalogue.json`:
-- thread ids are replaced by stable slugs;
-- the qualified answer comes from a scripted advisory critic, because the offline mode has no
-  critic (only the critic role uses it; every other role keeps its offline path);
-- the thread awaiting compute approval is asked on a demo book with two basis changes on one
-  date, whose chain has not run: on the workspace every chain is stored, so a submission
-  deduplicates with no card (plan §5);
-- the workspace path in recorded run descriptions (the IFRS 17 run's input paths) is replaced by
-  `<workspace>`, because it names the recording machine's user; no figure changes, and `--check`
-  fails when any fixture records a local user path.
+- With the Studio, the screens show as soon as the service of the agents answers.
+- Alone (`--agents-only`, another host, or `--world`), the service sends the same page with
+  `data-only="agents"` on `<html>`. `Alone.tsx` then shows these screens and nothing that needs the
+  Studio's own API.
+- `places.tsx` holds the address of each screen. It also leads the addresses of the earlier Agent
+  Console, such as `/console/#/review/ID`, to the same thing in the Studio.
 
-The demo transport and its recordings are a separate chunk, loaded only when no service answers
-(`VITE_MOCK=1`, the showcase, or an unreachable `/api`). The console names a measure by its
-`label`, else its `description`, else its key: the live semantic layer sends no label.
-Once the demo transport is active, identity changes stay on that transport until the page reloads.
-`browser/live.spec.ts` (`AVK_LIVE=1`) drives the console against `avk-agents serve` with no
-mocked routes.
-
-`#/explore` combines the thread and answer APIs with the explorer views. A full fixture recording
-also writes `web/src/mocks/recordings/views.json.gz`. To record only those responses from an existing
-demo workspace, run `uv run python web/scripts/record_fixtures.py --views-only --home PATH`.
-This mode uses `worker=False` and `start_threads=False`. It skips thread startup and recovery.
-`--check` validates the optional file when present. The demo and single-file showcase can open
-existing threads and display "No recorded view" for scopes missing from that file. Rebuild the web
-bundle after refreshing it.
-
-`#/tuning` shows the tuning inventory with searchable, collapsible tables and copyable
-sources. Run `uv run python web/scripts/record_fixtures.py --tuning-only` to record
-`web/src/mocks/recordings/tuning.json.gz` in process from the offline demo world. The recorder
-uses a temporary home and disables the engine worker and thread startup. This fixture
-also supplies the single-file showcase.
+The tests mount the screens on a stand-in service (`testing.tsx`). `avk-agents serve --world` shows
+them on an invented world, with no engine and no recorded data.
 
 ## 9. Evaluation suite (WP8; plan §14)
 
@@ -842,7 +817,7 @@ quality and names overrides the selected targets could not exercise.
 | `GET /api/experiments/{id}` | `ExperimentDetail` with status, spec, completed comparison and promotion diffs; 404 for an unknown ID |
 | `POST /api/experiments` | Admin only. Accepts `{"spec": {...}, "prompt_files": [{"filename": "...", "text": "..."}]}`. Omit `prompt_files` when the spec has no prompt override. Returns 202 and an `ExperimentSummary` while the offline run proceeds. |
 
-The console's **Promote** action displays a unified diff for `agentic/tuning.yaml` or the
+**Make this change** on the Tuning screen displays a unified diff for `agentic/tuning.yaml` or the
 versioned role prompt. Copying the diff leaves the checkout untouched. Applied by a maintainer,
 `agentic/tuning.yaml` holds the list of promoted overrides and is loaded by the service and
 evaluation CLI at startup.
@@ -900,10 +875,9 @@ milestone rows they feed. Models are in `schemas/review.py`.
   offline models through `evals.driver.Session` into one workspace and refuses a home that
   already holds answers. `avk-agents serve --world` serves such a world home with the invented
   demo world in place of the MCP servers (no engine, no worker).
-- **Console.** `#/review` (`web/src/screens/Review.tsx`, logic in `web/src/lib/review.ts`) shows
+- **Screen.** Review answers (`studio/src/agents/Review.tsx`, logic in `lib/review.ts` beside it) shows
   the queue, the answer with its evidence appendix and audit result, the rubric form with
-  keyboard shortcuts, and the answer's review history. The demo transport applies the same
-  four-eyes and digest rules with a stand-in digest.
+  keyboard shortcuts, and the answer's review history.
 
 ## Storage on Postgres (WP18; plan §§8.5 and 12)
 
@@ -1122,11 +1096,11 @@ Code: `service/online.py`, models in `schemas/online.py`.
   section 11 rules, which accept a flagged refusal or insufficient-evidence ending as well as a
   released answer. A current `reject` is exported by `scripts/export_review_examples.py` like
   any other.
-- **Console.** `#/review` shows reviewers and admins an "Online quality" panel (pass rate,
+- **Screen.** Review answers shows reviewers and admins an "Online quality" panel (pass rate,
   passed and checked counts and the target of each metric over the last 25, 100 or 500 scored
   answers, and the number waiting) and the "Flagged by online evaluation" group with each
   item's reasons and a reason filter. The rate and threshold logic is in
-  `web/src/lib/online.ts`.
+  `studio/src/agents/lib/online.ts`.
 
 | Method and path | Roles | Returns |
 | --- | --- | --- |

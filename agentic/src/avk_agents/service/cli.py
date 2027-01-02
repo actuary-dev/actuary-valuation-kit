@@ -1,7 +1,7 @@
 """`avk-agents`: the agent service's command line (WP8; plan sections 12 and 14).
 
     avk-agents serve [--host 127.0.0.1] [--port 8770] [--transport in_process|stdio] [--world]
-                     [--studio-home DIR] [--console-only]
+                     [--studio-home DIR] [--agents-only]
     avk-agents ask "question" [--yes] [--external] [--json]
     avk-agents demo init [--policies 500] [--seed 209] [--product UNIT_LINKED ...]
     avk-agents index-docs [--commit REV]
@@ -88,11 +88,13 @@ def serve(
     *,
     world: bool = False,
     studio_home: Path | None = None,
-    console_only: bool = False,
+    agents_only: bool = False,
 ) -> int:
-    """The Studio at /, the Console at /console and the assistant. The Studio answers one person
-    on their own computer, so another host, or `--world`, serves the Console alone at /."""
+    """The Studio with the agents and the assistant. The Studio answers one person on their own
+    computer, so another host, or `--world`, serves the agents alone, with their screens at /."""
     import uvicorn
+
+    from avk_agents.assistant.site import PAGES, opened_site
 
     if world:
         # The invented demo world of the agent tests instead of the MCP servers: no engine, no
@@ -104,7 +106,7 @@ def serve(
 
         offline = dataclasses.replace(settings, model_provider="offline", engine_lock=None)
         tools = StaticGateway(WorldGateway(DemoWorld()))
-        app = create_app(offline, worker=False, tools=tools)
+        app = create_app(offline, worker=False, tools=tools, static=PAGES)
         uvicorn.run(app, host=host, port=port, log_level="info")
         return 0
 
@@ -113,24 +115,25 @@ def serve(
 
         ensure_docs_index(settings)
 
-    def make() -> FastAPI:
+    def make(static: Path | None = None) -> FastAPI:
         from .app import create_app
 
-        return create_app(settings, transport="stdio" if transport == "stdio" else "in_process")
+        return create_app(
+            settings,
+            transport="stdio" if transport == "stdio" else "in_process",
+            static=static,
+        )
 
-    if host in LOOPBACK and not console_only:
-        from avk_agents.assistant.site import opened_site
-
+    if host in LOOPBACK and not agents_only:
         from .later import later
 
         home = studio_home or _studio_home()
         app, link = opened_site(home, later(load, make), host, port)
         shown = link.partition("#")[0] if os.environ.get("AVK_HIDE_KEY") else link
-        print(f"AVK Studio with the assistant: {shown}")
-        print("The Agent Console is at /console once that page is open.", flush=True)
+        print(f"AVK Studio with the assistant: {shown}", flush=True)
     else:
         load()
-        app = make()
+        app = make(PAGES)
     uvicorn.run(app, host=host, port=port, log_level="info", loop=_uvicorn_loop(settings))
     return 0
 
@@ -447,9 +450,10 @@ def parser() -> argparse.ArgumentParser:
         help="folder of the Studio's books and runs (default AVK_STUDIO_HOME, or ~/avk-studio)",
     )
     p.add_argument(
+        "--agents-only",
         "--console-only",
         action="store_true",
-        help="serve the Agent Console at / without the Studio and the assistant",
+        help="serve the agents and their screens without the rest of the Studio and the assistant",
     )
 
     p = commands.add_parser("ask", help="answer one question and print it with its audit")
@@ -577,7 +581,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.transport,
             world=args.world,
             studio_home=args.studio_home,
-            console_only=args.console_only,
+            agents_only=args.agents_only,
         )
     if args.command == "ask":
         from pydantic import ValidationError

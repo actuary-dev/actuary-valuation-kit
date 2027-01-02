@@ -5,6 +5,7 @@ import { forwardRef, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes
 import { cn, exact, fmtCell, NONE } from "@/lib/format";
 import { statusOf, TONE_CLASS, type Tone } from "@/lib/status";
 import { navigate, SCREENS, useScreen } from "@/shell/router";
+import { useStudio } from "@/store/studio";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "destroy";
 
@@ -55,6 +56,9 @@ export function Card({ title, actions, children, className, subtitle, padded = t
     </section>
   );
 }
+
+/** A suggestion to press, in a row of others. */
+export const idea = "type-small rounded-2xl border border-border bg-surface px-3 py-1.5 font-medium text-accent-text enabled:hover:border-accent/60 enabled:hover:bg-accent-soft disabled:opacity-60";
 
 const chip = "font-sans tracking-normal type-caption inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full px-2.5 whitespace-nowrap";
 
@@ -377,7 +381,8 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   const id = useScreen();
   const screen = SCREENS.find((s) => s.id === id);
   const Icon = screen?.icon;
-  const eyebrow = screen ? (screen.step ? `${screen.group} · step ${screen.step} of 5` : screen.group) : null;
+  const every = useStudio((s) => s.every);
+  const eyebrow = screen ? (screen.step && every ? `${screen.group} · step ${screen.step} of 5` : screen.group) : null;
   return (
     <div className="relative mb-1 overflow-hidden rounded-2xl border border-border bg-surface px-4 py-4 shadow-[var(--shadow-1)] @3xl/main:px-6 @3xl/main:py-5">
       <RunOff className="pointer-events-none absolute top-0 right-0 hidden h-full w-[440px] text-accent @5xl/main:block" />
